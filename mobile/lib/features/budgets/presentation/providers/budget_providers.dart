@@ -1,9 +1,11 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../../core/api/api_client.dart';
 import '../../../../core/storage/key_value_store.dart';
 import '../../../../core/time/clock.dart';
 import '../../../reports/presentation/providers/report_providers.dart';
 import '../../../transactions/presentation/providers/transaction_providers.dart';
+import '../../data/api_budget_repository.dart';
 import '../../data/budget_store.dart';
 import '../../data/mock_budget_repository.dart';
 import '../../domain/budget.dart';
@@ -22,16 +24,24 @@ final budgetThresholdsProvider = Provider<BudgetThresholds>(
 
 /// Where budgets live.
 ///
-/// Built on the report repository, so what a budget says was spent is
-/// what every other screen says was spent.
-final budgetRepositoryProvider = Provider<BudgetRepository>(
-  (ref) => MockBudgetRepository(
+/// With a server configured, the plans are stored there and measured
+/// there: what a budget says was spent is what the reports say, because
+/// it is the same query. Without one, the mock does the same against
+/// whatever the device holds.
+final budgetRepositoryProvider = Provider<BudgetRepository>((ref) {
+  final client = ref.watch(apiClientProvider);
+
+  if (client != null) {
+    return ApiBudgetRepository(client: client, now: ref.watch(clockProvider));
+  }
+
+  return MockBudgetRepository(
     reports: ref.watch(reportRepositoryProvider),
     now: ref.watch(clockProvider),
     thresholds: ref.watch(budgetThresholdsProvider),
     store: BudgetStore(ref.watch(keyValueStoreProvider)),
-  ),
-);
+  );
+});
 
 /// Which month the Budgets screen is showing.
 class BudgetMonth {

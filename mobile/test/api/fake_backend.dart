@@ -123,9 +123,12 @@ class FakeBackend {
       return _writes.length > 1 ? _writes.removeAt(0) : _writes.first;
     }
 
-    for (final entry in _analytics.entries) {
-      if (path.contains(entry.key)) return entry.value;
-    }
+    // Longest match wins, so a test that describes both "budgets" and
+    // "budgets/summary" gets the specific one for the specific path
+    // rather than whichever it happened to register first.
+    final matches = _analytics.keys.where(path.contains).toList()
+      ..sort((a, b) => b.length.compareTo(a.length));
+    if (matches.isNotEmpty) return _analytics[matches.first]!;
 
     if (!isCollection) {
       return _detail ?? const _Reply(status: 404, body: '{"detail":"Not found."}');
@@ -387,3 +390,76 @@ Map<String, Object?> wireReport({
       },
   'recent': ?recent,
 };
+
+/// One budget, measured, as the server sends it.
+Map<String, Object?> wireBudget({
+  int id = 1,
+  String type = 'category',
+  String? category = 'food',
+  String? categoryLabel = 'Food',
+  int amount = 150000,
+  int spent = 0,
+  int? remaining,
+  int overspend = 0,
+  double? utilization,
+  String status = 'on_track',
+  String currency = 'TZS',
+  int currencyDigits = 0,
+  String month = '2026-11',
+  int transactionCount = 0,
+  bool isRecurring = false,
+  String note = '',
+}) => {
+  'id': id,
+  'budget_type': type,
+  'category': type == 'overall' ? null : category,
+  'category_label': type == 'overall' ? null : categoryLabel,
+  'name': type == 'overall' ? 'Overall budget' : (categoryLabel ?? 'Budget'),
+  'amount_minor': amount,
+  'spent_minor': spent,
+  'remaining_minor': remaining ?? amount - spent,
+  'overspend_minor': overspend,
+  'utilization': utilization ?? (amount == 0 ? 0.0 : spent / amount),
+  'utilization_percent':
+      ((utilization ?? (amount == 0 ? 0.0 : spent / amount)) * 100).round(),
+  'status': status,
+  'currency': currency,
+  'currency_digits': currencyDigits,
+  'period_type': 'monthly',
+  'month': month,
+  'period_start': '$month-01',
+  'period_end': '$month-30',
+  'is_recurring': isRecurring,
+  'transaction_count': transactionCount,
+  'note': note,
+  'created_at': '$month-01T08:00:00+00:00',
+  'updated_at': '$month-01T08:00:00+00:00',
+};
+
+/// A month of budgets, as `/budgets/summary/` sends it.
+Map<String, Object?> wireBudgetBoard({
+  Map<String, Object?>? overall,
+  List<Map<String, Object?>>? results,
+  int totalBudgeted = 0,
+  int totalSpent = 0,
+  int unbudgeted = 0,
+  Map<String, Object?>? counts,
+  String month = '2026-11',
+  String currency = 'TZS',
+}) {
+  final rows = results ?? const <Map<String, Object?>>[];
+
+  return {
+    'period': {'month': month, 'from': '$month-01', 'to': '$month-30'},
+    'currency': currency,
+    'currency_digits': currency == 'TZS' ? 0 : 2,
+    'overall': overall,
+    'results': rows,
+    'total_budgeted_minor': totalBudgeted,
+    'total_spent_minor': totalSpent,
+    'unbudgeted_spending_minor': unbudgeted,
+    'budget_count': rows.length + (overall == null ? 0 : 1),
+    'counts': counts ??
+        {'on_track': 0, 'approaching': 0, 'near_limit': 0, 'over': 0},
+  };
+}

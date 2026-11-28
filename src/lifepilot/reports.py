@@ -12,6 +12,7 @@ import sqlite3
 from dataclasses import dataclass
 from datetime import date as Date
 
+from . import budgets as plans
 from .filters import CurrencyTotals, TransactionQuery
 
 
@@ -219,21 +220,41 @@ def budget_report(conn: sqlite3.Connection, month: str) -> list[BudgetLine]:
 
     Categories with a budget but no spend are included (spent 0); categories
     with spend but no budget are not — set a budget to track them.
+
+    Which budgets apply to a month is a domain question — a plan written
+    for that month beats a standing one — so it is answered by
+    `budgets.resolve` rather than by a clever GROUP BY. The SQL that
+    would pick a row per group in SQLite does not mean the same thing in
+    PostgreSQL, and this has to survive that move.
     """
+    from . import db as storage
+
     start, end = month_bounds(month)
-    rows = conn.execute(
-        """SELECT b.category,
-                  b.monthly_cents AS budget,
-                  COALESCE((
-                      SELECT SUM(-t.amount_cents) FROM transactions t
-                      WHERE t.category = b.category
-                        AND t.amount_cents < 0
-                        AND t.date BETWEEN ? AND ?
-                  ), 0) AS spent
-           FROM budgets b
-           ORDER BY b.category""",
-        (start, end),
-    ).fetchall()
+
+    in_force = plans.resolve(
+        storage.list_budget_plans(conn, month=month), month
+    )
+    category_plans = [plan for plan in in_force if plan.kind == plans.CATEGORY]
+
+    spent_by_category = {
+        row["category"]: row["spent"]
+        for row in conn.execute(
+            """SELECT category, SUM(-amount_cents) AS spent
+                 FROM transactions
+                WHERE amount_cents < 0 AND date BETWEEN ? AND ?
+                GROUP BY category""",
+            (start, end),
+        ).fetchall()
+    }
+
+    rows = [
+        {
+            "category": plan.category,
+            "budget": plan.amount,
+            "spent": spent_by_category.get(plan.category, 0),
+        }
+        for plan in sorted(category_plans, key=lambda plan: plan.category or "")
+    ]
 
     lines = [
         BudgetLine(category=r["category"], budget_cents=r["budget"], spent_cents=r["spent"])

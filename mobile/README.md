@@ -17,6 +17,7 @@ The Flutter client for LifePilot Finance. Built in phases:
 | 12 | Google Sign-In — the real provider, with the credential in the keystore | done |
 | 13 | Transactions from the backend — real records, paging, search, filters | done |
 | 14 | Dashboard and reports from the backend — periods, trends, comparisons | done |
+| 15 | Budgets from the backend — plans stored and measured on the server | done |
 
 **Transactions are real, once a build has been given a server.** With `API_BASE_URL`
 compiled in, the Activity tab, the dashboard and the reports all read the same records
@@ -28,11 +29,14 @@ The dashboard and the reports are live too: every total, share, average and tren
 column on them is computed by the Python engine and arrives ready to draw — see
 [Reporting](../docs/REPORTING.md).
 
+Budgets are live as well: the plans live on the server and what has been spent
+against them is measured there, on every read — see [Budgets](../docs/BUDGETS.md).
+
 **Sign-in is real too, once a build has been given Google credentials** — see
-[Google Sign-In setup](../docs/GOOGLE_SIGN_IN_SETUP.md). **Budgets, savings goals and
-the assistant are still on the device**: they read the real transactions, so their
-figures agree with the ledger, but no server owns them yet, and the two dashboard
-cards that show them say so.
+[Google Sign-In setup](../docs/GOOGLE_SIGN_IN_SETUP.md). **Savings goals and the
+assistant are still on the device**: they read the real transactions, so their figures
+agree with the ledger, but no server owns them yet, and the savings card on the
+dashboard says so.
 
 ---
 
@@ -220,6 +224,8 @@ lib/
 │   │   │                            thresholds, BudgetProgress, BudgetBoard,
 │   │   │                            BudgetValidator — pure Dart
 │   │   ├── data/
+│   │   │   ├── api_budget_repository.dart    plans and measurements from
+│   │   │   │                            the server; status taken as sent
 │   │   │   ├── budget_store.dart    the month's plans as JSON
 │   │   │   └── mock_budget_repository.dart   measures plans against the
 │   │   │                            report repository's spending
@@ -340,7 +346,7 @@ and no ordering of six hues clears the floor. A breakdown with more parts uses
 
 ```bash
 flutter analyze                      # 0 issues
-flutter test                         # 1139 tests
+flutter test                         # 1172 tests
 flutter test --update-goldens test/golden   # regenerate the review screenshots
 ```
 
@@ -368,6 +374,8 @@ flutter test --update-goldens test/golden   # regenerate the review screenshots
 | `test/api/api_report_repository_test.dart` | The reporting contract: windows, totals, shares, trend labels, comparisons |
 | `test/api/api_dashboard_repository_test.dart` | One request per screen, and the two cards that are still local |
 | `test/api/live_analytics_test.dart` | The dashboard and reports screens over a fake socket |
+| `test/api/api_budget_repository_test.dart` | The budget contract: plans out, measurements in, status as sent |
+| `test/api/live_budgets_test.dart` | The Budgets screens over a fake socket — list, create, refuse, months |
 
 | `test/dashboard/mock_dashboard_repository_test.dart` | That the mock's figures add up — net, remaining, every ratio |
 | `test/dashboard/greeting_test.dart` | The three time-of-day boundaries |
@@ -433,13 +441,16 @@ review rather than as a cross-platform CI gate.
   `MockTransactionRepository` instead and the transactions screen carries a line saying the
   records are invented. The dashboard, reports and budgets read whichever one is active, so
   they always agree with the Activity tab.
-- **Budgets, goals and the assistant still compute on the device.** Their mock
+- **Savings goals and the assistant still compute on the device.** Their mock
   repositories read *real* transactions, which keeps every figure consistent, but the
   arithmetic is still in Dart rather than on the server. Each has a phase that moves it,
   and `test/transactions/architecture_test.dart` keeps the exemption list honest in the
-  meantime. On a connected build the two dashboard cards that show them carry a line
-  saying they are kept on the phone — real spending beside a limit stored locally looks
-  exactly like a real budget otherwise.
+  meantime. On a connected build the savings card on the dashboard carries a line saying
+  it is kept on the phone.
+- **A budget stores no spent figure anywhere.** It is a limit; what was spent against it
+  is measured from the transactions on every read. So recording, editing, recategorising
+  or deleting an expense needs no budget bookkeeping at all, and the status on a budget
+  card is the server's decision rather than a second implementation of the thresholds.
 - **The dashboard and reports ask the server for one window at a time.** Which period,
   and what day it is on the device, go with every request; the server decides where the
   window's edges fall and says what it decided, so the two sides cannot disagree about

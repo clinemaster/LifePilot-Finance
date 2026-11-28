@@ -17,13 +17,22 @@ from rest_framework import status
 from rest_framework.response import Response
 from rest_framework.views import exception_handler as drf_exception_handler
 
+from lifepilot.budgets import InvalidBudget
+from lifepilot.periods import InvalidPeriod
 from lifepilot.services import InvalidTransaction
+
+#: Domain refusals that name the field they are about.
+#:
+#: Each is raised deep in the engine, where there is no HTTP, and each
+#: means the same thing at the edge: the request was understood and will
+#: not be carried out, for a reason the user can act on.
+FIELD_ERRORS = (InvalidTransaction, InvalidBudget, InvalidPeriod)
 
 log = logging.getLogger(__name__)
 
 
 def exception_handler(exc, context):
-    if isinstance(exc, InvalidTransaction):
+    if isinstance(exc, FIELD_ERRORS):
         return Response({exc.field: [exc.message]}, status=status.HTTP_400_BAD_REQUEST)
 
     response = drf_exception_handler(exc, context)

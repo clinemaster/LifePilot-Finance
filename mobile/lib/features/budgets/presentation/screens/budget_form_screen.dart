@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/design_system/design_system.dart';
+import '../../../../core/router/routes.dart';
 import '../../../reports/domain/report_period.dart';
 import '../../../transactions/domain/transaction.dart';
 import '../../../transactions/domain/transaction_category.dart';
@@ -143,7 +144,22 @@ class _BudgetFormScreenState extends ConsumerState<BudgetFormScreen> {
       context,
       _isEditing ? 'Budget updated' : 'Budget created',
     );
-    context.pop();
+    _leave(context);
+  }
+
+  /// Back to where this came from, or to the Budgets screen.
+  ///
+  /// `pop` alone throws when there is nothing to pop, which is what
+  /// happens when the form is reached by a link rather than pushed —
+  /// from a notification one day, or from a test driving the route
+  /// directly. Saving a budget must not end in a crash because of how
+  /// the user got here.
+  void _leave(BuildContext context) {
+    if (context.canPop()) {
+      context.pop();
+    } else {
+      context.go(Routes.budgets);
+    }
   }
 
   @override
@@ -180,7 +196,7 @@ class _BudgetFormScreenState extends ConsumerState<BudgetFormScreen> {
       appBar: AppTopBar(
         title: _isEditing ? 'Edit budget' : 'New budget',
         showBack: true,
-        onBack: () => context.pop(),
+        onBack: () => _leave(context),
       ),
       body: SafeArea(
         child: Column(

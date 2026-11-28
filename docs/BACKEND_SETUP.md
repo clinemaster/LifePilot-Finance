@@ -123,6 +123,7 @@ previous version (`tests/test_migrations.py`).
 |---|---|
 | 1 | transactions, rules, budgets |
 | 2 | `currency`, `created_at`, `updated_at` on transactions, and an index on currency |
+| 3 | `budget_plans`, holding overall and month-specific budgets as well as the standing ones the CLI sets. The old `budgets` table is copied from and then left alone |
 
 A fresh database takes the same path as an old one: the v1 schema is created
 and then migrated, so the upgrade is exercised every time anyone sets up.
@@ -161,7 +162,7 @@ occasionally to prove it works. An unverified backup is a belief.
 ## Tests
 
 ```bash
-pytest                      # 412: 172 domain, 240 API, periods, migrations, contract
+pytest                      # 499: 172 domain, 327 API, periods, budgets, migrations
 ```
 
 The API tests need neither `pytest-django` nor a test database, because the

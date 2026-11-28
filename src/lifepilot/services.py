@@ -20,7 +20,7 @@ import uuid
 from dataclasses import dataclass
 from datetime import date as Date
 
-from . import categories, currencies, db, periods, reports
+from . import budgets, categories, currencies, db, periods, reports
 from .filters import CurrencyTotals, TransactionQuery
 from .models import Transaction, parse_date
 
@@ -750,4 +750,272 @@ def dashboard_summary(
     return {
         "report": report,
         "recent": latest,
+    }
+
+
+# --- budgets --------------------------------------------------------------
+#
+# A budget is a plan; what was spent against it is a property of the
+# transactions. Nothing here stores a spent figure — it is measured on
+# every read, from the same engine the reports use, so a budget card and
+# a report of the same month cannot disagree.
+
+
+def budget_currency(conn, month_key: str, requested: str | None = None) -> str:
+    """Which currency a month's budgets are in.
+
+    The plans decide, not the transactions. Someone whose budgets are in
+    shillings and who happened to record one dollar expense this month
+    is still budgeting in shillings, and resolving by transaction volume
+    would hand them an empty board.
+    """
+    if requested:
+        return currencies.normalize(requested)
+
+    stored = db.list_budget_plans(conn, month=month_key)
+    if stored:
+        counts: dict[str, int] = {}
+        for plan in stored:
+            counts[plan.currency] = counts.get(plan.currency, 0) + 1
+
+        # Most plans wins. On a tie the account's default currency takes
+        # it, rather than whichever code sorts last — a user who set one
+        # budget in each should see the one they mostly live in.
+        return max(
+            counts,
+            key=lambda code: (
+                counts[code],
+                code == currencies.DEFAULT_CURRENCY,
+                code,
+            ),
+        )
+
+    window = periods.resolve(periods.MONTH, anchor=_first_of(month_key))
+    chosen, _ = working_currency(conn, window)
+    return chosen
+
+
+def _first_of(month_key: str) -> Date:
+    year, month = month_key.split("-")
+    return Date(int(year), int(month), 1)
+
+
+def budget_board(
+    conn, *, year: int, month: int, currency: str | None = None
+) -> budgets.BudgetBoard:
+    """One month of budgets, measured against what was actually spent."""
+    key = budgets.month_key(year, month)
+    code = budget_currency(conn, key, currency)
+
+    window = periods.resolve(periods.MONTH, anchor=Date(year, month, 1))
+    in_force = budgets.resolve(
+        db.list_budget_plans(conn, month=key, currency=code), key
+    )
+
+    # Two queries for the whole board: the per-category totals and the
+    # month's total. Measuring each budget with its own query would be
+    # one round trip per card.
+    by_category = {
+        entry.category: entry
+        for entry in reports.by_category(
+            conn,
+            start=window.start.isoformat(),
+            end=window.end.isoformat(),
+            currency=code,
+        )
+    }
+    month_total = reports.summary(
+        conn,
+        start=window.start.isoformat(),
+        end=window.end.isoformat(),
+        currency=code,
+    )
+
+    overall_plan = next((plan for plan in in_force if plan.is_overall), None)
+    category_plans = [plan for plan in in_force if not plan.is_overall]
+
+    category_progress = [
+        budgets.BudgetProgress(
+            plan=plan,
+            spent=by_category[plan.category].total_cents
+            if plan.category in by_category
+            else 0,
+            transaction_count=by_category[plan.category].count
+            if plan.category in by_category
+            else 0,
+        )
+        for plan in category_plans
+    ]
+
+    # The ones needing attention first, then the largest. A list ordered
+    # by category name would bury the budget that is 140% spent.
+    category_progress.sort(key=lambda p: (-p.ratio, -p.plan.amount))
+
+    budgeted = sum(plan.amount for plan in category_plans)
+    covered = {plan.category for plan in category_plans}
+    unbudgeted = sum(
+        entry.total_cents
+        for category, entry in by_category.items()
+        if category not in covered
+    )
+
+    return budgets.BudgetBoard(
+        year=year,
+        month=month,
+        currency=code,
+        overall=budgets.BudgetProgress(
+            plan=overall_plan,
+            spent=month_total.expense_cents,
+            transaction_count=month_total.count,
+        )
+        if overall_plan
+        else None,
+        categories=category_progress,
+        total_budgeted=budgeted,
+        total_spent=month_total.expense_cents,
+        unbudgeted_spending=unbudgeted,
+    )
+
+
+def create_budget(
+    conn,
+    *,
+    kind: str,
+    amount_minor: int | None,
+    currency: str | None = None,
+    category: str | None = None,
+    month: str | None = None,
+    note: str = "",
+) -> budgets.BudgetPlan:
+    """Record one budget.
+
+    A second budget for the same thing in the same month is refused by
+    name rather than by constraint violation: "you already have a food
+    budget for November" is something a form can show next to the
+    category, and "UNIQUE constraint failed" is not.
+    """
+    kind, amount, code, resolved, key = budgets.validate(
+        kind=kind,
+        amount=amount_minor,
+        currency=currency,
+        category=category,
+        month=month,
+    )
+
+    existing = db.find_budget_plan(
+        conn, kind=kind, category=resolved, month=key, currency=code
+    )
+    if existing is not None:
+        raise budgets.InvalidBudget(
+            "category" if kind == budgets.CATEGORY else "budget_type",
+            _already_exists(existing),
+        )
+
+    new_id = db.add_budget_plan(
+        conn,
+        kind=kind,
+        category=resolved,
+        amount=amount,
+        currency=code,
+        month=key,
+        note=note.strip(),
+    )
+
+    stored = db.get_budget_plan(conn, new_id)
+    assert stored is not None  # just inserted, same connection
+    return stored
+
+
+def _already_exists(plan: budgets.BudgetPlan) -> str:
+    where = "every month" if plan.is_recurring else plan.month
+    what = (
+        "an overall budget"
+        if plan.is_overall
+        else f"a {categories.label_for(plan.category, categories.EXPENSE)} budget"
+    )
+    return f"There is already {what} for {where}. Edit that one instead."
+
+
+def replace_budget(
+    conn,
+    plan_id: int,
+    *,
+    kind: str | None = None,
+    amount_minor: int | None = None,
+    currency: str | None = None,
+    category: str | None = None,
+    month: str | None = None,
+    clear_category: bool = False,
+    note: str | None = None,
+) -> budgets.BudgetPlan | None:
+    """Apply a partial edit. None if the budget is gone.
+
+    Validated as a whole rather than field by field, because the fields
+    interact: turning a category budget into an overall one has to drop
+    the category, and moving one to a month that already has its own
+    budget for the same thing is the duplicate case again.
+    """
+    current = db.get_budget_plan(conn, plan_id)
+    if current is None:
+        return None
+
+    next_kind = kind if kind is not None else current.kind
+    requested_category = current.category
+    if clear_category or next_kind == budgets.OVERALL:
+        requested_category = None
+    if category is not None:
+        requested_category = category
+
+    next_kind, amount, code, resolved, key = budgets.validate(
+        kind=next_kind,
+        amount=amount_minor if amount_minor is not None else current.amount,
+        currency=currency if currency is not None else current.currency,
+        category=requested_category,
+        month=month if month is not None else current.month,
+    )
+
+    clash = db.find_budget_plan(
+        conn, kind=next_kind, category=resolved, month=key, currency=code
+    )
+    if clash is not None and clash.id != plan_id:
+        raise budgets.InvalidBudget(
+            "category" if next_kind == budgets.CATEGORY else "budget_type",
+            _already_exists(clash),
+        )
+
+    db.update_budget_plan(
+        conn,
+        plan_id,
+        kind=next_kind,
+        category=resolved,
+        amount=amount,
+        currency=code,
+        month=key,
+        note=note.strip() if note is not None else current.note,
+    )
+    return db.get_budget_plan(conn, plan_id)
+
+
+def remove_budget(conn, plan_id: int) -> bool:
+    return db.delete_budget_plan(conn, plan_id)
+
+
+def budget_summary(conn, *, year: int, month: int, currency: str | None = None) -> dict:
+    """The month's budgets in one answer, counted by how they are doing."""
+    board = budget_board(conn, year=year, month=month, currency=currency)
+
+    everything = ([board.overall] if board.overall else []) + board.categories
+    counts = {
+        budgets.ON_TRACK: 0,
+        budgets.APPROACHING: 0,
+        budgets.NEAR_LIMIT: 0,
+        budgets.OVER: 0,
+    }
+    for progress in everything:
+        counts[progress.status] += 1
+
+    return {
+        "board": board,
+        "counts": counts,
+        "budget_count": len(everything),
     }

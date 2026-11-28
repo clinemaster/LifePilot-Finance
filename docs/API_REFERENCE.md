@@ -406,6 +406,119 @@ data and says so on the cards.
 
 ---
 
+## Budgets
+
+Seven endpoints. The model, the calculation rules and the status
+thresholds are in `BUDGETS.md`; this is the wire format.
+
+| Method | Path |
+|---|---|
+| GET, POST | `/api/v1/budgets/` |
+| GET, PATCH, DELETE | `/api/v1/budgets/{id}/` |
+| GET | `/api/v1/budgets/summary/` |
+| GET | `/api/v1/budgets/months/` |
+
+Query parameters on the list and the summary: `month=2026-11` (or `year=`
+and `month=` separately), `currency`, `budget_type`, `category`, `status`,
+and `today` — the device's date.
+
+### The budget object
+
+```json
+{
+  "id": 2,
+  "budget_type": "category",
+  "category": "food",
+  "category_label": "Food",
+  "name": "Food",
+  "amount_minor": 250000,
+  "spent_minor": 185000,
+  "remaining_minor": 65000,
+  "overspend_minor": 0,
+  "utilization": 0.74,
+  "utilization_percent": 74,
+  "status": "on_track",
+  "currency": "TZS",
+  "currency_digits": 0,
+  "period_type": "monthly",
+  "month": "2026-11",
+  "period_start": "2026-11-01",
+  "period_end": "2026-11-30",
+  "is_recurring": false,
+  "transaction_count": 12,
+  "note": "",
+  "created_at": "2026-11-01T08:00:00+00:00",
+  "updated_at": "2026-11-15T10:00:00+00:00"
+}
+```
+
+Nothing stores a spent figure. Every measured field is computed on read
+from the transactions, which is why recording an expense needs no budget
+bookkeeping and why a budget card and a report of the same month cannot
+disagree.
+
+`remaining_minor` goes **negative** once the limit is passed, and
+`utilization` is **not capped** — 1.5 means 150% spent. Rounding that to
+1.0 would hide the overspend the feature exists to surface.
+
+`status` is one of `on_track`, `approaching`, `near_limit`, `over`, and
+is decided by the server. Exactly 100% is `near_limit`: spending the last
+shilling of a budget is not overspending.
+
+`is_recurring` is true for a standing budget — one written without a
+month, applying to every month until changed. The CLI sets these.
+
+### Creating one
+
+```json
+{"budget_type": "category", "category": "food",
+ "amount_minor": 250000, "currency": "TZS", "month": "2026-11"}
+```
+
+`budget_type` and `amount_minor` are required; `category` is required for
+a category budget and refused for an overall one. `month` may be omitted
+for a standing budget. **201** with the stored budget.
+
+A second budget for the same kind, category, month and currency is a
+**400** naming the field, with a sentence a form can show:
+
+```json
+{"category": ["There is already a Food budget for 2026-11. Edit that one instead."]}
+```
+
+### `GET /api/v1/budgets/summary/`
+
+```json
+{
+  "period": {"month": "2026-11", "from": "2026-11-01", "to": "2026-11-30"},
+  "currency": "TZS",
+  "currency_digits": 0,
+  "overall": { "...one budget object, or null..." },
+  "results": [ "...the category budgets, most pressing first..." ],
+  "total_budgeted_minor": 690000,
+  "total_spent_minor": 637000,
+  "unbudgeted_spending_minor": 167500,
+  "budget_count": 4,
+  "counts": {"on_track": 2, "approaching": 1, "near_limit": 1, "over": 0}
+}
+```
+
+`total_budgeted_minor` covers the category budgets and is deliberately
+not the overall limit: someone can budget 300,000 across three categories
+while their overall limit is 800,000, and both are true.
+
+### `GET /api/v1/budgets/months/`
+
+```json
+{"results": ["2026-11", "2026-09"]}
+```
+
+Months that have a budget written for them, newest first, for a history
+view. Standing budgets are not listed — they apply to every month, so
+naming them would mean naming all of them.
+
+---
+
 ## Errors
 
 | Status | When | Body |

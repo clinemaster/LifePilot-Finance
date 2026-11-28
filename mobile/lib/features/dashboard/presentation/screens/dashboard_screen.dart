@@ -89,13 +89,10 @@ class _Loaded extends ConsumerWidget {
         const SizedBox(height: AppSpacing.sectionGap),
         TrendChartSection(data: data, period: period),
         const SizedBox(height: AppSpacing.sectionGap),
-        BudgetOverviewSection(
-          budget: data.budget,
-          // Real spending beside a limit kept on the phone needs saying
-          // out loud; on a mock build everything on the screen is
-          // equally invented and the note would be noise.
-          isLocalOnly: ref.watch(usingLiveTransactionsProvider),
-        ),
+        // No note any more: with a server configured the limit is stored
+        // there and the spending against it is measured there, so this
+        // card is as real as the figures above it.
+        BudgetOverviewSection(budget: data.budget),
         const SizedBox(height: AppSpacing.sectionGap),
         SavingsOverviewSection(
           savings: data.savings,

@@ -4,7 +4,6 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../core/design_system/design_system.dart';
 import '../../../../core/router/routes.dart';
 import '../../domain/dashboard_data.dart';
-import 'savings_overview_section.dart' show kLocalPlansNote;
 
 /// How the month's spending sits against the budget.
 ///
@@ -13,17 +12,7 @@ import 'savings_overview_section.dart' show kLocalPlansNote;
 /// A user who needs the detail knows where it is; one who does not should
 /// not have to scroll past it.
 class BudgetOverviewSection extends StatelessWidget {
-  const BudgetOverviewSection({
-    required this.budget,
-    this.isLocalOnly = false,
-    super.key,
-  });
-
-  /// True when the spending above is real and this limit is not.
-  ///
-  /// The trap this guards against: a card showing real spending against
-  /// a limit stored on the phone looks exactly like a real budget.
-  final bool isLocalOnly;
+  const BudgetOverviewSection({required this.budget, super.key});
 
   /// Null when no budget is set — the section renders an invitation rather
   /// than a zeroed progress bar, which would read as "you have spent
@@ -40,7 +29,6 @@ class BudgetOverviewSection extends StatelessWidget {
       children: [
         SectionHeader(
           title: 'Budget',
-          subtitle: isLocalOnly ? kLocalPlansNote : null,
           actionLabel: 'View all',
           onAction: () => context.go(Routes.budgets),
           padding: EdgeInsets.zero,
