@@ -11,7 +11,11 @@ requires-python = ">=3.11"
 dependencies = []
 
 [project.optional-dependencies]
-dev = ["pytest>=8.0"]
+# The CLI and the web dashboard stay dependency-free: `pip install -e .`
+# is still all the setup they need, and that property is worth keeping.
+# The REST API is an extra, so a core install never imports Django.
+dev = ["pytest>=8.0", "django>=5.0", "djangorestframework>=3.15", "google-auth>=2.35"]
+api = ["django>=5.0", "djangorestframework>=3.15", "google-auth>=2.35"]
 
 [project.scripts]
 lifepilot = "lifepilot.cli:main"
@@ -24,4 +28,6 @@ lifepilot = ["static/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-pythonpath = ["src"]
+# `backend` so the API tests can import the Django project; `src` for the
+# domain layer the whole system is built on.
+pythonpath = ["src", "backend"]

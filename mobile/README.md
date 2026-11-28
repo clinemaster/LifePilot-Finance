@@ -15,11 +15,24 @@ The Flutter client for LifePilot Finance. Built in phases:
 | 10 | Assistant — ask about your money, answered from your own figures | done |
 | 11 | Profile, settings and the subscription presentation | done |
 | 12 | Google Sign-In — the real provider, with the credential in the keystore | done |
+| 13 | Transactions from the backend — real records, paging, search, filters | done |
+| 14 | Dashboard and reports from the backend — periods, trends, comparisons | done |
 
-**Sign-in is now real, once a build has been given Google credentials.** A build without
-them falls back to the stand-in and says so on the welcome screen — see
-[Google Sign-In setup](../docs/GOOGLE_SIGN_IN_SETUP.md). **There is still no backend and no
-real financial data**: every figure in the app is mock, and nothing reads the credential yet.
+**Transactions are real, once a build has been given a server.** With `API_BASE_URL`
+compiled in, the Activity tab, the dashboard and the reports all read the same records
+out of the same database the CLI and the web dashboard use — see
+[Backend setup](../docs/BACKEND_SETUP.md). A build without a server falls back to the
+in-memory mock and says so on the transactions screen.
+
+The dashboard and the reports are live too: every total, share, average and trend
+column on them is computed by the Python engine and arrives ready to draw — see
+[Reporting](../docs/REPORTING.md).
+
+**Sign-in is real too, once a build has been given Google credentials** — see
+[Google Sign-In setup](../docs/GOOGLE_SIGN_IN_SETUP.md). **Budgets, savings goals and
+the assistant are still on the device**: they read the real transactions, so their
+figures agree with the ledger, but no server owns them yet, and the two dashboard
+cards that show them say so.
 
 ---
 
@@ -28,11 +41,18 @@ real financial data**: every figure in the app is mock, and nothing reads the cr
 ```bash
 cd mobile
 flutter pub get
-flutter run            # starts at the welcome screen, with the stand-in sign-in
+flutter run            # the stand-in sign-in, and mock transactions
+
+# against a backend (see docs/BACKEND_SETUP.md):
+flutter run --dart-define=API_BASE_URL=http://10.0.2.2:8000
 
 # with real Google Sign-In, once the project has OAuth clients:
 flutter run --dart-define=GOOGLE_SERVER_CLIENT_ID=<the web client id>
 ```
+
+`10.0.2.2` is the development machine as seen from the Android emulator. The app refuses
+a plain-`http` base URL that is not a private address, so a release cannot be shipped
+pointing at an unencrypted server on the open internet.
 
 Without that define there is no Google project behind the build, so sign-in uses the local
 stand-in — which is what every clone gets, and what keeps the app reviewable without
@@ -111,8 +131,11 @@ lib/
 │   ├── router/
 │   │   ├── routes.dart              every route path, as constants
 │   │   └── app_router.dart          go_router + the session guard
+│   ├── api/
+│   │   └── api_client.dart          the one place that talks to the backend
 │   ├── config/
-│   │   └── auth_config.dart         which provider this build signs in with
+│   │   ├── auth_config.dart         which provider this build signs in with
+│   │   └── api_config.dart          where the backend is, and what may cross it
 │   ├── storage/
 │   │   ├── key_value_store.dart     persisted state; in-memory by default
 │   │   └── credential_store.dart    the keystore; a different door, on purpose
@@ -163,7 +186,9 @@ lib/
 │   │   ├── domain/                  DashboardData and its parts, DashboardPeriod,
 │   │   │                            greetingFor — every figure already computed
 │   │   ├── data/
-│   │   │   └── mock_dashboard_repository.dart   stands in for the reporting API
+│   │   │   ├── api_dashboard_repository.dart    one request per screen
+│   │   │   ├── dashboard_previews.dart          the two cards still on-device
+│   │   │   └── mock_dashboard_repository.dart   stands in for the API
 │   │   └── presentation/
 │   │       ├── providers/           period, data, mock mode, injectable clock
 │   │       ├── widgets/             header, period selector, summary, chart,
@@ -174,7 +199,9 @@ lib/
 │   │   ├── domain/                  Transaction, categories, filter, view,
 │   │   │                            validator, date labels — pure Dart
 │   │   ├── data/
-│   │   │   └── mock_transaction_repository.dart   in-memory, plays the server
+│   │   │   ├── api_transaction_repository.dart   the backend, when there is
+│   │   │   │                                     one: translation only
+│   │   │   └── mock_transaction_repository.dart  in-memory, plays the server
 │   │   └── presentation/
 │   │       ├── providers/           repository, filter, list, write actions
 │   │       ├── widgets/             summary strip, filter sheet, detail
@@ -184,8 +211,9 @@ lib/
 │   │   ├── domain/                  ReportPeriod and its date maths,
 │   │   │                            ReportData, comparison types
 │   │   ├── data/
-│   │   │   └── mock_report_repository.dart   derives reports from
-│   │   │                            recorded transactions
+│   │   │   ├── api_report_repository.dart    the analysis, from the server;
+│   │   │   │                            labels made here, figures not
+│   │   │   └── mock_report_repository.dart   derives reports on the device
 │   │   └── presentation/            overview, annual report, comparison
 │   ├── budgets/
 │   │   ├── domain/                  Budget, BudgetKind, BudgetStatus and its
@@ -312,7 +340,7 @@ and no ordering of six hues clears the floor. A breakdown with more parts uses
 
 ```bash
 flutter analyze                      # 0 issues
-flutter test                         # 1011 tests
+flutter test                         # 1139 tests
 flutter test --update-goldens test/golden   # regenerate the review screenshots
 ```
 
@@ -333,6 +361,13 @@ flutter test --update-goldens test/golden   # regenerate the review screenshots
 | `test/auth/google_auth_repository_test.dart` | Every SDK outcome mapped to a screen state, the token written and cleared, and sign-out surviving both halves failing |
 | `test/auth/provider_wiring_test.dart` | That configuration chooses the repository, and the launch refresh |
 | `test/auth/boundary_test.dart` | That the SDK and the keystore stay behind their own files, and the manifest keeps its permission and backup rules |
+| `test/api/api_config_test.dart` | Whether there is a server, and what the credential may be sent over |
+| `test/api/api_client_test.dart` | URLs, headers, and every status code turned into a sentence |
+| `test/api/api_transaction_repository_test.dart` | The wire format both ways: amounts, currencies, filters, paging, idempotency |
+| `test/api/live_transactions_test.dart` | The whole screen over a fake socket — list, search, paging, failures, writing |
+| `test/api/api_report_repository_test.dart` | The reporting contract: windows, totals, shares, trend labels, comparisons |
+| `test/api/api_dashboard_repository_test.dart` | One request per screen, and the two cards that are still local |
+| `test/api/live_analytics_test.dart` | The dashboard and reports screens over a fake socket |
 
 | `test/dashboard/mock_dashboard_repository_test.dart` | That the mock's figures add up — net, remaining, every ratio |
 | `test/dashboard/greeting_test.dart` | The three time-of-day boundaries |
@@ -393,6 +428,28 @@ review rather than as a cross-platform CI gate.
 - **No localisation yet.** Strings are inline English. Swahili labels are typically longer
   than English, which is why status labels and card rows are built to shrink.
 - **Charts are static.** No tooltips, selection or animation — Phase 02 is visual foundations.
+- **Transactions are real, and a build without a server says they are not.**
+  `ApiTransactionRepository` reads the Django API; a build with no `API_BASE_URL` uses
+  `MockTransactionRepository` instead and the transactions screen carries a line saying the
+  records are invented. The dashboard, reports and budgets read whichever one is active, so
+  they always agree with the Activity tab.
+- **Budgets, goals and the assistant still compute on the device.** Their mock
+  repositories read *real* transactions, which keeps every figure consistent, but the
+  arithmetic is still in Dart rather than on the server. Each has a phase that moves it,
+  and `test/transactions/architecture_test.dart` keeps the exemption list honest in the
+  meantime. On a connected build the two dashboard cards that show them carry a line
+  saying they are kept on the phone — real spending beside a limit stored locally looks
+  exactly like a real budget otherwise.
+- **The dashboard and reports ask the server for one window at a time.** Which period,
+  and what day it is on the device, go with every request; the server decides where the
+  window's edges fall and says what it decided, so the two sides cannot disagree about
+  what November was. A trend column with no records comes back null rather than zero,
+  and the charts draw it as a break.
+- **Paging is the repository's business, not the screen's.** The API repository asks for
+  fifty rows and the list fetches the next page when the user reaches the bottom; the mock
+  returns everything at once and reports no next page, so the same screen works over both.
+  A page that fails leaves the rows on screen and offers a retry — blanking a list because
+  the *next* page failed would be worse than the failure.
 - **Sign-in is real, and a build without credentials says it is not.** `GoogleAuthRepository`
   drives the `google_sign_in` plugin, keeps the ID token in the Android keystore and refreshes
   it at every launch. A build with no `GOOGLE_SERVER_CLIENT_ID` uses `MockAuthRepository`
@@ -518,6 +575,10 @@ And one thing that is deliberately not in there, in `flutter_secure_storage` beh
 | What | Where | Notes |
 |---|---|---|
 | Google ID token | `auth.google.idToken` | The Android keystore, not the preferences file. Refreshed at launch, deleted on sign-out, and excluded from Android backup and device transfer |
+
+And one thing that stops being local the moment there is a server: **transactions**. With
+`API_BASE_URL` set they live in the backend's SQLite database and `transactions.all` is not
+written at all. Without it they stay in preferences exactly as before.
 
 Three things are worth knowing.
 

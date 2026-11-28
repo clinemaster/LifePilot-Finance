@@ -1,7 +1,9 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../../core/api/api_client.dart';
 import '../../../../core/time/clock.dart';
 import '../../../transactions/presentation/providers/transaction_providers.dart';
+import '../../data/api_report_repository.dart';
 import '../../data/mock_report_repository.dart';
 import '../../domain/report_data.dart';
 import '../../domain/report_period.dart';
@@ -12,12 +14,25 @@ import '../../domain/report_repository.dart';
 /// Built on the transaction repository rather than beside it, so the
 /// reports and the transaction list can never disagree about what was
 /// recorded. Phase 13 overrides this with an API-backed implementation.
-final reportRepositoryProvider = Provider<ReportRepository>(
-  (ref) => MockReportRepository(
+/// Where reports come from.
+///
+/// With a server configured, the analysis happens there: one request per
+/// report, and the totals, shares and averages arrive computed. Without
+/// one, the mock does the same analysis on the device over whatever
+/// transactions it has — which keeps every screen consistent, and is why
+/// the swap is one line here rather than a change to any screen.
+final reportRepositoryProvider = Provider<ReportRepository>((ref) {
+  final client = ref.watch(apiClientProvider);
+
+  if (client != null) {
+    return ApiReportRepository(client: client, now: ref.watch(clockProvider));
+  }
+
+  return MockReportRepository(
     transactions: ref.watch(transactionRepositoryProvider),
     now: ref.watch(clockProvider),
-  ),
-);
+  );
+});
 
 /// The window the report screen is showing.
 class ReportPeriodController extends Notifier<ReportPeriod> {

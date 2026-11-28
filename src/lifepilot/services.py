@@ -1,0 +1,753 @@
+"""Orchestration shared by the interfaces.
+
+The layer the architecture document asks for: everything an interface needs
+to *do* with a transaction, above the storage and reporting layers and below
+HTTP. The API calls it; the CLI could. It holds no SQL of its own and no new
+financial rules — the arithmetic stays in `reports`, the SQL stays in `db` —
+only the steps that any interface would otherwise have to repeat, and the
+semantic validation that no interface should be free to skip.
+
+Framework-free, like everything below the interface layer (architecture
+Rule 3): no Django import reaches this file, and nothing here knows that
+HTTP exists. Failures are raised as [InvalidTransaction] and translated into
+status codes at the edge.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import uuid
+from dataclasses import dataclass
+from datetime import date as Date
+
+from . import categories, currencies, db, periods, reports
+from .filters import CurrencyTotals, TransactionQuery
+from .models import Transaction, parse_date
+
+
+class InvalidTransaction(ValueError):
+    """Input that cannot become a transaction.
+
+    Carries the offending field so the interface can attach the message to
+    the control the user typed into, rather than showing a form-level error
+    that leaves them hunting for which line is wrong.
+    """
+
+    def __init__(self, field: str, message: str) -> None:
+        super().__init__(message)
+        self.field = field
+        self.message = message
+
+
+@dataclass(frozen=True, slots=True)
+class TransactionPage:
+    """One page of transactions, and the figures that describe the whole set."""
+
+    rows: list[Transaction]
+
+    #: How many rows match the filter, across every page.
+    match_count: int
+
+    #: How many rows exist with no filter at all. What lets a client tell
+    #: "you have recorded nothing yet" from "nothing matches that search" —
+    #: two states that need completely different words and different ways out.
+    total_count: int
+
+    #: One entry per currency present in the filtered set. Never summed
+    #: across currencies; see `reports.totals_by_currency`.
+    totals: list[CurrencyTotals]
+
+    #: Where the next page starts, or None when this is the last one.
+    next_offset: int | None
+
+
+def kind_of(tx: Transaction) -> str:
+    """Which side of the ledger a stored row is on.
+
+    The sign is the type. Storing a separate type column would create a
+    second source of truth that could contradict the amount, and the
+    contradiction would be invisible until a total came out wrong.
+    """
+    return categories.EXPENSE if tx.amount_cents < 0 else categories.INCOME
+
+
+# --- reading --------------------------------------------------------------
+
+
+def list_page(
+    conn,
+    query: TransactionQuery | None = None,
+    *,
+    limit: int = 50,
+    offset: int = 0,
+    order: str = db.DEFAULT_ORDERING,
+) -> TransactionPage:
+    """A page of matching rows, with the totals for *all* of them.
+
+    The totals cover the whole filtered set rather than the page, because
+    they answer "what does this search add up to" and a figure that changed
+    as the user scrolled would be worse than no figure.
+    """
+    query = query or TransactionQuery()
+
+    rows = db.query_transactions(conn, query, limit=limit, offset=offset, order=order)
+    match_count = db.count_transactions(conn, query)
+    total_count = db.count_transactions(conn)
+    totals = reports.totals_by_currency(conn, query)
+
+    consumed = offset + len(rows)
+    return TransactionPage(
+        rows=rows,
+        match_count=match_count,
+        total_count=total_count,
+        totals=totals,
+        next_offset=consumed if consumed < match_count else None,
+    )
+
+
+# --- writing --------------------------------------------------------------
+
+
+def create_transaction(
+    conn,
+    *,
+    kind: str,
+    amount_minor: int,
+    date: Date | str,
+    currency: str | None = None,
+    category: str | None = None,
+    description: str = "",
+    notes: str = "",
+    account: str = "default",
+    idempotency_key: str | None = None,
+) -> tuple[Transaction, bool]:
+    """Record one transaction. Returns it, and whether it was newly created.
+
+    `amount_minor` is the magnitude the user typed — always positive — and
+    `kind` decides the sign. Taking the sign from an explicit choice rather
+    than from the number means a form cannot produce a negative income by
+    letting someone type a minus, and there is exactly one line in the
+    system that knows which way round it goes.
+
+    `idempotency_key`, if given, makes a retried request return the record
+    the first attempt created instead of creating a second one. Without it,
+    two identical entries are two entries — a second identical coffee on the
+    same day is a real coffee, not a duplicate.
+    """
+    kind = _valid_kind(kind)
+    when = _valid_date(date)
+    code = _valid_currency(currency)
+    amount = _valid_amount(amount_minor)
+    filed_under = _valid_category(category, kind)
+
+    tx = Transaction(
+        date=when,
+        description=description.strip(),
+        amount_cents=amount if kind == categories.INCOME else -amount,
+        account=account or "default",
+        category=filed_under,
+        notes=notes.strip(),
+        currency=code,
+    )
+
+    # A client write never uses the content fingerprint. That hash exists so
+    # that re-importing a CSV skips rows already imported; applied here it
+    # would refuse the second of two identical coffees bought on the same
+    # day, which is a real second coffee. So the key decides: one supplied
+    # by the client makes a retry idempotent, and one generated here makes
+    # the write unique when the client did not ask for that protection.
+    fingerprint = _fingerprint_for(idempotency_key or f"generated:{uuid.uuid4()}")
+    new_id = db.add_transaction(conn, tx, fingerprint=fingerprint)
+
+    if new_id is None:
+        # Only reachable with a client key: this is the retry it is for.
+        existing = db.get_by_fingerprint(conn, fingerprint)
+        if existing is not None:
+            return existing, False
+        raise InvalidTransaction("non_field_errors", "The transaction could not be stored.")
+
+    stored = db.get_transaction(conn, new_id)
+    assert stored is not None  # just inserted, inside the same connection
+    return stored, True
+
+
+def replace_transaction(
+    conn,
+    tx_id: int,
+    *,
+    kind: str | None = None,
+    amount_minor: int | None = None,
+    date: Date | str | None = None,
+    currency: str | None = None,
+    category: str | None = None,
+    description: str | None = None,
+    notes: str | None = None,
+    account: str | None = None,
+) -> Transaction | None:
+    """Apply a partial edit. Returns the stored row, or None if it is gone.
+
+    Every argument left as None means "leave this as it is", so a client can
+    send only what the user changed. The fields interact — changing the kind
+    without the category can leave an expense filed under "Salary" — so the
+    result is validated as a whole rather than field by field.
+    """
+    current = db.get_transaction(conn, tx_id)
+    if current is None:
+        return None
+
+    next_kind = _valid_kind(kind) if kind is not None else kind_of(current)
+    next_amount = (
+        _valid_amount(amount_minor)
+        if amount_minor is not None
+        else abs(current.amount_cents)
+    )
+    next_date = _valid_date(date) if date is not None else current.date
+    next_currency = _valid_currency(currency) if currency is not None else (
+        current.currency or currencies.DEFAULT_CURRENCY
+    )
+
+    # A kind change moves the category to the other side of the ledger,
+    # where the old id may not exist. Asking for it explicitly is better
+    # than silently filing income under "Groceries".
+    requested_category = category if category is not None else current.category
+    next_category = _valid_category(requested_category, next_kind)
+
+    edited = Transaction(
+        id=tx_id,
+        date=next_date,
+        description=(
+            description.strip() if description is not None else current.description
+        ),
+        amount_cents=next_amount if next_kind == categories.INCOME else -next_amount,
+        account=account or current.account,
+        category=next_category,
+        notes=notes.strip() if notes is not None else current.notes,
+        currency=next_currency,
+    )
+
+    if not db.update_transaction(conn, tx_id, edited):
+        return None
+    return db.get_transaction(conn, tx_id)
+
+
+def delete_transaction(conn, tx_id: int) -> bool:
+    return db.delete_transaction(conn, tx_id)
+
+
+# --- validation -----------------------------------------------------------
+
+
+def _valid_kind(kind: str | None) -> str:
+    if kind in (categories.INCOME, categories.EXPENSE):
+        return kind
+    raise InvalidTransaction("type", 'Type must be "income" or "expense".')
+
+
+def _valid_amount(amount_minor: int | None) -> int:
+    if amount_minor is None or isinstance(amount_minor, bool):
+        raise InvalidTransaction("amount_minor", "An amount is required.")
+    if not isinstance(amount_minor, int):
+        # Floats are refused rather than rounded. Money that arrives as
+        # 0.1 + 0.2 has already lost its last digit, and accepting it here
+        # would put that loss in the ledger.
+        raise InvalidTransaction(
+            "amount_minor", "Amount must be a whole number of minor units."
+        )
+    if amount_minor <= 0:
+        raise InvalidTransaction("amount_minor", "Amount must be greater than zero.")
+    return amount_minor
+
+
+def _valid_currency(code: str | None) -> str:
+    if code is None or code == "":
+        return currencies.DEFAULT_CURRENCY
+    if not currencies.is_supported(code):
+        raise InvalidTransaction("currency", f"Unsupported currency: {code}.")
+    return currencies.normalize(code)
+
+
+def _valid_category(category_id: str | None, kind: str) -> str:
+    found = categories.find(category_id, kind)
+    if found is None:
+        raise InvalidTransaction(
+            "category",
+            f"{category_id or 'A category'} is not a {kind} category.",
+        )
+    return found.id
+
+
+def _valid_date(value: Date | str) -> Date:
+    if isinstance(value, Date):
+        return value
+    try:
+        return parse_date(value)
+    except ValueError as error:
+        raise InvalidTransaction("date", str(error)) from None
+
+
+def _fingerprint_for(key: str) -> str:
+    """Turn a client's idempotency key into a storable fingerprint.
+
+    Hashed rather than stored raw so the column keeps one shape whatever the
+    client sends, and truncated to the same width the import fingerprints
+    use so the two can never be told apart by length.
+    """
+    return hashlib.sha256(f"client:{key}".encode("utf-8")).hexdigest()[:32]
+
+
+# --- analysis -------------------------------------------------------------
+#
+# Everything below produces figures, and every one of them is produced
+# here rather than on a client (architecture Rule 1). The shapes are
+# deliberately close to what the approved screens draw, but they carry
+# numbers and dates only: labels, month names and formatted amounts are
+# the client's business, because the client knows the language and the
+# locale and this layer does not.
+
+
+@dataclass(frozen=True, slots=True)
+class Totals:
+    """What one window adds up to, in one currency."""
+
+    currency: str
+    income: int = 0
+    expense: int = 0
+    count: int = 0
+
+    @property
+    def net(self) -> int:
+        """Income minus expenses.
+
+        A movement, not a balance. LifePilot records what the user tells
+        it and has no connection to any account, so it cannot know what
+        anyone holds — and a figure labelled "balance" would claim it did.
+        """
+        return self.income - self.expense
+
+
+@dataclass(frozen=True, slots=True)
+class Point:
+    """One column of a trend chart."""
+
+    start: Date
+    end: Date
+    totals: Totals | None
+    month_of_year: int | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class CategoryShare:
+    category: str
+    amount: int
+    share: float
+    count: int
+    rank: int
+
+
+@dataclass(frozen=True, slots=True)
+class Change:
+    """One figure, then and now."""
+
+    key: str
+    earlier: int
+    later: int
+
+    @property
+    def delta(self) -> int:
+        return self.later - self.earlier
+
+    @property
+    def percent(self) -> float | None:
+        """Relative change, or None where there is no honest one.
+
+        Division by a zero baseline is the obvious case: "up 100% from
+        nothing" is not a fact. The less obvious one is a baseline that
+        was negative — a month that ended down 40,000 followed by one that
+        ended up 10,000 is an improvement no percentage describes — so the
+        magnitude of the baseline is used, and the sign comes from the
+        delta.
+        """
+        if self.earlier == 0:
+            return None
+        return self.delta / abs(self.earlier)
+
+
+@dataclass(frozen=True, slots=True)
+class PeriodReport:
+    period: object
+    currency: str
+    currencies: list[str]
+    totals: Totals
+    previous: Totals | None
+    categories: list[CategoryShare]
+    points: list[Point]
+    metrics: dict
+    is_in_progress: bool
+
+
+@dataclass(frozen=True, slots=True)
+class AnnualReport:
+    year: int
+    currency: str
+    currencies: list[str]
+    totals: Totals
+    months: list[Totals | None]
+    categories: list[CategoryShare]
+    previous: Totals | None
+    metrics: dict
+    is_in_progress: bool
+
+
+@dataclass(frozen=True, slots=True)
+class Comparison:
+    earlier: object
+    later: object
+    currency: str
+    earlier_totals: Totals
+    later_totals: Totals
+    lines: list[Change]
+    categories: dict[str, Change]
+    earlier_is_complete: bool
+    later_is_complete: bool
+
+
+def _totals_for(conn, window, currency: str) -> Totals:
+    found = reports.summary(
+        conn,
+        start=window.start.isoformat(),
+        end=window.end.isoformat(),
+        currency=currency,
+    )
+    return Totals(
+        currency=currency,
+        income=found.income_cents,
+        expense=found.expense_cents,
+        count=found.count,
+    )
+
+
+def _categories_for(conn, window, currency: str) -> list[CategoryShare]:
+    ranked = reports.by_category(
+        conn,
+        start=window.start.isoformat(),
+        end=window.end.isoformat(),
+        currency=currency,
+    )
+    return [
+        CategoryShare(
+            category=entry.category,
+            amount=entry.total_cents,
+            share=entry.share,
+            count=entry.count,
+            rank=index + 1,
+        )
+        for index, entry in enumerate(ranked)
+    ]
+
+
+def working_currency(
+    conn, window, requested: str | None = None
+) -> tuple[str, list[str]]:
+    """Which currency a report is about, and what else is in the window.
+
+    A report has to be about one currency, because adding shillings to
+    dollars needs a rate nobody has supplied. When the client does not say
+    which, the one with the most records in the window wins — the account's
+    working currency, in every ordinary case — and the others are named so
+    the screen can say it is not showing them rather than quietly leaving
+    them out.
+    """
+    present = reports.currencies_present(
+        conn, start=window.start.isoformat(), end=window.end.isoformat()
+    )
+
+    if requested:
+        chosen = currencies.normalize(requested)
+    elif present:
+        chosen = present[0]
+    else:
+        chosen = currencies.DEFAULT_CURRENCY
+
+    return chosen, [code for code in present if code != chosen]
+
+
+def period_report(
+    conn,
+    window,
+    *,
+    currency: str | None = None,
+    today: Date,
+    with_previous: bool = True,
+) -> PeriodReport:
+    """Everything one report screen renders, for one window."""
+    chosen, others = working_currency(conn, window, currency)
+
+    totals = _totals_for(conn, window, chosen)
+    columns = periods.buckets(window, today=today)
+
+    series = reports.bucket_series(
+        conn,
+        [(b.start.isoformat(), b.end.isoformat()) for b in columns],
+        currency=chosen,
+    )
+
+    points = [
+        Point(
+            start=column.start,
+            end=column.end,
+            month_of_year=column.month_of_year,
+            # A bucket that has not happened is a gap whatever the query
+            # says, so the future is filtered here rather than relied on
+            # being empty — a transaction dated next week would otherwise
+            # make a future column look like a past one.
+            totals=(
+                Totals(
+                    currency=chosen,
+                    income=found.income_cents,
+                    expense=found.expense_cents,
+                    count=found.count,
+                )
+                if column.possible and found is not None
+                else None
+            ),
+        )
+        for column, found in zip(columns, series)
+    ]
+
+    ranked = _categories_for(conn, window, chosen)
+    earlier = (
+        _totals_for(conn, periods.previous(window), chosen) if with_previous else None
+    )
+
+    metrics = _metrics_for(window, totals, ranked)
+
+    # A year is summarised by its months, not by its days: "you spend
+    # about 275,000 a month" is a figure someone can act on, and "about
+    # 9,000 a day" is not. Costs one more query, on year reports only.
+    if window.kind == periods.YEAR:
+        metrics.update(
+            _monthly_averages(conn, window.start.year, chosen)
+        )
+
+    return PeriodReport(
+        period=window,
+        currency=chosen,
+        currencies=others,
+        totals=totals,
+        previous=earlier,
+        categories=ranked,
+        points=points,
+        metrics=metrics,
+        is_in_progress=window.is_in_progress(today),
+    )
+
+
+def _monthly_averages(conn, year: int, currency: str) -> dict:
+    """Mean income and spending per month, over the months with records.
+
+    Not over twelve. A year with three months of data has an average of
+    those three; dividing by twelve would report a quarter of the truth
+    and make every part-year look frugal.
+    """
+    recorded = [
+        month
+        for month in reports.month_series(conn, year, currency=currency)
+        if month is not None
+    ]
+
+    if not recorded:
+        return {
+            "months_with_records": 0,
+            "monthly_average_expense_minor": 0,
+            "monthly_average_income_minor": 0,
+        }
+
+    return {
+        "months_with_records": len(recorded),
+        "monthly_average_expense_minor": round(
+            sum(month.expense_cents for month in recorded) / len(recorded)
+        ),
+        "monthly_average_income_minor": round(
+            sum(month.income_cents for month in recorded) / len(recorded)
+        ),
+    }
+
+
+def _metrics_for(window, totals: Totals, ranked: list[CategoryShare]) -> dict:
+    """The secondary figures, computed rather than described.
+
+    Values only: how they are worded, and which of them a given screen
+    shows, is presentation. What matters here is that the division happens
+    on this side of the wire.
+    """
+    days = max(window.days, 1)
+
+    return {
+        "transaction_count": totals.count,
+        "daily_average_expense_minor": round(totals.expense / days),
+        "daily_average_income_minor": round(totals.income / days),
+        "largest_category": ranked[0].category if ranked else None,
+        "largest_category_share": ranked[0].share if ranked else None,
+    }
+
+
+def annual_report(
+    conn, year: int, *, currency: str | None = None, today: Date
+) -> AnnualReport:
+    """One calendar year, month by month.
+
+    Twelve entries, always, January to December. A month with no records
+    is None rather than a zero — the distinction between "spent nothing"
+    and "no records" is the whole reason the series is nullable — but it
+    is never *missing*, so a chart always has twelve slots to draw and
+    the months line up with their names.
+    """
+    window = periods.resolve(periods.YEAR, anchor=Date(year, 1, 1))
+    chosen, others = working_currency(conn, window, currency)
+
+    series = reports.month_series(conn, year, currency=chosen)
+    months = [
+        Totals(
+            currency=chosen,
+            income=found.income_cents,
+            expense=found.expense_cents,
+            count=found.count,
+        )
+        if found is not None
+        else None
+        for found in series
+    ]
+
+    totals = _totals_for(conn, window, chosen)
+    ranked = _categories_for(conn, window, chosen)
+    previous = _totals_for(conn, periods.previous(window), chosen)
+
+    recorded = [(index + 1, m) for index, m in enumerate(months) if m is not None]
+    with_spending = [(month, m) for month, m in recorded if m.expense > 0]
+    with_income = [(month, m) for month, m in recorded if m.income > 0]
+
+    metrics = {
+        "transaction_count": totals.count,
+        "months_with_records": len(recorded),
+        # Averaged over the months that have records, not over twelve: a
+        # year with three months of data has an average of those three,
+        # and dividing by twelve would report a quarter of the truth.
+        "monthly_average_expense_minor": (
+            round(sum(m.expense for _, m in recorded) / len(recorded))
+            if recorded
+            else 0
+        ),
+        "monthly_average_income_minor": (
+            round(sum(m.income for _, m in recorded) / len(recorded))
+            if recorded
+            else 0
+        ),
+        "highest_expense_month": (
+            max(with_spending, key=lambda pair: pair[1].expense)[0]
+            if with_spending
+            else None
+        ),
+        "highest_expense_month_minor": (
+            max(m.expense for _, m in with_spending) if with_spending else None
+        ),
+        "highest_income_month": (
+            max(with_income, key=lambda pair: pair[1].income)[0]
+            if with_income
+            else None
+        ),
+        "highest_income_month_minor": (
+            max(m.income for _, m in with_income) if with_income else None
+        ),
+        "largest_category": ranked[0].category if ranked else None,
+        "largest_category_share": ranked[0].share if ranked else None,
+    }
+
+    return AnnualReport(
+        year=year,
+        currency=chosen,
+        currencies=others,
+        totals=totals,
+        months=months,
+        categories=ranked,
+        previous=previous,
+        metrics=metrics,
+        is_in_progress=window.is_in_progress(today),
+    )
+
+
+def compare(
+    conn,
+    earlier,
+    later,
+    *,
+    currency: str | None = None,
+    today: Date,
+) -> Comparison:
+    """Two windows, side by side, with the arithmetic already done.
+
+    Both windows are read in the same currency — the one the later window
+    is mostly in, unless the caller says otherwise — because comparing
+    shillings with dollars is not a comparison.
+    """
+    chosen, _ = working_currency(conn, later, currency)
+
+    earlier_totals = _totals_for(conn, earlier, chosen)
+    later_totals = _totals_for(conn, later, chosen)
+
+    lines = [
+        Change("income", earlier_totals.income, later_totals.income),
+        Change("expense", earlier_totals.expense, later_totals.expense),
+        Change("net", earlier_totals.net, later_totals.net),
+    ]
+
+    earlier_categories = {c.category: c for c in _categories_for(conn, earlier, chosen)}
+    later_categories = {c.category: c for c in _categories_for(conn, later, chosen)}
+
+    per_category = {
+        name: Change(
+            name,
+            earlier_categories[name].amount if name in earlier_categories else 0,
+            later_categories[name].amount if name in later_categories else 0,
+        )
+        for name in {*earlier_categories, *later_categories}
+    }
+
+    return Comparison(
+        earlier=earlier,
+        later=later,
+        currency=chosen,
+        earlier_totals=earlier_totals,
+        later_totals=later_totals,
+        lines=lines,
+        categories=per_category,
+        # A window is comparable once it has finished and has something in
+        # it. Measuring a complete year against four months of another
+        # produces a confident number that means nothing, so the client is
+        # told rather than left to work it out.
+        earlier_is_complete=earlier_totals.count > 0
+        and not earlier.is_in_progress(today),
+        later_is_complete=later_totals.count > 0 and not later.is_in_progress(today),
+    )
+
+
+def dashboard_summary(
+    conn, window, *, currency: str | None = None, today: Date, recent: int = 5
+) -> dict:
+    """The dashboard, in one answer.
+
+    One call rather than one per card: the screen shows a single period
+    and six parallel requests would be six chances to fail and six
+    spinners to coordinate.
+
+    The recent list ignores the period on purpose. "Recent activity" means
+    recent — a user switching to the year view is not asking to see
+    January again.
+    """
+    report = period_report(conn, window, currency=currency, today=today)
+
+    latest = db.query_transactions(conn, TransactionQuery(), limit=recent)
+
+    return {
+        "report": report,
+        "recent": latest,
+    }

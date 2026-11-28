@@ -115,8 +115,11 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                   },
                   onClearFilters: filterController.clearFilters,
                 ),
+                // messageFor, not the exception: the API client has
+                // already written a sentence for each failure, and an
+                // interpolated Dart exception is not one.
                 AsyncError(:final error) => ErrorState(
-                  message: 'We could not load your transactions. $error',
+                  message: messageFor(error),
                   onRetry: () => ref.invalidate(transactionListProvider),
                 ),
                 // Scrollable, because the placeholder stands in for a list
@@ -324,6 +327,11 @@ class _Listing extends ConsumerWidget {
 
     final today = ref.watch(clockProvider)();
     final groups = view.groups;
+    final paging = ref.watch(transactionLoadMoreProvider);
+
+    // One extra row at the bottom when there is more to fetch, or when the
+    // last attempt to fetch it failed and the user needs a way to retry.
+    final hasFooter = view.hasMore || paging.error != null;
 
     // Lazy, not a ListView with every child built up front. The history
     // runs to three years and a few hundred rows; laying all of them out
@@ -338,14 +346,42 @@ class _Listing extends ConsumerWidget {
         AppSpacing.screenH,
         AppSpacing.xxxl,
       ),
-      itemCount: 1 + groups.length * 2,
+      itemCount: 1 + groups.length * 2 + (hasFooter ? 1 : 0),
       itemBuilder: (context, index) {
+        if (hasFooter && index == groups.length * 2 + 1) {
+          return _ListFooter(
+            isLoading: paging.isLoading,
+            error: paging.error,
+            onLoad: () =>
+                ref.read(transactionListProvider.notifier).loadMore(),
+          );
+        }
+
         if (index == 0) {
           return Padding(
             padding: const EdgeInsets.only(bottom: AppSpacing.lg),
-            child: TransactionsSummaryStrip(
-              totals: view.totals,
-              isFiltered: !filter.isEmpty,
+            child: Column(
+              children: [
+                TransactionsSummaryStrip(
+                  totals: view.totals,
+                  isFiltered: !filter.isEmpty,
+                ),
+                if (view.otherCurrencies.isNotEmpty) ...[
+                  const SizedBox(height: AppSpacing.sm),
+                  _Caption(
+                    'Totals cover ${view.totals.net.currency.code}. '
+                    'Also here: ${view.otherCurrencies.join(', ')} — '
+                    'currencies are never added together.',
+                  ),
+                ],
+                if (!ref.watch(usingLiveTransactionsProvider)) ...[
+                  const SizedBox(height: AppSpacing.sm),
+                  const _Caption(
+                    'Demo data: these records are invented and are kept on '
+                    'this phone. Nothing here is your money.',
+                  ),
+                ],
+              ],
             ),
           );
         }
@@ -385,6 +421,117 @@ class _Listing extends ConsumerWidget {
           ),
         );
       },
+    );
+  }
+}
+
+/// A quiet line under the summary, for a fact the figures cannot carry.
+///
+/// Two of them exist, and both say something the user would otherwise
+/// have to guess: that a total covers one currency out of several, and
+/// that a build with no server behind it is showing invented records. The
+/// second disappears the moment the app is pointed at a real one.
+class _Caption extends StatelessWidget {
+  const _Caption(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final finance = context.finance;
+
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Icon(AppIcons.info, size: AppIconSize.sm, color: finance.textTertiary),
+        const SizedBox(width: AppSpacing.xs),
+        Expanded(
+          child: Text(
+            text,
+            style: AppTypography.caption.copyWith(color: finance.textTertiary),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// The bottom of the list: more on the way, or a way to ask again.
+///
+/// ## Why it fetches itself
+///
+/// Reaching the end of a list is the gesture that means "show me more" —
+/// a button to press as well would be a second way to say the same thing,
+/// and the one people would not find. So building this widget is what
+/// triggers the fetch, because it is only built when the user has
+/// scrolled far enough to see it.
+///
+/// It becomes a button only when something went wrong. An automatic retry
+/// of a failed request produces a loop that drains a battery and a data
+/// bundle on a connection that is already not working.
+class _ListFooter extends StatefulWidget {
+  const _ListFooter({
+    required this.isLoading,
+    required this.error,
+    required this.onLoad,
+  });
+
+  final bool isLoading;
+  final String? error;
+  final VoidCallback onLoad;
+
+  @override
+  State<_ListFooter> createState() => _ListFooterState();
+}
+
+class _ListFooterState extends State<_ListFooter> {
+  @override
+  void initState() {
+    super.initState();
+    if (widget.error == null && !widget.isLoading) {
+      // After the frame: this runs during a build, and a provider cannot
+      // be written to while one is in progress.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) widget.onLoad();
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final finance = context.finance;
+
+    if (widget.error != null) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: AppSpacing.lg),
+        child: Column(
+          children: [
+            Text(
+              widget.error!,
+              textAlign: TextAlign.center,
+              style: AppTypography.bodySmall.copyWith(
+                color: finance.textSecondary,
+              ),
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            AppButton.outlined(
+              label: 'Try again',
+              size: AppButtonSize.small,
+              onPressed: widget.onLoad,
+            ),
+          ],
+        ),
+      );
+    }
+
+    return const Padding(
+      padding: EdgeInsets.symmetric(vertical: AppSpacing.xl),
+      child: Center(
+        child: SizedBox.square(
+          dimension: AppIconSize.lg,
+          child: CircularProgressIndicator(strokeWidth: 2),
+        ),
+      ),
     );
   }
 }

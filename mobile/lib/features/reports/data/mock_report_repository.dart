@@ -127,10 +127,10 @@ class MockReportRepository implements ReportRepository {
   // ------------------------------------------------------------- reading
 
   Future<List<Transaction>> _inRange(DateTime from, DateTime to) async {
-    final view = await transactions.list(
-      TransactionFilter(from: from, to: to),
-    );
-    return [for (final group in view.groups) ...group.transactions];
+    // `all`, not `list`: a report totals a period, and the first page of
+    // a period is not a period. Against a paged repository `list` would
+    // quietly return fifty rows and every figure here would be wrong.
+    return transactions.allMatching(TransactionFilter(from: from, to: to));
   }
 
   // --------------------------------------------------------- the analysis

@@ -5,15 +5,31 @@ import '../../../../core/design_system/design_system.dart';
 import '../../../../core/router/routes.dart';
 import '../../domain/dashboard_data.dart';
 
+/// What a card says when its figures live on the phone and the ones
+/// above it do not.
+const String kLocalPlansNote =
+    'Kept on this phone, not in your account yet.';
+
 /// Progress toward what the user is saving for.
 ///
 /// Two goals at most. A dashboard that lists every goal becomes the Goals
 /// screen with worse layout; two is enough to remind someone what they are
 /// working toward, which is the behaviour this card is trying to support.
 class SavingsOverviewSection extends StatelessWidget {
-  const SavingsOverviewSection({required this.savings, super.key});
+  const SavingsOverviewSection({
+    required this.savings,
+    this.isLocalOnly = false,
+    super.key,
+  });
 
   final SavingsOverview? savings;
+
+  /// True when the transactions above are real and these goals are not.
+  ///
+  /// Savings have no backend yet, so on a connected account this card is
+  /// the one thing on the screen that is still only on the phone. Saying
+  /// so is the difference between a placeholder and a quiet fiction.
+  final bool isLocalOnly;
 
   @override
   Widget build(BuildContext context) {
@@ -25,6 +41,7 @@ class SavingsOverviewSection extends StatelessWidget {
       children: [
         SectionHeader(
           title: 'Savings goals',
+          subtitle: isLocalOnly ? kLocalPlansNote : null,
           actionLabel: 'View all',
           onAction: () => context.go(Routes.goals),
           padding: EdgeInsets.zero,

@@ -2,9 +2,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../core/api/api_client.dart';
 import '../../../../core/design_system/design_system.dart';
 import '../../../../core/router/routes.dart';
 import '../../../../core/time/clock.dart';
+import '../../../onboarding/presentation/providers/onboarding_providers.dart';
 import '../../domain/date_labels.dart';
 import '../../domain/transaction.dart';
 import '../../domain/transaction_category.dart';
@@ -63,6 +65,10 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
   bool _showErrors = false;
   bool _isSaving = false;
 
+  /// Field errors the server sent back, keyed by its own field names.
+  /// Empty until a save is refused, and cleared by the next attempt.
+  Map<String, String> _serverErrors = const {};
+
   bool get _isEditing => widget.existing != null;
 
   @override
@@ -116,6 +122,16 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
     });
   }
 
+  /// The currency this account records in.
+  ///
+  /// One per account, chosen in Preferences, rather than a picker on every
+  /// entry: a person recording lunch does not want to confirm that they
+  /// are still being paid in shillings. The server stores a currency per
+  /// transaction regardless, so an account that starts recording in two
+  /// currencies does not need a migration — only a control.
+  Currency get _currency =>
+      ref.read(onboardingControllerProvider).draft?.currency ?? Currency.tzs;
+
   Future<void> _save() async {
     final today = ref.read(clockProvider)();
 
@@ -146,6 +162,9 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
       description: _descriptionController.text.trim(),
       date: _date,
       createdAt: existing?.createdAt ?? today,
+      // An edit keeps whatever the record was already in; changing it
+      // would silently reinterpret the amount.
+      currency: existing?.amount.currency ?? _currency,
     );
 
     try {
@@ -156,8 +175,14 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
       }
     } catch (error) {
       if (!mounted) return;
-      setState(() => _isSaving = false);
-      AppSnackbar.error(context, 'Could not save that. $error');
+      setState(() {
+        _isSaving = false;
+        // Whatever the server objected to, shown under the control it
+        // objected to. The form keeps everything the user typed: losing
+        // it because a request failed is the second insult.
+        _serverErrors = error is ApiRejected ? error.errors : const {};
+      });
+      AppSnackbar.error(context, messageFor(error));
       return;
     }
 
@@ -214,8 +239,12 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
                   AmountField(
                     label: 'Amount',
                     controller: _amountController,
+                    // The account's currency decides how many decimals
+                    // the keypad will accept: TZS has none, so a user
+                    // cannot type "12,500.50" and wonder where it went.
+                    currency: widget.existing?.amount.currency ?? _currency,
                     autofocus: !_isEditing,
-                    error: amountError,
+                    error: amountError ?? _serverErrors['amount_minor'],
                     helper: _type.isIncome
                         ? 'How much came in'
                         : 'How much went out',
@@ -229,7 +258,7 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
                   CategoryPicker(
                     type: _type,
                     selectedId: _categoryId,
-                    error: categoryError,
+                    error: categoryError ?? _serverErrors['category'],
                     onSelected: (category) => setState(() {
                       _categoryId = category.id;
                       _categoryLabel = category.label;

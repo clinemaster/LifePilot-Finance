@@ -6,6 +6,8 @@ import '../../../savings/presentation/providers/savings_providers.dart';
 import '../../../reports/presentation/providers/report_providers.dart';
 import '../../../transactions/presentation/providers/transaction_providers.dart';
 
+import '../../../../core/api/api_client.dart';
+import '../../data/api_dashboard_repository.dart';
 import '../../data/mock_dashboard_repository.dart';
 import '../../domain/dashboard_data.dart';
 import '../../domain/dashboard_period.dart';
@@ -19,8 +21,26 @@ export '../../../../core/time/clock.dart' show clockProvider;
 ///
 /// Phase 04 binds this to the mock. Phase 05 onwards overrides it with an
 /// API-backed repository and nothing above this line changes.
-final dashboardRepositoryProvider = Provider<DashboardRepository>(
-  (ref) => MockDashboardRepository(
+/// Where the dashboard's figures come from.
+///
+/// With a server configured, one request answers the whole screen and the
+/// money on it is real. The budget and savings previews are not — those
+/// features have no backend yet — so both repositories build them from
+/// the same on-device sources, and the sections that draw them say so
+/// when the figures beside them are live.
+final dashboardRepositoryProvider = Provider<DashboardRepository>((ref) {
+  final client = ref.watch(apiClientProvider);
+
+  if (client != null) {
+    return ApiDashboardRepository(
+      client: client,
+      now: ref.watch(clockProvider),
+      budgets: ref.watch(budgetRepositoryProvider),
+      savings: ref.watch(savingsRepositoryProvider),
+    );
+  }
+
+  return MockDashboardRepository(
     // Reads the report repository rather than authoring its own figures,
     // so the dashboard and the reports screen cannot disagree about the
     // same month.
@@ -29,9 +49,8 @@ final dashboardRepositoryProvider = Provider<DashboardRepository>(
     budgets: ref.watch(budgetRepositoryProvider),
     savings: ref.watch(savingsRepositoryProvider),
     now: ref.watch(clockProvider),
-  ),
-);
-
+  );
+});
 /// Whether the mock reports a populated account or an empty one.
 ///
 /// Exists so the empty dashboard — a required state — is reachable without

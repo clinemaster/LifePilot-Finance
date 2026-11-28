@@ -4,13 +4,16 @@ from __future__ import annotations
 
 import os
 import sqlite3
+from datetime import datetime, timezone
 from collections.abc import Iterable, Iterator
 from contextlib import contextmanager
 from pathlib import Path
 
+from . import currencies
+from .filters import TransactionQuery
 from .models import Budget, Rule, Transaction
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 DEFAULT_DB_PATH = Path("data") / "finance.db"
 
@@ -61,14 +64,87 @@ def connect(path: str | os.PathLike[str] | None = None) -> sqlite3.Connection:
     conn = sqlite3.connect(db_path)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
+
+    # Write-ahead logging lets the phone read while the browser or the CLI
+    # is writing, instead of one blocking the other; the busy timeout turns
+    # the brief contention that remains into a short wait rather than an
+    # error. Both are no-ops on an in-memory database, which has no file to
+    # journal.
+    if str(db_path) != ":memory:":
+        conn.execute("PRAGMA journal_mode = WAL")
+    conn.execute("PRAGMA busy_timeout = 5000")
+
     init_db(conn)
     return conn
 
 
 def init_db(conn: sqlite3.Connection) -> None:
+    """Create the schema if it is absent, then migrate it to current.
+
+    A brand-new database takes exactly the same path as an old one: SCHEMA
+    builds the version 1 shape, and the migrations below carry it forward.
+    One path means the upgrade is exercised every time a fresh database is
+    created, which is a far better test of it than any test could be.
+    """
     with conn:
         conn.executescript(SCHEMA)
-        conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
+    migrate(conn)
+
+
+def migrate(conn: sqlite3.Connection) -> int:
+    """Bring the schema up to [SCHEMA_VERSION]. Returns the version reached.
+
+    Keyed on `PRAGMA user_version`, which SQLite stores in the file header,
+    so the database says which migrations it has had rather than the
+    application guessing. A database at 0 — either brand new, or written
+    before versioning existed — is treated as version 1, because the SCHEMA
+    above has just guaranteed that shape.
+
+    Every migration here is additive: new columns with defaults, new
+    indexes, new tables. No DROP, no rename, no type change, no destructive
+    backfill (architecture Rule 4). A migration that cannot be written that
+    way needs a new table and a copy, not an exception to the rule.
+    """
+    version = conn.execute("PRAGMA user_version").fetchone()[0] or 1
+
+    while version < SCHEMA_VERSION:
+        step = MIGRATIONS[version + 1]
+        with conn:
+            step(conn)
+        version += 1
+        # Set outside the transaction above: PRAGMA user_version is not
+        # transactional, and writing it only after the step has committed
+        # means an interrupted migration is retried rather than skipped.
+        conn.execute(f"PRAGMA user_version = {version}")
+
+    return version
+
+
+def _to_v2(conn: sqlite3.Connection) -> None:
+    """Add currency and timestamps to transactions.
+
+    Currency, because an amount is uninterpretable without one once more
+    than one currency exists — see `currencies` for what the stored integer
+    means. Timestamps, because a client needs to show when a record was
+    made and an incremental sync will need to ask what changed since.
+
+    Existing rows are stamped with the legacy currency rather than the
+    default one. Those rows hold cents, and the default is TZS, which has no
+    subunit: defaulting them would silently multiply every historical amount
+    by a hundred.
+    """
+    conn.execute("ALTER TABLE transactions ADD COLUMN currency   TEXT NOT NULL DEFAULT ''")
+    conn.execute("ALTER TABLE transactions ADD COLUMN created_at TEXT NOT NULL DEFAULT ''")
+    conn.execute("ALTER TABLE transactions ADD COLUMN updated_at TEXT NOT NULL DEFAULT ''")
+    conn.execute(
+        "UPDATE transactions SET currency = ? WHERE currency = ''",
+        (currencies.legacy_currency(),),
+    )
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_tx_currency ON transactions(currency)")
+
+
+#: version reached -> how to reach it
+MIGRATIONS = {2: _to_v2}
 
 
 @contextmanager
@@ -83,13 +159,38 @@ def session(path: str | os.PathLike[str] | None = None) -> Iterator[sqlite3.Conn
 # --- transactions ---------------------------------------------------------
 
 
-def add_transaction(conn: sqlite3.Connection, tx: Transaction) -> int | None:
-    """Insert one transaction. Returns its id, or None if it was a duplicate."""
+def utc_now() -> str:
+    """The timestamp written into created_at / updated_at."""
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+def add_transaction(
+    conn: sqlite3.Connection,
+    tx: Transaction,
+    *,
+    fingerprint: str | None = None,
+    now: str | None = None,
+) -> int | None:
+    """Insert one transaction. Returns its id, or None if it was a duplicate.
+
+    `fingerprint` overrides the content hash the record computes for itself.
+    The import path wants that hash — re-importing the same CSV row twice
+    should be a no-op. A client writing a deliberate entry wants the
+    opposite: two identical coffees on the same day are two coffees, not a
+    duplicate. It passes its own idempotency key instead, which makes a
+    retried request a no-op while leaving genuine repeats alone.
+
+    A transaction that does not state a currency is stored in the legacy
+    one, because an amount with no currency has always meant cents here.
+    `LIFEPILOT_LEGACY_CURRENCY` sets which currency that is.
+    """
+    stamp = now or utc_now()
     with conn:
         cur = conn.execute(
             """INSERT OR IGNORE INTO transactions
-                   (date, description, amount_cents, account, category, notes, fingerprint)
-               VALUES (?, ?, ?, ?, ?, ?, ?)""",
+                   (date, description, amount_cents, account, category, notes,
+                    fingerprint, currency, created_at, updated_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
             (
                 tx.date.isoformat(),
                 tx.description,
@@ -97,7 +198,10 @@ def add_transaction(conn: sqlite3.Connection, tx: Transaction) -> int | None:
                 tx.account,
                 tx.category,
                 tx.notes,
-                tx.fingerprint(),
+                fingerprint or tx.fingerprint(),
+                tx.currency or currencies.legacy_currency(),
+                tx.created_at or stamp,
+                tx.updated_at or stamp,
             ),
         )
     return cur.lastrowid if cur.rowcount else None
@@ -159,6 +263,121 @@ def delete_transaction(conn: sqlite3.Connection, tx_id: int) -> bool:
     with conn:
         cur = conn.execute("DELETE FROM transactions WHERE id = ?", (tx_id,))
     return cur.rowcount > 0
+
+
+def get_transaction(conn: sqlite3.Connection, tx_id: int) -> Transaction | None:
+    row = conn.execute("SELECT * FROM transactions WHERE id = ?", (tx_id,)).fetchone()
+    return Transaction.from_row(row) if row else None
+
+
+def get_by_fingerprint(conn: sqlite3.Connection, fingerprint: str) -> Transaction | None:
+    """The row with this fingerprint, if any.
+
+    What makes a retried write idempotent rather than a duplicate: the
+    insert is ignored, and the caller returns the row that was already
+    there instead of reporting a failure the client cannot act on.
+    """
+    row = conn.execute(
+        "SELECT * FROM transactions WHERE fingerprint = ?", (fingerprint,)
+    ).fetchone()
+    return Transaction.from_row(row) if row else None
+
+
+def update_transaction(
+    conn: sqlite3.Connection,
+    tx_id: int,
+    tx: Transaction,
+    *,
+    now: str | None = None,
+) -> bool:
+    """Replace the mutable fields of one row. Returns False if it is gone.
+
+    The fingerprint is deliberately not recomputed. It identifies where a
+    row came from — an imported CSV line, or one client write — and that
+    does not change because someone corrected a typo in the description.
+    Recomputing it would also risk colliding with another row's, turning an
+    edit into a constraint violation the user cannot do anything about.
+    """
+    with conn:
+        cur = conn.execute(
+            """UPDATE transactions
+                  SET date = ?, description = ?, amount_cents = ?, account = ?,
+                      category = ?, notes = ?, currency = ?, updated_at = ?
+                WHERE id = ?""",
+            (
+                tx.date.isoformat(),
+                tx.description,
+                tx.amount_cents,
+                tx.account,
+                tx.category,
+                tx.notes,
+                tx.currency or currencies.legacy_currency(),
+                now or utc_now(),
+                tx_id,
+            ),
+        )
+    return cur.rowcount > 0
+
+
+# --- filtered reads (the API's list endpoint) -----------------------------
+#
+# Separate from list_transactions rather than bolted onto it: that function
+# is the CLI's and the dashboard's, its behaviour is pinned by the existing
+# tests, and widening its search semantics under them would be a change
+# nobody asked for. These take a TransactionQuery instead, which the
+# reporting layer also uses, so a page of rows and the totals printed above
+# it are always selected by the same clause.
+
+
+#: The orderings a caller may ask for, and the SQL each becomes.
+#:
+#: A whitelist rather than a sanitised column name: ORDER BY is one of the
+#: two places an injection gets in, parameters cannot be bound there, and a
+#: fixed map is both safer and clearer than escaping. Every entry breaks
+#: ties on id so paging never shows the same row twice or skips one.
+ORDERINGS = {
+    "date": "date ASC, id ASC",
+    "-date": "date DESC, id DESC",
+    "amount": "amount_cents ASC, id ASC",
+    "-amount": "amount_cents DESC, id DESC",
+    "created_at": "created_at ASC, id ASC",
+    "-created_at": "created_at DESC, id DESC",
+}
+
+DEFAULT_ORDERING = "-date"
+
+
+def query_transactions(
+    conn: sqlite3.Connection,
+    query: TransactionQuery,
+    *,
+    limit: int | None = None,
+    offset: int = 0,
+    order: str = DEFAULT_ORDERING,
+) -> list[Transaction]:
+    clause, params = query.where()
+    order_by = ORDERINGS.get(order, ORDERINGS[DEFAULT_ORDERING])
+    sql = f"SELECT * FROM transactions WHERE 1=1{clause} ORDER BY {order_by}"
+
+    if limit is not None:
+        sql += " LIMIT ? OFFSET ?"
+        params = [*params, limit, offset]
+    elif offset:
+        # SQLite will not take OFFSET without LIMIT; -1 means "no limit".
+        sql += " LIMIT -1 OFFSET ?"
+        params = [*params, offset]
+
+    return [Transaction.from_row(r) for r in conn.execute(sql, params).fetchall()]
+
+
+def count_transactions(
+    conn: sqlite3.Connection, query: TransactionQuery | None = None
+) -> int:
+    clause, params = (query or TransactionQuery()).where()
+    row = conn.execute(
+        f"SELECT COUNT(*) AS n FROM transactions WHERE 1=1{clause}", params
+    ).fetchone()
+    return row["n"]
 
 
 # --- rules ----------------------------------------------------------------

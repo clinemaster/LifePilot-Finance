@@ -12,6 +12,8 @@ import sqlite3
 from dataclasses import dataclass
 from datetime import date as Date
 
+from .filters import CurrencyTotals, TransactionQuery
+
 
 def month_bounds(month: str) -> tuple[str, str]:
     """Inclusive ISO date bounds for a 'YYYY-MM' month key."""
@@ -88,11 +90,26 @@ def _range_clause(start: str | None, end: str | None) -> tuple[str, list[object]
     return sql, params
 
 
+def _currency_clause(currency: str | None) -> tuple[str, list[object]]:
+    """Narrow a report to one currency.
+
+    Optional, and absent by default, so every existing caller keeps the
+    behaviour it was written and tested against. A report that spans two
+    currencies and adds them together is wrong — there is no rate — so
+    anything with more than one currency in it asks per currency and
+    presents the answers separately.
+    """
+    if not currency:
+        return "", []
+    return " AND currency = ?", [currency]
+
+
 def summary(
     conn: sqlite3.Connection,
     *,
     start: str | None = None,
     end: str | None = None,
+    currency: str | None = None,
     exclude_categories: tuple[str, ...] = ("transfers",),
 ) -> Summary:
     """Income, expenses and count over a date range.
@@ -101,6 +118,9 @@ def summary(
     not income or spending, and counting it double-skews every total.
     """
     clause, params = _range_clause(start, end)
+    currency_sql, currency_params = _currency_clause(currency)
+    clause += currency_sql
+    params.extend(currency_params)
     if exclude_categories:
         placeholders = ",".join("?" for _ in exclude_categories)
         clause += f" AND category NOT IN ({placeholders})"
@@ -122,11 +142,15 @@ def by_category(
     *,
     start: str | None = None,
     end: str | None = None,
+    currency: str | None = None,
     expenses_only: bool = True,
     exclude_categories: tuple[str, ...] = ("transfers",),
 ) -> list[CategoryTotal]:
     """Totals per category, largest first."""
     clause, params = _range_clause(start, end)
+    currency_sql, currency_params = _currency_clause(currency)
+    clause += currency_sql
+    params.extend(currency_params)
     if expenses_only:
         clause += " AND amount_cents < 0"
     if exclude_categories:
@@ -234,10 +258,15 @@ def current_year() -> int:
     return Date.today().year
 
 
-def available_years(conn: sqlite3.Connection) -> list[int]:
+def available_years(
+    conn: sqlite3.Connection, *, currency: str | None = None
+) -> list[int]:
     """Years that have transactions, newest first."""
+    clause, params = _currency_clause(currency)
     rows = conn.execute(
-        "SELECT DISTINCT substr(date, 1, 4) AS year FROM transactions ORDER BY year DESC"
+        "SELECT DISTINCT substr(date, 1, 4) AS year FROM transactions "
+        f"WHERE 1=1{clause} ORDER BY year DESC",
+        params,
     ).fetchall()
     return [int(row["year"]) for row in rows]
 
@@ -246,6 +275,7 @@ def month_series(
     conn: sqlite3.Connection,
     year: int,
     *,
+    currency: str | None = None,
     exclude_categories: tuple[str, ...] = ("transfers",),
 ) -> list[Summary | None]:
     """Twelve slots, January to December, for one calendar year.
@@ -257,9 +287,12 @@ def month_series(
     """
     start, end = year_bounds(year)
     clause, params = "", [start, end]
+    currency_sql, currency_params = _currency_clause(currency)
+    clause += currency_sql
+    params.extend(currency_params)
     if exclude_categories:
         placeholders = ",".join("?" for _ in exclude_categories)
-        clause = f" AND category NOT IN ({placeholders})"
+        clause += f" AND category NOT IN ({placeholders})"
         params.extend(exclude_categories)
 
     rows = conn.execute(
@@ -317,3 +350,142 @@ def month_average(series: list[Summary | None]) -> int:
     """Mean monthly spend across the months that have records."""
     spends = [s.expense_cents for s in series if s is not None]
     return round(sum(spends) / len(spends)) if spends else 0
+
+
+def totals_by_currency(
+    conn: sqlite3.Connection, query: TransactionQuery | None = None
+) -> list[CurrencyTotals]:
+    """What the filtered set adds up to, one entry per currency.
+
+    ## Why this is not `summary`
+
+    `summary` answers "how did this month go", and for that question money
+    moved between your own accounts is noise, so it drops transfers. This
+    answers "what is in the list I am looking at", and for that question
+    dropping anything is wrong: a strip that reads "spent 40,000" above
+    rows that visibly total 55,000 destroys trust in every other figure on
+    the screen. So this excludes nothing, and takes the same filter the
+    rows were selected with.
+
+    ## Why it is grouped
+
+    Shillings and dollars cannot be added without an exchange rate, and
+    inventing one here would make up a number. Each currency is totalled on
+    its own and the caller decides how to present several — which, at
+    launch, means one.
+    """
+    clause, params = (query or TransactionQuery()).where()
+
+    rows = conn.execute(
+        f"""SELECT
+                currency,
+                COALESCE(SUM(CASE WHEN amount_cents > 0 THEN amount_cents END), 0)  AS income,
+                COALESCE(SUM(CASE WHEN amount_cents < 0 THEN -amount_cents END), 0) AS expense,
+                COUNT(*)                                                            AS n
+            FROM transactions WHERE 1=1{clause}
+            GROUP BY currency
+            ORDER BY n DESC, currency ASC""",
+        params,
+    ).fetchall()
+
+    return [
+        CurrencyTotals(
+            currency=r["currency"],
+            income=r["income"],
+            expense=r["expense"],
+            count=r["n"],
+        )
+        for r in rows
+    ]
+
+
+def bucket_series(
+    conn: sqlite3.Connection,
+    windows: list[tuple[str, str]],
+    *,
+    currency: str | None = None,
+    exclude_categories: tuple[str, ...] = ("transfers",),
+) -> list[Summary | None]:
+    """One summary per window, in the order given, None where nothing fell.
+
+    `windows` is a list of inclusive `(start, end)` ISO date pairs — a
+    week's seven days, a month's six fifths, whatever the chart is drawing.
+    None rather than a zeroed Summary for an empty window, for the reason
+    `month_series` gives: a bucket with no records is a gap, and drawing it
+    as zero claims nothing was spent.
+
+    One query, not one per bucket. A six-bucket month would otherwise be
+    six round trips to answer a question the database can answer once, and
+    an annual chart would be twelve.
+    """
+    if not windows:
+        return []
+
+    clause, params = "", []
+    currency_sql, currency_params = _currency_clause(currency)
+    clause += currency_sql
+    params.extend(currency_params)
+    if exclude_categories:
+        placeholders = ",".join("?" for _ in exclude_categories)
+        clause += f" AND category NOT IN ({placeholders})"
+        params.extend(exclude_categories)
+
+    # The buckets are contiguous and ordered, so one scan over the whole
+    # span is enough; each row is placed by comparing its date with the
+    # bucket boundaries in Python, which is cheaper than a CASE expression
+    # with one branch per bucket.
+    span_start = min(start for start, _ in windows)
+    span_end = max(end for _, end in windows)
+
+    rows = conn.execute(
+        f"""SELECT date,
+                   COALESCE(SUM(CASE WHEN amount_cents > 0 THEN amount_cents END), 0)  AS income,
+                   COALESCE(SUM(CASE WHEN amount_cents < 0 THEN -amount_cents END), 0) AS expense,
+                   COUNT(*) AS n
+            FROM transactions
+            WHERE date BETWEEN ? AND ?{clause}
+            GROUP BY date
+            ORDER BY date""",
+        [span_start, span_end, *params],
+    ).fetchall()
+
+    series: list[Summary | None] = [None] * len(windows)
+    index = 0
+
+    for row in rows:
+        day = row["date"]
+        # Advance to the bucket this day belongs to. Both lists are
+        # ordered, so the walk is linear rather than a search per row.
+        while index < len(windows) and day > windows[index][1]:
+            index += 1
+        if index >= len(windows):
+            break
+        if day < windows[index][0]:
+            continue
+
+        current = series[index] or Summary()
+        series[index] = Summary(
+            income_cents=current.income_cents + row["income"],
+            expense_cents=current.expense_cents + row["expense"],
+            count=current.count + row["n"],
+        )
+
+    return series
+
+
+def currencies_present(
+    conn: sqlite3.Connection, *, start: str | None = None, end: str | None = None
+) -> list[str]:
+    """Which currencies appear in a window, most rows first.
+
+    What tells a report whether it can show one set of figures or has to
+    say that it is showing one currency out of several.
+    """
+    clause, params = _range_clause(start, end)
+    rows = conn.execute(
+        f"""SELECT currency, COUNT(*) AS n FROM transactions
+            WHERE 1=1{clause}
+            GROUP BY currency ORDER BY n DESC, currency ASC""",
+        params,
+    ).fetchall()
+    return [row["currency"] for row in rows if row["currency"]]

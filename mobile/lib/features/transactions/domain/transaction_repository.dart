@@ -10,8 +10,24 @@ import 'transaction_view.dart';
 /// far side of this boundary, which is where they belong and where Phase 13
 /// will put them on a server.
 abstract interface class TransactionRepository {
-  /// The list, narrowed by [filter].
-  Future<TransactionListView> list(TransactionFilter filter);
+  /// The list, narrowed by [filter], starting at [offset].
+  ///
+  /// Paging is the repository's business, not the screen's: how many rows
+  /// come back in one answer depends on where they come from, and the
+  /// in-memory mock has no reason to split anything. A repository that
+  /// does page says where the next one starts through
+  /// `TransactionListView.nextOffset`; one that does not leaves it null
+  /// and the caller asks for nothing more.
+  Future<TransactionListView> list(TransactionFilter filter, {int offset = 0});
+
+  /// Every matching transaction, however many pages that takes.
+  ///
+  /// For the callers that need the whole set rather than a screenful —
+  /// the reporting repositories, which total a month and cannot total
+  /// the first fifty rows of one. Separate from [list] because the two
+  /// want opposite things: a screen wants the first page quickly, and a
+  /// report wants all of them or none.
+  Future<List<Transaction>> allMatching(TransactionFilter filter);
 
   /// One transaction, or null if it is gone.
   Future<Transaction?> byId(String id);

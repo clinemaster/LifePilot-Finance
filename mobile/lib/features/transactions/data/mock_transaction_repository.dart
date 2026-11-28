@@ -75,8 +75,16 @@ class MockTransactionRepository implements TransactionRepository {
   /// Everything held, newest first. For tests and for the empty check.
   List<Transaction> get all => List.unmodifiable(_transactions);
 
+  /// Everything matching, in one answer.
+  ///
+  /// [offset] is accepted to satisfy the interface and ignored: there is
+  /// no server here and nothing to save by splitting an in-memory list,
+  /// so the view reports no next page and the caller stops after one.
   @override
-  Future<TransactionListView> list(TransactionFilter filter) async {
+  Future<TransactionListView> list(
+    TransactionFilter filter, {
+    int offset = 0,
+  }) async {
     await Future<void>.delayed(delay);
     return buildView(filter);
   }
@@ -96,6 +104,19 @@ class MockTransactionRepository implements TransactionRepository {
       matchCount: matches.length,
       totalCount: _transactions.length,
     );
+  }
+
+  /// Everything matching, as a flat list.
+  ///
+  /// Distinct from [all], which is the unfiltered contents and exists for
+  /// tests. This one is the interface method the reporting repositories
+  /// call when they need a whole period rather than a screenful.
+  @override
+  Future<List<Transaction>> allMatching(TransactionFilter filter) async {
+    await Future<void>.delayed(delay);
+    return [
+      for (final group in buildView(filter).groups) ...group.transactions,
+    ];
   }
 
   @override

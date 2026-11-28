@@ -1,7 +1,29 @@
 # Proposed System Architecture
 
-**Status:** proposal for review — **nothing in this document has been implemented**
-**Date:** 2026-11-25 · **Baseline commit:** `9437392`
+**Status:** partly implemented. Phases 02–13 are built; §2's interface layer now exists
+**Date:** 2026-11-25, amended 2026-11-28 · **Baseline commit:** `9437392`
+
+> ## Amendment, 2026-11-28 (Phase 13)
+>
+> Two decisions in this document were revisited when the API was actually built, and the
+> rest of it held. What changed:
+>
+> | Was | Is | Why |
+> |---|---|---|
+> | **FastAPI** in `src/lifepilot/api/` (§2, §10) | **Django REST Framework** in `backend/` | Chosen by the product owner. The framework is the only difference: DRF here has no ORM, no Django migrations, no user table and an empty `DATABASES` — it routes, authenticates, validates and serializes, and every read and write still goes through `services` → `db` → the one SQLite file. Rules 1–4 are unchanged and `backend/lifepilot_api/settings.py` explains the arrangement |
+> | **A static bearer token** as the only credential (§8) | **A verified Google ID token**, with the static token kept for scripts and off by default | Phase 12 gave the app real Google Sign-In, so the server can check an identity rather than a shared secret. Single-user is unchanged: the verified email must match the configured owner, which is why there is still no `user_id` (D4) |
+>
+> Still true, and now load-bearing: one financial engine in Python (Rule 1), integer minor
+> units across every boundary (Rule 2), a framework-free domain layer (Rule 3), and additive
+> versioned migrations (Rule 4 — the runner this document asked for exists, and schema v2
+> added `currency`, `created_at` and `updated_at`).
+>
+> One wrinkle Rule 2 did not anticipate: the integer is in the **currency's** minor units,
+> and TZS has none, so `12500` means TSh 12,500. `src/lifepilot/currencies.py` holds that
+> rule and the migration stamps pre-currency rows with a two-decimal currency so their cents
+> keep meaning cents. The CLI and the web dashboard still assume two decimals in their
+> renderer; `LIFEPILOT_DISPLAY_DIGITS` is the stopgap and `BACKEND_SETUP.md` says so.
+
 **Companion documents:** `PHASE_1_PROJECT_ASSESSMENT.md` (F1–F3),
 `EXISTING_DATABASE_ASSESSMENT.md` (D1–D10), `EXISTING_FEATURES_INVENTORY.md` (S1–S27)
 

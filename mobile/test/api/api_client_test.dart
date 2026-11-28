@@ -1,0 +1,228 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:lifepilot_finance/core/api/api_client.dart';
+import 'package:lifepilot_finance/core/config/api_config.dart';
+import 'package:lifepilot_finance/core/storage/credential_store.dart';
+import 'package:lifepilot_finance/features/onboarding/data/credential_vault.dart';
+
+import 'fake_backend.dart';
+
+void main() {
+  group('the request', () {
+    test('goes to the versioned path under the configured base', () async {
+      final backend = StubServer(baseUrl: 'https://ledger.example');
+      backend.answers({'ok': true});
+
+      await backend.apiClient().get('/transactions/');
+
+      expect(
+        backend.lastUri.toString(),
+        'https://ledger.example/api/v1/transactions/',
+      );
+    });
+
+    test('survives a base url with a trailing slash', () async {
+      final backend = StubServer(baseUrl: 'https://ledger.example/');
+      backend.answers({'ok': true});
+
+      await backend.apiClient().get('/transactions/');
+
+      expect(backend.lastUri.path, '/api/v1/transactions/');
+    });
+
+    test('carries the stored credential', () async {
+      final backend = StubServer();
+      backend.answers({'ok': true});
+
+      await backend.apiClient(token: 'id-token-9').get('/transactions/');
+
+      expect(
+        backend.lastRequest.headers['Authorization'],
+        'Bearer id-token-9',
+      );
+    });
+
+    test('sends no authorization header when there is no credential', () async {
+      // Rather than "Bearer null", which a server would try to verify.
+      final backend = StubServer();
+      backend.answers({'ok': true});
+
+      await backend.apiClient(token: '').get('/transactions/');
+
+      expect(backend.lastRequest.headers.containsKey('Authorization'), isFalse);
+    });
+
+    test('reads the credential fresh on every request', () async {
+      // It is refreshed in the background at launch, so a copy held in
+      // memory here would be the stale one by the time it mattered.
+      final store = InMemoryCredentialStore();
+      await store.write(CredentialVault.idTokenKey, 'first');
+
+      final backend = StubServer()..answers({'ok': true});
+
+      final client = ApiClient(
+        config: const ApiConfig(baseUrl: 'https://ledger.example'),
+        vault: CredentialVault(store),
+        client: backend.client,
+      );
+
+      await client.get('/transactions/');
+      await store.write(CredentialVault.idTokenKey, 'second');
+      await client.get('/transactions/');
+
+      expect(
+        backend.requests.map((r) => r.headers['Authorization']),
+        ['Bearer first', 'Bearer second'],
+      );
+    });
+
+    test('drops empty query parameters rather than sending blanks', () async {
+      final backend = StubServer();
+      backend.answers({'ok': true});
+
+      await backend.apiClient().get(
+        '/transactions/',
+        query: {'search': '', 'type': 'expense', 'category': null},
+      );
+
+      expect(backend.lastUri.queryParameters, {'type': 'expense'});
+    });
+
+    test('sends JSON with a content type on a write', () async {
+      final backend = StubServer();
+      backend.answers({'id': 1});
+
+      await backend.apiClient().post('/transactions/', {'amount_minor': 1200});
+
+      expect(backend.lastRequest.headers['Content-Type'], contains('application/json'));
+      expect(backend.lastBody, {'amount_minor': 1200});
+    });
+  });
+
+  group('what comes back', () {
+    test('a 200 is the decoded body', () async {
+      final backend = StubServer();
+      backend.answers({'count': 3});
+
+      expect(await backend.apiClient().get('/transactions/'), {'count': 3});
+    });
+
+    test('a 204 is nothing, not a failure', () async {
+      final backend = StubServer();
+      backend.answersNothing();
+
+      await expectLater(backend.apiClient().delete('/transactions/1/'), completes);
+    });
+
+    test('a 401 says the sign-in expired', () async {
+      final backend = StubServer();
+      backend.answers({'detail': 'Invalid or expired Google token.'}, status: 401);
+
+      await expectLater(
+        backend.apiClient().get('/transactions/'),
+        throwsA(isA<ApiUnauthorized>()),
+      );
+    });
+
+    test('a 403 is treated the same as a 401', () async {
+      // Both mean "your credential will not get you in", and the only
+      // thing the user can do about either is sign in again.
+      final backend = StubServer();
+      backend.answers({'detail': 'no'}, status: 403);
+
+      await expectLater(
+        backend.apiClient().get('/transactions/'),
+        throwsA(isA<ApiUnauthorized>()),
+      );
+    });
+
+    test('a 404 is its own case', () async {
+      final backend = StubServer();
+      backend.answers({'detail': 'Not found.'}, status: 404);
+
+      await expectLater(
+        backend.apiClient().get('/transactions/9/'),
+        throwsA(isA<ApiNotFound>()),
+      );
+    });
+
+    test('a 400 carries the field errors through', () async {
+      final backend = StubServer();
+      backend.answers({
+        'amount_minor': ['Amount must be greater than zero.'],
+        'category': ['salary is not a expense category.'],
+      }, status: 400);
+
+      try {
+        await backend.apiClient().post('/transactions/', {});
+        fail('should have thrown');
+      } on ApiRejected catch (rejection) {
+        expect(
+          rejection.forField('amount_minor'),
+          'Amount must be greater than zero.',
+        );
+        expect(rejection.forField('category'), contains('not a expense'));
+        // The headline is one of them rather than a generic sentence, so
+        // a snackbar says something specific.
+        expect(rejection.message, isNotEmpty);
+      }
+    });
+
+    test('a 500 says it is the server, not the user', () async {
+      final backend = StubServer();
+      backend.answers({'detail': 'Something went wrong on the server.'}, status: 500);
+
+      await expectLater(
+        backend.apiClient().get('/transactions/'),
+        throwsA(isA<ApiBroken>()),
+      );
+    });
+
+    test('an html error page does not become a crash', () async {
+      // A reverse proxy answering before the application does: the body
+      // is not JSON and never was.
+      final backend = StubServer();
+      backend.answersRaw('<html><body>502 Bad Gateway</body></html>', status: 502);
+
+      await expectLater(
+        backend.apiClient().get('/transactions/'),
+        throwsA(isA<ApiBroken>()),
+      );
+    });
+
+    test('a successful response that is not JSON is a failure, not data', () async {
+      final backend = StubServer();
+      backend.answersRaw('not json at all');
+
+      await expectLater(
+        backend.apiClient().get('/transactions/'),
+        throwsA(isA<ApiBroken>()),
+      );
+    });
+
+    test('an unreachable host reads as unreachable', () async {
+      final backend = StubServer();
+      backend.unreachable();
+
+      await expectLater(
+        backend.apiClient().get('/transactions/'),
+        throwsA(isA<ApiUnreachable>()),
+      );
+    });
+  });
+
+  group('the messages', () {
+    test('never contain a status code or a stack trace', () async {
+      final backend = StubServer();
+      backend.answers({'detail': 'nope'}, status: 500);
+
+      try {
+        await backend.apiClient().get('/transactions/');
+        fail('should have thrown');
+      } on ApiFailure catch (failure) {
+        expect(failure.message, isNot(contains('500')));
+        expect(failure.message, isNot(contains('Exception')));
+        expect(failure.message.endsWith('.'), isTrue);
+      }
+    });
+  });
+}

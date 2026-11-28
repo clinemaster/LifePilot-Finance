@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/design_system/design_system.dart';
+import '../../../transactions/presentation/providers/transaction_providers.dart';
 import '../../domain/dashboard_data.dart';
 import '../../domain/dashboard_period.dart';
 import '../providers/dashboard_providers.dart';
@@ -71,14 +72,14 @@ class DashboardScreen extends ConsumerWidget {
   }
 }
 
-class _Loaded extends StatelessWidget {
+class _Loaded extends ConsumerWidget {
   const _Loaded({required this.data, required this.period});
 
   final DashboardData data;
   final DashboardPeriod period;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -88,9 +89,18 @@ class _Loaded extends StatelessWidget {
         const SizedBox(height: AppSpacing.sectionGap),
         TrendChartSection(data: data, period: period),
         const SizedBox(height: AppSpacing.sectionGap),
-        BudgetOverviewSection(budget: data.budget),
+        BudgetOverviewSection(
+          budget: data.budget,
+          // Real spending beside a limit kept on the phone needs saying
+          // out loud; on a mock build everything on the screen is
+          // equally invented and the note would be noise.
+          isLocalOnly: ref.watch(usingLiveTransactionsProvider),
+        ),
         const SizedBox(height: AppSpacing.sectionGap),
-        SavingsOverviewSection(savings: data.savings),
+        SavingsOverviewSection(
+          savings: data.savings,
+          isLocalOnly: ref.watch(usingLiveTransactionsProvider),
+        ),
         const SizedBox(height: AppSpacing.sectionGap),
         RecentTransactionsSection(transactions: data.recentTransactions),
       ],

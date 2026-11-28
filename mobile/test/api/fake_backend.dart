@@ -1,0 +1,389 @@
+import 'dart:convert';
+
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:lifepilot_finance/core/api/api_client.dart';
+import 'package:lifepilot_finance/core/config/api_config.dart';
+import 'package:lifepilot_finance/core/storage/credential_store.dart';
+import 'package:lifepilot_finance/features/onboarding/data/credential_vault.dart';
+
+/// A server that answers whatever the test said, and records what it was
+/// asked.
+///
+/// `MockClient` comes with `package:http`, so the fake sits at the socket
+/// boundary: every request goes through the real `ApiClient` — real URL
+/// building, real headers, real status handling — and only the wire is
+/// simulated. A hand-written stub of `ApiClient` would pass whatever the
+/// repository did.
+///
+/// ## Why answers are keyed, not queued
+///
+/// The transactions screen is not the only thing that reads transactions:
+/// the dashboard and the reports repositories read the same repository, so
+/// a widget test booting the whole app makes requests from screens the test
+/// is not about. A queue would hand those the answers meant for the screen
+/// under test, and the failure would look like a bug in the app.
+///
+/// So a canned answer is matched on what was asked — the path, and for a
+/// list the offset — and can be returned any number of times. Where a test
+/// genuinely needs the second request to behave differently from the first,
+/// it says so explicitly with [breakConnection] and [recover].
+class FakeBackend {
+  FakeBackend({this.baseUrl = 'https://ledger.example'});
+
+  final String baseUrl;
+
+  /// Every request the app made, oldest first.
+  final List<http.Request> requests = [];
+
+  final Map<int, _Reply> _pages = {};
+  final List<_Reply> _writes = [];
+  final Map<String, _Reply> _analytics = {};
+  _Reply? _detail;
+
+  /// While true, every request fails the way an unreachable host does.
+  bool _unreachable = false;
+
+  http.Request get lastRequest => requests.last;
+
+  Uri get lastUri => lastRequest.url;
+
+  Map<String, Object?> get lastBody =>
+      jsonDecode(lastRequest.body) as Map<String, Object?>;
+
+  /// Every request to one of the analytics paths.
+  List<http.Request> requestsTo(String path) =>
+      requests.where((r) => r.url.path.contains(path)).toList();
+
+  List<http.Request> get listRequests => requests
+      .where((r) => r.method == 'GET' && r.url.path.endsWith('/transactions/'))
+      .toList();
+
+  http.Request get lastWrite => requests.lastWhere((r) => r.method != 'GET');
+
+  /// The body of the last write. Not [lastBody]: a save is followed by the
+  /// list refreshing, so the last request is a GET with no body at all.
+  Map<String, Object?> get lastWriteBody =>
+      jsonDecode(lastWrite.body) as Map<String, Object?>;
+
+  /// What `GET /transactions/?offset=<offset>` answers. Repeatable.
+  void page(Map<String, Object?> body, {int offset = 0}) =>
+      _pages[offset] = _Reply(body: jsonEncode(body));
+
+  /// What a list request answers instead of a page — an error, usually.
+  void listFails(Object body, {int status = 500}) =>
+      _pages[0] = _Reply(status: status, body: jsonEncode(body));
+
+  /// What the next write answers. Queued: a test that writes twice means
+  /// two different outcomes.
+  void write(Object body, {int status = 200}) =>
+      _writes.add(_Reply(status: status, body: jsonEncode(body)));
+
+  /// What `GET /transactions/{id}/` answers.
+  void detail(Object body, {int status = 200}) =>
+      _detail = _Reply(status: status, body: jsonEncode(body));
+
+  /// What one of the analytics paths answers. Keyed by the path's last
+  /// two segments — "dashboard/summary", "reports/annual" — so a test
+  /// says which endpoint it is describing and can describe several.
+  void endpoint(String path, Object body, {int status = 200}) =>
+      _analytics[path] = _Reply(status: status, body: jsonEncode(body));
+
+  /// Everything from here on fails as if the host were unreachable.
+  void breakConnection() => _unreachable = true;
+
+  /// And everything from here on works again.
+  void recover() => _unreachable = false;
+
+  /// Convenience for a test whose first request must fail.
+  static FakeBackend unreachable() => FakeBackend()..breakConnection();
+
+  http.Client get client => MockClient((request) async {
+    requests.add(request);
+
+    if (_unreachable) throw const SocketLikeException();
+
+    final reply = _replyFor(request);
+
+    return http.Response(
+      reply.body,
+      reply.status,
+      headers: {'content-type': 'application/json'},
+    );
+  });
+
+  _Reply _replyFor(http.Request request) {
+    final path = request.url.path;
+    final isCollection = path.endsWith('/transactions/');
+
+    if (request.method == 'DELETE') return const _Reply(status: 204, body: '');
+
+    if (request.method != 'GET') {
+      if (_writes.isEmpty) return const _Reply(status: 500, body: '{}');
+      return _writes.length > 1 ? _writes.removeAt(0) : _writes.first;
+    }
+
+    for (final entry in _analytics.entries) {
+      if (path.contains(entry.key)) return entry.value;
+    }
+
+    if (!isCollection) {
+      return _detail ?? const _Reply(status: 404, body: '{"detail":"Not found."}');
+    }
+
+    final offset = int.tryParse(request.url.queryParameters['offset'] ?? '0') ?? 0;
+    return _pages[offset] ?? _Reply(body: jsonEncode(wirePage(results: const [])));
+  }
+
+  ApiClient apiClient({
+    String token = 'id-token-1',
+    Duration timeout = const Duration(seconds: 15),
+  }) {
+    final store = InMemoryCredentialStore();
+    if (token.isNotEmpty) store.write(CredentialVault.idTokenKey, token);
+
+    return ApiClient(
+      config: ApiConfig(baseUrl: baseUrl),
+      vault: CredentialVault(store),
+      client: client,
+      timeout: timeout,
+    );
+  }
+}
+
+class _Reply {
+  const _Reply({this.status = 200, this.body = ''});
+
+  final int status;
+  final String body;
+}
+
+/// Stands in for the socket errors `dart:io` raises, which a widget test
+/// cannot produce for real.
+class SocketLikeException implements Exception {
+  const SocketLikeException();
+}
+
+/// One transaction as the server sends it.
+Map<String, Object?> wireTransaction({
+  int id = 1,
+  String type = 'expense',
+  int amountMinor = -12000,
+  String currency = 'TZS',
+  int currencyDigits = 0,
+  String category = 'food',
+  String categoryLabel = 'Food',
+  String description = 'Lunch at Mamboz',
+  String date = '2026-11-20',
+  String? createdAt,
+}) => {
+  'id': id,
+  'type': type,
+  'amount_minor': amountMinor,
+  'currency': currency,
+  'currency_digits': currencyDigits,
+  'category': category,
+  'category_label': categoryLabel,
+  'description': description,
+  'notes': '',
+  'account': 'default',
+  'date': date,
+  'created_at': createdAt ?? '${date}T09:00:00+00:00',
+  'updated_at': createdAt ?? '${date}T09:00:00+00:00',
+};
+
+/// One page as the server sends it.
+Map<String, Object?> wirePage({
+  List<Map<String, Object?>>? results,
+  int? count,
+  int? totalCount,
+  int? nextOffset,
+  List<Map<String, Object?>>? totals,
+}) {
+  final rows = results ?? [wireTransaction()];
+
+  return {
+    'count': count ?? rows.length,
+    'total_count': totalCount ?? count ?? rows.length,
+    'limit': 50,
+    'offset': 0,
+    'next_offset': nextOffset,
+    'totals': totals ??
+        (rows.isEmpty
+            ? const <Map<String, Object?>>[]
+            : [
+                {
+                  'currency': 'TZS',
+                  'currency_digits': 0,
+                  'income_minor': 0,
+                  'expense_minor': 12000,
+                  'net_minor': -12000,
+                  'count': rows.length,
+                },
+              ]),
+    'results': rows,
+  };
+}
+
+/// A server for the client's own tests: one canned answer, whatever is
+/// asked.
+///
+/// `FakeBackend` above knows what a transaction looks like, which is what
+/// the repository tests need and what the client tests would have to work
+/// around. This one knows nothing — a status, a body, and whether to fail
+/// at the socket — because the client's job is exactly to deal with those
+/// three things whatever the path.
+class StubServer {
+  StubServer({
+    this.status = 200,
+    this.body = '{}',
+    this.throws = false,
+    this.baseUrl = 'https://ledger.example',
+  });
+
+  int status;
+  String body;
+  bool throws;
+  final String baseUrl;
+
+  final List<http.Request> requests = [];
+
+  http.Request get lastRequest => requests.last;
+
+  Uri get lastUri => lastRequest.url;
+
+  Map<String, Object?> get lastBody =>
+      jsonDecode(lastRequest.body) as Map<String, Object?>;
+
+  void answers(Object json, {int status = 200}) {
+    this.status = status;
+    body = jsonEncode(json);
+  }
+
+  void answersRaw(String raw, {int status = 200}) {
+    this.status = status;
+    body = raw;
+  }
+
+  void answersNothing({int status = 204}) {
+    this.status = status;
+    body = '';
+  }
+
+  void unreachable() => throws = true;
+
+  http.Client get client => MockClient((request) async {
+    requests.add(request);
+    if (throws) throw const SocketLikeException();
+    return http.Response(
+      body,
+      status,
+      headers: {'content-type': 'application/json'},
+    );
+  });
+
+  ApiClient apiClient({
+    String token = 'id-token-1',
+    Duration timeout = const Duration(seconds: 15),
+  }) {
+    final store = InMemoryCredentialStore();
+    if (token.isNotEmpty) store.write(CredentialVault.idTokenKey, token);
+
+    return ApiClient(
+      config: ApiConfig(baseUrl: baseUrl),
+      vault: CredentialVault(store),
+      client: client,
+      timeout: timeout,
+    );
+  }
+}
+
+/// A totals block as the server sends it.
+Map<String, Object?> wireTotals({
+  String currency = 'TZS',
+  int income = 0,
+  int expense = 0,
+  int? net,
+  int count = 0,
+}) => {
+  'currency': currency,
+  'income_minor': income,
+  'expense_minor': expense,
+  'net_minor': net ?? income - expense,
+  'count': count,
+};
+
+/// One trend column.
+Map<String, Object?> wirePoint({
+  required String from,
+  String? to,
+  int? month,
+  int? income,
+  int? expense,
+  int? count,
+}) => {
+  'from': from,
+  'to': to ?? from,
+  'month': month,
+  'income_minor': income,
+  'expense_minor': expense,
+  'count': count,
+};
+
+/// One category slice.
+Map<String, Object?> wireSlice({
+  String category = 'food',
+  String label = 'Food',
+  int amount = 12000,
+  double share = 1.0,
+  int count = 1,
+  int rank = 1,
+}) => {
+  'category': category,
+  'label': label,
+  'amount_minor': amount,
+  'share': share,
+  'count': count,
+  'rank': rank,
+};
+
+/// A period report, as `/reports/summary/` and `/dashboard/summary/` send it.
+Map<String, Object?> wireReport({
+  String kind = 'month',
+  String from = '2026-11-01',
+  String to = '2026-11-30',
+  String currency = 'TZS',
+  int currencyDigits = 0,
+  List<String> otherCurrencies = const [],
+  bool isInProgress = true,
+  Map<String, Object?>? totals,
+  Map<String, Object?>? previous,
+  List<Map<String, Object?>>? categories,
+  List<Map<String, Object?>>? points,
+  Map<String, Object?>? metrics,
+  List<Map<String, Object?>>? recent,
+}) => {
+  'period': {
+    'kind': kind,
+    'from': from,
+    'to': to,
+    'days': DateTime.parse(to).difference(DateTime.parse(from)).inDays + 1,
+  },
+  'currency': currency,
+  'currency_digits': currencyDigits,
+  'other_currencies': otherCurrencies,
+  'is_in_progress': isInProgress,
+  'totals': totals ?? wireTotals(income: 1900000, expense: 501500, count: 5),
+  'previous': previous,
+  'categories': categories ?? [wireSlice()],
+  'points': points ?? [],
+  'metrics': metrics ??
+      {
+        'transaction_count': 5,
+        'daily_average_expense_minor': 16717,
+        'daily_average_income_minor': 63333,
+        'largest_category': 'food',
+        'largest_category_share': 1.0,
+      },
+  'recent': ?recent,
+};

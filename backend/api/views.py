@@ -1,0 +1,311 @@
+"""The endpoints.
+
+Thin on purpose. A view here parses query parameters, calls
+`lifepilot.services`, and turns the result into JSON. It contains no SQL,
+no arithmetic and no financial rule — those belong to the layers below, and
+a view that starts doing any of them is the beginning of the second engine
+this architecture exists to prevent.
+
+Nothing filters by user, because there is one user: the door is
+`api.authentication`, which only opens for the configured account. See
+`api/permissions.py`.
+"""
+
+from __future__ import annotations
+
+from datetime import date as Date
+
+from django.conf import settings
+from rest_framework import status
+from rest_framework.permissions import AllowAny
+from rest_framework.response import Response
+from rest_framework.views import APIView
+
+from lifepilot import categories, currencies, db, services
+from lifepilot.filters import TransactionQuery
+
+from .ledger import ledger
+from .serializers import (
+    CategorySerializer,
+    TransactionPatchSerializer,
+    TransactionSerializer,
+    TransactionWriteSerializer,
+)
+
+#: How many rows a page holds when the client does not say, and the most it
+#: may ask for. The ceiling is not about the server — SQLite will happily
+#: return ten thousand rows — but about the phone, which has to hold and
+#: lay out whatever arrives.
+DEFAULT_LIMIT = 50
+MAX_LIMIT = 200
+
+
+class BadRequest(Exception):
+    """A query parameter the server will not guess at."""
+
+    def __init__(self, field: str, message: str) -> None:
+        super().__init__(message)
+        self.field = field
+        self.message = message
+
+
+def _int_param(params, name: str, default: int, *, minimum: int, maximum: int) -> int:
+    raw = params.get(name)
+    if raw in (None, ""):
+        return default
+    try:
+        value = int(raw)
+    except (TypeError, ValueError):
+        raise BadRequest(name, f"{name} must be a whole number.") from None
+    if value < minimum:
+        raise BadRequest(name, f"{name} must be at least {minimum}.")
+    return min(value, maximum)
+
+
+def _date_param(params, name: str) -> str | None:
+    raw = (params.get(name) or "").strip()
+    if not raw:
+        return None
+    try:
+        return Date.fromisoformat(raw).isoformat()
+    except ValueError:
+        raise BadRequest(name, f"{name} must be an ISO date, e.g. 2026-11-20.") from None
+
+
+def _query_from(params) -> TransactionQuery:
+    """Turn query parameters into the filter the storage layer understands.
+
+    Unknown values are refused rather than ignored. A client that asks for
+    `type=expence` and silently receives everything has a bug that looks
+    like a data problem; a 400 names it.
+    """
+    kind = (params.get("type") or "").strip().lower() or None
+    if kind is not None and kind not in (categories.INCOME, categories.EXPENSE):
+        raise BadRequest("type", 'type must be "income" or "expense".')
+
+    currency = (params.get("currency") or "").strip().upper() or None
+    if currency is not None and not currencies.is_supported(currency):
+        raise BadRequest("currency", f"Unsupported currency: {currency}.")
+
+    # Repeatable (?category=food&category=bills) or comma-separated
+    # (?category=food,bills); both are in common use and neither is worth
+    # making a client guess about.
+    selected: list[str] = []
+    for value in params.getlist("category"):
+        selected.extend(part.strip().lower() for part in value.split(",") if part.strip())
+
+    start = _date_param(params, "from")
+    end = _date_param(params, "to")
+    if start and end and start > end:
+        raise BadRequest("to", "The end of the range is before its start.")
+
+    return TransactionQuery(
+        start=start,
+        end=end,
+        kind=kind,
+        categories=tuple(dict.fromkeys(selected)),
+        currency=currency,
+        text=(params.get("search") or "").strip() or None,
+        account=(params.get("account") or "").strip() or None,
+    )
+
+
+def _totals_payload(totals) -> list[dict]:
+    """Per currency, never summed across them.
+
+    `reports.totals_by_currency` explains why. The client is given the
+    decimal digits with each entry so it can format a currency it has no
+    table for, instead of assuming two.
+    """
+    payload = []
+    for entry in totals:
+        currency = currencies.get(entry.currency)
+        payload.append(
+            {
+                "currency": currency.code,
+                "currency_digits": currency.decimal_digits,
+                "income_minor": entry.income,
+                "expense_minor": entry.expense,
+                "net_minor": entry.net,
+                "count": entry.count,
+            }
+        )
+    return payload
+
+
+class TransactionListCreate(APIView):
+    """`GET /api/v1/transactions/` and `POST /api/v1/transactions/`."""
+
+    def get(self, request):
+        try:
+            query = _query_from(request.query_params)
+            limit = _int_param(
+                request.query_params, "limit", DEFAULT_LIMIT, minimum=1, maximum=MAX_LIMIT
+            )
+            offset = _int_param(
+                request.query_params, "offset", 0, minimum=0, maximum=10**9
+            )
+        except BadRequest as error:
+            return Response({error.field: [error.message]}, status=status.HTTP_400_BAD_REQUEST)
+
+        order = (request.query_params.get("ordering") or db.DEFAULT_ORDERING).strip()
+        if order not in db.ORDERINGS:
+            return Response(
+                {"ordering": [f"Cannot order by {order}. Try one of: "
+                              f"{', '.join(sorted(db.ORDERINGS))}."]},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        with ledger() as conn:
+            page = services.list_page(
+                conn, query, limit=limit, offset=offset, order=order
+            )
+
+            return Response(
+                {
+                    "count": page.match_count,
+                    "total_count": page.total_count,
+                    "limit": limit,
+                    "offset": offset,
+                    "next_offset": page.next_offset,
+                    "totals": _totals_payload(page.totals),
+                    "results": [TransactionSerializer.represent(tx) for tx in page.rows],
+                }
+            )
+
+    def post(self, request):
+        form = TransactionWriteSerializer(data=request.data)
+        form.is_valid(raise_exception=True)
+        data = form.validated_data
+
+        with ledger() as conn:
+            # services raises InvalidTransaction for anything the
+            # serializer could not check without the database; the project
+            # exception handler turns it into the same 400 shape.
+            transaction, created = services.create_transaction(
+                conn,
+                kind=data["type"],
+                amount_minor=data["amount_minor"],
+                date=data["date"],
+                currency=data.get("currency") or None,
+                category=data["category"],
+                description=data.get("description", ""),
+                notes=data.get("notes", ""),
+                account=data.get("account") or "default",
+                idempotency_key=data.get("idempotency_key") or None,
+            )
+
+            body = TransactionSerializer.represent(transaction)
+
+        # 200 rather than 201 on a repeat: the request succeeded and this is
+        # the record, but nothing was created this time. A client retrying
+        # after a dropped connection gets the same body either way, which is
+        # the whole point of the key.
+        return Response(
+            body,
+            status=status.HTTP_201_CREATED if created else status.HTTP_200_OK,
+        )
+
+
+class TransactionDetail(APIView):
+    """`GET`, `PATCH` and `DELETE` on `/api/v1/transactions/{id}/`."""
+
+    def get(self, request, pk: int):
+        with ledger() as conn:
+            transaction = db.get_transaction(conn, pk)
+            if transaction is None:
+                return Response({"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND)
+            return Response(TransactionSerializer.represent(transaction))
+
+    def patch(self, request, pk: int):
+        form = TransactionPatchSerializer(data=request.data, partial=True)
+        form.is_valid(raise_exception=True)
+        data = form.validated_data
+
+        if not data:
+            return Response(
+                {"non_field_errors": ["Nothing to change."]},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        with ledger() as conn:
+            updated = services.replace_transaction(
+                conn,
+                pk,
+                kind=data.get("type"),
+                amount_minor=data.get("amount_minor"),
+                date=data.get("date"),
+                currency=data.get("currency") or None,
+                category=data.get("category"),
+                description=data.get("description"),
+                notes=data.get("notes"),
+                account=data.get("account") or None,
+            )
+            if updated is None:
+                return Response({"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND)
+            return Response(TransactionSerializer.represent(updated))
+
+    def delete(self, request, pk: int):
+        with ledger() as conn:
+            if not services.delete_transaction(conn, pk):
+                return Response({"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND)
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class CategoryList(APIView):
+    """`GET /api/v1/categories/` — the catalogue, system-defined.
+
+    Served even though the app ships the same list, because the app is the
+    thing that cannot be redeployed: a category added here appears in a
+    filter sheet without a store release, and a client built against an
+    older list still works because the ids it knows are still present.
+    """
+
+    def get(self, request):
+        return Response(
+            {"results": [CategorySerializer.represent(c) for c in categories.ALL]}
+        )
+
+
+class CurrencyList(APIView):
+    """`GET /api/v1/currencies/` — what may be stored, and how to render it."""
+
+    def get(self, request):
+        return Response(
+            {
+                "default": currencies.DEFAULT_CURRENCY,
+                "results": [
+                    {
+                        "code": c.code,
+                        "symbol": c.symbol,
+                        "decimal_digits": c.decimal_digits,
+                    }
+                    for c in currencies.SUPPORTED.values()
+                ],
+            }
+        )
+
+
+class Health(APIView):
+    """`GET /api/v1/health/` — is the server up, and is it configured?
+
+    Unauthenticated, and deliberately says nothing about the data: whether
+    a host is reachable is not a secret, and an app that cannot tell "the
+    server is down" from "your sign-in expired" shows the wrong message to
+    a user who can only act on one of them.
+    """
+
+    authentication_classes: list = []
+    permission_classes = [AllowAny]
+
+    def get(self, request):
+        return Response(
+            {
+                "status": "ok",
+                "version": "v1",
+                # Enough for a deployment check, not enough to be useful to
+                # anyone else: no email, no token, no path.
+                "google_sign_in": bool(settings.GOOGLE_SERVER_CLIENT_ID),
+                "owner_configured": bool(settings.LIFEPILOT_OWNER_EMAIL),
+            }
+        )

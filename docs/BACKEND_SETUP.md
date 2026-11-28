@@ -1,0 +1,188 @@
+# Running the backend
+
+The REST API the Android app talks to. Django REST Framework, serving the
+same `data/finance.db` the CLI and the web dashboard use.
+
+`API_REFERENCE.md` is the contract. This is how to get it running.
+
+---
+
+## What it is, in one paragraph
+
+Django here is a web framework and nothing else: no ORM, no migrations, no
+admin, no sessions, no user table. `INSTALLED_APPS` is `rest_framework` and
+one app, and `DATABASES` is **empty**. Every read and write goes through
+`lifepilot.services` → `lifepilot.db` → SQLite, because LifePilot already has
+a schema, a migration runner and a financial engine, and architecture Rule 1
+says there is exactly one of each. `manage.py migrate` has nothing to do; the
+migrations that matter run when a connection is opened.
+
+---
+
+## Install
+
+```bash
+python -m venv .venv
+.venv\Scripts\activate          # Windows; source .venv/bin/activate elsewhere
+pip install -e ".[api]"         # adds Django, DRF and google-auth
+```
+
+`pip install -e .` on its own still gives you the CLI and the web dashboard
+with no dependencies at all. That property is deliberate.
+
+## Configure
+
+Everything comes from the environment. Two settings have no safe default and
+the server refuses to start or refuses every request without them.
+
+| Variable | Required | What it is |
+|---|---|---|
+| `LIFEPILOT_SECRET_KEY` | **yes** (unless `LIFEPILOT_DEBUG`) | Django's signing key. `python -c "import secrets; print(secrets.token_urlsafe(50))"` |
+| `LIFEPILOT_OWNER_EMAIL` | **yes** | The one Google account allowed in. Without it every request is refused — a server that has not been told whose it is must not decide that the first caller owns it. |
+| `GOOGLE_SERVER_CLIENT_ID` | for Google sign-in | The **web** OAuth client id, the same one the app is built with. It is the audience an ID token is checked against; without it the Google path refuses everything. See `GOOGLE_SIGN_IN_SETUP.md`. |
+| `LIFEPILOT_DB` | no | Path to the SQLite file. Defaults to `data/finance.db` beside the repository. |
+| `LIFEPILOT_ALLOWED_HOSTS` | no | Comma-separated. Defaults to `127.0.0.1,localhost`. Add the home server's address. |
+| `LIFEPILOT_API_TOKEN` | no | A static bearer token for scripts. **Off unless set.** |
+| `LIFEPILOT_DEBUG` | no | Development only. Never on a server that answers from outside the machine. |
+| `LIFEPILOT_LEGACY_CURRENCY` | no | Read once, by the schema v2 migration. See *Currencies* below. |
+| `LIFEPILOT_TIMEZONE` | no | Only used to decide what "today" is when a client does not say. Defaults to `Africa/Dar_es_Salaam`. See `REPORTING.md`. |
+
+## Run
+
+```bash
+cd backend
+python manage.py runserver 127.0.0.1:8000
+```
+
+Check it:
+
+```bash
+curl http://127.0.0.1:8000/api/v1/health/
+```
+
+For anything beyond the local machine, run it behind a reverse proxy that
+terminates TLS and keep the application bound to loopback. A bearer token on
+an unencrypted connection is a token anyone on the path can read and replay.
+
+---
+
+## Pointing the app at it
+
+```bash
+cd mobile
+flutter run --dart-define=API_BASE_URL=http://10.0.2.2:8000
+```
+
+`10.0.2.2` is the development machine as seen from the Android emulator;
+`localhost` there means the emulator itself. On a real phone it is the home
+server's address, and then it must be `https://`.
+
+Without `API_BASE_URL` the app uses the in-memory mock it was built against
+and says so on the transactions screen. The app refuses a plain-`http` base
+URL that is not a private address, so a release cannot be shipped pointing at
+`http://` on the open internet.
+
+### Before Google sign-in is set up
+
+The app's credential is a Google ID token in the keystore, which a build
+running the mock sign-in does not have. To exercise the backend before
+provisioning OAuth clients — which is the normal order of doing it — give
+both sides the same static token:
+
+```bash
+# server
+LIFEPILOT_API_TOKEN=some-long-random-string python manage.py runserver
+
+# app
+flutter run \
+  --dart-define=API_BASE_URL=http://10.0.2.2:8000 \
+  --dart-define=API_TOKEN=some-long-random-string
+```
+
+**Development only.** A shared secret compiled into an APK cannot be revoked
+for one device and does not expire. It is used only when the keystore is
+empty, so a signed-in user always sends their own credential, and both halves
+are off unless explicitly set.
+
+---
+
+## The database
+
+One file, shared by the API, the CLI and the web dashboard. That is the whole
+point: a figure cannot differ between the phone and the browser if there is
+one place it comes from.
+
+### Migrations
+
+`db.migrate` runs when a connection is opened, keyed on SQLite's
+`PRAGMA user_version`. Every step is additive — new columns with defaults,
+new indexes — and the upgrade is tested against a database built by the
+previous version (`tests/test_migrations.py`).
+
+| Version | Adds |
+|---|---|
+| 1 | transactions, rules, budgets |
+| 2 | `currency`, `created_at`, `updated_at` on transactions, and an index on currency |
+
+A fresh database takes the same path as an old one: the v1 schema is created
+and then migrated, so the upgrade is exercised every time anyone sets up.
+
+### Currencies, and one thing to decide before upgrading
+
+`amount_cents` holds the amount in **its currency's minor units**. For the
+two-decimal currencies the column was built for, that is cents and nothing
+has changed. For TZS a minor unit is one shilling: `12500` is TSh 12,500, not
+TSh 125.00.
+
+Rows written before the currency column existed are in cents, so the
+migration stamps them with a **two-decimal** currency (`USD` by default)
+rather than the TZS default — stamping them TZS would silently multiply every
+historical amount by a hundred.
+
+If your existing database's history is in some other two-decimal currency,
+set `LIFEPILOT_LEGACY_CURRENCY` **before the first connection after
+upgrading**. It is read once, by the migration.
+
+### Backups
+
+The data is not in git and never will be (`data/` is ignored). A home server
+is one disk in one building.
+
+```bash
+sqlite3 data/finance.db "VACUUM INTO '/backups/finance-$(date +%F).db'"
+```
+
+A snapshot rather than a file copy — copying while a write is in flight can
+capture a torn database — on a schedule, off the machine, and restored
+occasionally to prove it works. An unverified backup is a belief.
+
+---
+
+## Tests
+
+```bash
+pytest                      # 412: 172 domain, 240 API, periods, migrations, contract
+```
+
+The API tests need neither `pytest-django` nor a test database, because the
+service has no Django database. Each one gets a temporary SQLite file and
+drives the real DRF stack over it. The Google verifier is replaced in the
+fixture — what is being tested is what the API does with an identity, not
+whether Google's library can check a signature — but the audience check, the
+verified-email check and the owner comparison all still run.
+
+Two of them read the Flutter source: the category and currency catalogues are
+written out in both languages, and the tests fail if the two lists drift.
+
+---
+
+## Troubleshooting
+
+| Symptom | Cause |
+|---|---|
+| `LIFEPILOT_SECRET_KEY must be set` | Exactly what it says. Set it, or set `LIFEPILOT_DEBUG=1` for a throwaway key. |
+| Every request 401s, including with a valid Google account | `LIFEPILOT_OWNER_EMAIL` is unset, or is a different address from the one signing in. |
+| Google tokens 401 but the static token works | `GOOGLE_SERVER_CLIENT_ID` is unset or is not the **web** client id. |
+| `Invalid HTTP_HOST header` | Add the address to `LIFEPILOT_ALLOWED_HOSTS`. |
+| The app shows "Could not reach LifePilot" on the emulator | The base URL is `localhost` rather than `10.0.2.2`, or the server is bound to `127.0.0.1` rather than `0.0.0.0`. |
+| Amounts a hundred times too large after upgrading an old database | The legacy rows were stamped with the wrong currency. See *Currencies* above. |

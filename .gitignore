@@ -19,5 +19,8 @@ htmlcov/
 # Local financial data - never commit
 data/*.db
 data/*.db-journal
+# WAL mode (enabled for concurrent readers) keeps two sidecar files
+data/*.db-wal
+data/*.db-shm
 data/*.csv
 *.local.csv

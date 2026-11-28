@@ -1,7 +1,9 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../../core/api/api_client.dart';
 import '../../../../core/storage/key_value_store.dart';
 import '../../../../core/time/clock.dart';
+import '../../data/api_transaction_repository.dart';
 import '../../data/mock_transaction_repository.dart';
 import '../../data/transaction_store.dart';
 import '../../domain/transaction.dart';
@@ -11,13 +13,35 @@ import '../../domain/transaction_view.dart';
 
 /// Where transactions live.
 ///
-/// Phase 05 binds this to the in-memory mock. Phase 13 overrides it with an
-/// API-backed repository; nothing above this line changes.
-final transactionRepositoryProvider = Provider<TransactionRepository>(
-  (ref) => MockTransactionRepository(
+/// ## The one place that chooses
+///
+/// A build with `API_BASE_URL` compiled in talks to the Django service and
+/// the records are real. A build without one — every fresh clone, and
+/// anyone reviewing the screens without standing up a server — gets the
+/// in-memory mock it had in Phase 05, and the app says so rather than
+/// letting invented figures pass for someone's money.
+///
+/// Everything above this line sees [TransactionRepository] either way.
+final transactionRepositoryProvider = Provider<TransactionRepository>((ref) {
+  final client = ref.watch(apiClientProvider);
+
+  if (client != null) {
+    return ApiTransactionRepository(client: client, now: ref.watch(clockProvider));
+  }
+
+  return MockTransactionRepository(
     now: ref.watch(clockProvider),
     store: TransactionStore(ref.watch(keyValueStoreProvider)),
-  ),
+  );
+});
+
+/// Whether this build is reading real records.
+///
+/// Used for the one line of copy that would otherwise be a lie: a demo
+/// build showing three years of invented history should say so on the
+/// screen that shows it, not only in the README.
+final usingLiveTransactionsProvider = Provider<bool>(
+  (ref) => ref.watch(apiClientProvider) != null,
 );
 
 /// What the user has narrowed the list to.
@@ -66,17 +90,100 @@ final transactionFilterProvider =
       TransactionFilterController.new,
     );
 
+/// Whether another page is on its way, and what happened if it failed.
+///
+/// Separate from the list itself because it describes the *fetch*, not the
+/// data: the rows already on screen stay exactly as they are while the
+/// next page loads, and stay there if it fails. A failed "load more" must
+/// never blank a list the user is reading.
+class LoadMoreState {
+  const LoadMoreState({this.isLoading = false, this.error});
+
+  static const LoadMoreState idle = LoadMoreState();
+
+  final bool isLoading;
+
+  /// User-facing, or null when nothing has gone wrong.
+  final String? error;
+}
+
+class LoadMoreController extends Notifier<LoadMoreState> {
+  @override
+  LoadMoreState build() => LoadMoreState.idle;
+
+  void started() => state = const LoadMoreState(isLoading: true);
+
+  void finished() => state = LoadMoreState.idle;
+
+  void failed(String message) => state = LoadMoreState(error: message);
+}
+
+final transactionLoadMoreProvider =
+    NotifierProvider<LoadMoreController, LoadMoreState>(
+      LoadMoreController.new,
+    );
+
 /// The list, filtered, grouped and totalled by the repository.
 ///
 /// One provider for the whole screen: the groups, the summary and the
 /// result counts all come from the same snapshot, so they cannot disagree
 /// about what is currently shown.
-final transactionListProvider = FutureProvider<TransactionListView>((
-  ref,
-) async {
-  final filter = ref.watch(transactionFilterProvider);
-  return ref.read(transactionRepositoryProvider).list(filter);
-});
+///
+/// It holds the pages seen so far rather than only the last one. A list
+/// the user has scrolled halfway through must not jump back to the top
+/// because a second page arrived.
+class TransactionListController extends AsyncNotifier<TransactionListView> {
+  @override
+  Future<TransactionListView> build() {
+    // Watched, not read: changing the filter starts a new list from the
+    // first page, which is what narrowing a search means.
+    final filter = ref.watch(transactionFilterProvider);
+    return ref.read(transactionRepositoryProvider).list(filter);
+  }
+
+  /// Appends the next page, if there is one and none is already loading.
+  Future<void> loadMore() async {
+    final current = state.value;
+    final loadMore = ref.read(transactionLoadMoreProvider.notifier);
+
+    if (current == null || !current.hasMore) return;
+    if (ref.read(transactionLoadMoreProvider).isLoading) return;
+
+    loadMore.started();
+
+    try {
+      final next = await ref
+          .read(transactionRepositoryProvider)
+          .list(ref.read(transactionFilterProvider), offset: current.nextOffset!);
+
+      // Re-read rather than reusing `current`: a write may have landed and
+      // invalidated the list while this page was in flight, and appending
+      // to a view that has been replaced would resurrect deleted rows.
+      final latest = state.value;
+      if (latest == null) return;
+
+      state = AsyncData(latest.followedBy(next));
+      loadMore.finished();
+    } on Object catch (error) {
+      loadMore.failed(messageFor(error));
+    }
+  }
+}
+
+final transactionListProvider =
+    AsyncNotifierProvider<TransactionListController, TransactionListView>(
+      TransactionListController.new,
+    );
+
+/// One sentence a screen can show for any failure.
+///
+/// The API client already turns a status code into a message written for
+/// the person holding the phone; anything else is unforeseen, and the one
+/// thing worth saying about an unforeseen failure is that it is not the
+/// user's fault and trying again sometimes works.
+String messageFor(Object error) => error is ApiFailure
+    ? error.message
+    : 'Something went wrong. Please try again.';
 
 /// One transaction, for the detail sheet and the edit form.
 final transactionByIdProvider = FutureProvider.family<Transaction?, String>((
@@ -129,7 +236,13 @@ class TransactionActions {
     _invalidate();
   }
 
-  void _invalidate() => _ref.invalidate(transactionListProvider);
+  void _invalidate() {
+    // The paging note goes with it: a stale "could not load more" under a
+    // list that has just been rebuilt is a message about a request nobody
+    // made any more.
+    _ref.read(transactionLoadMoreProvider.notifier).finished();
+    _ref.invalidate(transactionListProvider);
+  }
 }
 
 final transactionActionsProvider = Provider<TransactionActions>(

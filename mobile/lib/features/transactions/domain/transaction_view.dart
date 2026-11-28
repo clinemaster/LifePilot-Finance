@@ -68,6 +68,8 @@ class TransactionListView {
     required this.totals,
     required this.matchCount,
     required this.totalCount,
+    this.nextOffset,
+    this.otherCurrencies = const [],
   });
 
   static const TransactionListView empty = TransactionListView(
@@ -79,6 +81,24 @@ class TransactionListView {
 
   final List<TransactionGroup> groups;
   final TransactionTotals totals;
+
+  /// Where the next page starts, or null when everything is here.
+  ///
+  /// Null for a repository that has no pages — the in-memory mock hands
+  /// back everything at once — so the list controller asks for more only
+  /// when there is more, and nothing above it has to know which kind of
+  /// repository it is talking to.
+  final int? nextOffset;
+
+  /// Currencies in the filtered set other than the one [totals] covers.
+  ///
+  /// Shillings and dollars cannot be added without an exchange rate, so
+  /// the server totals each currency separately and this names the ones
+  /// not shown. Empty on every ordinary account, which is why the summary
+  /// strip stays a single figure and only mentions this when it applies.
+  final List<String> otherCurrencies;
+
+  bool get hasMore => nextOffset != null;
 
   /// How many transactions survived the filter.
   final int matchCount;
@@ -95,4 +115,57 @@ class TransactionListView {
   /// True when the account itself is empty, rather than the filter being
   /// too narrow.
   bool get isAccountEmpty => totalCount == 0;
+
+  /// This view with [next] appended.
+  ///
+  /// Groups are days, and a day can straddle a page boundary, so the last
+  /// group of this view and the first of the next are merged when they
+  /// fall on the same date. Without that, one Tuesday would be drawn with
+  /// two headings and the list would look broken exactly where paging
+  /// happens.
+  ///
+  /// The totals and counts come from [next] rather than being combined:
+  /// each page carries the figures for the whole filtered set, so they
+  /// are the same figures, and taking the newer ones avoids inventing
+  /// arithmetic the client is not allowed to do.
+  TransactionListView followedBy(TransactionListView next) {
+    if (next.groups.isEmpty) {
+      return TransactionListView(
+        groups: groups,
+        totals: next.totals,
+        matchCount: next.matchCount,
+        totalCount: next.totalCount,
+        nextOffset: next.nextOffset,
+        otherCurrencies: next.otherCurrencies,
+      );
+    }
+
+    final merged = [...groups];
+
+    if (merged.isNotEmpty && merged.last.date == next.groups.first.date) {
+      final boundary = merged.removeLast();
+      merged.add(
+        TransactionGroup(
+          date: boundary.date,
+          label: boundary.label,
+          transactions: [
+            ...boundary.transactions,
+            ...next.groups.first.transactions,
+          ],
+        ),
+      );
+      merged.addAll(next.groups.skip(1));
+    } else {
+      merged.addAll(next.groups);
+    }
+
+    return TransactionListView(
+      groups: merged,
+      totals: next.totals,
+      matchCount: next.matchCount,
+      totalCount: next.totalCount,
+      nextOffset: next.nextOffset,
+      otherCurrencies: next.otherCurrencies,
+    );
+  }
 }

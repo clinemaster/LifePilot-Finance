@@ -179,6 +179,22 @@ class ReportPeriod {
 
   static String monthName(int month) => _months[month - 1];
 
+  /// "Nov". The chart axis form, where "November" does not fit.
+  static String shortMonthName(int month) => _months[month - 1].substring(0, 3);
+
+  /// "Mon". Weekday labels for a week's trend columns.
+  static String weekdayName(DateTime day) => _weekdays[day.weekday - 1];
+
+  static const List<String> _weekdays = [
+    'Mon',
+    'Tue',
+    'Wed',
+    'Thu',
+    'Fri',
+    'Sat',
+    'Sun',
+  ];
+
   @override
   bool operator ==(Object other) =>
       other is ReportPeriod &&

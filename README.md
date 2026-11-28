@@ -1,12 +1,24 @@
 # LifePilot Finance
 
-A command-line personal finance tracker. Import your bank CSV exports, let rules
-categorize the transactions, and report on where the money went.
+A personal finance tracker with three faces over one database: a command-line tool, a
+web dashboard, and an Android app. Import your bank CSV exports or record spending on
+your phone, let rules categorize the transactions, and report on where the money went.
 
-- **No runtime dependencies** — standard library and SQLite only.
-- **Exact money** — amounts are stored as integer cents, never floats.
-- **Local data** — one SQLite file, nothing leaves your machine.
+- **No runtime dependencies** for the CLI and the dashboard — standard library and
+  SQLite only. The REST API is an optional extra (`pip install -e ".[api]"`).
+- **Exact money** — integer minor units, never floats, from the database to the phone.
+- **Local data** — one SQLite file. Nothing leaves your machine unless you run the API,
+  and then only to your own phone.
 - **Idempotent imports** — re-importing an overlapping export skips duplicates.
+- **One financial engine** — every total comes from `reports.py`. The app formats
+  figures; it never computes them.
+
+| Interface | Where | Status |
+|---|---|---|
+| CLI | `src/lifepilot/cli.py` | Working |
+| Web dashboard | `src/lifepilot/web.py` | Working |
+| REST API | `backend/` — Django REST Framework | Transactions, dashboard and reports ([API_REFERENCE.md](docs/API_REFERENCE.md), [REPORTING.md](docs/REPORTING.md), [BACKEND_SETUP.md](docs/BACKEND_SETUP.md)) |
+| Android app | `mobile/` — Flutter | Transactions, dashboard and reports are live; budgets and goals are still on-device ([mobile/README.md](mobile/README.md)) |
 
 ## Setup
 

@@ -1,0 +1,427 @@
+# LifePilot API — v1
+
+The REST interface the Android app talks to. Django REST Framework over the
+existing Python domain layer and the existing SQLite database; see
+`BACKEND_SETUP.md` to run it and `PROPOSED_SYSTEM_ARCHITECTURE.md` for why it
+is shaped this way.
+
+Base path: `/api/v1/`. Everything is JSON in and JSON out.
+
+---
+
+## The three rules this contract encodes
+
+**1. Money is an integer, in the currency's own minor units.** The field is
+always `amount_minor`, never `amount`. JSON numbers are IEEE-754 doubles in
+most parsers, so a decimal amount would arrive already rounded. TZS has no
+subunit, so `12500` is TSh 12,500; USD has two, so `12500` is $125.00. The
+currency is what makes the integer readable, which is why it is never
+optional in a response and why `currency_digits` travels with it.
+
+**2. The server computes, the client formats.** Totals come down the wire
+already added up. A client that re-derives a figure is a second financial
+engine, and the two drift.
+
+**3. Currencies are never added together.** `totals` is a list, one entry per
+currency in the filtered set. Combining them would need an exchange rate the
+server does not have, and inventing one would make up a number.
+
+---
+
+## Authentication
+
+Every endpoint except `/health/` requires:
+
+```
+Authorization: Bearer <token>
+```
+
+Two kinds of token are accepted:
+
+| Token | For | Notes |
+|---|---|---|
+| A **Google ID token** | the app | Verified on every request against Google's keys: signature, expiry, issuer and **audience** (`GOOGLE_SERVER_CLIENT_ID`). The verified email must match `LIFEPILOT_OWNER_EMAIL`. |
+| A **static token** | scripts on the home server | Only when `LIFEPILOT_API_TOKEN` is set, which it is not by default. Compared with a constant-time comparison. |
+
+LifePilot is a single-user product, so authentication and authorisation are
+the same step: a correctly signed token for somebody else's Google account is
+refused. There is no `owner` column and no per-row scoping, because there is
+nobody else to scope against.
+
+A missing, expired, malformed or wrong-account credential is **401** with
+`{"detail": "..."}`. The message is deliberately the same for "bad token" and
+"valid token, wrong account": telling a stranger which it was confirms whose
+server they found.
+
+---
+
+## `GET /api/v1/health/`
+
+Unauthenticated. For a client deciding whether the server is down or its
+sign-in has expired — two problems with different answers for the user.
+
+```json
+{
+  "status": "ok",
+  "version": "v1",
+  "google_sign_in": true,
+  "owner_configured": true
+}
+```
+
+Says nothing about the data, the account or the configuration beyond whether
+the two required settings are present.
+
+---
+
+## `GET /api/v1/transactions/`
+
+### Query parameters
+
+| Parameter | Example | Meaning |
+|---|---|---|
+| `search` | `mamboz lunch` | Every word must appear in the description or the category. A second word narrows, which is what someone typing one expects. |
+| `type` | `income` / `expense` | Which side of the ledger. |
+| `category` | `food,transport` or repeated `?category=food&category=bills` | Any of these categories. |
+| `currency` | `TZS` | One currency. |
+| `from`, `to` | `2026-11-01` | Inclusive ISO date bounds. |
+| `account` | `default` | The account column the CLI has always had. |
+| `limit` | `50` | Page size. Default 50, capped at 200. |
+| `offset` | `50` | Where the page starts. |
+| `ordering` | `-date` | One of `date`, `-date`, `amount`, `-amount`, `created_at`, `-created_at`. Default `-date`. |
+
+A value the server does not recognise is a **400**, not silence: a client
+that asks for `type=expence` and gets everything has a bug that looks like a
+data problem.
+
+### Response
+
+```json
+{
+  "count": 137,
+  "total_count": 412,
+  "limit": 50,
+  "offset": 0,
+  "next_offset": 50,
+  "totals": [
+    {
+      "currency": "TZS",
+      "currency_digits": 0,
+      "income_minor": 2150000,
+      "expense_minor": 637000,
+      "net_minor": 1513000,
+      "count": 137
+    }
+  ],
+  "results": [ /* transactions, newest first */ ]
+}
+```
+
+- `count` — rows matching the filter, across every page.
+- `total_count` — rows with no filter at all. The two together are what let a
+  client tell "you have recorded nothing yet" from "nothing matches that
+  search", which need different words and different ways out.
+- `next_offset` — where the next page starts, or `null` on the last one.
+- `totals` — the **whole filtered set**, not the page. A figure that changed
+  as the user scrolled would be worse than no figure. Expenses are a positive
+  magnitude and `net_minor` keeps its sign, matching the reporting layer.
+
+---
+
+## The transaction object
+
+```json
+{
+  "id": 41,
+  "type": "expense",
+  "amount_minor": -12000,
+  "currency": "TZS",
+  "currency_digits": 0,
+  "category": "food",
+  "category_label": "Food",
+  "description": "Lunch at Mamboz",
+  "notes": "",
+  "account": "default",
+  "date": "2026-11-20",
+  "created_at": "2026-11-20T09:14:02+00:00",
+  "updated_at": "2026-11-20T09:14:02+00:00"
+}
+```
+
+`amount_minor` is **signed** on the way out: negative is money out. A client
+colours and prefixes from the sign and should not have to pair two fields to
+know which way round a figure goes. `type` is derived from that sign rather
+than stored, so the two cannot contradict each other.
+
+`created_at` falls back to the transaction date for rows written before the
+timestamp columns existed (schema v1), so a client can always sort and show
+something true.
+
+---
+
+## `POST /api/v1/transactions/`
+
+```json
+{
+  "type": "expense",
+  "amount_minor": 12000,
+  "currency": "TZS",
+  "category": "food",
+  "date": "2026-11-20",
+  "description": "Lunch at Mamboz",
+  "notes": "",
+  "idempotency_key": "txn-local-8f21"
+}
+```
+
+| Field | Required | Notes |
+|---|---|---|
+| `type` | yes | `income` or `expense`. Decides the sign. |
+| `amount_minor` | yes | The **magnitude**. A signed value is read as its magnitude, so echoing a response back does the expected thing rather than flipping the sign. Must not be zero, must be a whole number. |
+| `date` | yes | ISO. |
+| `category` | yes | Must exist on `type`'s side of the ledger. `"other"` exists on both. |
+| `currency` | no | Defaults to `TZS`. |
+| `description`, `notes`, `account` | no | |
+| `idempotency_key` | no | See below. |
+
+**201** with the stored transaction on success.
+
+### Idempotency
+
+A retried request carrying the same `idempotency_key` returns the record the
+first attempt created, with **200** instead of 201 — the request succeeded,
+but nothing was created this time. A phone whose connection dropped mid-save
+gets the same body either way.
+
+Without a key, two identical entries are two entries: a second identical
+coffee on the same day is a real coffee. (The content fingerprint that makes
+CSV imports skip rows they have already imported is not used on this path,
+for exactly that reason.)
+
+---
+
+## `GET`, `PATCH`, `DELETE /api/v1/transactions/{id}/`
+
+`PATCH` takes any subset of the create fields; anything omitted is left as it
+is. **404** for a record that is not there, **204** for a successful delete.
+
+Changing `type` moves the record to the other side of the ledger, where the
+old category may not exist — that is a **400** naming `category`, rather than
+silently filing income under "Groceries".
+
+---
+
+## `GET /api/v1/categories/`
+
+```json
+{"results": [{"id": "food", "label": "Food", "type": "expense"}, ...]}
+```
+
+System-defined, shipped with the application, the same list the app has.
+Served anyway because the app is the thing that cannot be redeployed: a
+category added here appears in a filter sheet without a store release.
+
+`"other"` appears twice, once per side. The id alone does not identify a
+category, so every lookup is scoped by the transaction's type.
+
+## `GET /api/v1/currencies/`
+
+```json
+{
+  "default": "TZS",
+  "results": [{"code": "TZS", "symbol": "TSh", "decimal_digits": 0}, ...]
+}
+```
+
+---
+
+## Reporting
+
+Five endpoints, not nine. Daily, weekly, monthly and custom differ only in
+where the window's edges fall, which is a parameter rather than a path —
+`/reports/summary/?period=day|week|month|year|custom`. The ones with their
+own path return genuinely different shapes.
+
+`REPORTING.md` has the calculation rules, the date boundaries and the
+comparison semantics. This is the wire format.
+
+### The window
+
+Every reporting endpoint takes the same window parameters:
+
+| Parameter | Meaning |
+|---|---|
+| `period` | `day`, `week`, `month`, `year` or `custom`. Defaults to `month`. |
+| `anchor` (or `date`) | Any day inside the window. The 17th resolves to the whole of that month; nobody has to send the 1st. |
+| `from`, `to` | A `custom` range, inclusive at both ends. |
+| `currency` | Which currency the report is about. Defaults to the one with the most records in the window. |
+| `today` | The date on the device. See below. |
+
+**`today` matters.** It decides what is still running, which trend columns
+have happened, and what "this month" means when no anchor is given. The app
+sends the date it is showing, because the phone is where the user is: at
+01:00 on the 1st in Dar es Salaam, a server in UTC is still in last month.
+Absent it, the server's configured timezone decides.
+
+Every response echoes the window it actually used, so a screen labels what
+was computed rather than what it thinks it asked for.
+
+### `GET /api/v1/reports/summary/`
+
+```json
+{
+  "period": {"kind": "month", "from": "2026-11-01", "to": "2026-11-30", "days": 30},
+  "currency": "TZS",
+  "currency_digits": 0,
+  "other_currencies": ["USD"],
+  "is_in_progress": true,
+  "totals": {"currency": "TZS", "income_minor": 2150000, "expense_minor": 637000,
+             "net_minor": 1513000, "count": 10},
+  "previous": {"...totals for the window before this one..."},
+  "previous_period": {"kind": "month", "from": "2026-10-01", "to": "2026-10-31", "days": 31},
+  "categories": [
+    {"category": "housing", "label": "Housing", "amount_minor": 450000,
+     "share": 0.706, "count": 1, "rank": 1}
+  ],
+  "points": [
+    {"from": "2026-11-01", "to": "2026-11-05", "month": null,
+     "income_minor": 2150000, "expense_minor": 450000, "count": 2},
+    {"from": "2026-11-16", "to": "2026-11-20", "month": null,
+     "income_minor": null, "expense_minor": null, "count": null}
+  ],
+  "metrics": {
+    "transaction_count": 10,
+    "daily_average_expense_minor": 21233,
+    "daily_average_income_minor": 71667,
+    "largest_category": "housing",
+    "largest_category_share": 0.706
+  }
+}
+```
+
+**`points` are nullable on purpose.** A column with no records, or one that
+has not happened yet, carries `null` rather than `0`. A Thursday that has
+not arrived is not a day on which nothing was spent, and a chart that draws
+it as zero states something untrue. The app renders null as a break.
+
+How many columns: a day has none (a single figure is not a shape), a week
+has seven, a year has twelve, a month or custom range has up to six.
+
+**`metrics` are figures, not sentences.** The averages are divided on the
+server; the labels and captions are the client's, because they are
+language.
+
+### `GET /api/v1/reports/annual/?year=2026`
+
+```json
+{
+  "year": 2026,
+  "currency": "TZS",
+  "totals": {"...the year..."},
+  "previous": {"...the year before..."},
+  "months": [null, {"...February..."}, "... twelve entries ..."],
+  "categories": ["...as above..."],
+  "is_in_progress": true,
+  "metrics": {
+    "months_with_records": 2,
+    "monthly_average_expense_minor": 275000,
+    "monthly_average_income_minor": 850000,
+    "highest_expense_month": 7,
+    "highest_expense_month_minor": 350000,
+    "highest_income_month": 7,
+    "highest_income_month_minor": 900000
+  }
+}
+```
+
+`months` always has twelve entries, January to December, so a chart has
+twelve slots that line up with twelve names. A month with no records is
+`null` — never missing.
+
+The averages are over the months that **have** records, not over twelve. A
+year with three months of data has an average of those three; dividing by
+twelve would report a quarter of the truth.
+
+### `GET /api/v1/reports/comparison/?earlier=2025&later=2026`
+
+Years by default. `period=month&earlier=2026-10-01&later=2026-11-01`
+compares months instead; same shape.
+
+```json
+{
+  "currency": "TZS",
+  "earlier": {"period": {...}, "totals": {...}, "is_complete": true},
+  "later":   {"period": {...}, "totals": {...}, "is_complete": false},
+  "lines": [
+    {"key": "income",  "earlier_minor": 1000000, "later_minor": 1500000,
+     "delta_minor": 500000, "percent_change": 0.5},
+    {"key": "expense", "...": "..."},
+    {"key": "net",     "...": "..."}
+  ],
+  "categories": [
+    {"category": "housing", "label": "Housing", "earlier_minor": 400000,
+     "later_minor": 0, "delta_minor": -400000, "percent_change": -1.0}
+  ]
+}
+```
+
+`percent_change` is **null** where a percentage would mislead: a zero
+baseline has no "up 100% from nothing". Where the baseline is negative, the
+ratio uses its magnitude and the sign comes from the movement.
+
+`is_complete` is false for a window that is still running or has no records
+in it. Measuring a finished year against eleven months of another produces
+a confident number that means nothing, and the client says so rather than
+drawing it.
+
+### `GET /api/v1/reports/categories/`
+
+The breakdown on its own, for a drill-down: the same `totals` and
+`categories` as `/reports/summary/`, without the trend or the metrics.
+
+### `GET /api/v1/reports/years/`
+
+```json
+{"results": [2026, 2025, 2023]}
+```
+
+Years that hold records, newest first, so a year picker cannot offer two
+empty ones.
+
+### `GET /api/v1/dashboard/summary/`
+
+Everything `/reports/summary/` returns for the selected period, plus:
+
+```json
+{"recent": ["...the five most recent transactions..."]}
+```
+
+One request answers the whole screen. The recent list deliberately ignores
+the period: "recent activity" means recent, and someone switching to the
+year view is not asking to see January again.
+
+The dashboard's budget and savings cards are **not** in this response.
+Those features have no backend yet, and the app builds them from on-device
+data and says so on the cards.
+
+---
+
+## Errors
+
+| Status | When | Body |
+|---|---|---|
+| 400 | Validation | `{"field": ["message"], ...}` — keyed by the field the client sent, so a form can put each message beside the control that produced it. |
+| 401 | Missing, invalid, expired or wrong-account credential | `{"detail": "..."}` |
+| 404 | No such record | `{"detail": "Not found."}` |
+| 500 | A bug | `{"detail": "Something went wrong on the server."}` — the detail goes to the server log, where it is useful and not public. |
+
+Messages are written for the person holding the phone. Provider jargon,
+client ids and stack traces stay in the log.
+
+---
+
+## What this version does not have
+
+No budgets, no savings goals, no CSV upload, no sync endpoint, and no
+exchange rates. They exist in the Python layer or in the app, and each
+arrives with its own phase.
