@@ -497,6 +497,9 @@ A second budget for the same kind, category, month and currency is a
   "results": [ "...the category budgets, most pressing first..." ],
   "total_budgeted_minor": 690000,
   "total_spent_minor": 637000,
+  "total_remaining_minor": 163000,
+  "utilization": 0.796,
+  "utilization_percent": 80,
   "unbudgeted_spending_minor": 167500,
   "budget_count": 4,
   "counts": {"on_track": 2, "approaching": 1, "near_limit": 1, "over": 0}
@@ -516,6 +519,166 @@ while their overall limit is 800,000, and both are true.
 Months that have a budget written for them, newest first, for a history
 view. Standing budgets are not listed — they apply to every month, so
 naming them would mean naming all of them.
+
+---
+
+## Savings goals
+
+Nine endpoints. The model, the accounting rules and the completion
+logic are in `SAVINGS.md`; this is the wire format.
+
+| Method | Path |
+|---|---|
+| GET, POST | `/api/v1/savings-goals/` |
+| GET, PATCH, DELETE | `/api/v1/savings-goals/{id}/` |
+| POST | `/api/v1/savings-goals/{id}/contributions/` |
+| POST | `/api/v1/savings-goals/{id}/withdrawals/` |
+| GET | `/api/v1/savings-goals/{id}/movements/` |
+| GET | `/api/v1/savings-goals/summary/` |
+
+Query parameters on the list and the summary: `status=active|completed`,
+`currency`, `due_before=2027-01-31`, and `today` — the device's date.
+The movement history takes `limit`, `offset` and `movement_type`.
+
+**A contribution is not an expense and a withdrawal is not income.**
+Nothing here touches the ledger: a movement cannot appear in the
+reports, move the month's net, or fill a budget bar. Nor is a goal
+balance a cash or bank balance — this service has no idea where the
+money physically is.
+
+### The goal object
+
+```json
+{
+  "id": 1,
+  "name": "Emergency fund",
+  "description": "Three months of essentials",
+  "icon": "savings",
+  "target_minor": 2000000,
+  "saved_minor": 850000,
+  "remaining_minor": 1150000,
+  "contributed_minor": 900000,
+  "withdrawn_minor": 50000,
+  "progress": 0.425,
+  "progress_percent": 43,
+  "status": "active",
+  "is_complete": false,
+  "currency": "TZS",
+  "currency_digits": 0,
+  "target_date": null,
+  "completed_on": null,
+  "movement_count": 5,
+  "last_movement_on": "2026-11-25",
+  "created_at": "2026-06-12T08:00:00+00:00",
+  "updated_at": "2026-11-25T10:00:00+00:00"
+}
+```
+
+Nothing stores a balance. `saved_minor` is contributions less
+withdrawals, measured on every read, which is why the figure on a card
+and the history behind it cannot disagree.
+
+`remaining_minor` is floored at zero — "you need −120,000 more" is not a
+sentence anyone should read — while `progress` is **not capped**: 1.3
+means someone saved 30% past their own target, and that is worth
+knowing.
+
+`status` is `active` or `completed`, derived from the balance rather
+than stored. A withdrawal that drops a finished goal below its target
+returns it to active by itself.
+
+`completed_on` is the day the balance last reached the target, derived
+by walking the movements.
+
+### Creating one
+
+```json
+{"name": "Trip to Zanzibar", "target_minor": 600000, "currency": "TZS",
+ "icon": "travel", "target_date": "2027-06-30", "initial_minor": 100000}
+```
+
+`name` and `target_minor` are required; everything else is optional.
+`initial_minor` is what is already set aside — recorded as a
+contribution noted "Already saved", not stored on the goal. **201** with
+the measured goal.
+
+A second goal with the same name is a **400** naming the field:
+
+```json
+{"name": ["You already have a goal called \"Emergency fund\". Open that one, or pick another name."]}
+```
+
+### Moving money
+
+```http
+POST /api/v1/savings-goals/1/contributions/
+{"amount_minor": 150000, "date": "2026-11-25", "note": "Payday"}
+```
+
+```json
+{
+  "movement": {
+    "id": 12, "goal_id": 1, "movement_type": "contribution",
+    "amount_minor": 150000, "currency": "TZS", "currency_digits": 0,
+    "date": "2026-11-25", "note": "Payday",
+    "created_at": "2026-11-25T09:00:00+00:00"
+  },
+  "goal": { "...the goal, re-measured..." }
+}
+```
+
+`amount_minor` is always positive; `movement_type` carries the
+direction. The goal comes back with the movement so a client never has
+to ask again for the balance it just changed.
+
+`/withdrawals/` is the same shape. More than the goal holds is a **400**:
+
+```json
+{"amount_minor": ["That is more than this goal holds."]}
+```
+
+The check and the insert are one transaction, so two withdrawals
+arriving at once cannot both pass.
+
+### `GET /api/v1/savings-goals/{id}/movements/`
+
+```json
+{"count": 5, "limit": 50, "offset": 0, "next_offset": null,
+ "results": ["...newest first..."]}
+```
+
+Read-only. There is no endpoint to edit or delete a movement: a
+contribution that happened, happened, and a mistake is corrected by a
+movement the other way.
+
+### `GET /api/v1/savings-goals/summary/`
+
+```json
+{
+  "currency": "TZS",
+  "currency_digits": 0,
+  "active": ["...closest to done first..."],
+  "completed": ["...most recently finished first..."],
+  "results": ["...both, active first..."],
+  "total_target_minor": 3500000,
+  "total_saved_minor": 1150000,
+  "total_remaining_minor": 2350000,
+  "progress": 0.328,
+  "progress_percent": 33,
+  "active_count": 2,
+  "completed_count": 1,
+  "goal_count": 3,
+  "other_currencies": [{"currency": "USD", "goal_count": 1}],
+  "counts": {"active": 2, "completed": 1}
+}
+```
+
+The totals cover the **active** goals only: rolling the finished ones in
+makes the headline climb every time one completes, which reads as
+progress on what is left when it is the opposite.
+
+`other_currencies` names goals held in another currency and never adds
+them in. Nothing is converted.
 
 ---
 

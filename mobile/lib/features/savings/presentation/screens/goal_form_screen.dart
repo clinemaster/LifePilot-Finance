@@ -1,5 +1,4 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/design_system/design_system.dart';
@@ -8,6 +7,7 @@ import '../../../transactions/domain/date_labels.dart';
 import '../../domain/savings_goal.dart';
 import '../../domain/savings_validator.dart';
 import '../providers/savings_providers.dart';
+import '../leaving.dart';
 import '../widgets/savings_widgets.dart';
 
 /// Creating a goal, and editing one.
@@ -120,7 +120,7 @@ class _GoalFormScreenState extends ConsumerState<GoalFormScreen> {
 
     if (!mounted) return;
     AppSnackbar.success(context, _isEditing ? 'Goal updated' : 'Goal created');
-    context.pop();
+    leave(context);
   }
 
   @override
@@ -163,7 +163,7 @@ class _GoalFormScreenState extends ConsumerState<GoalFormScreen> {
       appBar: AppTopBar(
         title: _isEditing ? 'Edit goal' : 'New goal',
         showBack: true,
-        onBack: () => context.pop(),
+        onBack: () => leave(context),
       ),
       body: SafeArea(
         child: Column(

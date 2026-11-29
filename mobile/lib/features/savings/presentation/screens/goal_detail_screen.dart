@@ -7,6 +7,7 @@ import '../../../../core/router/routes.dart';
 import '../../../../core/time/clock.dart';
 import '../../../transactions/domain/date_labels.dart';
 import '../../domain/goal_progress.dart';
+import '../leaving.dart';
 import '../../domain/goal_timing.dart';
 import '../providers/savings_providers.dart';
 import '../widgets/savings_widgets.dart';
@@ -33,7 +34,7 @@ class GoalDetailScreen extends ConsumerWidget {
           _ => 'Goal',
         },
         showBack: true,
-        onBack: () => context.pop(),
+        onBack: () => leave(context),
       ),
       body: SafeArea(
         child: switch (progress) {
@@ -50,7 +51,7 @@ class GoalDetailScreen extends ConsumerWidget {
                     'It may have been deleted. Go back to see your current '
                     'goals.',
                 actionLabel: 'Back to goals',
-                onAction: () => context.pop(),
+                onAction: () => leave(context),
               ),
             ),
           ),
@@ -363,7 +364,7 @@ class _Detail extends ConsumerWidget {
     await ref.read(savingsActionsProvider).delete(goal.id);
 
     if (!context.mounted) return;
-    context.pop();
+    leave(context);
     AppSnackbar.success(context, 'Goal deleted');
   }
 }

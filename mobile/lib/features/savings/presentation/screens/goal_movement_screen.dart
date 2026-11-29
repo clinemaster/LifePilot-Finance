@@ -1,5 +1,4 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/design_system/design_system.dart';
@@ -9,6 +8,8 @@ import '../../domain/goal_movement.dart';
 import '../../domain/goal_progress.dart';
 import '../../domain/savings_validator.dart';
 import '../providers/savings_providers.dart';
+import '../../../../core/router/routes.dart';
+import '../leaving.dart';
 
 /// Putting money into a goal, or taking some back out.
 ///
@@ -95,7 +96,7 @@ class _GoalMovementScreenState extends ConsumerState<GoalMovementScreen> {
           ? 'Added to ${progress.goal.name}'
           : 'Taken out of ${progress.goal.name}',
     );
-    context.pop();
+    leave(context, fallback: Routes.goalDetail(widget.goalId));
   }
 
   @override
@@ -106,7 +107,7 @@ class _GoalMovementScreenState extends ConsumerState<GoalMovementScreen> {
       appBar: AppTopBar(
         title: _isContribution ? 'Add money' : 'Take money out',
         showBack: true,
-        onBack: () => context.pop(),
+        onBack: () => leave(context, fallback: Routes.goalDetail(widget.goalId)),
       ),
       body: SafeArea(
         child: switch (progress) {
@@ -121,7 +122,7 @@ class _GoalMovementScreenState extends ConsumerState<GoalMovementScreen> {
                     'It may have been deleted. Go back to see your current '
                     'goals.',
                 actionLabel: 'Back to goals',
-                onAction: () => context.pop(),
+                onAction: () => leave(context),
               ),
             ),
           ),

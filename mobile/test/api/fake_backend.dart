@@ -463,3 +463,137 @@ Map<String, Object?> wireBudgetBoard({
         {'on_track': 0, 'approaching': 0, 'near_limit': 0, 'over': 0},
   };
 }
+
+/// One savings goal, as the server measures it.
+Map<String, Object?> wireGoal({
+  int id = 1,
+  String name = 'Emergency fund',
+  String description = '',
+  String icon = 'savings',
+  int target = 2000000,
+  int saved = 0,
+  int? remaining,
+  int? contributed,
+  int withdrawn = 0,
+  double? progress,
+  String? status,
+  bool? isComplete,
+  String currency = 'TZS',
+  int currencyDigits = 0,
+  String? targetDate,
+  String? completedOn,
+  int movementCount = 0,
+  String? lastMovementOn,
+}) {
+  final ratio = progress ?? (target == 0 ? 0.0 : saved / target);
+  final done = isComplete ?? (target > 0 && saved >= target);
+
+  return {
+    'id': id,
+    'name': name,
+    'description': description,
+    'icon': icon,
+    'target_minor': target,
+    'saved_minor': saved,
+    'remaining_minor': remaining ?? (saved >= target ? 0 : target - saved),
+    'contributed_minor': contributed ?? saved + withdrawn,
+    'withdrawn_minor': withdrawn,
+    'progress': ratio,
+    'progress_percent': (ratio * 100).round(),
+    'status': status ?? (done ? 'completed' : 'active'),
+    'is_complete': done,
+    'currency': currency,
+    'currency_digits': currencyDigits,
+    'target_date': targetDate,
+    'completed_on': completedOn,
+    'movement_count': movementCount,
+    'last_movement_on': lastMovementOn,
+    'created_at': '2026-06-12T08:00:00+00:00',
+    'updated_at': '2026-11-25T08:00:00+00:00',
+  };
+}
+
+/// Every goal, as `/savings-goals/summary/` sends it.
+Map<String, Object?> wireSavingsBoard({
+  List<Map<String, Object?>>? active,
+  List<Map<String, Object?>>? completed,
+  int totalSaved = 0,
+  int totalTarget = 0,
+  double? progress,
+  String currency = 'TZS',
+  List<Map<String, Object?>>? otherCurrencies,
+}) {
+  final open = active ?? const <Map<String, Object?>>[];
+  final done = completed ?? const <Map<String, Object?>>[];
+  final ratio =
+      progress ?? (totalTarget == 0 ? 0.0 : totalSaved / totalTarget);
+
+  return {
+    'currency': currency,
+    'currency_digits': currency == 'TZS' ? 0 : 2,
+    'active': open,
+    'completed': done,
+    'results': [...open, ...done],
+    'total_target_minor': totalTarget,
+    'total_saved_minor': totalSaved,
+    'total_remaining_minor':
+        totalSaved >= totalTarget ? 0 : totalTarget - totalSaved,
+    'progress': ratio,
+    'progress_percent': (ratio * 100).round(),
+    'active_count': open.length,
+    'completed_count': done.length,
+    'goal_count': open.length + done.length,
+    'other_currencies': otherCurrencies ?? const <Map<String, Object?>>[],
+    'counts': {'active': open.length, 'completed': done.length},
+  };
+}
+
+/// One movement in a goal's history.
+Map<String, Object?> wireMovement({
+  int id = 1,
+  int goalId = 1,
+  String type = 'contribution',
+  int amount = 150000,
+  String currency = 'TZS',
+  String date = '2026-11-25',
+  String note = '',
+}) => {
+  'id': id,
+  'goal_id': goalId,
+  'movement_type': type,
+  'amount_minor': amount,
+  'currency': currency,
+  'currency_digits': currency == 'TZS' ? 0 : 2,
+  'date': date,
+  'note': note,
+  'created_at': '${date}T09:00:00+00:00',
+};
+
+/// A page of movements, as `/savings-goals/{id}/movements/` sends it.
+Map<String, Object?> wireMovementPage({
+  List<Map<String, Object?>>? results,
+  int? count,
+  int limit = 50,
+  int offset = 0,
+  int? nextOffset,
+}) {
+  final rows = results ?? const <Map<String, Object?>>[];
+
+  return {
+    'count': count ?? rows.length,
+    'limit': limit,
+    'offset': offset,
+    'next_offset': nextOffset,
+    'results': rows,
+  };
+}
+
+/// What a contribution or withdrawal answers: the movement, and the
+/// goal as it now stands.
+Map<String, Object?> wireMovementResult({
+  Map<String, Object?>? movement,
+  Map<String, Object?>? goal,
+}) => {
+  'movement': movement ?? wireMovement(),
+  'goal': goal ?? wireGoal(saved: 150000, movementCount: 1),
+};

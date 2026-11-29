@@ -263,11 +263,11 @@ void main() {
       await LiveHarness.scrollToEnd(tester);
 
       expect(find.textContaining('800,000'), findsWidgets);
-      // The card no longer says the limit is kept on the phone, because
-      // it is not: the server stores it and measures against it.
+      // Neither card says anything is kept on the phone any more,
+      // because nothing is: the server stores both and measures both.
       expect(
         find.text('Kept on this phone, not in your account yet.'),
-        findsOneWidget,
+        findsNothing,
       );
     });
   });

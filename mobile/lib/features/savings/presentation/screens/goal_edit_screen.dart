@@ -1,9 +1,9 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/design_system/design_system.dart';
 import '../providers/savings_providers.dart';
+import '../leaving.dart';
 import 'goal_form_screen.dart';
 
 /// Loads a goal by id, then hands it to the form.
@@ -29,7 +29,7 @@ class GoalEditScreen extends ConsumerWidget {
         appBar: AppTopBar(
           title: 'Edit goal',
           showBack: true,
-          onBack: () => context.pop(),
+          onBack: () => leave(context),
         ),
         body: Padding(
           padding: const EdgeInsets.all(AppSpacing.screenH),
@@ -41,7 +41,7 @@ class GoalEditScreen extends ConsumerWidget {
                   'It may have been deleted. Go back to see your current '
                   'goals.',
               actionLabel: 'Back to goals',
-              onAction: () => context.pop(),
+              onAction: () => leave(context),
             ),
           ),
         ),
@@ -50,7 +50,7 @@ class GoalEditScreen extends ConsumerWidget {
         appBar: AppTopBar(
           title: 'Edit goal',
           showBack: true,
-          onBack: () => context.pop(),
+          onBack: () => leave(context),
         ),
         body: ErrorState(
           message: 'We could not open that goal. $error',

@@ -1,18 +1,15 @@
-/// The two dashboard sections that are still on this phone.
+/// The two dashboard cards that come from another feature's repository.
 ///
-/// Budgets and savings goals have no backend yet. Their figures come from
-/// the on-device repositories whether the transactions are mocked or real,
-/// so the code that builds those two cards is shared rather than written
-/// twice — once in each dashboard repository — where the two copies would
-/// drift and the cards would disagree depending on whether a server was
-/// configured.
+/// Budgets and savings goals are both served now, but the dashboard does
+/// not fetch them itself: it asks their repositories, which are the API
+/// ones on a connected build and the mocks otherwise. Shaping those two
+/// cards is written once here rather than twice — once in each dashboard
+/// repository — where the copies would drift and the cards would disagree
+/// depending on whether a server was configured.
 ///
-/// Both of these return null rather than a zeroed card when there is
-/// nothing to show: no budget set is not a budget of zero, and no goals is
-/// not zero progress. The sections render an invitation instead.
-///
-/// When budgets and goals get endpoints of their own, this file is what
-/// gets deleted.
+/// Both return null rather than a zeroed card when there is nothing to
+/// show: no budget set is not a budget of zero, and no goals is not zero
+/// progress. The sections render an invitation instead.
 library;
 
 import '../../budgets/domain/budget_repository.dart';

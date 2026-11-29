@@ -18,6 +18,8 @@ The Flutter client for LifePilot Finance. Built in phases:
 | 13 | Transactions from the backend — real records, paging, search, filters | done |
 | 14 | Dashboard and reports from the backend — periods, trends, comparisons | done |
 | 15 | Budgets from the backend — plans stored and measured on the server | done |
+| 16 | Savings goals from the backend — a balance is its movements, added up | done |
+| 16 | Savings goals from the backend — a balance is its movements, added up | done |
 
 **Transactions are real, once a build has been given a server.** With `API_BASE_URL`
 compiled in, the Activity tab, the dashboard and the reports all read the same records
@@ -31,12 +33,15 @@ column on them is computed by the Python engine and arrives ready to draw — se
 
 Budgets are live as well: the plans live on the server and what has been spent
 against them is measured there, on every read — see [Budgets](../docs/BUDGETS.md).
+So are savings goals: the goals live on the server and their balances are the sum
+of their movements, measured there — see [Savings](../docs/SAVINGS.md). Setting
+money aside is not spending it, so a contribution never becomes a transaction and
+cannot move a report or a budget bar.
 
 **Sign-in is real too, once a build has been given Google credentials** — see
-[Google Sign-In setup](../docs/GOOGLE_SIGN_IN_SETUP.md). **Savings goals and the
-assistant are still on the device**: they read the real transactions, so their figures
-agree with the ledger, but no server owns them yet, and the savings card on the
-dashboard says so.
+[Google Sign-In setup](../docs/GOOGLE_SIGN_IN_SETUP.md). **The assistant is still
+on the device**: it reads the real transactions, so its figures agree with the
+ledger, but no server owns it yet.
 
 ---
 
@@ -346,7 +351,7 @@ and no ordering of six hues clears the floor. A breakdown with more parts uses
 
 ```bash
 flutter analyze                      # 0 issues
-flutter test                         # 1172 tests
+flutter test                         # 1215 tests
 flutter test --update-goldens test/golden   # regenerate the review screenshots
 ```
 
@@ -376,6 +381,8 @@ flutter test --update-goldens test/golden   # regenerate the review screenshots
 | `test/api/live_analytics_test.dart` | The dashboard and reports screens over a fake socket |
 | `test/api/api_budget_repository_test.dart` | The budget contract: plans out, measurements in, status as sent |
 | `test/api/live_budgets_test.dart` | The Budgets screens over a fake socket — list, create, refuse, months |
+| `test/api/api_savings_repository_test.dart` | The savings contract: goals out, balances in, completion as sent |
+| `test/api/live_savings_test.dart` | The Goals screens over a fake socket — list, detail, create, contribute, withdraw |
 
 | `test/dashboard/mock_dashboard_repository_test.dart` | That the mock's figures add up — net, remaining, every ratio |
 | `test/dashboard/greeting_test.dart` | The three time-of-day boundaries |
@@ -441,12 +448,20 @@ review rather than as a cross-platform CI gate.
   `MockTransactionRepository` instead and the transactions screen carries a line saying the
   records are invented. The dashboard, reports and budgets read whichever one is active, so
   they always agree with the Activity tab.
-- **Savings goals and the assistant still compute on the device.** Their mock
-  repositories read *real* transactions, which keeps every figure consistent, but the
-  arithmetic is still in Dart rather than on the server. Each has a phase that moves it,
-  and `test/transactions/architecture_test.dart` keeps the exemption list honest in the
-  meantime. On a connected build the savings card on the dashboard carries a line saying
-  it is kept on the phone.
+- **The assistant still computes on the device.** Its mock repository reads
+  *real* transactions, which keeps every figure consistent, but the arithmetic is
+  still in Dart rather than on the server. It has a phase that moves it, and
+  `test/transactions/architecture_test.dart` keeps the exemption list honest in
+  the meantime.
+- **A savings goal stores no balance either.** It is the sum of its movements,
+  measured on every read, so a card and the history behind it cannot disagree —
+  and `ApiSavingsRepository` takes every figure as sent, with no exemption from
+  the no-arithmetic rule at all.
+- **Setting money aside is not spending it.** A contribution is recorded against
+  the goal and nowhere else: it never becomes a transaction, so it cannot appear
+  as an expense, move the month's net, or fill a budget bar. A withdrawal is not
+  income for the same reason, and a goal balance is never labelled a cash or bank
+  balance.
 - **A budget stores no spent figure anywhere.** It is a limit; what was spent against it
   is measured from the transactions on every read. So recording, editing, recategorising
   or deleting an expense needs no budget bookkeeping at all, and the status on a budget

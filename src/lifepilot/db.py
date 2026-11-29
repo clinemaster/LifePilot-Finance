@@ -11,10 +11,11 @@ from pathlib import Path
 
 from . import budgets as plans
 from . import currencies
+from . import savings as goals
 from .filters import TransactionQuery
 from .models import Budget, Rule, Transaction
 
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 
 DEFAULT_DB_PATH = Path("data") / "finance.db"
 
@@ -214,8 +215,59 @@ def _to_v3(conn: sqlite3.Connection) -> None:
         )
 
 
+def _to_v4(conn: sqlite3.Connection) -> None:
+    """Give savings goals a home.
+
+    Two tables rather than one, because a goal and its movements are
+    different things with different lifetimes: the goal is edited, the
+    movements are not. A balance column on the goal would be a second
+    source of truth for a figure the movements already answer, wrong
+    from the first contribution that failed halfway.
+
+    `ON DELETE CASCADE` so that deleting a goal takes its history with
+    it. The alternative — orphaned movements belonging to nothing — is
+    not a state any screen could render, and the app asks before
+    deleting.
+    """
+    conn.execute(
+        """CREATE TABLE IF NOT EXISTS savings_goals (
+               id           INTEGER PRIMARY KEY AUTOINCREMENT,
+               name         TEXT    NOT NULL,
+               target_minor INTEGER NOT NULL,
+               currency     TEXT    NOT NULL,
+               icon         TEXT    NOT NULL DEFAULT 'savings',
+               description  TEXT    NOT NULL DEFAULT '',
+               target_date  TEXT,
+               created_at   TEXT    NOT NULL DEFAULT '',
+               updated_at   TEXT    NOT NULL DEFAULT ''
+           )"""
+    )
+    conn.execute(
+        """CREATE TABLE IF NOT EXISTS goal_movements (
+               id           INTEGER PRIMARY KEY AUTOINCREMENT,
+               goal_id      INTEGER NOT NULL
+                            REFERENCES savings_goals(id) ON DELETE CASCADE,
+               kind         TEXT    NOT NULL,
+               amount_minor INTEGER NOT NULL,
+               currency     TEXT    NOT NULL,
+               date         TEXT    NOT NULL,
+               note         TEXT    NOT NULL DEFAULT '',
+               created_at   TEXT    NOT NULL DEFAULT ''
+           )"""
+    )
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_goal_movement_goal ON goal_movements(goal_id)"
+    )
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_goal_movement_date ON goal_movements(date)"
+    )
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_savings_goal_currency ON savings_goals(currency)"
+    )
+
+
 #: version reached -> how to reach it
-MIGRATIONS = {2: _to_v2, 3: _to_v3}
+MIGRATIONS = {2: _to_v2, 3: _to_v3, 4: _to_v4}
 
 
 @contextmanager
@@ -692,3 +744,266 @@ def budget_months(conn: sqlite3.Connection) -> list[str]:
             ORDER BY month DESC"""
     ).fetchall()
     return [row["month"] for row in rows]
+
+
+# --- savings goals --------------------------------------------------------
+
+
+def _goal_from(row) -> goals.SavingsGoal:
+    return goals.SavingsGoal(
+        id=row["id"],
+        name=row["name"],
+        target=row["target_minor"],
+        currency=row["currency"],
+        icon=row["icon"],
+        description=row["description"],
+        target_date=row["target_date"],
+        created_at=row["created_at"],
+        updated_at=row["updated_at"],
+    )
+
+
+def _movement_from(row) -> goals.GoalMovement:
+    return goals.GoalMovement(
+        id=row["id"],
+        goal_id=row["goal_id"],
+        kind=row["kind"],
+        amount=row["amount_minor"],
+        currency=row["currency"],
+        date=row["date"],
+        note=row["note"],
+        created_at=row["created_at"],
+    )
+
+
+def list_savings_goals(
+    conn: sqlite3.Connection, *, currency: str | None = None
+) -> list[goals.SavingsGoal]:
+    """Every goal, oldest first. Their order on screen is settled later,
+    by how far along each one is."""
+    sql = "SELECT * FROM savings_goals"
+    params: list[object] = []
+    if currency:
+        sql += " WHERE currency = ?"
+        params.append(currency)
+    sql += " ORDER BY id"
+
+    return [_goal_from(row) for row in conn.execute(sql, params).fetchall()]
+
+
+def get_savings_goal(conn: sqlite3.Connection, goal_id: int) -> goals.SavingsGoal | None:
+    row = conn.execute("SELECT * FROM savings_goals WHERE id = ?", (goal_id,)).fetchone()
+    return _goal_from(row) if row else None
+
+
+def find_savings_goal_named(
+    conn: sqlite3.Connection, name: str, *, excluding: int | None = None
+) -> goals.SavingsGoal | None:
+    """A goal already called this, if there is one.
+
+    Compared case-insensitively: "School fees" and "school fees" are the
+    same goal to the person who typed them, and two cards with the same
+    name is a list nobody can read.
+    """
+    sql = "SELECT * FROM savings_goals WHERE LOWER(name) = LOWER(?)"
+    params: list[object] = [name]
+    if excluding is not None:
+        sql += " AND id <> ?"
+        params.append(excluding)
+
+    row = conn.execute(sql, params).fetchone()
+    return _goal_from(row) if row else None
+
+
+def add_savings_goal(
+    conn: sqlite3.Connection,
+    *,
+    name: str,
+    target: int,
+    currency: str,
+    icon: str = goals.DEFAULT_ICON,
+    description: str = "",
+    target_date: str | None = None,
+    now: str | None = None,
+) -> int:
+    stamp = now or utc_now()
+    with conn:
+        cur = conn.execute(
+            """INSERT INTO savings_goals
+                   (name, target_minor, currency, icon, description, target_date,
+                    created_at, updated_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+            (name, target, currency, icon, description, target_date, stamp, stamp),
+        )
+    return cur.lastrowid
+
+
+def update_savings_goal(
+    conn: sqlite3.Connection,
+    goal_id: int,
+    *,
+    name: str,
+    target: int,
+    currency: str,
+    icon: str,
+    description: str,
+    target_date: str | None,
+    now: str | None = None,
+) -> bool:
+    """Replace a goal's plan. The movements are deliberately untouched.
+
+    Lowering a target can complete a goal, but it must never rewrite
+    what was actually put in or taken out.
+    """
+    with conn:
+        cur = conn.execute(
+            """UPDATE savings_goals
+                  SET name = ?, target_minor = ?, currency = ?, icon = ?,
+                      description = ?, target_date = ?, updated_at = ?
+                WHERE id = ?""",
+            (
+                name,
+                target,
+                currency,
+                icon,
+                description,
+                target_date,
+                now or utc_now(),
+                goal_id,
+            ),
+        )
+    return cur.rowcount > 0
+
+
+def delete_savings_goal(conn: sqlite3.Connection, goal_id: int) -> bool:
+    """Remove a goal and, by cascade, its movements."""
+    with conn:
+        cur = conn.execute("DELETE FROM savings_goals WHERE id = ?", (goal_id,))
+    return cur.rowcount > 0
+
+
+def list_goal_movements(
+    conn: sqlite3.Connection,
+    goal_id: int | None = None,
+    *,
+    kind: str | None = None,
+    limit: int | None = None,
+    offset: int = 0,
+) -> list[goals.GoalMovement]:
+    """Movements, newest first.
+
+    Ties on the same day are broken by the order they were recorded in,
+    newest on top, so a correction sits above what it corrects.
+    """
+    sql = ["SELECT * FROM goal_movements WHERE 1=1"]
+    params: list[object] = []
+
+    if goal_id is not None:
+        sql.append("AND goal_id = ?")
+        params.append(goal_id)
+    if kind:
+        sql.append("AND kind = ?")
+        params.append(kind)
+
+    sql.append("ORDER BY date DESC, created_at DESC, id DESC")
+
+    if limit is not None:
+        sql.append("LIMIT ? OFFSET ?")
+        params.extend([limit, offset])
+
+    return [_movement_from(row) for row in conn.execute(" ".join(sql), params).fetchall()]
+
+
+def count_goal_movements(
+    conn: sqlite3.Connection, goal_id: int, *, kind: str | None = None
+) -> int:
+    sql = "SELECT COUNT(*) FROM goal_movements WHERE goal_id = ?"
+    params: list[object] = [goal_id]
+    if kind:
+        sql += " AND kind = ?"
+        params.append(kind)
+    return conn.execute(sql, params).fetchone()[0]
+
+
+def goal_balance(conn: sqlite3.Connection, goal_id: int) -> int:
+    """What the goal holds, floored at zero."""
+    row = conn.execute(
+        """SELECT COALESCE(SUM(CASE WHEN kind = ? THEN amount_minor
+                                    ELSE -amount_minor END), 0)
+             FROM goal_movements WHERE goal_id = ?""",
+        (goals.CONTRIBUTION, goal_id),
+    ).fetchone()
+    return max(0, row[0])
+
+
+def add_goal_movement(
+    conn: sqlite3.Connection,
+    *,
+    goal_id: int,
+    kind: str,
+    amount: int,
+    currency: str,
+    date: str,
+    note: str = "",
+    now: str | None = None,
+) -> int:
+    """Record a contribution or a withdrawal.
+
+    The balance check and the insert are one transaction, opened
+    IMMEDIATE so the write lock is taken before the balance is read. Two
+    withdrawals arriving at once therefore cannot both see the same
+    balance and both pass: the second waits, reads again, and is refused
+    if the first emptied the goal. In PostgreSQL the equivalent is
+    `SELECT ... FOR UPDATE` on the goal row, and the shape of this
+    function does not change.
+
+    Raises `savings.InvalidGoal` for a withdrawal the goal cannot cover.
+    That is the backstop for a rule the form already enforces: a client
+    that forgot to check must not be able to produce a negative balance
+    on this side of the line.
+    """
+    stamp = now or utc_now()
+
+    # An implicit transaction left open by an earlier write would make
+    # BEGIN IMMEDIATE a nested-transaction error rather than a lock.
+    if conn.in_transaction:
+        conn.commit()
+
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        exists = conn.execute(
+            "SELECT 1 FROM savings_goals WHERE id = ?", (goal_id,)
+        ).fetchone()
+        if exists is None:
+            raise goals.InvalidGoal("goal", "That goal no longer exists.")
+
+        if kind == goals.WITHDRAWAL:
+            held = conn.execute(
+                """SELECT COALESCE(SUM(CASE WHEN kind = ? THEN amount_minor
+                                            ELSE -amount_minor END), 0)
+                     FROM goal_movements WHERE goal_id = ?""",
+                (goals.CONTRIBUTION, goal_id),
+            ).fetchone()[0]
+            held = max(0, held)
+
+            if held <= 0:
+                raise goals.InvalidGoal(
+                    "amount_minor", "There is nothing in this goal to take out."
+                )
+            if amount > held:
+                raise goals.InvalidGoal(
+                    "amount_minor", "That is more than this goal holds."
+                )
+
+        cur = conn.execute(
+            """INSERT INTO goal_movements
+                   (goal_id, kind, amount_minor, currency, date, note, created_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?)""",
+            (goal_id, kind, amount, currency, date, note, stamp),
+        )
+        conn.execute("COMMIT")
+    except BaseException:
+        conn.execute("ROLLBACK")
+        raise
+
+    return cur.lastrowid

@@ -129,3 +129,15 @@ def format_amount(minor_units: int, currency) -> str:
     scale = 10**digits
     whole, rem = divmod(magnitude, scale)
     return f"{sign}{whole:,}.{rem:0{digits}d}"
+
+
+def percent(ratio: float) -> int:
+    """A ratio as a whole percent, rounded half away from zero.
+
+    Python's built-in `round` rounds halves to even, so 0.425 becomes 42
+    rather than 43 — which is defensible statistically and surprising on
+    a card. Dart's `round` goes half away from zero, and the app rounds
+    its own ratios for display, so matching it here keeps the figure the
+    server sends and the figure the screen shows from differing by one.
+    """
+    return int(Decimal(str(ratio * 100)).quantize(Decimal("1"), rounding=ROUND_HALF_UP))

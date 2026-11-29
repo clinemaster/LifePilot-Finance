@@ -224,3 +224,98 @@ class TestFingerprints:
         )
 
         assert shillings.fingerprint() != dollars.fingerprint()
+
+
+class TestUpgradingToV4:
+    """Savings goals arrive as two new tables and nothing else moves."""
+
+    def test_a_v1_database_reaches_v4_with_its_records_intact(self, tmp_path):
+        path = tmp_path / "finance.db"
+        build_v1(path)
+
+        conn = db.connect(path)
+
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == 4
+        assert conn.execute("SELECT COUNT(*) FROM transactions").fetchone()[0] == 3
+        assert conn.execute("SELECT COUNT(*) FROM budget_plans").fetchone()[0] == 1
+        conn.close()
+
+    def test_the_savings_tables_are_there(self, tmp_path):
+        path = tmp_path / "finance.db"
+        build_v1(path)
+
+        conn = db.connect(path)
+        names = {
+            row[0]
+            for row in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")
+        }
+
+        assert {"savings_goals", "goal_movements"} <= names
+        conn.close()
+
+    def test_they_start_empty(self, tmp_path):
+        """Nothing is invented for an account that has never saved.
+
+        No goals is not zero progress, and a migration that seeded a
+        demo goal would be a fiction in somebody's real database.
+        """
+        path = tmp_path / "finance.db"
+        build_v1(path)
+
+        conn = db.connect(path)
+
+        assert conn.execute("SELECT COUNT(*) FROM savings_goals").fetchone()[0] == 0
+        assert conn.execute("SELECT COUNT(*) FROM goal_movements").fetchone()[0] == 0
+        conn.close()
+
+    def test_deleting_a_goal_cascades_to_its_movements(self, tmp_path):
+        path = tmp_path / "finance.db"
+        build_v1(path)
+
+        conn = db.connect(path)
+        goal_id = db.add_savings_goal(
+            conn, name="Emergency fund", target=100_000, currency="TZS"
+        )
+        db.add_goal_movement(
+            conn,
+            goal_id=goal_id,
+            kind="contribution",
+            amount=25_000,
+            currency="TZS",
+            date="2026-11-01",
+        )
+
+        db.delete_savings_goal(conn, goal_id)
+
+        assert conn.execute("SELECT COUNT(*) FROM goal_movements").fetchone()[0] == 0
+        conn.close()
+
+    def test_running_it_twice_changes_nothing(self, tmp_path):
+        path = tmp_path / "finance.db"
+        build_v1(path)
+
+        first = db.connect(path)
+        goal_id = db.add_savings_goal(
+            first, name="New laptop", target=1_500_000, currency="TZS"
+        )
+        first.close()
+
+        second = db.connect(path)
+
+        assert second.execute("PRAGMA user_version").fetchone()[0] == db.SCHEMA_VERSION
+        assert db.get_savings_goal(second, goal_id).name == "New laptop"
+        second.close()
+
+    def test_a_fresh_database_has_the_same_shape(self, tmp_path):
+        fresh_path = tmp_path / "fresh.db"
+        upgraded_path = tmp_path / "upgraded.db"
+        build_v1(upgraded_path)
+
+        def shape(path, table):
+            conn = db.connect(path)
+            columns = [row[1] for row in conn.execute(f"PRAGMA table_info({table})")]
+            conn.close()
+            return columns
+
+        for table in ("savings_goals", "goal_movements"):
+            assert shape(fresh_path, table) == shape(upgraded_path, table)

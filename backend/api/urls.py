@@ -7,7 +7,7 @@ thing a client author wants from this file is to read the URLs.
 
 from django.urls import path
 
-from . import analytics, budgets, views
+from . import analytics, budgets, savings, views
 
 urlpatterns = [
     path("health/", views.Health.as_view(), name="health"),
@@ -41,4 +41,30 @@ urlpatterns = [
     path("budgets/summary/", budgets.BudgetSummary.as_view(), name="budget-summary"),
     path("budgets/months/", budgets.BudgetMonths.as_view(), name="budget-months"),
     path("budgets/<int:pk>/", budgets.BudgetDetail.as_view(), name="budget-detail"),
+    path("savings-goals/", savings.GoalList.as_view(), name="savings-goals"),
+    path(
+        "savings-goals/summary/",
+        savings.SavingsSummary.as_view(),
+        name="savings-summary",
+    ),
+    path(
+        "savings-goals/<int:pk>/",
+        savings.GoalDetail.as_view(),
+        name="savings-goal-detail",
+    ),
+    path(
+        "savings-goals/<int:pk>/contributions/",
+        savings.GoalContributions.as_view(),
+        name="savings-goal-contributions",
+    ),
+    path(
+        "savings-goals/<int:pk>/withdrawals/",
+        savings.GoalWithdrawals.as_view(),
+        name="savings-goal-withdrawals",
+    ),
+    path(
+        "savings-goals/<int:pk>/movements/",
+        savings.GoalMovements.as_view(),
+        name="savings-goal-movements",
+    ),
 ]

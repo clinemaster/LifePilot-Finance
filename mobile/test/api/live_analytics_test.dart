@@ -95,11 +95,13 @@ void main() {
       expect(find.text('Lunch at Mamboz'), findsOneWidget);
     });
 
-    testWidgets('says that budgets and goals are still on the phone', (
+    testWidgets('no longer claims anything is kept on the phone', (
       tester,
     ) async {
-      // The trap: real spending beside a limit stored on the device
-      // looks exactly like a real budget.
+      // The note was there for a real trap: spending measured from the
+      // server beside a limit stored on the device looks exactly like a
+      // real budget. Both cards are now served, so the note would be
+      // the fiction instead.
       final backend = FakeBackend()
         ..endpoint('dashboard/summary', novemberReport(recent: const []))
         // The budget card derives its spending from the reporting
@@ -110,7 +112,7 @@ void main() {
 
       expect(
         find.text('Kept on this phone, not in your account yet.'),
-        findsWidgets,
+        findsNothing,
       );
     });
 

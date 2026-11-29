@@ -20,7 +20,7 @@ import uuid
 from dataclasses import dataclass
 from datetime import date as Date
 
-from . import budgets, categories, currencies, db, periods, reports
+from . import budgets, categories, currencies, db, periods, reports, savings
 from .filters import CurrencyTotals, TransactionQuery
 from .models import Transaction, parse_date
 
@@ -1018,4 +1018,315 @@ def budget_summary(conn, *, year: int, month: int, currency: str | None = None) 
         "board": board,
         "counts": counts,
         "budget_count": len(everything),
+    }
+
+
+# --- savings goals --------------------------------------------------------
+#
+# A goal is a plan; the balance is its movements, added up. Nothing here
+# stores a total, for the same reason budgets store no `spent`: a figure
+# kept alongside the records that produce it is a figure that will
+# eventually disagree with them.
+#
+# None of this touches transactions. Setting money aside is not spending
+# it and taking it back is not earning it, so a movement never becomes a
+# transaction, never reaches the reports, and never moves a budget bar.
+
+
+def savings_currency(conn, requested: str | None = None) -> str:
+    """Which currency a savings board is about.
+
+    The one asked for, else the one most goals are held in, else the
+    account default. Never a conversion — there are no exchange rates in
+    LifePilot, and a board that silently added shillings to dollars
+    would be worse than one that showed only half the goals.
+    """
+    if requested:
+        return currencies.normalize(requested)
+
+    tally: dict[str, int] = {}
+    for goal in db.list_savings_goals(conn):
+        tally[goal.currency] = tally.get(goal.currency, 0) + 1
+
+    if not tally:
+        return currencies.DEFAULT_CURRENCY
+
+    best = max(tally.values())
+    # A tie goes to the default currency, so an account that happens to
+    # hold one goal in each of two currencies still opens on its own.
+    if tally.get(currencies.DEFAULT_CURRENCY, 0) == best:
+        return currencies.DEFAULT_CURRENCY
+
+    return sorted(code for code, count in tally.items() if count == best)[0]
+
+
+def _movements_by_goal(conn, goal_ids: list[int]) -> dict[int, list]:
+    """Every movement for these goals, in one query.
+
+    One query rather than one per goal: a board of eight goals is two
+    round trips, not nine. The grouping is done here because the
+    progress figures — contributed, withdrawn, the count, the date the
+    target was reached — all come from the same rows, and computing them
+    in four separate aggregates would be four chances for them to
+    disagree.
+    """
+    if not goal_ids:
+        return {}
+
+    grouped: dict[int, list] = {goal_id: [] for goal_id in goal_ids}
+    wanted = set(goal_ids)
+
+    for movement in db.list_goal_movements(conn):
+        if movement.goal_id in wanted:
+            grouped[movement.goal_id].append(movement)
+
+    return grouped
+
+
+def savings_board(conn, *, currency: str | None = None) -> savings.SavingsBoard:
+    """Every goal in one currency, measured."""
+    code = savings_currency(conn, currency)
+
+    everything = db.list_savings_goals(conn)
+    mine = [goal for goal in everything if goal.currency == code]
+
+    others: dict[str, int] = {}
+    for goal in everything:
+        if goal.currency != code:
+            others[goal.currency] = others.get(goal.currency, 0) + 1
+
+    movements = _movements_by_goal(conn, [goal.id for goal in mine])
+    measured = [savings.measure(goal, movements.get(goal.id, [])) for goal in mine]
+
+    active = savings.sort_active([p for p in measured if not p.is_complete])
+    completed = savings.sort_completed([p for p in measured if p.is_complete])
+
+    return savings.SavingsBoard(
+        currency=code,
+        active=active,
+        completed=completed,
+        # Across the active goals only: rolling the finished ones in
+        # makes the headline climb every time one completes, which reads
+        # as progress on what is left when it is the opposite.
+        total_saved=sum(p.saved for p in active),
+        total_target=sum(p.goal.target for p in active),
+        other_currencies=others,
+    )
+
+
+def goal_progress(conn, goal_id: int) -> savings.GoalProgress | None:
+    """One goal, measured. None when it is gone."""
+    goal = db.get_savings_goal(conn, goal_id)
+    if goal is None:
+        return None
+
+    return savings.measure(goal, db.list_goal_movements(conn, goal_id))
+
+
+def create_goal(
+    conn,
+    *,
+    name: str | None,
+    target_minor: int | None,
+    currency: str | None = None,
+    icon: str | None = None,
+    description: str | None = None,
+    target_date: str | None = None,
+    initial_minor: int | None = None,
+    today: Date | None = None,
+) -> savings.GoalProgress:
+    """Start a goal, optionally with what is already put aside.
+
+    An opening amount is recorded as a contribution rather than stored
+    on the goal, so a goal that starts at 200,000 has exactly the same
+    shape as one that got there by saving: one history, one way to read
+    it, and a figure that can be traced to a record.
+    """
+    day = today or Date.today()
+
+    fields = savings.validate_goal(
+        name=name,
+        target=target_minor,
+        currency=currency,
+        icon=icon,
+        description=description,
+        target_date=target_date,
+        today=day,
+        is_new=True,
+    )
+
+    clash = db.find_savings_goal_named(conn, fields["name"])
+    if clash is not None:
+        raise savings.InvalidGoal(
+            "name",
+            f'You already have a goal called "{clash.name}". '
+            "Open that one, or pick another name.",
+        )
+
+    opening = _valid_opening(initial_minor, fields["target"])
+
+    goal_id = db.add_savings_goal(
+        conn,
+        name=fields["name"],
+        target=fields["target"],
+        currency=fields["currency"],
+        icon=fields["icon"],
+        description=fields["description"],
+        target_date=fields["target_date"],
+    )
+
+    if opening:
+        db.add_goal_movement(
+            conn,
+            goal_id=goal_id,
+            kind=savings.CONTRIBUTION,
+            amount=opening,
+            currency=fields["currency"],
+            date=day.isoformat(),
+            note="Already saved",
+        )
+
+    return goal_progress(conn, goal_id)
+
+
+def _valid_opening(amount: int | None, target: int) -> int:
+    if amount is None or amount == 0:
+        return 0
+    if isinstance(amount, bool) or not isinstance(amount, int) or amount < 0:
+        raise savings.InvalidGoal(
+            "initial_minor", "Enter an amount greater than zero."
+        )
+    # Capped at the target so a goal cannot be created already finished,
+    # which would be a completion the app never saw happen.
+    if amount > target:
+        raise savings.InvalidGoal("initial_minor", "That is more than the target.")
+    return amount
+
+
+def replace_goal(
+    conn,
+    goal_id: int,
+    *,
+    name: str | None = None,
+    target_minor: int | None = None,
+    currency: str | None = None,
+    icon: str | None = None,
+    description: str | None = None,
+    target_date: str | None = None,
+    clear_target_date: bool = False,
+    today: Date | None = None,
+) -> savings.GoalProgress | None:
+    """Edit a goal. None when there is nothing at that id.
+
+    Validated as a whole rather than field by field, because the fields
+    interact: a target is checked against the opening rules, and a name
+    against every other goal's.
+    """
+    existing = db.get_savings_goal(conn, goal_id)
+    if existing is None:
+        return None
+
+    day = today or Date.today()
+
+    wanted_date = existing.target_date
+    if clear_target_date:
+        wanted_date = None
+    elif target_date is not None:
+        wanted_date = target_date
+
+    fields = savings.validate_goal(
+        name=existing.name if name is None else name,
+        target=existing.target if target_minor is None else target_minor,
+        currency=existing.currency if currency is None else currency,
+        icon=existing.icon if icon is None else icon,
+        description=existing.description if description is None else description,
+        target_date=wanted_date,
+        today=day,
+        # An unchanged date that has already passed is kept: it was true
+        # when it was set, and erasing it would lose what the user
+        # planned. Only a newly chosen one has to be ahead.
+        is_new=target_date is not None,
+    )
+
+    clash = db.find_savings_goal_named(conn, fields["name"], excluding=goal_id)
+    if clash is not None:
+        raise savings.InvalidGoal(
+            "name",
+            f'You already have a goal called "{clash.name}". '
+            "Open that one, or pick another name.",
+        )
+
+    db.update_savings_goal(
+        conn,
+        goal_id,
+        name=fields["name"],
+        target=fields["target"],
+        currency=fields["currency"],
+        icon=fields["icon"],
+        description=fields["description"],
+        target_date=fields["target_date"],
+    )
+
+    return goal_progress(conn, goal_id)
+
+
+def remove_goal(conn, goal_id: int) -> bool:
+    return db.delete_savings_goal(conn, goal_id)
+
+
+def record_movement(
+    conn,
+    goal_id: int,
+    *,
+    kind: str,
+    amount_minor: int | None,
+    date: str | None = None,
+    note: str | None = None,
+    today: Date | None = None,
+) -> tuple[savings.GoalMovement, savings.GoalProgress] | None:
+    """Put money into a goal, or take it back out.
+
+    Returns the movement and the goal as it now stands, so a client gets
+    the new balance from the same response rather than having to ask
+    again and risk showing a figure from between the two calls.
+    """
+    day = today or Date.today()
+
+    goal = db.get_savings_goal(conn, goal_id)
+    if goal is None:
+        return None
+
+    fields = savings.validate_movement(
+        kind=kind, amount=amount_minor, date=date, note=note, today=day
+    )
+
+    movement_id = db.add_goal_movement(
+        conn,
+        goal_id=goal_id,
+        kind=fields["kind"],
+        amount=fields["amount"],
+        # A movement is always in the goal's currency. Accepting another
+        # would mean converting, and there is nothing in this system that
+        # converts money.
+        currency=goal.currency,
+        date=fields["date"],
+        note=fields["note"],
+    )
+
+    recorded = next(
+        m for m in db.list_goal_movements(conn, goal_id) if m.id == movement_id
+    )
+    return recorded, goal_progress(conn, goal_id)
+
+
+def savings_summary(conn, *, currency: str | None = None) -> dict:
+    """The board, plus the counts a dashboard card needs."""
+    board = savings_board(conn, currency=currency)
+
+    return {
+        "board": board,
+        "counts": {
+            savings.ACTIVE: board.active_count,
+            savings.COMPLETED: board.completed_count,
+        },
     }

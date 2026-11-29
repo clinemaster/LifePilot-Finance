@@ -2,7 +2,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/design_system/design_system.dart';
-import '../../../transactions/presentation/providers/transaction_providers.dart';
 import '../../domain/dashboard_data.dart';
 import '../../domain/dashboard_period.dart';
 import '../providers/dashboard_providers.dart';
@@ -94,10 +93,9 @@ class _Loaded extends ConsumerWidget {
         // card is as real as the figures above it.
         BudgetOverviewSection(budget: data.budget),
         const SizedBox(height: AppSpacing.sectionGap),
-        SavingsOverviewSection(
-          savings: data.savings,
-          isLocalOnly: ref.watch(usingLiveTransactionsProvider),
-        ),
+        // No note any more either: the goals are on the server and
+        // their balances are measured there, from the movements.
+        SavingsOverviewSection(savings: data.savings),
         const SizedBox(height: AppSpacing.sectionGap),
         RecentTransactionsSection(transactions: data.recentTransactions),
       ],

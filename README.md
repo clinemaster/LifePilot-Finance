@@ -17,8 +17,8 @@ your phone, let rules categorize the transactions, and report on where the money
 |---|---|---|
 | CLI | `src/lifepilot/cli.py` | Working |
 | Web dashboard | `src/lifepilot/web.py` | Working |
-| REST API | `backend/` — Django REST Framework | Transactions, dashboard, reports and budgets ([API_REFERENCE.md](docs/API_REFERENCE.md), [REPORTING.md](docs/REPORTING.md), [BUDGETS.md](docs/BUDGETS.md), [BACKEND_SETUP.md](docs/BACKEND_SETUP.md)) |
-| Android app | `mobile/` — Flutter | Transactions, dashboard, reports and budgets are live; savings goals are still on-device ([mobile/README.md](mobile/README.md)) |
+| REST API | `backend/` — Django REST Framework | Transactions, dashboard, reports, budgets and savings goals ([API_REFERENCE.md](docs/API_REFERENCE.md), [REPORTING.md](docs/REPORTING.md), [BUDGETS.md](docs/BUDGETS.md), [SAVINGS.md](docs/SAVINGS.md), [BACKEND_SETUP.md](docs/BACKEND_SETUP.md)) |
+| Android app | `mobile/` — Flutter | Transactions, dashboard, reports, budgets and savings goals are live; the assistant is still on-device ([mobile/README.md](mobile/README.md)) |
 
 ## Setup
 

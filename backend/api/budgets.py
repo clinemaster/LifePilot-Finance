@@ -25,6 +25,7 @@ from rest_framework.views import APIView
 from lifepilot import budgets as plans
 from lifepilot import categories as catalogue
 from lifepilot import currencies, periods, services
+from lifepilot.money import percent
 
 from .ledger import ledger
 from .views import BadRequest, _date_param
@@ -121,7 +122,7 @@ def _progress(progress, *, year: int, month: int) -> dict:
         "remaining_minor": progress.remaining,
         "overspend_minor": progress.overspend,
         "utilization": progress.ratio,
-        "utilization_percent": round(progress.ratio * 100),
+        "utilization_percent": percent(progress.ratio),
         "status": progress.status,
         "currency": currency.code,
         "currency_digits": currency.decimal_digits,
@@ -162,6 +163,13 @@ def _board_payload(board, *, counts: dict | None = None) -> dict:
         ],
         "total_budgeted_minor": board.total_budgeted,
         "total_spent_minor": board.total_spent,
+        # Against the overall limit where there is one, and against the
+        # category budgets otherwise: those are the two things "how much
+        # of my budget is left" can mean, and which one applies is
+        # decided here rather than by each client.
+        "total_remaining_minor": board.total_remaining,
+        "utilization": board.ratio,
+        "utilization_percent": percent(board.ratio),
         # Spending in categories with no budget. Without it a list of
         # category budgets that adds up to less than the month's spending
         # looks broken, and unbudgeted spending is the thing people most

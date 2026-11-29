@@ -246,11 +246,20 @@ GET /api/v1/budgets/summary/?month=2026-11&today=2026-11-29
   "results": [ "...the category budgets, most pressing first..." ],
   "total_budgeted_minor": 690000,
   "total_spent_minor": 637000,
+  "total_remaining_minor": 163000,
+  "utilization": 0.796,
+  "utilization_percent": 80,
   "unbudgeted_spending_minor": 167500,
   "budget_count": 4,
   "counts": {"on_track": 2, "approaching": 1, "near_limit": 1, "over": 0}
 }
 ```
+
+`total_remaining_minor` and `utilization` are measured against the
+overall limit where there is one and against the category budgets
+otherwise — those are the two things "how much of my budget is left" can
+mean, and which one applies is decided on the server rather than by each
+client.
 
 `unbudgeted_spending_minor` is spending in categories with no budget.
 Without it, a list of category budgets that adds up to less than the

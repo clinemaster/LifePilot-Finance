@@ -1,7 +1,9 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../../core/api/api_client.dart';
 import '../../../../core/storage/key_value_store.dart';
 import '../../../../core/time/clock.dart';
+import '../../data/api_savings_repository.dart';
 import '../../data/mock_savings_repository.dart';
 import '../../data/savings_store.dart';
 import '../../domain/goal_movement.dart';
@@ -11,14 +13,21 @@ import '../../domain/savings_repository.dart';
 
 /// Where savings goals live.
 ///
-/// Phase 16 overrides this with an API-backed implementation; nothing
-/// above it changes.
-final savingsRepositoryProvider = Provider<SavingsRepository>(
-  (ref) => MockSavingsRepository(
+/// With a server configured, the goals are stored there and their
+/// balances are measured there, from the movements. Without one, the
+/// mock does the same against whatever the device holds.
+final savingsRepositoryProvider = Provider<SavingsRepository>((ref) {
+  final client = ref.watch(apiClientProvider);
+
+  if (client != null) {
+    return ApiSavingsRepository(client: client, now: ref.watch(clockProvider));
+  }
+
+  return MockSavingsRepository(
     now: ref.watch(clockProvider),
     store: SavingsStore(ref.watch(keyValueStoreProvider)),
-  ),
-);
+  );
+});
 
 /// Every goal, measured.
 final savingsBoardProvider = FutureProvider<SavingsBoard>(

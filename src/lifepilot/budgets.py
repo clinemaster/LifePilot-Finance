@@ -201,6 +201,45 @@ class BudgetBoard:
     unbudgeted_spending: int = 0
 
     @property
+    def limit(self) -> int:
+        """What the month is measured against.
+
+        The overall budget when there is one, and the category budgets
+        added up otherwise. Someone who set only category budgets still
+        has a total they are working to; someone who set an overall one
+        meant that figure, not the sum of the parts.
+        """
+        if self.overall is not None:
+            return self.overall.plan.amount
+        return self.total_budgeted
+
+    @property
+    def measured_spend(self) -> int:
+        """The spending that [limit] is about.
+
+        The whole month against an overall budget, and only the
+        budgeted categories against a set of category budgets —
+        comparing a month total with the sum of three category limits
+        would count unbudgeted spending against budgets that never
+        covered it.
+        """
+        if self.overall is not None:
+            return self.total_spent
+        return sum(progress.spent for progress in self.categories)
+
+    @property
+    def total_remaining(self) -> int:
+        """What is left of [limit]. Negative once it is passed."""
+        return self.limit - self.measured_spend
+
+    @property
+    def ratio(self) -> float:
+        """The share of [limit] used. Uncapped, like every other here."""
+        if self.limit <= 0:
+            return 0.0
+        return self.measured_spend / self.limit
+
+    @property
     def is_empty(self) -> bool:
         return self.overall is None and not self.categories
 
