@@ -20,6 +20,7 @@ from rest_framework.views import exception_handler as drf_exception_handler
 from lifepilot.budgets import InvalidBudget
 from lifepilot.periods import InvalidPeriod
 from lifepilot.savings import InvalidGoal
+from lifepilot.voice import InvalidTranscription
 from lifepilot.services import InvalidTransaction
 
 #: Domain refusals that name the field they are about.
@@ -27,7 +28,13 @@ from lifepilot.services import InvalidTransaction
 #: Each is raised deep in the engine, where there is no HTTP, and each
 #: means the same thing at the edge: the request was understood and will
 #: not be carried out, for a reason the user can act on.
-FIELD_ERRORS = (InvalidTransaction, InvalidBudget, InvalidGoal, InvalidPeriod)
+FIELD_ERRORS = (
+    InvalidTransaction,
+    InvalidBudget,
+    InvalidGoal,
+    InvalidTranscription,
+    InvalidPeriod,
+)
 
 log = logging.getLogger(__name__)
 

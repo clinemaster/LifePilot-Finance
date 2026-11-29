@@ -108,6 +108,21 @@ LIFEPILOT_OWNER_EMAIL = os.environ.get("LIFEPILOT_OWNER_EMAIL", "").strip().lowe
 #: short-lived verified token.
 LIFEPILOT_API_TOKEN = os.environ.get("LIFEPILOT_API_TOKEN", "")
 
+# --- voice extraction -----------------------------------------------------
+#
+# Which engine reads a spoken sentence. "rules" is `lifepilot.voice`:
+# in-process, no credentials, no per-request cost, and the user's text
+# never leaves this server. See docs/VOICE.md for adding another.
+LIFEPILOT_EXTRACTION_PROVIDER = os.environ.get(
+    "LIFEPILOT_EXTRACTION_PROVIDER", "rules"
+).strip().lower()
+
+#: How often one account may ask for a sentence to be read. Nobody speaks
+#: thirty transactions a minute, so this is generous for a person and a
+#: ceiling on what a loop in a client — or a stolen token — could spend
+#: against a provider that charges per request.
+LIFEPILOT_VOICE_RATE = os.environ.get("LIFEPILOT_VOICE_RATE", "30/min")
+
 REST_FRAMEWORK = {
     # Order matters. The static authenticator declines quietly when the
     # token is not its own, so trying it first lets a script's token
@@ -124,6 +139,7 @@ REST_FRAMEWORK = {
     "DEFAULT_PARSER_CLASSES": ["rest_framework.parsers.JSONParser"],
     "UNAUTHENTICATED_USER": None,
     "EXCEPTION_HANDLER": "api.errors.exception_handler",
+    "DEFAULT_THROTTLE_RATES": {"voice": LIFEPILOT_VOICE_RATE},
 }
 
 # --- logging --------------------------------------------------------------

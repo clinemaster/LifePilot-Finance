@@ -682,6 +682,83 @@ them in. Nothing is converted.
 
 ---
 
+## Voice
+
+One endpoint. The engine, the provider seam, the privacy rules and the
+language handling are in `VOICE.md`; this is the wire format.
+
+| Method | Path |
+|---|---|
+| POST | `/api/v1/voice/transactions/extract/` |
+
+**It cannot create a transaction.** It reads a sentence and returns a
+suggestion; the user reviews it and posts an ordinary transaction
+themselves, which validates everything again from scratch.
+
+### Reading a sentence
+
+```json
+{"transcription": "Nimetumia shilingi elfu tano kwa chakula leo",
+ "language": "sw", "today": "2026-11-29"}
+```
+
+```json
+{
+  "transcription": "Nimetumia shilingi elfu tano kwa chakula leo",
+  "language": "sw",
+  "transaction": {
+    "type": "expense",
+    "amount_minor": 5000,
+    "currency": "TZS",
+    "currency_digits": 0,
+    "category": "food",
+    "category_label": "Food",
+    "date": "2026-11-29",
+    "description": "Chakula"
+  },
+  "uncertain": [],
+  "questions": {},
+  "confidence": {"overall": "high", "type": "high", "amount": "high",
+                 "category": "high", "date": "high"},
+  "requires_review": true,
+  "warnings": [],
+  "engine": "rules",
+  "text_left_server": false
+}
+```
+
+`language` is optional and accepts a locale such as `sw-TZ`; `today` is
+the device's date, because "today" and "yesterday" have to mean the
+user's day. `currency` may be sent to say what the account uses.
+
+Amounts are integer minor units, as everywhere else here: `elfu tano` is
+`5000`.
+
+`uncertain` names the fields the reader could not place, and nothing in
+it is guessed at — a sentence with no amount comes back with
+`amount_minor: null`, not a zero. `questions` is what to show a person
+about each one; `confidence` is the same judgement in three words.
+
+**`requires_review` is always true.** There is no extraction good enough
+to skip the user, so a client reading it must never find it false.
+
+`engine` names which reader answered, and `text_left_server` says
+whether the sentence went anywhere else — false for the default
+in-process reader.
+
+### Refusals
+
+```json
+400 {"transcription": ["There is nothing here to read."]}
+400 {"language": ["This reads English and Kiswahili. fr is not one of them."]}
+429 {"detail": "Request was throttled."}
+503 {"detail": "We couldn't read that just now. Please try again, or enter the transaction yourself."}
+```
+
+A 503 is never a stack trace and never a provider's own error text.
+
+---
+
 ## Errors
 
 | Status | When | Body |

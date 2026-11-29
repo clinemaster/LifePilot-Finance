@@ -597,3 +597,52 @@ Map<String, Object?> wireMovementResult({
   'movement': movement ?? wireMovement(),
   'goal': goal ?? wireGoal(saved: 150000, movementCount: 1),
 };
+
+/// A read transcript, as `/voice/transactions/extract/` sends it.
+Map<String, Object?> wireExtraction({
+  String transcription = 'I spent ten thousand shillings on food',
+  String language = 'en',
+  String? type = 'expense',
+  int? amount = 10000,
+  String currency = 'TZS',
+  String? category = 'food',
+  String? categoryLabel = 'Food',
+  String date = '2026-11-26',
+  String description = 'Food',
+  List<String>? uncertain,
+  Map<String, Object?>? questions,
+  List<String>? warnings,
+  String engine = 'rules',
+  bool textLeftServer = false,
+}) {
+  final unsure = uncertain ?? const <String>[];
+
+  return {
+    'transcription': transcription,
+    'language': language,
+    'transaction': {
+      'type': type,
+      'amount_minor': amount,
+      'currency': currency,
+      'currency_digits': currency == 'TZS' ? 0 : 2,
+      'category': category,
+      'category_label': categoryLabel,
+      'date': date,
+      'description': description,
+    },
+    'uncertain': unsure,
+    'questions': questions ?? const <String, Object?>{},
+    'confidence': {
+      'overall': unsure.isEmpty ? 'high' : 'low',
+      'type': unsure.contains('type') ? 'low' : 'high',
+      'amount': unsure.contains('amount') ? 'low' : 'high',
+      'category': unsure.contains('category') ? 'low' : 'high',
+      'date': unsure.contains('date') ? 'low' : 'high',
+    },
+    // Always true. There is no extraction good enough to skip the user.
+    'requires_review': true,
+    'warnings': warnings ?? const <String>[],
+    'engine': engine,
+    'text_left_server': textLeftServer,
+  };
+}

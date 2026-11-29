@@ -5,6 +5,12 @@
          in release, which is the worst possible place to find out. -->
     <uses-permission android:name="android.permission.INTERNET" />
 
+    <!-- Speaking a transaction. Asked for the first time the user taps the
+         microphone, never at launch: the app is fully usable by typing, and
+         a permission prompt before anyone has asked for the feature is how
+         people learn to tap Deny by reflex. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+
     <application
         android:label="lifepilot_finance"
         android:name="${applicationName}"
@@ -48,6 +54,13 @@
         <intent>
             <action android:name="android.intent.action.PROCESS_TEXT"/>
             <data android:mimeType="text/plain"/>
+        </intent>
+        <!-- Android 11 and later hide other packages unless asked about.
+             Without this the speech plugin cannot see that the device has a
+             recogniser at all, and the feature reports itself unavailable on
+             phones where it works perfectly. -->
+        <intent>
+            <action android:name="android.speech.RecognitionService"/>
         </intent>
     </queries>
 </manifest>

@@ -2,21 +2,65 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../../core/api/api_client.dart';
 import '../../../../core/time/clock.dart';
 import '../../../transactions/domain/transaction_draft.dart';
+import '../../data/api_voice_repository.dart';
+import '../../data/device_speech_service.dart';
+import '../../data/fake_speech_service.dart';
 import '../../data/mock_voice_repository.dart';
+import '../../domain/speech_service.dart';
 import '../../domain/voice_extraction.dart';
 import '../../domain/voice_language.dart';
 import '../../domain/voice_repository.dart';
 import '../../domain/voice_session.dart';
 
+/// Whether this build drives a real microphone.
+///
+/// `--dart-define=SPEECH_PROVIDER=mock` substitutes [FakeSpeechService],
+/// which opens nothing. It exists for one reason: an emulator's
+/// microphone hears the machine it runs on, so a silent CI box or a
+/// review build cannot produce a spoken sentence, and the screens after
+/// the microphone would be unreachable.
+///
+/// Everything downstream stays real on such a build — the sentence is
+/// still read by the server and a confirmed transaction is still an
+/// ordinary one. Only the hearing is stood in for, and
+/// `docs/VOICE.md` says so. The default is the real recogniser, as the
+/// same switch for sign-in does.
+const String kSpeechProvider = String.fromEnvironment('SPEECH_PROVIDER');
+
 /// Where speech comes from.
 ///
-/// Phase 17 overrides this with a real speech service; nothing above it
-/// changes, because the stages and the two calls stay the same.
-final voiceRepositoryProvider = Provider<VoiceRepository>(
-  (ref) => MockVoiceRepository(now: ref.watch(clockProvider)),
-);
+/// The phone's own recogniser on a real build. Tests override this with
+/// [FakeSpeechService], because a widget test has no microphone and
+/// must never ask for one.
+final speechServiceProvider = Provider<SpeechService>((ref) {
+  final SpeechService service = kSpeechProvider == 'mock'
+      ? FakeSpeechService()
+      : DeviceSpeechService();
+
+  // Leaving a screen disposes the controller, but a provider rebuild —
+  // a language change, a hot reload — can too, and a microphone left
+  // open by one is the worst thing this feature could do.
+  ref.onDispose(service.cancel);
+  return service;
+});
+
+/// Where a transcript gets read.
+///
+/// With a server configured, in Python, where the rest of the financial
+/// engine lives. Without one, the Dart reader the Python one was ported
+/// from, so a demo build still does something real.
+final voiceRepositoryProvider = Provider<VoiceRepository>((ref) {
+  final client = ref.watch(apiClientProvider);
+
+  if (client != null) {
+    return ApiVoiceRepository(client: client, now: ref.watch(clockProvider));
+  }
+
+  return MockVoiceRepository(now: ref.watch(clockProvider));
+});
 
 /// One attempt at speaking a transaction.
 ///
@@ -24,38 +68,106 @@ final voiceRepositoryProvider = Provider<VoiceRepository>(
 ///
 /// Recording, transcribing, correcting and reviewing are four screens'
 /// worth of UI and one piece of state. Splitting them would mean handing
-/// a half-finished extraction between routes and keeping a timer alive
-/// across them; keeping them together means the back button and Cancel
-/// have exactly one thing to undo.
+/// a half-finished extraction between routes and keeping a microphone
+/// alive across them; keeping them together means the back button and
+/// Cancel have exactly one thing to undo — and exactly one place that
+/// closes the microphone.
 class VoiceController extends Notifier<VoiceSession> {
   Timer? _ticker;
 
   @override
   VoiceSession build() {
-    ref.onDispose(_stopTicker);
+    // Held, not read inside the callback: Riverpod forbids touching a
+    // Ref from a life-cycle hook, and the microphone still has to be
+    // closed when this is torn down.
+    final speech = ref.read(speechServiceProvider);
+
+    ref.onDispose(() {
+      _stopTicker();
+      // Navigating away, or the provider being torn down, closes the
+      // microphone and throws away what it heard. Nothing is kept and
+      // nothing is read.
+      unawaited(speech.cancel());
+    });
+
     return const VoiceSession();
   }
+
+  SpeechService get _speech => ref.read(speechServiceProvider);
 
   VoiceRepository get _repository => ref.read(voiceRepositoryProvider);
 
   void setLanguage(VoiceLanguage language) {
-    state = state.copyWith(language: language);
+    if (state.stage.isRecording) return;
+    state = state.copyWith(language: language, clearError: true);
   }
 
-  /// Opens the "microphone" and starts counting.
+  /// Asks for the microphone and opens it.
   ///
-  /// Nothing is recorded: there is no audio in this phase. The timer
-  /// exists because a user staring at a still screen cannot tell whether
-  /// the app is listening, and the elapsed seconds are the cheapest
-  /// honest signal that it is.
-  void startRecording() {
+  /// The permission request happens here — when the user has tapped the
+  /// microphone — and never at launch. A prompt before anyone has asked
+  /// for the feature is how people learn to tap Deny by reflex, and the
+  /// app is fully usable by typing.
+  Future<void> startRecording() async {
+    // One microphone at a time. A second tap while listening, or while
+    // the first request is still in flight, must not open another.
+    if (state.stage.isRecording || state.stage == VoiceStage.preparing) return;
+
     _stopTicker();
     state = state.copyWith(
-      stage: VoiceStage.recording,
+      stage: VoiceStage.preparing,
       elapsed: Duration.zero,
+      heard: '',
       clearExtraction: true,
       clearError: true,
+      blocker: SpeechBlocker.none,
     );
+
+    final SpeechAvailability availability;
+    try {
+      availability = await _speech.prepare(language: state.language);
+    } on Object {
+      state = state.copyWith(
+        stage: VoiceStage.blocked,
+        blocker: SpeechBlocker.noRecogniser,
+      );
+      return;
+    }
+
+    // The user may have left while the dialog was up.
+    if (state.stage != VoiceStage.preparing) return;
+
+    if (!availability.isUsable ||
+        availability.blocker != SpeechBlocker.none) {
+      state = state.copyWith(
+        stage: VoiceStage.blocked,
+        availability: availability,
+        blocker: availability.blocker == SpeechBlocker.none
+            ? SpeechBlocker.noRecogniser
+            : availability.blocker,
+      );
+      return;
+    }
+
+    state = state.copyWith(
+      stage: VoiceStage.recording,
+      availability: availability,
+    );
+
+    try {
+      await _speech.listen(
+        language: state.language,
+        onResult: _heard,
+        onError: _recognitionFailed,
+      );
+    } on Object {
+      state = state.copyWith(
+        stage: VoiceStage.error,
+        errorMessage:
+            'The microphone would not start. Try again, or type it instead.',
+      );
+      return;
+    }
 
     _ticker = Timer.periodic(const Duration(seconds: 1), (_) {
       if (!state.stage.isRecording) return;
@@ -65,19 +177,99 @@ class VoiceController extends Notifier<VoiceSession> {
     });
   }
 
-  /// Stops listening and works out what was said.
+  /// What the recogniser has heard so far, and finally.
+  void _heard(SpeechResult result) {
+    if (state.stage != VoiceStage.recording &&
+        state.stage != VoiceStage.processing) {
+      return;
+    }
+
+    state = state.copyWith(
+      heard: result.text,
+      // With Automatic, the language is the part the recogniser worked
+      // out, so the session reports what it decided.
+      language: result.language != null && state.language.isAutomatic
+          ? state.language
+          : state.language,
+    );
+
+    if (result.isFinal) unawaited(_read(result));
+  }
+
+  void _recognitionFailed(String message) {
+    _stopTicker();
+    if (state.stage == VoiceStage.review || state.stage == VoiceStage.saving) {
+      return;
+    }
+    state = state.copyWith(stage: VoiceStage.error, errorMessage: message);
+  }
+
+  /// Stops listening and reads what was said.
   Future<void> stopRecording() async {
     if (!state.stage.isRecording) return;
 
     _stopTicker();
-    final spoken = state.elapsed;
+
+    // Opened and closed without speaking. Checked before the recogniser
+    // is asked for anything, because one asked about a second of
+    // silence will sometimes offer its best guess at it — and a guess
+    // at silence is exactly the kind of invention this feature must not
+    // make. The audio is thrown away rather than stopped-and-kept.
+    if (state.elapsed < const Duration(seconds: 1) &&
+        !state.hasHeardSomething) {
+      await _speech.cancel();
+      state = state.copyWith(
+        stage: VoiceStage.error,
+        errorMessage:
+            'That was too short for us to hear anything. Hold on a moment '
+            'while you speak — or type it instead.',
+      );
+      return;
+    }
+
     state = state.copyWith(stage: VoiceStage.processing);
 
-    try {
-      final transcript = await _repository.transcribe(
-        language: state.language,
-        spoken: spoken,
+    await _speech.stop();
+
+    // A recogniser that delivered a final result on stop has already
+    // started the read; one that stopped silently has not, and the
+    // words it gave us while listening are all there is.
+    if (state.stage != VoiceStage.processing) return;
+
+    if (!state.hasHeardSomething) {
+      // The microphone was open long enough, and picked nothing up.
+      state = state.copyWith(
+        stage: VoiceStage.error,
+        errorMessage:
+            "We didn't catch anything. Try again, a little closer to the "
+            'microphone — or type it instead.',
       );
+      return;
+    }
+
+    await _read(SpeechResult(text: state.heard, isFinal: true));
+  }
+
+  /// Sends a final transcript to be read.
+  Future<void> _read(SpeechResult result) async {
+    if (state.stage != VoiceStage.recording &&
+        state.stage != VoiceStage.processing) {
+      return;
+    }
+
+    _stopTicker();
+    state = state.copyWith(stage: VoiceStage.processing, heard: result.text);
+
+    final transcript = VoiceTranscript(
+      text: result.text,
+      language: result.language ?? state.language,
+    );
+
+    await _extract(transcript);
+  }
+
+  Future<void> _extract(VoiceTranscript transcript) async {
+    try {
       final extraction = await _repository.extract(transcript);
 
       // Cancelled while we were working: the user has moved on, and
@@ -99,15 +291,23 @@ class VoiceController extends Notifier<VoiceSession> {
       if (state.stage != VoiceStage.processing) return;
       state = state.copyWith(
         stage: VoiceStage.error,
-        errorMessage: 'Something went wrong. Please try again.',
+        errorMessage: 'Something went wrong. Please try again, or type it '
+            'instead.',
       );
     }
   }
 
   /// Back to the start, keeping the chosen language.
+  ///
+  /// Closes the microphone first: a reset while listening must not leave
+  /// one open behind a screen that has forgotten about it.
   void reset() {
     _stopTicker();
-    state = VoiceSession(language: state.language);
+    unawaited(_speech.cancel());
+    state = VoiceSession(
+      language: state.language,
+      availability: state.availability,
+    );
   }
 
   /// Abandons the attempt. Nothing is saved, because nothing has been.
@@ -128,13 +328,7 @@ class VoiceController extends Notifier<VoiceSession> {
     );
 
     state = state.copyWith(stage: VoiceStage.processing);
-    final extraction = await _repository.extract(corrected);
-
-    if (state.stage != VoiceStage.processing) return;
-    state = state.copyWith(
-      stage: VoiceStage.transcribed,
-      extraction: extraction,
-    );
+    await _extract(corrected);
   }
 
   /// Moves from "this is what we heard" to "this is what we understood".
@@ -170,7 +364,15 @@ class VoiceController extends Notifier<VoiceSession> {
   }
 
   /// Marks the attempt as saving, so the button cannot be pressed twice.
-  void saving() => state = state.copyWith(stage: VoiceStage.saving);
+  ///
+  /// Returns false when a save is already under way, which is what makes
+  /// a double tap harmless: the second call does nothing rather than
+  /// filing a second transaction.
+  bool saving() {
+    if (state.stage == VoiceStage.saving) return false;
+    state = state.copyWith(stage: VoiceStage.saving, clearError: true);
+    return true;
+  }
 
   /// Puts the review back when a save failed.
   void saveFailed(String message) =>

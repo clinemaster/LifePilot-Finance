@@ -56,4 +56,36 @@ enum VoiceLanguage {
     VoiceLanguage.swahili => 'Ninasikiliza…',
     _ => 'Listening…',
   };
+
+  bool get isAutomatic => this == VoiceLanguage.automatic;
+
+  /// The BCP-47 language subtag, which is how a recogniser names what it
+  /// can hear and what the extraction API expects.
+  String get subtag => switch (this) {
+    VoiceLanguage.swahili => 'sw',
+    VoiceLanguage.english => 'en',
+    VoiceLanguage.automatic => '',
+  };
+
+  /// The locale to ask the device for first.
+  ///
+  /// Tanzania for Kiswahili, because that is the launch market and
+  /// `sw-KE` renders different money words. A device that only has the
+  /// other one is still used — being heard in the wrong dialect beats
+  /// not being heard.
+  String get preferredLocale => switch (this) {
+    VoiceLanguage.swahili => 'sw-TZ',
+    VoiceLanguage.english => 'en-US',
+    VoiceLanguage.automatic => '',
+  };
+
+  /// Read back from what a recogniser or the server reports.
+  static VoiceLanguage? fromSubtag(String? value) {
+    final code = (value ?? '').toLowerCase().split(RegExp('[-_]')).first;
+    return switch (code) {
+      'sw' => VoiceLanguage.swahili,
+      'en' => VoiceLanguage.english,
+      _ => null,
+    };
+  }
 }

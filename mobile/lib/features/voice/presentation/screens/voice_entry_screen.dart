@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -8,7 +10,10 @@ import '../../../../core/time/clock.dart';
 import '../../../transactions/domain/date_labels.dart';
 import '../../../transactions/domain/transaction.dart';
 import '../../../transactions/presentation/providers/transaction_providers.dart';
+import '../../data/device_speech_service.dart';
+import '../../domain/speech_service.dart';
 import '../../domain/voice_extraction.dart';
+import '../../domain/voice_language.dart';
 import '../../domain/voice_session.dart';
 import '../providers/voice_providers.dart';
 import '../widgets/voice_widgets.dart';
@@ -42,11 +47,42 @@ void _leaveVoice(BuildContext context) {
 /// files money on its own is one people stop trusting the first time it
 /// mishears — so the primary button is a confirmation, and every field it
 /// is confirming can be changed first.
-class VoiceEntryScreen extends ConsumerWidget {
+class VoiceEntryScreen extends ConsumerStatefulWidget {
   const VoiceEntryScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<VoiceEntryScreen> createState() => _VoiceEntryScreenState();
+}
+
+class _VoiceEntryScreenState extends ConsumerState<VoiceEntryScreen> {
+  /// Held from the start, and deliberately not `late`: a lazy field
+  /// would first be read inside `dispose`, which is the one moment
+  /// `ref` cannot be used.
+  SpeechService? _speech;
+
+  @override
+  void initState() {
+    super.initState();
+    _speech = ref.read(speechServiceProvider);
+  }
+
+  @override
+  void dispose() {
+    // The microphone closes when this screen goes away, however it goes
+    // away — popped, replaced, or taken off the stack by something else
+    // entirely. Relying on the back button alone would leave one route
+    // change away from a microphone listening behind a screen nobody is
+    // looking at, which is the worst thing this feature could do.
+    //
+    // The service, not the controller: a provider's state must not be
+    // written during disposal, and closing the microphone is the part
+    // that actually matters.
+    unawaited(_speech?.cancel());
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final session = ref.watch(voiceControllerProvider);
     final controller = ref.read(voiceControllerProvider.notifier);
 
@@ -68,10 +104,12 @@ class VoiceEntryScreen extends ConsumerWidget {
         body: SafeArea(
           child: switch (session.stage) {
             VoiceStage.idle => _Idle(session: session),
+            VoiceStage.preparing => const _Preparing(),
             VoiceStage.recording => _Recording(session: session),
             VoiceStage.processing => const _Processing(),
             VoiceStage.transcribed => _Transcribed(session: session),
             VoiceStage.review || VoiceStage.saving => _Review(session: session),
+            VoiceStage.blocked => _Blocked(session: session),
             VoiceStage.error => _Error(session: session),
           },
         ),
@@ -214,6 +252,22 @@ class _Recording extends ConsumerWidget {
             ),
           ),
 
+          const SizedBox(height: AppSpacing.lg),
+          // What the recogniser has picked up so far. The difference
+          // between a microphone that is working and one that is not is
+          // otherwise invisible until the very end.
+          if (session.hasHeardSomething)
+            Semantics(
+              liveRegion: true,
+              child: Text(
+                session.heard,
+                textAlign: TextAlign.center,
+                style: AppTypography.bodyMedium.copyWith(
+                  color: finance.textPrimary,
+                ),
+              ),
+            ),
+
           const Spacer(),
           AppButton.primary(
             label: 'Stop and continue',
@@ -226,6 +280,131 @@ class _Recording extends ConsumerWidget {
             onPressed: controller.cancel,
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// Asking the phone for the microphone.
+///
+/// Brief, and usually behind a system dialog — but it is a real state,
+/// and a screen that showed nothing here would look frozen on a slow
+/// device while someone decides whether to grant permission.
+class _Preparing extends StatelessWidget {
+  const _Preparing();
+
+  @override
+  Widget build(BuildContext context) {
+    return const Center(
+      child: LoadingState(message: 'Getting the microphone ready…'),
+    );
+  }
+}
+
+/// The microphone cannot be used, and what to do about it.
+///
+/// Four different problems with four different ways out. Collapsing them
+/// into one "speech unavailable" message would leave the user with
+/// nothing to act on in three of the four cases.
+class _Blocked extends ConsumerWidget {
+  const _Blocked({required this.session});
+
+  final VoiceSession session;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final controller = ref.read(voiceControllerProvider.notifier);
+    final available = session.availability?.available ?? const <VoiceLanguage>{};
+
+    final (title, message) = switch (session.blocker) {
+      SpeechBlocker.permissionDenied => (
+        'LifePilot needs the microphone',
+        'To record a transaction by speaking, the app needs permission to '
+            'use the microphone. Nothing is recorded until you tap the '
+            'button, and the audio is not kept.',
+      ),
+      SpeechBlocker.permissionPermanentlyDenied => (
+        'Microphone access is turned off',
+        'Android is set to refuse this app the microphone. You can turn it '
+            'back on in Settings — or just type the transaction instead.',
+      ),
+      SpeechBlocker.noRecogniser => (
+        'This phone cannot do speech',
+        'There is no speech recogniser installed, so LifePilot cannot listen '
+            'on this device. Typing a transaction works exactly the same way.',
+      ),
+      SpeechBlocker.languageUnavailable => (
+        'That language is not installed',
+        available.isEmpty
+            ? 'This phone has no speech language LifePilot can use. You can '
+                  'type the transaction instead.'
+            : 'This phone cannot hear ${session.language.label}. It can hear '
+                  '${available.map((l) => l.label).join(' and ')} — or you can type the transaction '
+                  'instead.',
+      ),
+      SpeechBlocker.none => (
+        'Speech is not available',
+        'You can type the transaction instead.',
+      ),
+    };
+
+    return Padding(
+      padding: const EdgeInsets.all(AppSpacing.screenH),
+      child: Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            EmptyState(
+              icon: AppIcons.voice,
+              title: title,
+              message: message,
+              // Asking again only helps where Android will ask again.
+              actionLabel: session.blocker == SpeechBlocker.permissionDenied
+                  ? 'Allow microphone'
+                  : null,
+              actionIcon: AppIcons.voice,
+              onAction: session.blocker == SpeechBlocker.permissionDenied
+                  ? controller.startRecording
+                  : null,
+            ),
+            const SizedBox(height: AppSpacing.md),
+
+            if (session.blocker == SpeechBlocker.permissionPermanentlyDenied)
+              AppButton.secondary(
+                label: 'Open Settings',
+                icon: AppIcons.settings,
+                isFullWidth: true,
+                onPressed: DeviceSpeechService.openSettings,
+              ),
+
+            // A language this phone does have, offered rather than
+            // described: the fix is one tap, not a trip to Settings.
+            if (session.blocker == SpeechBlocker.languageUnavailable)
+              for (final language in available)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+                  child: AppButton.secondary(
+                    label: 'Speak ${language.label} instead',
+                    isFullWidth: true,
+                    onPressed: () {
+                      controller.setLanguage(language);
+                      controller.startRecording();
+                    },
+                  ),
+                ),
+
+            const SizedBox(height: AppSpacing.sm),
+            AppButton.text(
+              label: 'Enter transaction manually',
+              icon: AppIcons.edit,
+              isFullWidth: true,
+              onPressed: () {
+                controller.reset();
+                context.pushReplacement(Routes.transactionNew);
+              },
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -428,6 +607,35 @@ class _Review extends ConsumerWidget {
               TranscriptCard(transcript: extraction.transcript),
               const SizedBox(height: AppSpacing.lg),
 
+              // Anything the reader wanted to say that is not about a
+              // single field — two currencies in one sentence, an
+              // amount that made no sense. Shown rather than dropped:
+              // the user is the one who can resolve it.
+              for (final warning in extraction.warnings) ...[
+                AppCard(
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Icon(
+                        AppIcons.warning,
+                        size: AppIconSize.sm,
+                        color: finance.warningText,
+                      ),
+                      const SizedBox(width: AppSpacing.sm),
+                      Expanded(
+                        child: Text(
+                          warning,
+                          style: AppTypography.caption.copyWith(
+                            color: finance.warningText,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.md),
+              ],
+
               AppCard(
                 padding: const EdgeInsets.symmetric(
                   horizontal: AppSpacing.cardPadding,
@@ -443,7 +651,7 @@ class _Review extends ConsumerWidget {
                         null => null,
                       },
                       isUncertain: extraction.isUncertainAbout(VoiceField.type),
-                      question: VoiceField.type.question,
+                      question: extraction.questionFor(VoiceField.type),
                       onEdit: () => _openForm(context, ref),
                     ),
                     const AppDivider(),
@@ -455,7 +663,7 @@ class _Review extends ConsumerWidget {
                       isUncertain: extraction.isUncertainAbout(
                         VoiceField.amount,
                       ),
-                      question: VoiceField.amount.question,
+                      question: extraction.questionFor(VoiceField.amount),
                       onEdit: () => _openForm(context, ref),
                     ),
                     const AppDivider(),
@@ -465,7 +673,7 @@ class _Review extends ConsumerWidget {
                       isUncertain: extraction.isUncertainAbout(
                         VoiceField.category,
                       ),
-                      question: VoiceField.category.question,
+                      question: extraction.questionFor(VoiceField.category),
                       onEdit: () => _openForm(context, ref),
                     ),
                     const AppDivider(),
@@ -475,7 +683,7 @@ class _Review extends ConsumerWidget {
                           ? null
                           : DateLabels.full(draft.date!),
                       isUncertain: extraction.isUncertainAbout(VoiceField.date),
-                      question: VoiceField.date.question,
+                      question: extraction.questionFor(VoiceField.date),
                       onEdit: () => _openForm(context, ref),
                     ),
                     const AppDivider(),
@@ -584,7 +792,10 @@ class _Review extends ConsumerWidget {
     final actions = ref.read(transactionActionsProvider);
     final today = ref.read(clockProvider)();
 
-    controller.saving();
+    // A second tap while the first save is in flight does nothing. The
+    // button is disabled too, but a fast double tap can land before the
+    // rebuild, and a duplicate transaction is not a cosmetic bug.
+    if (!controller.saving()) return;
 
     try {
       await actions.add(

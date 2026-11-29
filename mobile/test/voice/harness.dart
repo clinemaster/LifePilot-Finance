@@ -17,7 +17,10 @@ import 'package:lifepilot_finance/features/savings/presentation/providers/saving
 import 'package:lifepilot_finance/features/transactions/data/mock_transaction_repository.dart';
 import 'package:lifepilot_finance/features/transactions/domain/transaction.dart';
 import 'package:lifepilot_finance/features/transactions/presentation/providers/transaction_providers.dart';
+import 'package:lifepilot_finance/features/voice/data/fake_speech_service.dart';
 import 'package:lifepilot_finance/features/voice/data/mock_voice_repository.dart';
+import 'package:lifepilot_finance/features/voice/domain/speech_service.dart';
+import 'package:lifepilot_finance/features/voice/domain/voice_language.dart';
 import 'package:lifepilot_finance/features/voice/presentation/providers/voice_providers.dart';
 import 'package:lifepilot_finance/features/voice/presentation/widgets/voice_widgets.dart';
 import 'package:material_ui/material_ui.dart';
@@ -33,13 +36,13 @@ import 'package:material_ui/material_ui.dart';
 /// readable. One test turns it back on to check the animation actually
 /// runs.
 class VoiceHarness {
-  VoiceHarness._(this.container, this.voice, this.transactions);
+  VoiceHarness._(this.container, this.speech, this.transactions);
 
   final ProviderContainer container;
 
-  /// The live mocks, so a test can assert on what was heard and on what
+  /// The live fakes, so a test can assert on what was heard and on what
   /// was saved rather than only on what is painted.
-  final MockVoiceRepository voice;
+  final FakeSpeechService speech;
   final MockTransactionRepository transactions;
 
   static const Size phone = Size(393, 851);
@@ -54,6 +57,7 @@ class VoiceHarness {
     List<Transaction>? seed = const [],
     Size size = phone,
     bool animations = false,
+    SpeechAvailability? availability,
   }) async {
     tester.view
       ..physicalSize = size
@@ -86,10 +90,24 @@ class VoiceHarness {
       delay: Duration.zero,
     );
     final savings = MockSavingsRepository(now: () => now, delay: Duration.zero);
-    final voice = MockVoiceRepository(
-      now: () => now,
+    final voice = MockVoiceRepository(now: () => now, delay: Duration.zero);
+    // No microphone is opened: a widget test has none, and a test that
+    // asked for one would be asking the machine running it for
+    // permission.
+    final speech = FakeSpeechService(
       scenario: scenario,
       delay: Duration.zero,
+      availability:
+          availability ??
+          const SpeechAvailability(
+            hasRecogniser: true,
+            hasPermission: true,
+            locales: {
+              VoiceLanguage.swahili: 'sw-TZ',
+              VoiceLanguage.english: 'en-US',
+            },
+            isOnDevice: true,
+          ),
     );
 
     final container = ProviderContainer(
@@ -104,6 +122,7 @@ class VoiceHarness {
         budgetRepositoryProvider.overrideWithValue(budgets),
         savingsRepositoryProvider.overrideWithValue(savings),
         voiceRepositoryProvider.overrideWithValue(voice),
+        speechServiceProvider.overrideWithValue(speech),
         dashboardRepositoryProvider.overrideWithValue(
           MockDashboardRepository(
             reports: reports,
@@ -133,7 +152,7 @@ class VoiceHarness {
       await tester.pumpAndSettle();
     }
 
-    return VoiceHarness._(container, voice, transactions);
+    return VoiceHarness._(container, speech, transactions);
   }
 
   /// Speaks for [seconds], then stops.

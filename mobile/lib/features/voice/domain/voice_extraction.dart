@@ -21,9 +21,13 @@ class VoiceTranscript {
 
   bool get isEmpty => text.trim().isEmpty;
 
-  VoiceTranscript copyWith({String? text, bool? isEdited}) => VoiceTranscript(
+  VoiceTranscript copyWith({
+    String? text,
+    bool? isEdited,
+    VoiceLanguage? language,
+  }) => VoiceTranscript(
     text: text ?? this.text,
-    language: language,
+    language: language ?? this.language,
     isEdited: isEdited ?? this.isEdited,
   );
 }
@@ -34,6 +38,7 @@ enum VoiceField {
   amount,
   category,
   date,
+  currency,
   description;
 
   String get label => switch (this) {
@@ -41,6 +46,7 @@ enum VoiceField {
     VoiceField.amount => 'Amount',
     VoiceField.category => 'Category',
     VoiceField.date => 'Date',
+    VoiceField.currency => 'Currency',
     VoiceField.description => 'Description',
   };
 
@@ -58,6 +64,7 @@ enum VoiceField {
       "We couldn't work out a category for this. Please choose one.",
     VoiceField.date =>
       "We couldn't tell which day you meant. Please check the date.",
+    VoiceField.currency => 'Please check which currency you meant.',
     VoiceField.description => 'Add a note if this needs one.',
   };
 }
@@ -75,6 +82,9 @@ class VoiceExtraction {
     required this.transcript,
     required this.draft,
     this.uncertain = const {},
+    this.questions = const {},
+    this.warnings = const [],
+    this.textLeftServer = false,
   });
 
   final VoiceTranscript transcript;
@@ -85,6 +95,27 @@ class VoiceExtraction {
   /// The fields the service is not sure about. The screen marks these and
   /// refuses to treat the draft as ready while any of them matter.
   final Set<VoiceField> uncertain;
+
+  /// What to ask the user about each of them, as the server worded it.
+  ///
+  /// Taken from the response rather than built here so the wording lives
+  /// in one place; [VoiceField.question] is the fallback for a field the
+  /// server did not write a sentence for.
+  final Map<VoiceField, String> questions;
+
+  /// Anything worth saying that is not about one field — two currencies
+  /// in one sentence, an amount that made no sense.
+  final List<String> warnings;
+
+  /// Whether the transcription left the server that read it.
+  ///
+  /// False with the rule reader, which runs in-process. Surfaced so a
+  /// build configured with a third-party model can say so plainly
+  /// instead of leaving the user to assume.
+  final bool textLeftServer;
+
+  /// What to ask about [field], preferring the server's wording.
+  String questionFor(VoiceField field) => questions[field] ?? field.question;
 
   bool isUncertainAbout(VoiceField field) => uncertain.contains(field);
 
@@ -109,9 +140,15 @@ class VoiceExtraction {
     VoiceTranscript? transcript,
     TransactionDraft? draft,
     Set<VoiceField>? uncertain,
+    Map<VoiceField, String>? questions,
+    List<String>? warnings,
+    bool? textLeftServer,
   }) => VoiceExtraction(
     transcript: transcript ?? this.transcript,
     draft: draft ?? this.draft,
     uncertain: uncertain ?? this.uncertain,
+    questions: questions ?? this.questions,
+    warnings: warnings ?? this.warnings,
+    textLeftServer: textLeftServer ?? this.textLeftServer,
   );
 }

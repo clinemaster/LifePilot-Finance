@@ -49,3 +49,6 @@ app.*.map.json
 
 # Golden diff artefacts from a failed comparison
 test/golden/failures/
+
+# Kotlin's incremental-build cache, written by the Gradle plugin.
+.kotlin/

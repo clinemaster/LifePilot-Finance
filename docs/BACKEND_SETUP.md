@@ -163,7 +163,7 @@ occasionally to prove it works. An unverified backup is a belief.
 ## Tests
 
 ```bash
-pytest                      # 605: 172 domain, 433 API, budgets, savings, migrations
+pytest                      # 706: 172 domain, 527 API, budgets, savings, voice, migrations
 ```
 
 The API tests need neither `pytest-django` nor a test database, because the

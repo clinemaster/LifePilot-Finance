@@ -124,3 +124,33 @@ def anon(ledger_path, monkeypatch):
 
     monkeypatch.setattr(auth, "verify_google_id_token", fake_verify)
     return APIClient()
+
+
+@pytest.fixture
+def settings_override():
+    """`override_settings`, as a fixture.
+
+    So a test can change one setting for the length of a `with` block
+    without importing Django at module scope, which would run before
+    `pytest_configure` has set it up.
+    """
+    from django.test import override_settings
+
+    return override_settings
+
+
+@pytest.fixture(autouse=True)
+def _fresh_throttles():
+    """Each test starts with the rate limiter's memory empty.
+
+    DRF keeps throttle history in Django's cache, which lives for the
+    whole process. Without this, the fortieth request of a session is
+    refused no matter which test made it, and the suite fails by
+    position rather than by behaviour. The limit itself stays real —
+    `test_api_voice.py` spends it deliberately in one test.
+    """
+    from django.core.cache import cache
+
+    cache.clear()
+    yield
+    cache.clear()

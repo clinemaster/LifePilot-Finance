@@ -1,0 +1,433 @@
+# Voice: speaking a transaction
+
+Someone says *"nimetumia elfu kumi kwa chakula"* and a transaction gets
+recorded — after they have looked at it and said yes.
+
+Everything below follows from two decisions: **the phone hears, the
+server reads**, and **nothing is saved without the user confirming it.**
+
+---
+
+## 1. The shape of it
+
+```
+  phone                              server
+  ─────                              ──────
+  microphone ──▶ words
+                   │
+                   └── POST /voice/transactions/extract/ ──▶ lifepilot.voice
+                                                                  │
+       suggestion ◀────────────────── a draft, with what it is unsure of
+            │
+       the user reviews and corrects it
+            │
+            └── POST /transactions/ ──▶ services.create_transaction
+```
+
+Two requests, with a person in between. The extraction endpoint **cannot
+create a transaction**, and the transaction endpoint validates
+everything again from scratch — it has no idea a model was involved, and
+that is the point.
+
+### Why hearing and reading are separate
+
+The user sits between them. They see what was heard, fix a misheard
+word, and only then is anything worked out from it. One combined
+`speechToTransaction` call would make that correction impossible, and
+correcting a word is far easier than correcting four fields derived from
+it.
+
+---
+
+## 2. Speech recognition: what was chosen, and why
+
+**`speech_to_text` 7.5.0**, driving the device's own recogniser.
+
+| | |
+|---|---|
+| Published | 2026-09-14 — actively maintained |
+| Requires | Dart ^3.12, Flutter >= 3.44. This repo is on 3.50 / 3.14 |
+| Platforms | Android, iOS, macOS, web, Windows |
+| Credentials | **None.** Nothing secret ships in the APK |
+| Cost | None. No per-request charge to run up |
+| Audio | Handled by the platform; this app never holds a recording |
+
+Alongside it, **`permission_handler` 13.0.2**, for the one thing
+`speech_to_text` cannot express: the difference between *denied* and
+*denied permanently*. Without it the app cannot tell "ask again" from
+"only Settings can fix this", and would show a button that does nothing.
+
+### What was not chosen
+
+A cloud speech service — Whisper, Google Cloud STT — was rejected.
+It would mean shipping or proxying a credential, sending **audio** of
+someone discussing their money to a third party, and a bill that grows
+with use. The device recogniser costs nothing on all three counts.
+
+The trade-off is honest: we get whatever the phone has, which differs by
+phone. That is why availability is **asked**, never assumed.
+
+---
+
+## 3. Languages
+
+English and Kiswahili.
+
+**A package supporting many languages says nothing about whether this
+phone has the one the user speaks installed.** Android's recogniser is
+usually Google's, which does support Kiswahili — but which language
+packs are present varies by device and region. So on every attempt,
+`DeviceSpeechService.prepare` asks the device for its locale list and
+reports which of the two it can actually hear.
+
+Locale preference: `sw-TZ` first, then any other `sw-*` (`sw-KE` renders
+different money words, but being heard in the wrong dialect beats not
+being heard). English prefers `en-US`, then any other `en-*`.
+
+If the user picks a language this phone cannot hear, the screen says so
+by name, offers the language it **can** hear as a one-tap alternative,
+and offers the keyboard. It never silently listens in the other
+language — a user speaking Kiswahili and getting English words back
+would have no idea why the amount was wrong.
+
+`VoiceLanguage.automatic` asks for no locale at all and lets the device
+use its own default, then the server reports which language it read the
+sentence as.
+
+### Offline
+
+**Reported, not promised.** Android uses the network for recognition
+unless the user has installed the offline language pack. The app asks
+for on-device recognition as a preference rather than a requirement —
+forcing it would make a phone without the pack refuse to listen at all,
+which is a worse answer than listening — and surfaces what actually
+happened in `SpeechAvailability.isOnDevice`.
+
+The *extraction* half is fully offline with respect to third parties:
+the rule reader runs in this project's own Python process.
+
+---
+
+## 4. The extraction engine
+
+`src/lifepilot/voice.py`. A rule reader: a few hundred English and
+Kiswahili words, the number systems of both languages, and the things
+people in the launch market actually spend on.
+
+### Numbers run in opposite directions
+
+English puts the multiplier before the scale — *ten thousand*. Kiswahili
+puts it after — *elfu kumi*. One pass handles both: a scale seen with
+nothing in front of it is held *pending* until its multiplier arrives; a
+scale seen with a number in front of it applies immediately.
+
+The hard case is `na`, which joins both the parts of one number and two
+separate groups:
+
+| Spoken | Means | Why |
+|---|---|---|
+| `elfu kumi na tano` | 15,000 | `na` joins 10 and 5 into the multiplier of *elfu* |
+| `laki mbili na elfu kumi` | 210,000 | `na` separates two groups |
+
+One token of lookahead tells them apart: a **scale word** after `na`
+starts a new group, anything else continues the number. Getting this
+wrong is a factor-of-a-thousand error on a sentence people really say,
+which is why it has its own test.
+
+| Spoken | Minor units |
+|---|---|
+| elfu tano | 5,000 |
+| elfu kumi | 10,000 |
+| elfu hamsini | 50,000 |
+| laki moja | 100,000 |
+| laki mbili | 200,000 |
+| laki tano | 500,000 |
+| milioni moja | 1,000,000 |
+| laki mbili na elfu kumi | 210,000 |
+
+### What it extracts
+
+Side of the ledger (from the verb — *nimetumia* spent, *nimepokea*
+received), amount, currency, category, date, description — and the set
+of fields it could **not** place.
+
+Nothing is invented. No amount in the sentence means `amount_minor:
+null` and `amount` in `uncertain`, not a zero the user might not look
+twice at. A category word from the other side of the ledger is not a
+match: "salary" in a sentence about spending says nothing about what on.
+
+A vague day — *last week*, *Jumatatu* — is marked for review rather than
+quietly set to today. *Today*, *leo*, *yesterday*, *jana*, *juzi* and a
+written `2026-11-02` are all read. A date in the future is a misheard
+date, not a plan.
+
+Amounts are **integer minor units**, as everywhere else in this API, and
+the currency's own decimal digits decide what a written decimal means:
+`12.50` is twelve and a half dollars but twelve hundred and fifty
+shillings, because TZS has no subunit and a dot there is digit grouping.
+
+---
+
+## 5. The provider seam
+
+`backend/api/extraction.py` defines `ExtractionProvider`:
+
+```python
+class ExtractionProvider(Protocol):
+    name: str
+    sends_text_offsite: bool
+    def extract(self, transcription, *, today, language, currency) -> voice.Extraction: ...
+```
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `LIFEPILOT_EXTRACTION_PROVIDER` | `rules` | Which engine reads a sentence |
+| `LIFEPILOT_VOICE_RATE` | `30/min` | Per-account ceiling on extraction requests |
+
+`rules` is `lifepilot.voice`, in-process. It is the default because it
+needs no credentials, has no per-request cost, and the user's sentence
+never leaves this server — which is the only option that can promise the
+privacy this feature needs.
+
+### Adding an AI provider
+
+1. Write a class with the protocol above, reading its credential from
+   `os.environ` **in its own constructor** and raising
+   `ProviderUnavailable` with a sentence naming the missing setting.
+2. Register it in `PROVIDERS`.
+3. Set `LIFEPILOT_EXTRACTION_PROVIDER` to its name and give the server
+   the credential through its environment.
+4. Set `sends_text_offsite = True`. The app shows the user that their
+   sentence left the server; it is not a detail to bury.
+
+An unknown provider name fails loudly with a **503** rather than
+silently falling back — a server reading with something other than what
+it was told to use is worse than one that says it cannot.
+
+**No provider is implemented against a third-party model in this phase.**
+The seam, the configuration, the validation and the failure path all
+exist and are tested; no vendor was chosen and no key was available.
+
+### Credentials
+
+Never in Flutter source, Flutter assets, the APK, Android config, an API
+response, or a log line. The app has no idea which engine answered
+beyond its `name`, and `name` is never a key, a model, or a URL.
+
+---
+
+## 6. Provider output is untrusted
+
+`extraction.validate` re-checks everything a provider returns, including
+the rule reader's own output:
+
+| Checked | Why |
+|---|---|
+| `kind` is `income` or `expense` | |
+| `amount` is a positive int under a ceiling | A booled or absurd amount is not an amount |
+| `category` exists **for that kind** | The field a model would invent |
+| `currency` is supported | |
+| `date` parses and is not in the future | |
+| `description` is cut to 120 characters | |
+
+Anything that fails is **cleared *and* marked uncertain** — never
+dropped silently, because a blank the user had no reason to look at is
+worse than a question.
+
+And then `services.create_transaction` validates it all again when the
+user confirms. Nothing is trusted because it came from our own backend.
+
+---
+
+## 7. The endpoint
+
+```http
+POST /api/v1/voice/transactions/extract/
+{"transcription": "Nimetumia shilingi elfu tano kwa chakula leo",
+ "language": "sw", "today": "2026-11-29"}
+```
+
+```json
+{
+  "transcription": "Nimetumia shilingi elfu tano kwa chakula leo",
+  "language": "sw",
+  "transaction": {
+    "type": "expense",
+    "amount_minor": 5000,
+    "currency": "TZS",
+    "currency_digits": 0,
+    "category": "food",
+    "category_label": "Food",
+    "date": "2026-11-29",
+    "description": "Chakula"
+  },
+  "uncertain": [],
+  "questions": {},
+  "confidence": {"overall": "high", "type": "high", "amount": "high",
+                 "category": "high", "date": "high"},
+  "requires_review": true,
+  "warnings": [],
+  "engine": "rules",
+  "text_left_server": false
+}
+```
+
+`language` is optional and accepts a locale (`sw-TZ`); `today` is the
+device's date, because *today* and *yesterday* have to mean the user's
+day. `currency` may be sent to say what the account uses.
+
+`uncertain` is what the app acts on. `questions` is what to show a
+person — plain sentences, never a score. `confidence` is the same
+judgement in three words for any other client.
+
+**`requires_review` is a constant.** There is no extraction good enough
+to skip the user, so a client reading this field must never find it
+false.
+
+### Refusals
+
+| Status | When |
+|---|---|
+| 400 | Empty text, over 500 characters, a language this does not read, a malformed `today`, an unsupported currency |
+| 401/403 | Not the account owner |
+| 429 | Over the rate limit |
+| 503 | Provider not configured, or the provider failed |
+
+A 503 carries a sentence ending "...you can still enter the transaction
+yourself", never a stack trace and never a provider's own error text.
+
+---
+
+## 8. Permissions
+
+`RECORD_AUDIO`, and a `<queries>` entry for
+`android.speech.RecognitionService` — without the latter, Android 11+
+hides the recogniser and the feature reports itself unavailable on
+phones where it works perfectly.
+
+The permission is requested **the first time the user taps the
+microphone**, never at launch. The app is fully usable by typing, and a
+prompt before anyone has asked for the feature is how people learn to
+tap Deny by reflex.
+
+| Outcome | What the user is shown |
+|---|---|
+| Granted | The microphone opens |
+| Denied | What it is for, and a button to ask again |
+| Permanently denied | What happened, and **Open Settings** — asking again would do nothing, so it is not offered |
+| No recogniser | Said plainly; nothing the user does in this app will change it |
+| Language missing | Named, with the language the phone *does* have offered as one tap |
+
+Every one of those five also offers **Enter transaction manually**.
+
+---
+
+## 9. Audio privacy
+
+- **No audio is recorded by this app**, ever. The platform recogniser
+  handles the microphone and returns words; nothing is written to disk,
+  so there is no temporary file to leak and none to clean up.
+- **No audio is uploaded.** Only the transcribed text is posted, and
+  only to this project's own server.
+- **The microphone closes when the screen goes away** — popped,
+  replaced, or taken off the stack by something else entirely. The
+  screen's `dispose` cancels it, not just the back button, because one
+  route change should not be able to leave a microphone listening behind
+  a screen nobody is looking at.
+- **Cancelling throws away what was heard.** Stop keeps it; Cancel does
+  not.
+- **A recording too short to contain speech is cancelled, not stopped** —
+  a recogniser asked about a second of silence will sometimes offer its
+  best guess at it.
+- **Nothing sensitive is logged.** The server logs the provider name,
+  the text length and how many fields were unsure. Never the
+  transcription, never the amount, never a credential. Two tests assert
+  this by searching the log output.
+- **Android's recogniser may still use the network**, which is the
+  platform's behaviour and not something this app can hide.
+  `isOnDevice` reports what actually happened rather than claiming
+  privacy we cannot verify.
+- **No audio history.** There is nothing to browse, because nothing is
+  kept.
+
+---
+
+## 10. Review, and confirmed saving
+
+The review card shows the transcript beside every extracted field, so
+the user can compare what they said with what was understood. Each of
+type, amount, category, date, description and currency can be edited
+before saving, through the ordinary transaction form.
+
+Uncertain fields are marked and carry the server's question. The save
+button is a confirmation — **Save transaction** — and the screen says
+"Nothing is saved yet" until it is pressed.
+
+On confirm, the app posts an ordinary transaction through the existing
+`transactionActionsProvider`: the same model, the same endpoint, the
+same validation as a typed one. There is no separate voice transaction
+shape.
+
+A second tap is a no-op: `VoiceController.saving()` returns false if a
+save is already in flight, which is what makes a fast double tap
+harmless even before the button's disabled state has rebuilt.
+
+After a confirmed save, the transaction list, dashboard, reports and
+budgets all refresh — they already watch the transaction list. Savings
+goals do not, because a transaction does not touch them.
+
+---
+
+## 11. Manual fallback
+
+Available from every failure state and from the idle screen. Voice
+failing must never block the ordinary way of recording a transaction,
+and nobody has to grant the microphone to use LifePilot. A test walks
+every blocked state and asserts the way out is present.
+
+---
+
+## 12. Rate limiting and cost
+
+`VoiceExtractionThrottle`, keyed by the account's email hashed into the
+cache key — `AccountOwner` has no primary key, because this service has
+no ORM, and DRF's own `UserRateThrottle` reaches for one.
+
+Default 30/min: generous for a person, and a ceiling on what a loop in a
+client or a stolen token could spend against a provider that charges per
+request. Transcriptions over 500 characters are refused; the microphone
+closes itself after 30 seconds, or 4 seconds of silence.
+
+---
+
+## 13. What is still mocked
+
+On a build with no server, `MockVoiceRepository` reads the transcript
+with `TranscriptReader` — the Dart original the Python reader was ported
+from. Fewer words, no currency handling, no written dates, same shape of
+answer. It exists so a demo build does something real.
+
+`FakeSpeechService` opens no microphone and is used by the widget tests
+and that same demo build. On a connected build with a real device,
+neither is reachable.
+
+---
+
+## 14. Known limitations
+
+- **No AI provider is implemented.** The seam and its failure path are
+  built and tested; no vendor is wired up.
+- **The reader is rules, not a model.** It handles the sentences this
+  feature is for and marks what it cannot place. It will not understand
+  an unusual phrasing, and it does not learn.
+- **Kiswahili recognition depends on the phone.** Where the pack is
+  absent, the feature says so rather than guessing.
+- **`isOnDevice` is a best-effort report**, not a guarantee: the
+  platform does not always say which path it took.
+- **One transaction per utterance.** "I spent five thousand on lunch and
+  ten thousand on transport" produces one suggestion, not two.
+- **No partial-result reading.** Only the final transcript is sent for
+  extraction; interim words are shown but never acted on.
+- **Automatic language is the device's default**, not true detection —
+  the server identifies the language of the *text*, which is the part
+  that affects the reading.

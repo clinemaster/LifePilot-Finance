@@ -2,7 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:lifepilot_finance/core/design_system/design_system.dart';
 import 'package:lifepilot_finance/core/router/routes.dart';
 import 'package:lifepilot_finance/features/transactions/domain/transaction.dart';
-import 'package:lifepilot_finance/features/voice/data/mock_voice_repository.dart';
+import 'package:lifepilot_finance/features/voice/data/fake_speech_service.dart';
 import 'package:lifepilot_finance/features/voice/presentation/widgets/voice_widgets.dart';
 import 'package:material_ui/material_ui.dart';
 

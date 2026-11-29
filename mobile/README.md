@@ -19,6 +19,7 @@ The Flutter client for LifePilot Finance. Built in phases:
 | 14 | Dashboard and reports from the backend — periods, trends, comparisons | done |
 | 15 | Budgets from the backend — plans stored and measured on the server | done |
 | 16 | Savings goals from the backend — a balance is its movements, added up | done |
+| 17 | Voice entry — the phone hears, the server reads, the user confirms | done |
 | 16 | Savings goals from the backend — a balance is its movements, added up | done |
 
 **Transactions are real, once a build has been given a server.** With `API_BASE_URL`
@@ -351,7 +352,7 @@ and no ordering of six hues clears the floor. A breakdown with more parts uses
 
 ```bash
 flutter analyze                      # 0 issues
-flutter test                         # 1215 tests
+flutter test                         # 1247 tests
 flutter test --update-goldens test/golden   # regenerate the review screenshots
 ```
 
@@ -383,6 +384,8 @@ flutter test --update-goldens test/golden   # regenerate the review screenshots
 | `test/api/live_budgets_test.dart` | The Budgets screens over a fake socket — list, create, refuse, months |
 | `test/api/api_savings_repository_test.dart` | The savings contract: goals out, balances in, completion as sent |
 | `test/api/live_savings_test.dart` | The Goals screens over a fake socket — list, detail, create, contribute, withdraw |
+| `test/api/api_voice_repository_test.dart` | The voice contract: text out, a suggestion in, no audio either way |
+| `test/voice/speech_states_test.dart` | Permission, availability and the microphone closing reliably |
 
 | `test/dashboard/mock_dashboard_repository_test.dart` | That the mock's figures add up — net, remaining, every ratio |
 | `test/dashboard/greeting_test.dart` | The three time-of-day boundaries |
@@ -453,6 +456,15 @@ review rather than as a cross-platform CI gate.
   still in Dart rather than on the server. It has a phase that moves it, and
   `test/transactions/architecture_test.dart` keeps the exemption list honest in
   the meantime.
+- **Voice: the phone hears, the server reads.** `speech_to_text` drives the
+  device's own recogniser, so no audio is recorded by this app and none is
+  uploaded — only the transcribed words, and only to our own server, where
+  `lifepilot.voice` turns "elfu arobaini na tano" into 45,000. See
+  [Voice](../docs/VOICE.md).
+- **Nothing spoken is ever saved without confirmation.** The extraction endpoint
+  cannot create a transaction. The user reviews a suggestion, corrects it, and
+  posts an ordinary transaction — the same model and the same validation as a
+  typed one.
 - **A savings goal stores no balance either.** It is the sum of its movements,
   measured on every read, so a card and the history behind it cannot disagree —
   and `ApiSavingsRepository` takes every figure as sent, with no exemption from

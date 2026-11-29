@@ -6,7 +6,12 @@ plugins {
 
 android {
     namespace = "com.lifepilot.lifepilot_finance"
-    compileSdk = flutter.compileSdkVersion
+    // Pinned ahead of the Flutter default because permission_handler_android
+    // compiles against 37, and Gradle refuses to build a project whose
+    // compileSdk is lower than a dependency's. Compile SDKs are backward
+    // compatible; minSdk and targetSdk are untouched, so this changes
+    // which devices the app supports not at all.
+    compileSdk = 37
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
