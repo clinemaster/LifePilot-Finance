@@ -759,6 +759,104 @@ A 503 is never a stack trace and never a provider's own error text.
 
 ---
 
+## Assistant
+
+Five endpoints. The architecture, the tools, the grounding rules and the
+provider seam are in `ASSISTANT.md`; this is the wire format.
+
+| Method | Path |
+|---|---|
+| POST | `/api/v1/assistant/chat/` |
+| GET | `/api/v1/assistant/usage/` |
+| GET | `/api/v1/assistant/conversations/` |
+| GET, DELETE | `/api/v1/assistant/conversations/{id}/` |
+
+**Every figure comes from the ledger.** The tools behind an answer are
+the same `services` functions the dashboard, the reports, the budgets
+and the goals endpoints use, so the assistant cannot quote a total the
+rest of the API disagrees with. A model provider, when one is
+configured, words the result and is never asked to compute it — and
+prose quoting a figure the tools did not produce is refused.
+
+### Asking
+
+```json
+{"message": "How much did I spend this month?", "today": "2026-11-29"}
+```
+
+```json
+{
+  "conversation_id": 1,
+  "message_id": 2,
+  "response": "You have spent TSh 508,000 this month, across 5 transactions.",
+  "created_at": "2026-11-29T10:30:00+00:00",
+  "title": "How much did I spend this month?",
+  "insights": [
+    {"title": "Spent this month", "amount_minor": 508000, "currency": "TZS",
+     "currency_digits": 0, "caption": "Income TSh 1,900,000 · Net TSh 1,392,000",
+     "ratio": null, "tone": "neutral", "rows": []}
+  ],
+  "suggested_questions": ["What is my biggest spending category?"],
+  "used_financial_data": true,
+  "topic": "spending_total",
+  "tools_used": ["financial_summary"],
+  "engine": "rules",
+  "data_left_server": false,
+  "usage": {"used": 1, "daily_limit": 50, "remaining": 49,
+            "resets_at": "2026-11-30T00:00:00+00:00"}
+}
+```
+
+`today` is the device's date, because "this month" has to mean the
+user's month. `conversation_id` continues a thread; omit it to start
+one. `topic` and `tools_used` say which question was read and which
+tools answered it, so a client can see the answer came from the ledger.
+
+Amounts are integer minor units, as everywhere else here. The strings
+inside an insight row are already formatted, because they are the exact
+figures the answer is permitted to quote.
+
+An account with nothing recorded gets `used_financial_data: false` and
+a sentence saying so — never a total of zero, which would be a claim
+about someone's life rather than about their ledger.
+
+### Conversations
+
+```json
+GET /api/v1/assistant/conversations/
+{"count": 2, "results": [
+  {"id": 2, "title": "How much have I saved?", "message_count": 2,
+   "created_at": "...", "updated_at": "..."}]}
+```
+
+Newest first. Opening one adds `messages`, each with `role`, `content`
+and `created_at` — **the words only**. No figures are stored, because a
+card redisplaying last week's totals as current would be exactly the
+stale context this feature avoids.
+
+### Usage
+
+```json
+GET /api/v1/assistant/usage/?language=sw
+{"used": 1, "daily_limit": 50, "remaining": 49,
+ "resets_at": "2026-11-30T00:00:00+00:00",
+ "suggested_questions": ["Nimetumia kiasi gani mwezi huu?"],
+ "engine": "rules", "data_left_server": false, "is_configured": true}
+```
+
+A cost ceiling, not a product tier. Nothing here bills.
+
+### Refusals
+
+```json
+400 {"message": ["Ask me something about your money."]}
+404 {"detail": "Not found."}
+429 {"detail": "You have reached today's limit for questions. It resets tomorrow."}
+503 {"detail": "I couldn't analyse your finances just now. Please try again in a moment."}
+```
+
+---
+
 ## Errors
 
 | Status | When | Body |

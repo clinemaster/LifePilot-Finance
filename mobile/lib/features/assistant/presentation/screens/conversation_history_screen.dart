@@ -137,15 +137,19 @@ class _ConversationTile extends StatelessWidget {
               ],
             ],
           ),
-          const SizedBox(height: AppSpacing.xs),
-          Text(
-            conversation.preview,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: AppTypography.bodySmall.copyWith(
-              color: finance.textSecondary,
+          // Skipped entirely for a thread whose messages are still on
+          // the server: an empty line reads better than a wrong one.
+          if (conversation.preview.isNotEmpty) ...[
+            const SizedBox(height: AppSpacing.xs),
+            Text(
+              conversation.preview,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: AppTypography.bodySmall.copyWith(
+                color: finance.textSecondary,
+              ),
             ),
-          ),
+          ],
           const SizedBox(height: AppSpacing.md),
           Row(
             children: [

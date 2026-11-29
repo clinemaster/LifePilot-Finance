@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/storage/key_value_store.dart';
@@ -5,6 +7,8 @@ import '../../../../core/time/clock.dart';
 import '../../../budgets/presentation/providers/budget_providers.dart';
 import '../../../reports/presentation/providers/report_providers.dart';
 import '../../../savings/presentation/providers/savings_providers.dart';
+import '../../../../core/api/api_client.dart';
+import '../../data/api_assistant_repository.dart';
 import '../../data/conversation_store.dart';
 import '../../data/mock_assistant_repository.dart';
 import '../../domain/assistant_repository.dart';
@@ -27,18 +31,29 @@ final assistantShouldFailProvider =
 
 /// Where answers come from.
 ///
-/// Built on the repositories that own each figure, so what the assistant
-/// says and what Reports, Budgets and Goals show are the same numbers.
-/// Phase 18 overrides this with a real assistant.
-final assistantRepositoryProvider = Provider<AssistantRepository>(
-  (ref) => MockAssistantRepository(
+/// With a server configured, the question is read there and answered
+/// from the ledger by the same services the dashboard, the reports, the
+/// budgets and the goals screens use — so the assistant and the rest of
+/// the app can never quote different totals. Without one, the on-device
+/// matcher does the same against whatever this phone holds.
+final assistantRepositoryProvider = Provider<AssistantRepository>((ref) {
+  final client = ref.watch(apiClientProvider);
+
+  if (client != null) {
+    return ApiAssistantRepository(
+      client: client,
+      now: ref.watch(clockProvider),
+    );
+  }
+
+  return MockAssistantRepository(
     now: ref.watch(clockProvider),
     reports: ref.watch(reportRepositoryProvider),
     budgets: ref.watch(budgetRepositoryProvider),
     savings: ref.watch(savingsRepositoryProvider),
     shouldFail: ref.watch(assistantShouldFailProvider),
-  ),
-);
+  );
+});
 
 /// The day's mock allowance.
 final assistantUsageProvider = FutureProvider<AssistantUsage>((ref) {
@@ -117,9 +132,28 @@ class AssistantController extends Notifier<AssistantState> {
 
     // Restored synchronously, like every other controller in this app:
     // the history is read before the first frame rather than appearing a
-    // moment after it.
+    // moment after it. On a connected build this is a starting point
+    // that the server's own history replaces a moment later.
     final stored = _store.read();
+
+    if (_repository.isRemote) unawaited(_loadRemoteHistory());
+
     return AssistantState(conversations: stored, activeId: null);
+  }
+
+  /// Replaces the local history with the server's.
+  ///
+  /// Titles only: a history list draws titles, and fetching every
+  /// message to draw one would be a request per row. The messages
+  /// arrive when a thread is opened.
+  Future<void> _loadRemoteHistory() async {
+    try {
+      final remote = await _repository.conversations();
+      state = state.copyWith(conversations: remote);
+    } on Object {
+      // A history that will not load is not worth an error on a screen
+      // whose job is answering questions. The box still works.
+    }
   }
 
   AssistantRepository get _repository => ref.read(assistantRepositoryProvider);
@@ -136,7 +170,25 @@ class AssistantController extends Notifier<AssistantState> {
   /// history list is a row that says nothing.
   void startNew() => state = state.copyWith(clearActive: true);
 
-  void open(String id) => state = state.copyWith(activeId: id);
+  void open(String id) {
+    state = state.copyWith(activeId: id);
+    if (_repository.isRemote) unawaited(_loadMessages(id));
+  }
+
+  Future<void> _loadMessages(String id) async {
+    final held = state.conversations
+        .where((conversation) => conversation.id == id)
+        .firstOrNull;
+    if (held == null || held.messages.isNotEmpty) return;
+
+    try {
+      final messages = await _repository.messagesIn(id);
+      _replace(held.copyWith(messages: messages));
+    } on Object {
+      // Leaves the thread as it is, which reads as an empty
+      // conversation rather than as a broken screen.
+    }
+  }
 
   Future<void> delete(String id) async {
     final remaining = [
@@ -148,6 +200,21 @@ class AssistantController extends Notifier<AssistantState> {
       conversations: remaining,
       activeId: state.activeId == id ? null : state.activeId,
     );
+
+    if (_repository.isRemote) {
+      // Removed from the screen first and from the server next: a
+      // delete that waits for a round trip feels broken, and one that
+      // fails leaves nothing worse than a row that comes back on the
+      // next load.
+      try {
+        await _repository.deleteConversation(id);
+      } on Object {
+        // Nothing to tell the user: they asked for it to be gone, and
+        // it is gone from here.
+      }
+      return;
+    }
+
     await _store.write(remaining);
   }
 
@@ -175,7 +242,15 @@ class AssistantController extends Notifier<AssistantState> {
       final reply = await _repository.ask(
         question: text,
         history: state.messages,
+        // Only an id the server gave. A thread created here a moment
+        // ago carries a placeholder, and sending that would have the
+        // first question of every conversation refused.
+        conversationId: _repository.isRemote && conversation.isServerAssigned
+            ? conversation.id
+            : null,
       );
+
+      _adoptRemoteId(reply);
 
       _append(
         ChatMessage(
@@ -217,6 +292,34 @@ class AssistantController extends Notifier<AssistantState> {
     );
 
     await ask(failed.text);
+  }
+
+  /// Takes the id and title the server gave this thread.
+  ///
+  /// Only for a new conversation: the local id was a placeholder until
+  /// something authoritative named it, and keeping both would mean the
+  /// next question started a second thread on the server.
+  void _adoptRemoteId(AssistantReply reply) {
+    final remoteId = reply.conversationId;
+    final conversation = state.active;
+    if (remoteId == null || conversation == null) return;
+    if (conversation.id == remoteId) return;
+
+    final renamed = Conversation(
+      id: remoteId,
+      startedAt: conversation.startedAt,
+      messages: conversation.messages,
+      title: reply.title ?? conversation.title,
+      isServerAssigned: true,
+    );
+
+    state = state.copyWith(
+      conversations: [
+        for (final held in state.conversations)
+          if (held.id == conversation.id) renamed else held,
+      ],
+      activeId: remoteId,
+    );
   }
 
   Conversation _begin(String question, DateTime now) {

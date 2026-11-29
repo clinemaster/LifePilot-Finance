@@ -646,3 +646,129 @@ Map<String, Object?> wireExtraction({
     'text_left_server': textLeftServer,
   };
 }
+
+/// One answer, as `/assistant/chat/` sends it.
+Map<String, Object?> wireAnswer({
+  int conversationId = 1,
+  int messageId = 2,
+  String response = 'You have spent TSh 508,000 this month.',
+  String title = 'How much did I spend this month?',
+  List<Map<String, Object?>>? insights,
+  List<String>? suggestions,
+  bool usedFinancialData = true,
+  String topic = 'spending_total',
+  List<String>? toolsUsed,
+  String engine = 'rules',
+  bool dataLeftServer = false,
+  int used = 1,
+  int dailyLimit = 50,
+}) => {
+  'conversation_id': conversationId,
+  'message_id': messageId,
+  'response': response,
+  'created_at': '2026-11-26T15:30:00+00:00',
+  'title': title,
+  'insights': insights ?? const <Map<String, Object?>>[],
+  'suggested_questions':
+      suggestions ??
+      const [
+        'What is my biggest spending category?',
+        'Compare this month with last month.',
+      ],
+  'used_financial_data': usedFinancialData,
+  'topic': topic,
+  'tools_used': toolsUsed ?? const ['financial_summary'],
+  'engine': engine,
+  'data_left_server': dataLeftServer,
+  'usage': {
+    'used': used,
+    'daily_limit': dailyLimit,
+    'remaining': dailyLimit - used,
+    'resets_at': '2026-11-27T00:00:00+00:00',
+  },
+};
+
+/// One insight card inside an answer.
+Map<String, Object?> wireInsight({
+  String title = 'Spent this month',
+  int? amount = 508000,
+  String currency = 'TZS',
+  String? caption = 'Income TSh 1,900,000',
+  double? ratio,
+  String tone = 'neutral',
+  List<Map<String, Object?>>? rows,
+}) => {
+  'title': title,
+  'amount_minor': amount,
+  'currency': currency,
+  'currency_digits': currency == 'TZS' ? 0 : 2,
+  'caption': caption,
+  'ratio': ratio,
+  'tone': tone,
+  'rows': rows ?? const <Map<String, Object?>>[],
+};
+
+/// One row inside a card.
+Map<String, Object?> wireInsightRow({
+  String label = 'Housing',
+  String value = 'TSh 450,000',
+  double? share = 0.89,
+}) => {'label': label, 'value': value, 'share': share};
+
+/// The conversation history, as `/assistant/conversations/` sends it.
+Map<String, Object?> wireConversations({
+  List<Map<String, Object?>>? results,
+}) {
+  final rows = results ?? const <Map<String, Object?>>[];
+  return {'count': rows.length, 'results': rows};
+}
+
+/// One row of the history.
+Map<String, Object?> wireConversation({
+  int id = 1,
+  String title = 'How much did I spend this month?',
+  int messageCount = 2,
+  List<Map<String, Object?>>? messages,
+}) {
+  final payload = <String, Object?>{
+    'id': id,
+    'title': title,
+    'created_at': '2026-11-26T15:00:00+00:00',
+    'updated_at': '2026-11-26T15:30:00+00:00',
+    'message_count': messageCount,
+  };
+  if (messages != null) payload['messages'] = messages;
+  return payload;
+}
+
+/// One stored message.
+Map<String, Object?> wireChatMessage({
+  int id = 1,
+  String role = 'user',
+  String content = 'How much did I spend this month?',
+}) => {
+  'id': id,
+  'role': role,
+  'content': content,
+  'created_at': '2026-11-26T15:30:00+00:00',
+};
+
+/// Today's allowance, as `/assistant/usage/` sends it.
+Map<String, Object?> wireAssistantUsage({
+  int used = 0,
+  int dailyLimit = 50,
+  List<String>? suggestions,
+  String engine = 'rules',
+  bool isConfigured = true,
+}) => {
+  'used': used,
+  'daily_limit': dailyLimit,
+  'remaining': dailyLimit - used,
+  'resets_at': '2026-11-27T00:00:00+00:00',
+  'suggested_questions':
+      suggestions ??
+      const ['How much did I spend this month?', 'Am I within my budget?'],
+  'engine': engine,
+  'data_left_server': false,
+  'is_configured': isConfigured,
+};

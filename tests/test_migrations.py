@@ -229,13 +229,17 @@ class TestFingerprints:
 class TestUpgradingToV4:
     """Savings goals arrive as two new tables and nothing else moves."""
 
-    def test_a_v1_database_reaches_v4_with_its_records_intact(self, tmp_path):
+    def test_a_v1_database_reaches_current_with_its_records_intact(self, tmp_path):
+        # Asserted against SCHEMA_VERSION rather than a literal: what
+        # this protects is that an old file carrying somebody's money
+        # arrives at the current shape with everything still in it, and
+        # that should not need editing every time a phase adds a table.
         path = tmp_path / "finance.db"
         build_v1(path)
 
         conn = db.connect(path)
 
-        assert conn.execute("PRAGMA user_version").fetchone()[0] == 4
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == db.SCHEMA_VERSION
         assert conn.execute("SELECT COUNT(*) FROM transactions").fetchone()[0] == 3
         assert conn.execute("SELECT COUNT(*) FROM budget_plans").fetchone()[0] == 1
         conn.close()

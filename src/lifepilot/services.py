@@ -1319,6 +1319,24 @@ def record_movement(
     return recorded, goal_progress(conn, goal_id)
 
 
+def months_to_reach(*, remaining: int, monthly: int) -> int | None:
+    """How many months of [monthly] it would take to cover [remaining].
+
+    A projection, and the caller is required to label it as one. None
+    when there is nothing to project from — no surplus to contribute, or
+    nothing left to save — because "you will reach it in 0 months" and
+    "you will never reach it" are both claims this cannot support.
+
+    Rounded up: eleven and a bit months is twelve months of saving, and
+    rounding down would promise a date that arrives short.
+    """
+    if remaining <= 0:
+        return 0
+    if monthly <= 0:
+        return None
+    return -(-remaining // monthly)
+
+
 def savings_summary(conn, *, currency: str | None = None) -> dict:
     """The board, plus the counts a dashboard card needs."""
     board = savings_board(conn, currency=currency)

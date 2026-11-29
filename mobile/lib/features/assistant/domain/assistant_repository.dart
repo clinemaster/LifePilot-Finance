@@ -1,4 +1,5 @@
 import 'chat_message.dart';
+import 'conversation.dart';
 
 /// How many questions are left today.
 ///
@@ -36,15 +37,38 @@ class AssistantUsage {
 abstract interface class AssistantRepository {
   /// Answers [question] in the context of [history].
   ///
+  /// [conversationId] continues an existing thread; null starts one,
+  /// and the reply carries the id that was created.
+  ///
   /// Throws [AssistantUnavailable] when it cannot answer at all, which
   /// the screen shows as a failed question with a Retry beside it.
   Future<AssistantReply> ask({
     required String question,
     List<ChatMessage> history = const [],
+    String? conversationId,
   });
 
   /// The day's allowance.
   Future<AssistantUsage> usage();
+
+  /// Past conversations, newest first.
+  ///
+  /// Empty for a repository that keeps them on the device — the
+  /// controller already holds those, and asking twice would mean two
+  /// answers about one history.
+  Future<List<Conversation>> conversations();
+
+  /// One conversation's messages, oldest first.
+  Future<List<ChatMessage>> messagesIn(String id);
+
+  /// Forgets a conversation wherever it is kept.
+  Future<void> deleteConversation(String id);
+
+  /// Whether conversations live somewhere other than this device.
+  ///
+  /// The controller reads it to decide whether the history it holds is
+  /// its own or a view of a server's.
+  bool get isRemote;
 }
 
 /// The assistant could not answer.

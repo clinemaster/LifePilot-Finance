@@ -55,14 +55,22 @@ void main() {
     });
 
     testWidgets('says where its answers come from', (tester) async {
-      // The trust note, and in this phase it is literally true.
+      // The trust note. It used to say nothing leaves the phone, which
+      // stopped being true the moment the assistant was served: a
+      // question now goes to the user's own LifePilot server. What is
+      // still true, and what the note now says, is that the answers
+      // come from what they recorded and from nothing else.
       await AssistantHarness.pump(tester);
       await AssistantHarness.dragTo(
         tester,
-        find.textContaining('nothing leaves your phone'),
+        find.textContaining('what you record in LifePilot'),
       );
 
-      expect(find.textContaining('nothing leaves your phone'), findsOneWidget);
+      expect(
+        find.textContaining('what you record in LifePilot'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('leaves your phone'), findsNothing);
     });
 
     testWidgets('never offers the same question twice', (tester) async {
@@ -434,7 +442,7 @@ void main() {
         await AssistantHarness.pump(tester, size: size);
         await AssistantHarness.dragTo(
           tester,
-          find.textContaining('nothing leaves your phone'),
+          find.textContaining('what you record in LifePilot'),
         );
 
         expect(tester.takeException(), isNull);

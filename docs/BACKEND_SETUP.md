@@ -46,6 +46,14 @@ the server refuses to start or refuses every request without them.
 | `LIFEPILOT_DEBUG` | no | Development only. Never on a server that answers from outside the machine. |
 | `LIFEPILOT_LEGACY_CURRENCY` | no | Read once, by the schema v2 migration. See *Currencies* below. |
 | `LIFEPILOT_TIMEZONE` | no | Only used to decide what "today" is when a client does not say. Defaults to `Africa/Dar_es_Salaam`. See `REPORTING.md`. |
+| `LIFEPILOT_EXTRACTION_PROVIDER` | no | Which engine reads a spoken sentence. Defaults to `rules`, which runs in-process and needs no credential. See `VOICE.md`. |
+| `LIFEPILOT_VOICE_RATE` | no | Voice extraction requests per account. Defaults to `30/min`. |
+| `LIFEPILOT_ASSISTANT_PROVIDER` | no | Which engine words an assistant answer. Defaults to `rules`, in-process, no credential. The figures are always calculated from the ledger whatever answers. See `ASSISTANT.md`. |
+| `LIFEPILOT_ASSISTANT_RATE` | no | Assistant requests per account. Defaults to `20/min`. |
+| `LIFEPILOT_ASSISTANT_DAILY_LIMIT` | no | Questions per day. Defaults to `50`. A cost ceiling, not a product tier — nothing here bills. |
+| `LIFEPILOT_AI_API_KEY` | no | A model provider's credential, when one is configured. Read by the server and never sent to any client. **Never commit it.** |
+| `LIFEPILOT_AI_MODEL` | no | Which model, when one is configured. |
+| `LIFEPILOT_AI_TIMEOUT` | no | Seconds to wait on a model provider. Defaults to `20`. |
 
 ## Run
 
@@ -125,6 +133,7 @@ previous version (`tests/test_migrations.py`).
 | 2 | `currency`, `created_at`, `updated_at` on transactions, and an index on currency |
 | 3 | `budget_plans`, holding overall and month-specific budgets as well as the standing ones the CLI sets. The old `budgets` table is copied from and then left alone |
 | 4 | `savings_goals` and `goal_movements`. A goal stores no balance: it is the sum of its movements, measured on read |
+| 5 | `conversations` and `conversation_messages`, for the assistant. The words only — no figures, so a reopened thread cannot show stale totals |
 
 A fresh database takes the same path as an old one: the v1 schema is created
 and then migrated, so the upgrade is exercised every time anyone sets up.
@@ -163,7 +172,7 @@ occasionally to prove it works. An unverified backup is a belief.
 ## Tests
 
 ```bash
-pytest                      # 706: 172 domain, 527 API, budgets, savings, voice, migrations
+pytest                      # 781: 172 domain, 602 API, budgets, savings, voice, assistant
 ```
 
 The API tests need neither `pytest-django` nor a test database, because the

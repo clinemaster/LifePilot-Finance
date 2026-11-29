@@ -369,9 +369,8 @@ class _PrivacyNote extends StatelessWidget {
         const SizedBox(width: AppSpacing.sm),
         Expanded(
           child: Text(
-            'Answers come from what you record in LifePilot, and nothing '
-            'leaves your phone. This is general guidance, not financial '
-            'advice.',
+            'Answers come from what you record in LifePilot — nothing '
+            'else. This is general guidance, not financial advice.',
             style: AppTypography.caption.copyWith(color: finance.textTertiary),
           ),
         ),

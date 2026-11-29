@@ -6,6 +6,7 @@ import '../../savings/domain/savings_repository.dart';
 import '../domain/assistant_insight.dart';
 import '../domain/assistant_repository.dart';
 import '../domain/chat_message.dart';
+import '../domain/conversation.dart';
 import 'financial_snapshot.dart';
 
 /// What a question is asking about.
@@ -82,10 +83,26 @@ class MockAssistantRepository implements AssistantRepository {
   Future<AssistantUsage> usage() async =>
       AssistantUsage(used: _asked, dailyLimit: dailyLimit);
 
+  /// Conversations stay on the device with this repository, where the
+  /// controller already keeps them. Answering here as well would mean
+  /// two sources for one history.
+  @override
+  bool get isRemote => false;
+
+  @override
+  Future<List<Conversation>> conversations() async => const [];
+
+  @override
+  Future<List<ChatMessage>> messagesIn(String id) async => const [];
+
+  @override
+  Future<void> deleteConversation(String id) async {}
+
   @override
   Future<AssistantReply> ask({
     required String question,
     List<ChatMessage> history = const [],
+    String? conversationId,
   }) async {
     await Future<void>.delayed(delay);
 

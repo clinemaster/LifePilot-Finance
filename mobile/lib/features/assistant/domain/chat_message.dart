@@ -67,9 +67,18 @@ class AssistantReply {
     required this.text,
     this.insights = const [],
     this.followUps = const [],
+    this.conversationId,
+    this.title,
   });
 
   final String text;
   final List<AssistantInsight> insights;
   final List<String> followUps;
+
+  /// Where this answer was filed, when something other than the device
+  /// decided. Null from a repository that keeps conversations locally.
+  final String? conversationId;
+
+  /// The title that thread was given, for the same reason.
+  final String? title;
 }

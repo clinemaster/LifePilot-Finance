@@ -20,6 +20,7 @@ from rest_framework.views import exception_handler as drf_exception_handler
 from lifepilot.budgets import InvalidBudget
 from lifepilot.periods import InvalidPeriod
 from lifepilot.savings import InvalidGoal
+from lifepilot.assistant import InvalidQuestion
 from lifepilot.voice import InvalidTranscription
 from lifepilot.services import InvalidTransaction
 
@@ -33,6 +34,7 @@ FIELD_ERRORS = (
     InvalidBudget,
     InvalidGoal,
     InvalidTranscription,
+    InvalidQuestion,
     InvalidPeriod,
 )
 

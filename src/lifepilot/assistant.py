@@ -1,0 +1,426 @@
+"""The assistant: reading a question, and wording a verified answer.
+
+## Two jobs, deliberately separate
+
+Reading a question for what it is about is one job. Working out the
+figures is another, and it does not happen here — it happens in
+`services`, through the same functions the dashboard, the reports, the
+budgets and the goals screens read. This module decides *which* figures
+answer a question, and writes a sentence around whatever comes back.
+
+That separation is the whole accuracy property. An assistant that
+computed its own totals would be a second opinion about someone's money,
+and the first time it disagreed with the Reports screen the user would
+be right to stop trusting both.
+
+## Nothing here invents a figure
+
+Every number in an answer arrives from a tool result. If a tool has
+nothing to report — no transactions that month, no food budget — the
+answer says so. "You have probably spent around 200,000" is not a
+sentence this produces, because there is no code path that could
+produce it.
+
+## Questions in two languages
+
+The same reader handles English and Kiswahili, because the words that
+say what a question is about are few and the people this is for use
+both in one sentence. *Nimetumia kiasi gani* and *how much did I spend*
+are the same intent.
+"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass, field
+
+#: What a question is asking about.
+SPENDING_TOTAL = "spending_total"
+TOP_CATEGORY = "top_category"
+REDUCE_SPENDING = "reduce_spending"
+INCOME_TOTAL = "income_total"
+INCOME_COMPARISON = "income_comparison"
+BUDGET_STATUS = "budget_status"
+BUDGET_PRESSURE = "budget_pressure"
+SAVINGS_TOTAL = "savings_total"
+SAVINGS_ADVICE = "savings_advice"
+SUMMARY = "summary"
+PERIOD_COMPARISON = "period_comparison"
+TOP_EXPENSES = "top_expenses"
+HELP = "help"
+
+INTENTS = (
+    SPENDING_TOTAL,
+    TOP_CATEGORY,
+    REDUCE_SPENDING,
+    INCOME_TOTAL,
+    INCOME_COMPARISON,
+    BUDGET_STATUS,
+    BUDGET_PRESSURE,
+    SAVINGS_TOTAL,
+    SAVINGS_ADVICE,
+    SUMMARY,
+    PERIOD_COMPARISON,
+    TOP_EXPENSES,
+    HELP,
+)
+
+ENGLISH = "en"
+SWAHILI = "sw"
+
+#: How an insight card should read. The app maps these onto its palette.
+NEUTRAL = "neutral"
+GOOD = "good"
+WATCH = "watch"
+WARNING = "warning"
+
+#: A question longer than this is not a question. Enforced at the edge
+#: too, so a client cannot post an essay to be read.
+MAX_QUESTION = 500
+
+
+class InvalidQuestion(ValueError):
+    """Input that cannot be asked, with the field that caused it."""
+
+    def __init__(self, field_name: str, message: str) -> None:
+        super().__init__(message)
+        self.field = field_name
+        self.message = message
+
+
+@dataclass(frozen=True, slots=True)
+class InsightRow:
+    """One line inside a card."""
+
+    label: str
+    value: str
+
+    #: 0..1, when the row is worth a bar. Computed where the figures
+    #: are, never by a widget.
+    share: float | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class Insight:
+    """A small card attached to an answer.
+
+    The structure exists so the words never carry a figure the card does
+    not also carry: "Food was 32% of your spending" is a sentence, and a
+    bar beside the figure is the same fact read in a glance.
+    """
+
+    title: str
+    amount: int | None = None
+    currency: str = ""
+    caption: str | None = None
+    ratio: float | None = None
+    rows: tuple[InsightRow, ...] = ()
+    tone: str = NEUTRAL
+
+
+@dataclass(frozen=True, slots=True)
+class Answer:
+    """What the assistant says back."""
+
+    text: str
+    insights: tuple[Insight, ...] = ()
+    follow_ups: tuple[str, ...] = ()
+
+    #: Which intent was read, and which tools answered it. Returned so a
+    #: client — and a test — can see that an answer came from the
+    #: ledger rather than from a model's memory.
+    intent: str = HELP
+    tools: tuple[str, ...] = ()
+
+    #: False when the answer is about the assistant rather than about
+    #: money: the help text, or "nothing is recorded yet".
+    used_financial_data: bool = True
+
+    #: Every figure the tools produced, as formatted strings. A model
+    #: provider's prose is checked against this before it is shown, so
+    #: a model cannot state an amount the tools did not calculate.
+    figures: frozenset[str] = field(default_factory=frozenset)
+
+
+# --- reading the question -------------------------------------------------
+
+
+def language_of(question: str) -> str:
+    """Which language to answer in.
+
+    Decided by the words actually used. Someone who asks in Kiswahili
+    gets Kiswahili back; anything else gets English, which is the
+    language the rest of the app is in.
+    """
+    words = set(re.findall(r"[a-z]+", question.lower()))
+    return SWAHILI if words & _SWAHILI_WORDS else ENGLISH
+
+
+_SWAHILI_WORDS = frozenset(
+    {
+        "nimetumia",
+        "nimepata",
+        "nimeweka",
+        "nimelipa",
+        "matumizi",
+        "mapato",
+        "bajeti",
+        "akiba",
+        "kiasi",
+        "gani",
+        "mwezi",
+        "huu",
+        "mwaka",
+        "nini",
+        "ngapi",
+        "muhtasari",
+        "nimeokoa",
+        "lengo",
+        "malengo",
+        "punguza",
+        "naweza",
+        "pesa",
+        "fedha",
+        "usafiri",
+        "chakula",
+        "jinsi",
+        "zaidi",
+        "wapi",
+    }
+)
+
+
+def intent_of(question: str) -> str:
+    """What this question is about.
+
+    Order matters: "how much have I saved toward my goal" is about
+    savings even though it contains "how much", so the specific readings
+    are tried before the general ones.
+    """
+    text = question.lower()
+
+    def has(*words: str) -> bool:
+        return any(word in text for word in words)
+
+    about_savings = has("saved", "saving", "savings", "goal", "goals", "akiba",
+                        "lengo", "malengo", "nimeokoa")
+    about_budget = has("budget", "budgets", "limit", "bajeti")
+    about_income = has("earn", "earned", "income", "salary", "mapato", "kipato")
+    about_spending = has("spend", "spent", "spending", "expense", "expenses",
+                         "cost", "costs", "matumizi", "nimetumia")
+
+    if has("summary", "overview", "how am i doing", "muhtasari",
+           "summarise", "summarize", "my finances"):
+        return SUMMARY
+
+    if has("compare", "comparison", "versus", " vs ", "changed",
+           "linganisha") and not about_savings:
+        if about_income:
+            return INCOME_COMPARISON
+        return PERIOD_COMPARISON
+
+    if about_savings:
+        if has("faster", "how can i", "reach", "sooner", "advice", "plan",
+               "monthly", "jinsi", "haraka"):
+            return SAVINGS_ADVICE
+        return SAVINGS_TOTAL
+
+    if about_budget:
+        if has("close", "near", "over", "exceed", "exceeded", "which",
+               "warning", "remaining", "left"):
+            return BUDGET_PRESSURE
+        return BUDGET_STATUS
+
+    if about_income:
+        return INCOME_TOTAL
+
+    if about_spending:
+        if has("reduce", "cut", "save money", "less", "lower", "punguza"):
+            return REDUCE_SPENDING
+        if has("biggest", "largest", "top", "highest", "most expensive"):
+            return TOP_EXPENSES
+        if has("most", "category", "categories", "where", "going", "wapi"):
+            return TOP_CATEGORY
+        return SPENDING_TOTAL
+
+    if has("biggest", "largest", "top", "highest"):
+        return TOP_EXPENSES
+    if has("where", "going", "wapi"):
+        return TOP_CATEGORY
+
+    return HELP
+
+
+def validate_question(question: str | None) -> str:
+    """Check a question and return it trimmed."""
+    text = (question or "").strip()
+    if not text:
+        raise InvalidQuestion("message", "Ask me something about your money.")
+    if len(text) > MAX_QUESTION:
+        raise InvalidQuestion(
+            "message",
+            f"That is longer than a question. Keep it under {MAX_QUESTION} "
+            "characters.",
+        )
+    return text
+
+
+def title_from(question: str) -> str:
+    """A conversation title, from the first question asked.
+
+    So the history list reads as a list of things someone wanted to know
+    rather than "Conversation 3".
+    """
+    text = re.sub(r"\s+", " ", question.strip())
+    return text if len(text) <= 48 else text[:45].rstrip() + "…"
+
+
+# --- wording an answer ----------------------------------------------------
+#
+# Every function below takes figures that have already been calculated
+# and returns sentences. None of them does arithmetic beyond choosing
+# which of two phrasings fits — the shares, differences and projections
+# all arrive from `services`.
+
+
+def money(amount: int, currency: str, digits: int = 0) -> str:
+    """An amount, as a person would read it."""
+    if digits:
+        whole, sub = divmod(abs(amount), 10**digits)
+        body = f"{whole:,}.{sub:0{digits}d}"
+    else:
+        body = f"{abs(amount):,}"
+    sign = "-" if amount < 0 else ""
+    return f"{sign}{_SYMBOLS.get(currency, currency + ' ')}{body}"
+
+
+_SYMBOLS = {
+    "TZS": "TSh ",
+    "KES": "KSh ",
+    "USD": "$",
+    "EUR": "€",
+    "GBP": "£",
+}
+
+
+def percent(ratio: float) -> str:
+    return f"{round(ratio * 100)}%"
+
+
+def line(*parts: str) -> str:
+    """Joins sentences into a short paragraph, skipping the empty ones."""
+    return " ".join(part for part in parts if part)
+
+
+#: What to offer next, by intent. Suggestions are the product: nobody
+#: knows what a financial assistant can answer until they see a question
+#: it handles.
+FOLLOW_UPS: dict[str, dict[str, tuple[str, ...]]] = {
+    ENGLISH: {
+        SPENDING_TOTAL: (
+            "What is my biggest spending category?",
+            "Compare this month with last month.",
+            "Where can I reduce my expenses?",
+        ),
+        TOP_CATEGORY: (
+            "Where can I reduce my expenses?",
+            "Am I within my budget?",
+            "How much did I spend this month?",
+        ),
+        TOP_EXPENSES: (
+            "What is my biggest spending category?",
+            "How much did I spend this month?",
+        ),
+        REDUCE_SPENDING: (
+            "Which budget is close to its limit?",
+            "Compare this month with last month.",
+        ),
+        INCOME_TOTAL: (
+            "How much did I spend this month?",
+            "Give me a summary of my finances this month.",
+        ),
+        INCOME_COMPARISON: (
+            "How much did I spend this month?",
+            "What changed compared with last month?",
+        ),
+        BUDGET_STATUS: (
+            "Which budget is close to its limit?",
+            "Where can I reduce my expenses?",
+        ),
+        BUDGET_PRESSURE: (
+            "Where can I reduce my expenses?",
+            "How much did I spend this month?",
+        ),
+        SAVINGS_TOTAL: (
+            "How can I reach my savings goal faster?",
+            "How much did I spend this month?",
+        ),
+        SAVINGS_ADVICE: (
+            "How much have I saved this year?",
+            "Where can I reduce my expenses?",
+        ),
+        SUMMARY: (
+            "What is my biggest spending category?",
+            "Am I within my budget?",
+            "How much have I saved this year?",
+        ),
+        PERIOD_COMPARISON: (
+            "What is my biggest spending category?",
+            "Where can I reduce my expenses?",
+        ),
+        HELP: (
+            "How much did I spend this month?",
+            "Am I within my budget?",
+            "Give me a summary of my finances this month.",
+        ),
+    },
+    SWAHILI: {
+        SPENDING_TOTAL: (
+            "Matumizi yangu makubwa ni ya nini?",
+            "Linganisha mwezi huu na mwezi uliopita.",
+        ),
+        TOP_CATEGORY: (
+            "Naweza kupunguza matumizi wapi?",
+            "Je, nipo ndani ya bajeti yangu?",
+        ),
+        TOP_EXPENSES: ("Nimetumia kiasi gani mwezi huu?",),
+        REDUCE_SPENDING: ("Je, nipo ndani ya bajeti yangu?",),
+        INCOME_TOTAL: ("Nimetumia kiasi gani mwezi huu?",),
+        INCOME_COMPARISON: ("Nimetumia kiasi gani mwezi huu?",),
+        BUDGET_STATUS: ("Naweza kupunguza matumizi wapi?",),
+        BUDGET_PRESSURE: ("Naweza kupunguza matumizi wapi?",),
+        SAVINGS_TOTAL: ("Nimeokoa kiasi gani mwaka huu?",),
+        SAVINGS_ADVICE: ("Nimeokoa kiasi gani mwaka huu?",),
+        SUMMARY: (
+            "Matumizi yangu makubwa ni ya nini?",
+            "Je, nipo ndani ya bajeti yangu?",
+        ),
+        PERIOD_COMPARISON: ("Matumizi yangu makubwa ni ya nini?",),
+        HELP: (
+            "Nimetumia kiasi gani mwezi huu?",
+            "Je, nipo ndani ya bajeti yangu?",
+        ),
+    },
+}
+
+
+def follow_ups_for(intent: str, language: str) -> tuple[str, ...]:
+    table = FOLLOW_UPS.get(language, FOLLOW_UPS[ENGLISH])
+    return table.get(intent, table[HELP])
+
+
+#: The opening suggestions, shown before anything has been asked.
+OPENING_QUESTIONS = {
+    ENGLISH: (
+        "How much did I spend this month?",
+        "Am I within my budget?",
+        "How much have I saved this year?",
+        "Give me a summary of my finances this month.",
+    ),
+    SWAHILI: (
+        "Nimetumia kiasi gani mwezi huu?",
+        "Je, nipo ndani ya bajeti yangu?",
+        "Nimeokoa kiasi gani mwaka huu?",
+        "Nipe muhtasari wa fedha zangu mwezi huu.",
+    ),
+}

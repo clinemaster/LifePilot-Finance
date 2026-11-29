@@ -20,6 +20,7 @@ The Flutter client for LifePilot Finance. Built in phases:
 | 15 | Budgets from the backend — plans stored and measured on the server | done |
 | 16 | Savings goals from the backend — a balance is its movements, added up | done |
 | 17 | Voice entry — the phone hears, the server reads, the user confirms | done |
+| 18 | The assistant — questions answered from the ledger, never from a guess | done |
 | 16 | Savings goals from the backend — a balance is its movements, added up | done |
 
 **Transactions are real, once a build has been given a server.** With `API_BASE_URL`
@@ -352,7 +353,7 @@ and no ordering of six hues clears the floor. A breakdown with more parts uses
 
 ```bash
 flutter analyze                      # 0 issues
-flutter test                         # 1247 tests
+flutter test                         # 1286 tests
 flutter test --update-goldens test/golden   # regenerate the review screenshots
 ```
 
@@ -386,6 +387,8 @@ flutter test --update-goldens test/golden   # regenerate the review screenshots
 | `test/api/live_savings_test.dart` | The Goals screens over a fake socket — list, detail, create, contribute, withdraw |
 | `test/api/api_voice_repository_test.dart` | The voice contract: text out, a suggestion in, no audio either way |
 | `test/voice/speech_states_test.dart` | Permission, availability and the microphone closing reliably |
+| `test/api/api_assistant_repository_test.dart` | The assistant contract: a question out, calculated figures in |
+| `test/api/live_assistant_test.dart` | The Assistant screens over a fake socket — ask, retry, history, delete |
 
 | `test/dashboard/mock_dashboard_repository_test.dart` | That the mock's figures add up — net, remaining, every ratio |
 | `test/dashboard/greeting_test.dart` | The three time-of-day boundaries |
@@ -451,11 +454,18 @@ review rather than as a cross-platform CI gate.
   `MockTransactionRepository` instead and the transactions screen carries a line saying the
   records are invented. The dashboard, reports and budgets read whichever one is active, so
   they always agree with the Activity tab.
-- **The assistant still computes on the device.** Its mock repository reads
-  *real* transactions, which keeps every figure consistent, but the arithmetic is
-  still in Dart rather than on the server. It has a phase that moves it, and
-  `test/transactions/architecture_test.dart` keeps the exemption list honest in
-  the meantime.
+- **The assistant answers from the ledger.** Every figure comes from the same
+  `services` functions the dashboard, the reports, the budgets and the goals
+  screens read, so the assistant and the rest of the app can never quote
+  different totals — three tests assert exactly that by comparing an answer
+  against the other endpoints. See [Assistant](../docs/ASSISTANT.md).
+- **Nothing is invented.** No records this month is "I don't have any records",
+  not "you spent TSh 0". No budget set is not a budget of zero. Projections are
+  labelled as estimates with their assumption stated, and net movement is never
+  called a balance.
+- **A reopened conversation shows words, not figures.** The server stores what
+  was said and nothing structured, because a card redisplaying last week's
+  totals as current is the one thing a financial assistant must not do.
 - **Voice: the phone hears, the server reads.** `speech_to_text` drives the
   device's own recogniser, so no audio is recorded by this app and none is
   uploaded — only the transcribed words, and only to our own server, where

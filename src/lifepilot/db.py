@@ -15,7 +15,7 @@ from . import savings as goals
 from .filters import TransactionQuery
 from .models import Budget, Rule, Transaction
 
-SCHEMA_VERSION = 4
+SCHEMA_VERSION = 5
 
 DEFAULT_DB_PATH = Path("data") / "finance.db"
 
@@ -266,8 +266,56 @@ def _to_v4(conn: sqlite3.Connection) -> None:
     )
 
 
+def _to_v5(conn: sqlite3.Connection) -> None:
+    """Give the assistant somewhere to keep a conversation.
+
+    Two tables: the thread, and its lines. `ON DELETE CASCADE` so that
+    deleting a conversation takes its messages with it — a message
+    belonging to nothing is not a state any screen could render, and the
+    app asks before deleting.
+
+    What is stored is deliberately thin: the words, the role, and which
+    intent was read. No tool results, no insight cards, no provider
+    payloads. A figure is a figure from a moment, and a conversation
+    that redisplayed last week's totals as though they were current
+    would be exactly the stale financial context this feature must not
+    have.
+    """
+    conn.execute(
+        """CREATE TABLE IF NOT EXISTS conversations (
+               id         INTEGER PRIMARY KEY AUTOINCREMENT,
+               title      TEXT    NOT NULL DEFAULT '',
+               created_at TEXT    NOT NULL DEFAULT '',
+               updated_at TEXT    NOT NULL DEFAULT ''
+           )"""
+    )
+    conn.execute(
+        """CREATE TABLE IF NOT EXISTS conversation_messages (
+               id              INTEGER PRIMARY KEY AUTOINCREMENT,
+               conversation_id INTEGER NOT NULL
+                               REFERENCES conversations(id) ON DELETE CASCADE,
+               role            TEXT    NOT NULL,
+               content         TEXT    NOT NULL,
+               intent          TEXT    NOT NULL DEFAULT '',
+               created_at      TEXT    NOT NULL DEFAULT ''
+           )"""
+    )
+    conn.execute(
+        """CREATE INDEX IF NOT EXISTS idx_message_conversation
+               ON conversation_messages(conversation_id)"""
+    )
+    conn.execute(
+        """CREATE INDEX IF NOT EXISTS idx_message_created
+               ON conversation_messages(created_at)"""
+    )
+    conn.execute(
+        """CREATE INDEX IF NOT EXISTS idx_conversation_updated
+               ON conversations(updated_at)"""
+    )
+
+
 #: version reached -> how to reach it
-MIGRATIONS = {2: _to_v2, 3: _to_v3, 4: _to_v4}
+MIGRATIONS = {2: _to_v2, 3: _to_v3, 4: _to_v4, 5: _to_v5}
 
 
 @contextmanager
@@ -1007,3 +1055,149 @@ def add_goal_movement(
         raise
 
     return cur.lastrowid
+
+
+# --- assistant conversations ---------------------------------------------
+
+
+def _conversation_from(row) -> dict:
+    return {
+        "id": row["id"],
+        "title": row["title"],
+        "created_at": row["created_at"],
+        "updated_at": row["updated_at"],
+        "message_count": row["message_count"] if "message_count" in row.keys() else 0,
+    }
+
+
+def _message_from(row) -> dict:
+    return {
+        "id": row["id"],
+        "conversation_id": row["conversation_id"],
+        "role": row["role"],
+        "content": row["content"],
+        "intent": row["intent"],
+        "created_at": row["created_at"],
+    }
+
+
+def list_conversations(
+    conn: sqlite3.Connection, *, limit: int | None = None
+) -> list[dict]:
+    """Conversations, most recently used first.
+
+    Empty ones are left out: a thread nobody asked anything in is not a
+    conversation, and a history list full of them is a list of nothing.
+    """
+    sql = """SELECT c.*, COUNT(m.id) AS message_count
+               FROM conversations c
+               JOIN conversation_messages m ON m.conversation_id = c.id
+              GROUP BY c.id
+              ORDER BY c.updated_at DESC, c.id DESC"""
+    params: list[object] = []
+    if limit is not None:
+        sql += " LIMIT ?"
+        params.append(limit)
+
+    return [_conversation_from(row) for row in conn.execute(sql, params).fetchall()]
+
+
+def get_conversation(conn: sqlite3.Connection, conversation_id: int) -> dict | None:
+    row = conn.execute(
+        """SELECT c.*, (SELECT COUNT(*) FROM conversation_messages m
+                         WHERE m.conversation_id = c.id) AS message_count
+             FROM conversations c WHERE c.id = ?""",
+        (conversation_id,),
+    ).fetchone()
+    return _conversation_from(row) if row else None
+
+
+def add_conversation(
+    conn: sqlite3.Connection, *, title: str, now: str | None = None
+) -> int:
+    stamp = now or utc_now()
+    with conn:
+        cur = conn.execute(
+            "INSERT INTO conversations (title, created_at, updated_at) VALUES (?, ?, ?)",
+            (title, stamp, stamp),
+        )
+    return cur.lastrowid
+
+
+def touch_conversation(
+    conn: sqlite3.Connection, conversation_id: int, *, now: str | None = None
+) -> None:
+    """Moves a conversation to the top of the history."""
+    with conn:
+        conn.execute(
+            "UPDATE conversations SET updated_at = ? WHERE id = ?",
+            (now or utc_now(), conversation_id),
+        )
+
+
+def delete_conversation(conn: sqlite3.Connection, conversation_id: int) -> bool:
+    """Removes a conversation and, by cascade, its messages."""
+    with conn:
+        cur = conn.execute(
+            "DELETE FROM conversations WHERE id = ?", (conversation_id,)
+        )
+    return cur.rowcount > 0
+
+
+def list_messages(
+    conn: sqlite3.Connection, conversation_id: int, *, limit: int | None = None
+) -> list[dict]:
+    """A conversation's messages, oldest first — reading order."""
+    sql = """SELECT * FROM conversation_messages
+              WHERE conversation_id = ?
+              ORDER BY id"""
+    params: list[object] = [conversation_id]
+    if limit is not None:
+        sql += " LIMIT ?"
+        params.append(limit)
+
+    return [_message_from(row) for row in conn.execute(sql, params).fetchall()]
+
+
+def add_message(
+    conn: sqlite3.Connection,
+    *,
+    conversation_id: int,
+    role: str,
+    content: str,
+    intent: str = "",
+    now: str | None = None,
+) -> int:
+    """Records one line of a conversation.
+
+    The text and the intent, and nothing else. No tool results, no
+    insight cards, no provider payloads: a stored figure is a figure
+    from a moment, and showing it later as though it were current is the
+    stale-context problem this feature must not have.
+    """
+    stamp = now or utc_now()
+    with conn:
+        cur = conn.execute(
+            """INSERT INTO conversation_messages
+                   (conversation_id, role, content, intent, created_at)
+               VALUES (?, ?, ?, ?, ?)""",
+            (conversation_id, role, content, intent, stamp),
+        )
+    return cur.lastrowid
+
+
+def count_messages_since(
+    conn: sqlite3.Connection, *, role: str, since: str
+) -> int:
+    """How many messages of [role] were recorded since [since].
+
+    What the daily allowance is counted from. Counting stored questions
+    rather than keeping a separate tally means the figure cannot drift
+    from what actually happened.
+    """
+    row = conn.execute(
+        """SELECT COUNT(*) FROM conversation_messages
+            WHERE role = ? AND created_at >= ?""",
+        (role, since),
+    ).fetchone()
+    return row[0]

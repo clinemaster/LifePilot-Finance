@@ -123,6 +123,35 @@ LIFEPILOT_EXTRACTION_PROVIDER = os.environ.get(
 #: against a provider that charges per request.
 LIFEPILOT_VOICE_RATE = os.environ.get("LIFEPILOT_VOICE_RATE", "30/min")
 
+# --- the assistant --------------------------------------------------------
+#
+# Which engine words an answer. "rules" is `api.replies`: in-process, no
+# credential, no per-request cost, and the question never leaves this
+# server. A model provider is added in `api/assistant.py`; see
+# docs/ASSISTANT.md. Whatever answers, the figures are always calculated
+# by `api/tools.py` from the ledger — a provider words them and is
+# checked afterwards, and is never asked to compute.
+LIFEPILOT_ASSISTANT_PROVIDER = os.environ.get(
+    "LIFEPILOT_ASSISTANT_PROVIDER", "rules"
+).strip().lower()
+
+#: How often one account may ask. A ceiling on what a loop in a client —
+#: or a stolen token — could spend against a provider that charges per
+#: request.
+LIFEPILOT_ASSISTANT_RATE = os.environ.get("LIFEPILOT_ASSISTANT_RATE", "20/min")
+
+#: Questions per day. A cost ceiling, not a product tier: nothing here
+#: bills, and the subscription phase decides what this becomes.
+LIFEPILOT_ASSISTANT_DAILY_LIMIT = int(
+    os.environ.get("LIFEPILOT_ASSISTANT_DAILY_LIMIT", "50")
+)
+
+#: Credentials for a model provider, when one is configured. Read here
+#: and never sent to any client.
+LIFEPILOT_AI_API_KEY = os.environ.get("LIFEPILOT_AI_API_KEY", "")
+LIFEPILOT_AI_MODEL = os.environ.get("LIFEPILOT_AI_MODEL", "")
+LIFEPILOT_AI_TIMEOUT = float(os.environ.get("LIFEPILOT_AI_TIMEOUT", "20"))
+
 REST_FRAMEWORK = {
     # Order matters. The static authenticator declines quietly when the
     # token is not its own, so trying it first lets a script's token
@@ -139,7 +168,10 @@ REST_FRAMEWORK = {
     "DEFAULT_PARSER_CLASSES": ["rest_framework.parsers.JSONParser"],
     "UNAUTHENTICATED_USER": None,
     "EXCEPTION_HANDLER": "api.errors.exception_handler",
-    "DEFAULT_THROTTLE_RATES": {"voice": LIFEPILOT_VOICE_RATE},
+    "DEFAULT_THROTTLE_RATES": {
+        "voice": LIFEPILOT_VOICE_RATE,
+        "assistant": LIFEPILOT_ASSISTANT_RATE,
+    },
 }
 
 # --- logging --------------------------------------------------------------

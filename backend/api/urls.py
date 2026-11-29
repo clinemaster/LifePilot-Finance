@@ -7,7 +7,7 @@ thing a client author wants from this file is to read the URLs.
 
 from django.urls import path
 
-from . import analytics, budgets, savings, views, voice
+from . import analytics, assistant_views, budgets, savings, views, voice
 
 urlpatterns = [
     path("health/", views.Health.as_view(), name="health"),
@@ -71,5 +71,25 @@ urlpatterns = [
         "voice/transactions/extract/",
         voice.VoiceExtract.as_view(),
         name="voice-extract",
+    ),
+    path(
+        "assistant/chat/",
+        assistant_views.AssistantChat.as_view(),
+        name="assistant-chat",
+    ),
+    path(
+        "assistant/usage/",
+        assistant_views.AssistantUsage.as_view(),
+        name="assistant-usage",
+    ),
+    path(
+        "assistant/conversations/",
+        assistant_views.AssistantConversations.as_view(),
+        name="assistant-conversations",
+    ),
+    path(
+        "assistant/conversations/<int:pk>/",
+        assistant_views.AssistantConversationDetail.as_view(),
+        name="assistant-conversation-detail",
     ),
 ]
