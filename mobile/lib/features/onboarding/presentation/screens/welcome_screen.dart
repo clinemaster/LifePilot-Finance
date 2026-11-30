@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../core/l10n/strings.dart';
 import '../../../../core/design_system/design_system.dart';
 import '../../data/mock_auth_repository.dart';
 import '../providers/auth_providers.dart';
@@ -16,10 +17,13 @@ import '../widgets/google_sign_in_button.dart';
 class WelcomeScreen extends ConsumerWidget {
   const WelcomeScreen({super.key});
 
-  static const String tagline = 'Your money, made simple.';
-  static const String intro =
-      'Take control of your money with a simple way to track spending, '
-      'manage budgets and reach your savings goals.';
+  /// Read from the string table rather than held as literals: the
+  /// welcome screen is the one place a user meets the app before
+  /// choosing a language, so it reads in whichever one their phone is
+  /// set to.
+  static String tagline(AppStrings strings) => strings.onbTagline;
+
+  static String intro(AppStrings strings) => strings.onbWelcomeBody;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -62,7 +66,7 @@ class WelcomeScreen extends ConsumerWidget {
                       ),
                       const SizedBox(height: AppSpacing.xxl),
                       Text(
-                        tagline,
+                        tagline(context.strings),
                         textAlign: TextAlign.center,
                         style: AppTypography.titleSection.copyWith(
                           color: context.colors.primary,
@@ -70,7 +74,7 @@ class WelcomeScreen extends ConsumerWidget {
                       ),
                       const SizedBox(height: AppSpacing.md),
                       Text(
-                        intro,
+                        intro(context.strings),
                         textAlign: TextAlign.center,
                         style: AppTypography.bodyLarge.copyWith(
                           color: finance.textSecondary,
@@ -123,14 +127,13 @@ class WelcomeScreen extends ConsumerWidget {
 
     final chosen = await AppBottomSheet.show<MockAuthScenario>(
       context,
-      title: 'Mock sign-in outcome',
+      title: context.strings.onbMockOutcomeTitle,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            'Review only. Chooses what the mock provider returns next. '
-            'No Google service is contacted in this phase.',
+            context.strings.onbMockOutcomeBody,
             style: AppTypography.bodySmall.copyWith(
               color: context.finance.textSecondary,
             ),
@@ -168,9 +171,9 @@ class _ScenarioOption extends StatelessWidget {
     final finance = context.finance;
 
     final label = switch (scenario) {
-      MockAuthScenario.success => 'Succeed',
-      MockAuthScenario.cancel => 'Cancel',
-      MockAuthScenario.failure => 'Fail',
+      MockAuthScenario.success => context.strings.onbMockSucceed,
+      MockAuthScenario.cancel => context.strings.actionCancel,
+      MockAuthScenario.failure => context.strings.onbMockFail,
     };
 
     return Semantics(
@@ -246,7 +249,7 @@ class _AuthNote extends StatelessWidget {
 
     final (message, background, foreground, icon) = switch (state) {
       AuthDismissed() => (
-        'Sign-in cancelled. Tap below whenever you are ready.',
+        context.strings.onbSignInCancelled,
         finance.infoSurface,
         finance.infoText,
         AppIcons.info,
@@ -321,8 +324,7 @@ class _DemoProviderNote extends StatelessWidget {
         const SizedBox(width: AppSpacing.xs),
         Flexible(
           child: Text(
-            'Demo sign-in: no Google account is contacted and the details '
-            'are invented.',
+            context.strings.onbDemoSignInNote,
             style: AppTypography.caption.copyWith(color: finance.textTertiary),
           ),
         ),
@@ -357,7 +359,7 @@ class _LegalLinks extends StatelessWidget {
     return Column(
       children: [
         Text(
-          'By continuing you agree to our',
+          context.strings.onbAgreePrefix,
           textAlign: TextAlign.center,
           style: AppTypography.caption.copyWith(color: finance.textTertiary),
         ),
@@ -372,15 +374,13 @@ class _LegalLinks extends StatelessWidget {
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
             _LegalLink(
-              label: 'Terms of Service',
+              label: context.strings.onbTerms,
               style: linkStyle,
               onTap: () => AppDialog.info(
                 context,
-                title: 'Terms of Service',
+                title: context.strings.onbTerms,
                 message:
-                    'The full terms will be published before launch. '
-                    'LifePilot Finance is in development and this build '
-                    'stores nothing on a server.',
+                    context.strings.onbTermsBody,
               ),
             ),
             Text(
@@ -390,21 +390,14 @@ class _LegalLinks extends StatelessWidget {
               ),
             ),
             _LegalLink(
-              label: 'Privacy Policy',
+              label: context.strings.onbPrivacy,
               style: linkStyle,
               onTap: () => AppDialog.info(
                 context,
-                title: 'Privacy Policy',
+                title: context.strings.onbPrivacy,
                 message: isMock
-                    ? 'The full policy will be published before launch. This '
-                          'build signs in with a mock provider, contacts no '
-                          'Google service, and keeps your answers on this '
-                          'device only.'
-                    : 'The full policy will be published before launch. '
-                          'Signing in asks Google who you are; your name and '
-                          'email come back to this phone and stay here. '
-                          'Everything you record — transactions, budgets, '
-                          'goals — is stored on this device only.',
+                    ? context.strings.onbPrivacyMockBody
+                    : context.strings.onbPrivacyRealBody,
               ),
             ),
           ],

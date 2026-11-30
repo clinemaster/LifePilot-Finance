@@ -262,10 +262,24 @@ def respond(
     today: Date,
     currency: str | None = None,
     history: list[dict] | None = None,
+    language: str | None = None,
 ) -> brain.Answer:
-    """Read a question, run the tools that answer it, and word the result."""
+    """Read a question, run the tools that answer it, and word the result.
+
+    [language] is what the request asked for — the app's own setting,
+    from `Accept-Language`. The *question* still wins when it is plainly
+    in the other language: someone reading the app in English who types
+    a Kiswahili question is asking in Kiswahili, and answering them in
+    English would be answering a different person.
+    """
     intent = brain.intent_of(question)
-    language = brain.language_of(question)
+
+    spoken = brain.language_of(question)
+    language = (
+        spoken
+        if spoken != brain.ENGLISH or language is None
+        else language
+    )
 
     engine = provider()
     results = tools.gather(conn, intent, today=today, currency=currency)

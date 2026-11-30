@@ -2,10 +2,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../core/api/failure_message.dart';
+import '../../../../core/l10n/strings.dart';
+import '../../../../core/l10n/date_labels.dart';
 import '../../../../core/design_system/design_system.dart';
 import '../../../../core/router/routes.dart';
 import '../../../../core/time/clock.dart';
-import '../../../reports/domain/report_period.dart';
 import '../../domain/budget_progress.dart';
 import '../providers/budget_providers.dart';
 import '../widgets/budget_detail_sheet.dart';
@@ -25,14 +27,15 @@ class BudgetsScreen extends ConsumerWidget {
     final controller = ref.read(budgetMonthProvider.notifier);
     final board = ref.watch(budgetBoardProvider);
     final now = ref.watch(clockProvider)();
+    final strings = context.strings;
 
     return Scaffold(
       appBar: AppTopBar(
-        title: 'Budgets',
+        title: strings.budgetsTitle,
         actions: [
           AppIconButton(
             icon: AppIcons.add,
-            tooltip: 'Create budget',
+            tooltip: strings.budgetCreate,
             onPressed: () => context.push(Routes.budgetNew),
           ),
           const SizedBox(width: AppSpacing.sm),
@@ -49,8 +52,12 @@ class BudgetsScreen extends ConsumerWidget {
                 0,
               ),
               child: BudgetMonthStepper(
-                title: '${ReportPeriod.monthName(month.month)} ${month.year}',
-                subtitle: month.isCurrent(now) ? 'this month' : null,
+                title: DateLabels.of(
+                  context,
+                ).monthAndYear(DateTime(month.year, month.month)),
+                subtitle: month.isCurrent(now)
+                    ? strings.budgetThisMonth
+                    : null,
                 onPrevious: controller.previous,
                 onNext: month.canGoNext(now) ? controller.next : null,
               ),
@@ -62,7 +69,8 @@ class BudgetsScreen extends ConsumerWidget {
                 ),
                 AsyncData(:final value) => _Board(board: value),
                 AsyncError(:final error) => ErrorState(
-                  message: 'We could not load your budgets. $error',
+                  title: strings.budgetLoadFailedTitle,
+                  message: apiMessage(strings, error),
                   onRetry: () => ref.invalidate(budgetBoardProvider),
                 ),
                 _ => const _Loading(),
@@ -83,6 +91,7 @@ class _Board extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final finance = context.finance;
+    final strings = context.strings;
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(
@@ -104,10 +113,10 @@ class _Board extends ConsumerWidget {
         ],
 
         SectionHeader(
-          title: 'By category',
+          title: strings.budgetByCategory,
           subtitle: board.categories.isEmpty
               ? null
-              : 'The ones needing attention first',
+              : strings.budgetAttentionFirst,
           padding: EdgeInsets.zero,
         ),
         const SizedBox(height: AppSpacing.md),
@@ -118,22 +127,21 @@ class _Board extends ConsumerWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'No category budgets yet',
+                  strings.budgetNoCategoryTitle,
                   style: AppTypography.titleCard.copyWith(
                     color: finance.textPrimary,
                   ),
                 ),
                 const SizedBox(height: AppSpacing.xs),
                 Text(
-                  'Set a limit for the things you spend most on, and this '
-                  'list will show how each is going.',
+                  strings.budgetNoCategoryBody,
                   style: AppTypography.bodySmall.copyWith(
                     color: finance.textSecondary,
                   ),
                 ),
                 const SizedBox(height: AppSpacing.lg),
                 AppButton.outlined(
-                  label: 'Add a category budget',
+                  label: strings.budgetAddCategory,
                   icon: AppIcons.add,
                   onPressed: () => context.push(Routes.budgetNew),
                 ),
@@ -166,7 +174,7 @@ class _Board extends ConsumerWidget {
 
         const SizedBox(height: AppSpacing.sectionGap),
         AppButton.outlined(
-          label: 'Create budget',
+          label: strings.budgetCreate,
           icon: AppIcons.add,
           onPressed: () => context.push(Routes.budgetNew),
         ),
@@ -202,7 +210,7 @@ class _UnbudgetedNote extends StatelessWidget {
           const SizedBox(width: AppSpacing.sm),
           Expanded(
             child: Text(
-              '${amount.format()} went on things with no budget set.',
+              context.strings.budgetUnbudgeted(amount.format()),
               style: AppTypography.caption.copyWith(color: finance.infoText),
             ),
           ),
@@ -216,26 +224,26 @@ class _NoOverallCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final finance = context.finance;
+    final strings = context.strings;
 
     return AppCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            'No overall budget',
+            strings.budgetNoOverallTitle,
             style: AppTypography.titleCard.copyWith(color: finance.textPrimary),
           ),
           const SizedBox(height: AppSpacing.xs),
           Text(
-            'Set one limit for the whole month to see at a glance how much '
-            'is left.',
+            strings.budgetNoOverallBody,
             style: AppTypography.bodySmall.copyWith(
               color: finance.textSecondary,
             ),
           ),
           const SizedBox(height: AppSpacing.lg),
           AppButton.outlined(
-            label: 'Set a monthly budget',
+            label: strings.budgetSetMonthly,
             icon: AppIcons.add,
             onPressed: () => context.push(Routes.budgetNewOfKind('overall')),
           ),
@@ -269,12 +277,13 @@ class _Empty extends StatelessWidget {
               padding: const EdgeInsets.all(AppSpacing.screenH),
               child: EmptyState(
                 icon: AppIcons.budgets,
-                title: 'Start planning your spending.',
+                title: context.strings.budgetEmptyTitle,
                 message: isCurrent
-                    ? 'Create a budget to see how your money is being used.'
-                    : 'No budgets were set for this month. Step forward to this '
-                          'month to plan ahead.',
-                actionLabel: isCurrent ? 'Create budget' : null,
+                    ? context.strings.budgetEmptyCurrent
+                    : context.strings.budgetEmptyPast,
+                actionLabel: isCurrent
+                    ? context.strings.budgetCreate
+                    : null,
                 onAction: isCurrent
                     ? () => context.push(Routes.budgetNew)
                     : null,

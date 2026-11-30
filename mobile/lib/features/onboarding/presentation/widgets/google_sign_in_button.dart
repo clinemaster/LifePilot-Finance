@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../core/l10n/strings.dart';
 import '../../../../core/design_system/design_system.dart';
 import 'google_logo.dart';
 
@@ -19,7 +20,7 @@ class GoogleSignInButton extends StatelessWidget {
     required this.onPressed,
     super.key,
     this.isLoading = false,
-    this.label = 'Continue with Google',
+    this.label,
   });
 
   /// Null disables the button. While [isLoading] the button also ignores
@@ -27,17 +28,19 @@ class GoogleSignInButton extends StatelessWidget {
   final VoidCallback? onPressed;
 
   final bool isLoading;
-  final String label;
+  /// Null for the plain "Continue with Google".
+  final String? label;
 
   @override
   Widget build(BuildContext context) {
+    final text = label ?? context.strings.onbContinueWithGoogle;
     final finance = context.finance;
     final enabled = onPressed != null && !isLoading;
 
     return Semantics(
       button: true,
       enabled: enabled,
-      label: isLoading ? 'Signing in with Google' : label,
+      label: isLoading ? context.strings.onbSigningInWithGoogle : text,
       excludeSemantics: true,
       child: SizedBox(
         height: AppSpacing.controlHeight,
@@ -87,7 +90,7 @@ class GoogleSignInButton extends StatelessWidget {
                             // of the only way into the app.
                             Flexible(
                               child: Text(
-                                label,
+                                text,
                                 maxLines: 2,
                                 overflow: TextOverflow.ellipsis,
                                 textAlign: TextAlign.center,

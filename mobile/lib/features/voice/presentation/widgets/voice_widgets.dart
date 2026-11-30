@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../core/l10n/strings.dart';
 import '../../../../core/design_system/design_system.dart';
 import '../../domain/voice_extraction.dart';
 import '../../domain/voice_language.dart';
@@ -84,7 +85,9 @@ class _MicButtonState extends State<MicButton>
     return Semantics(
       button: true,
       enabled: widget.enabled,
-      label: widget.isRecording ? 'Stop recording' : 'Start recording',
+      label: widget.isRecording
+          ? context.strings.voiceStopRecording
+          : context.strings.voiceStartRecording,
       excludeSemantics: true,
       child: AnimatedBuilder(
         animation: _pulse,
@@ -160,7 +163,7 @@ class LanguagePicker extends StatelessWidget {
         ),
         const SizedBox(height: AppSpacing.sm),
         Text(
-          value.hint,
+          value.hint(context.strings),
           textAlign: TextAlign.center,
           style: AppTypography.caption.copyWith(color: finance.textTertiary),
         ),
@@ -190,7 +193,7 @@ class _LanguageChip extends StatelessWidget {
     return Semantics(
       button: true,
       selected: isSelected,
-      label: language.label,
+      label: language.label(context.strings),
       excludeSemantics: true,
       child: Material(
         color: isSelected ? context.colors.primary : finance.surfaceMuted,
@@ -209,7 +212,7 @@ class _LanguageChip extends StatelessWidget {
             child: Center(
               widthFactor: 1,
               child: Text(
-                language.label,
+                language.label(context.strings),
                 style: AppTypography.labelSmall.copyWith(color: foreground),
               ),
             ),
@@ -235,7 +238,7 @@ class VoiceExamples extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            'Try saying',
+            context.strings.voiceTrySaying,
             style: AppTypography.label.copyWith(color: finance.textPrimary),
           ),
           const SizedBox(height: AppSpacing.sm),
@@ -277,7 +280,7 @@ class ExtractedRow extends StatelessWidget {
     super.key,
     this.isUncertain = false,
     this.question,
-    this.emptyLabel = 'Not heard',
+    this.emptyLabel,
   });
 
   final String label;
@@ -293,7 +296,9 @@ class ExtractedRow extends StatelessWidget {
   /// that was meant to be picked up and was not; an optional field that
   /// nobody said anything about is not a failure, and saying so would
   /// invite the user to go and fix something that is fine.
-  final String emptyLabel;
+  /// What to show when the field is empty. Null for the plain
+  /// "Not heard", which is what most rows want.
+  final String? emptyLabel;
 
   @override
   Widget build(BuildContext context) {
@@ -329,7 +334,9 @@ class ExtractedRow extends StatelessWidget {
                   const SizedBox(width: AppSpacing.md),
                   Expanded(
                     child: Text(
-                      missing ? emptyLabel : value!,
+                      missing
+                          ? (emptyLabel ?? context.strings.voiceNotHeard)
+                          : value!,
                       textAlign: TextAlign.right,
                       style: AppTypography.bodyMedium.copyWith(
                         color: missing
@@ -401,14 +408,16 @@ class TranscriptCard extends StatelessWidget {
             children: [
               Expanded(
                 child: Text(
-                  transcript.isEdited ? 'Your correction' : 'What we heard',
+                  transcript.isEdited
+                      ? context.strings.voiceYourCorrection
+                      : context.strings.voiceWhatWeHeard,
                   style: AppTypography.label.copyWith(
                     color: finance.textSecondary,
                   ),
                 ),
               ),
               AppBadge(
-                label: transcript.language.label,
+                label: transcript.language.label(context.strings),
                 tone: BadgeTone.neutral,
               ),
             ],

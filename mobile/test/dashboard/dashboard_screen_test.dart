@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lifepilot_finance/l10n/generated/app_strings.dart';
 import 'package:lifepilot_finance/core/design_system/design_system.dart';
 import 'package:lifepilot_finance/features/dashboard/data/mock_dashboard_repository.dart';
 import 'package:lifepilot_finance/features/dashboard/domain/dashboard_period.dart';
@@ -31,15 +32,27 @@ void main() {
       expect(find.byTooltip('Notifications'), findsOneWidget);
     });
 
-    testWidgets('notifications says plainly that it does nothing yet', (
-      tester,
-    ) async {
+    testWidgets('notifications opens the inbox', (tester) async {
+      // It used to say the feature arrived in a later phase. This is
+      // that phase, so the bell leads somewhere.
       await DashboardHarness.pump(tester);
 
       await tester.tap(find.byTooltip('Notifications'));
       await tester.pumpAndSettle();
 
-      expect(find.textContaining('later phase'), findsOneWidget);
+      expect(find.text('Notifications'), findsWidgets);
+      expect(find.textContaining('later phase'), findsNothing);
+    });
+
+    testWidgets('the bell carries no badge when nothing is waiting', (
+      tester,
+    ) async {
+      // A dot on a bell that leads to an empty list teaches people to
+      // ignore the dot.
+      await DashboardHarness.pump(tester);
+
+      expect(find.byTooltip('Notifications'), findsOneWidget);
+      expect(find.textContaining('unread'), findsNothing);
     });
   });
 
@@ -161,7 +174,14 @@ void main() {
       expect(find.text('of ${budget.limit.format()}'), findsOneWidget);
       expect(budget.spent.minorUnits, data.expenses.minorUnits);
       expect(find.text('${budget.remaining.format()} left'), findsOneWidget);
-      expect(find.text(budget.status.label), findsOneWidget);
+      expect(
+        find.text(
+          budget.status.label(
+            AppStrings.of(tester.element(find.byType(BudgetOverviewSection)))!,
+          ),
+        ),
+        findsOneWidget,
+      );
     });
 
     testWidgets('the bar agrees with the status beside it', (tester) async {

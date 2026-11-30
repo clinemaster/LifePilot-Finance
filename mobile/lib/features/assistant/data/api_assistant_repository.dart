@@ -1,6 +1,8 @@
 import '../../../core/api/api_client.dart';
 import '../../../core/money/money.dart';
 import '../domain/assistant_insight.dart';
+import '../../../core/l10n/date_labels.dart';
+import '../../../core/l10n/strings.dart';
 import '../domain/assistant_repository.dart';
 import '../domain/chat_message.dart';
 import '../domain/conversation.dart';
@@ -29,7 +31,14 @@ import '../domain/conversation.dart';
 /// afresh — a card redisplaying last week's totals as current is the
 /// stale-context trap this feature exists to avoid.
 class ApiAssistantRepository implements AssistantRepository {
-  ApiAssistantRepository({required this.client, required this.now});
+  ApiAssistantRepository({
+    required this.client,
+    required this.now,
+    AppStrings? strings,
+  }) : strings = strings ?? DateLabels.fallback.strings;
+
+  /// The words its failure sentences are written in.
+  final AppStrings strings;
 
   final ApiClient client;
   final DateTime Function() now;
@@ -62,14 +71,9 @@ class ApiAssistantRepository implements AssistantRepository {
         rejection.forField('message') ?? rejection.message,
       );
     } on ApiUnreachable {
-      throw const AssistantUnavailable(
-        'I could not reach LifePilot to look at your finances. Check your '
-        'connection and try again.',
-      );
+      throw AssistantUnavailable(strings.asstUnreachable);
     } on ApiUnauthorized {
-      throw const AssistantUnavailable(
-        'Your session has expired. Sign in again and ask me once more.',
-      );
+      throw AssistantUnavailable(strings.asstSessionExpired);
     } on ApiFailure {
       // Everything else the client can raise — a 500, a 503 from an
       // unconfigured engine, a body that would not parse. One sentence,

@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../core/l10n/strings.dart';
+import '../../../../core/l10n/category_labels.dart';
 import '../../../../core/design_system/design_system.dart';
 import '../../domain/report_data.dart';
 import '../../domain/report_period.dart';
@@ -38,7 +40,7 @@ class ReportKindSelector extends StatelessWidget {
           return Semantics(
             button: true,
             selected: isSelected,
-            label: kind.label,
+            label: kind.label(context.strings),
             excludeSemantics: true,
             child: Material(
               color: isSelected
@@ -59,7 +61,7 @@ class ReportKindSelector extends StatelessWidget {
                   child: Center(
                     widthFactor: 1,
                     child: Text(
-                      kind.label,
+                      kind.label(context.strings),
                       style: AppTypography.labelSmall.copyWith(
                         color: foreground,
                       ),
@@ -102,7 +104,7 @@ class PeriodStepper extends StatelessWidget {
       children: [
         AppIconButton(
           icon: AppIcons.back,
-          tooltip: 'Previous period',
+          tooltip: context.strings.reportPreviousPeriod,
           onPressed: onPrevious,
         ),
         Expanded(
@@ -130,7 +132,7 @@ class PeriodStepper extends StatelessWidget {
         ),
         AppIconButton(
           icon: AppIcons.forward,
-          tooltip: 'Next period',
+          tooltip: context.strings.reportNextPeriod,
           onPressed: onNext,
         ),
       ],
@@ -147,13 +149,14 @@ class ReportSummaryCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final finance = context.finance;
+    final strings = context.strings;
 
     return AppCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            'Net movement',
+            strings.reportNetMovement,
             style: AppTypography.bodySmall.copyWith(
               color: finance.textSecondary,
             ),
@@ -164,7 +167,7 @@ class ReportSummaryCard extends StatelessWidget {
           Text(
             // Repeated wherever a net appears. The app has no account
             // connection, so it can say what moved but never what is held.
-            'Income minus expenses · not an account balance',
+            strings.dashNetCaption,
             style: AppTypography.caption.copyWith(color: finance.textTertiary),
           ),
           const SizedBox(height: AppSpacing.lg),
@@ -174,7 +177,7 @@ class ReportSummaryCard extends StatelessWidget {
             children: [
               Expanded(
                 child: _Figure(
-                  label: 'Money in',
+                  label: strings.dashMoneyIn,
                   amount: data.income,
                   color: finance.incomeText,
                   icon: AppIcons.income,
@@ -182,7 +185,7 @@ class ReportSummaryCard extends StatelessWidget {
               ),
               Expanded(
                 child: _Figure(
-                  label: 'Money out',
+                  label: strings.dashMoneyOut,
                   amount: data.expenses,
                   color: finance.expenseText,
                   icon: AppIcons.expense,
@@ -358,7 +361,7 @@ class CategoryBreakdownCard extends StatelessWidget {
     if (categories.isEmpty) {
       return AppCard(
         child: Text(
-          'No spending in this period.',
+          context.strings.reportNoSpending,
           style: AppTypography.bodyMedium.copyWith(
             color: finance.textSecondary,
           ),
@@ -392,13 +395,21 @@ class _CategoryRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final finance = context.finance;
+    final strings = context.strings;
+    final name = CategoryLabels.of(
+      strings,
+      slice.categoryId,
+      fallback: slice.label,
+    );
 
     return Semantics(
       button: true,
-      label:
-          '${slice.label}, ${slice.amount.semanticLabel}, '
-          '${slice.percent} percent of spending, '
-          'rank ${slice.rank}',
+      label: strings.a11yCategorySlice(
+        name,
+        slice.amount.semanticLabel,
+        slice.percent,
+        slice.rank,
+      ),
       excludeSemantics: true,
       child: InkWell(
         onTap: onTap,
@@ -409,14 +420,19 @@ class _CategoryRow extends StatelessWidget {
             children: [
               Row(
                 children: [
-                  CategoryIcon(category: slice.label, size: AppIconSize.xl),
+                  // Keyed on the id: a translated label would find no
+                  // icon.
+                  CategoryIcon(
+                    category: slice.categoryId,
+                    size: AppIconSize.xl,
+                  ),
                   const SizedBox(width: AppSpacing.md),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          slice.label,
+                          name,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: AppTypography.label.copyWith(
@@ -425,9 +441,10 @@ class _CategoryRow extends StatelessWidget {
                         ),
                         const SizedBox(height: AppSpacing.xxs),
                         Text(
-                          '${slice.percent}% · '
-                          '${slice.transactionCount} '
-                          '${slice.transactionCount == 1 ? 'entry' : 'entries'}',
+                          strings.reportSliceMeta(
+                            slice.percent,
+                            slice.transactionCount,
+                          ),
                           style: AppTypography.caption.copyWith(
                             color: finance.textSecondary,
                           ),
@@ -447,7 +464,7 @@ class _CategoryRow extends StatelessWidget {
               AppProgressBar(
                 value: slice.share,
                 color: context.colors.primary,
-                semanticLabel: slice.label,
+                semanticLabel: name,
               ),
             ],
           ),

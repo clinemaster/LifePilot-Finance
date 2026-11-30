@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The navigation needle from `BrandMark`, as a vector.
+
+     Drawn on the 108dp adaptive canvas but kept inside the 66dp safe
+     zone, so no launcher mask can clip it. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M54,33 L71,73 L54,63.5 L37,73 Z" />
+</vector>

@@ -52,3 +52,8 @@ test/golden/failures/
 
 # Kotlin's incremental-build cache, written by the Gradle plugin.
 .kotlin/
+
+# Written by `flutter gen-l10n` when a key is in one ARB and not the
+# other. Empty means the two files are in step, which is what
+# test/l10n/translations_test.dart asserts properly.
+l10n_missing.json

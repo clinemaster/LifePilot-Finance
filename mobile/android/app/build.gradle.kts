@@ -17,6 +17,13 @@ android {
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
+
+        // flutter_local_notifications schedules with java.time, which is
+        // API 26+. Desugaring back-ports it so the reminder a user set
+        // fires on a phone running Android 7 as well as one running 14 —
+        // and the launch market has plenty of both. Without this the
+        // Android build does not assemble at all.
+        isCoreLibraryDesugaringEnabled = true
     }
 
     defaultConfig {
@@ -51,4 +58,9 @@ kotlin {
 
 flutter {
     source = "../.."
+}
+
+dependencies {
+    // The back-ported java.time the desugaring above switches on.
+    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")
 }

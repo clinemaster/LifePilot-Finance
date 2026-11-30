@@ -2,6 +2,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../core/l10n/date_labels.dart';
+import '../../../../core/api/failure_message.dart';
+import '../../../../core/l10n/strings.dart';
 import '../../../../core/design_system/design_system.dart';
 import '../../../../core/router/routes.dart';
 import '../../../../core/time/clock.dart';
@@ -26,6 +29,7 @@ class ReportsScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final strings = context.strings;
     final period = ref.watch(reportPeriodProvider);
     final controller = ref.read(reportPeriodProvider.notifier);
     final report = ref.watch(reportProvider);
@@ -33,13 +37,13 @@ class ReportsScreen extends ConsumerWidget {
 
     return Scaffold(
       appBar: AppTopBar(
-        title: 'Reports',
+        title: strings.reportsTitle,
         showBack: true,
         onBack: () => context.pop(),
         actions: [
           AppIconButton(
             icon: AppIcons.insights,
-            tooltip: 'Compare years',
+            tooltip: strings.reportCompareYears,
             onPressed: () => context.push(Routes.reportsCompare),
           ),
           const SizedBox(width: AppSpacing.sm),
@@ -65,7 +69,7 @@ class ReportsScreen extends ConsumerWidget {
                   ),
                   const SizedBox(height: AppSpacing.sm),
                   PeriodStepper(
-                    title: period.title(),
+                    title: period.title(DateLabels.of(context)),
                     subtitle: period.kind == ReportPeriodKind.custom
                         ? '${period.dayCount} days'
                         : null,
@@ -88,7 +92,8 @@ class ReportsScreen extends ConsumerWidget {
                 ),
                 AsyncData(:final value) => _Report(data: value, period: period),
                 AsyncError(:final error) => ErrorState(
-                  message: 'We could not build that report. $error',
+                  title: strings.reportBuildFailedTitle,
+                  message: apiMessage(strings, error),
                   onRetry: () => ref.invalidate(reportProvider),
                 ),
                 _ => const _LoadingReport(),
@@ -118,7 +123,7 @@ class ReportsScreen extends ConsumerWidget {
       initialDateRange: current.kind == ReportPeriodKind.custom
           ? DateTimeRange(start: current.start, end: current.end)
           : null,
-      helpText: 'Report period',
+      helpText: context.strings.reportPeriodPicker,
     );
     if (picked == null || !context.mounted) return;
 
@@ -157,8 +162,9 @@ class _Report extends ConsumerWidget {
         if (data.isInProgress) ...[
           InProgressNote(
             message:
-                '${period.title()} is still running, so these figures '
-                'cover it only up to today.',
+                context.strings.reportPeriodInProgress(
+                  period.title(DateLabels.of(context)),
+                ),
           ),
           const SizedBox(height: AppSpacing.lg),
         ],
@@ -170,12 +176,15 @@ class _Report extends ConsumerWidget {
 
         // Describes the buckets rather than repeating the period, which
         // the stepper directly above already states.
-        ReportTrendCard(points: data.points, subtitle: _bucketLabel(period)),
+        ReportTrendCard(
+          points: data.points,
+          subtitle: _bucketLabel(context.strings, period),
+        ),
         const SizedBox(height: AppSpacing.sectionGap),
 
         SectionHeader(
-          title: 'Where it went',
-          subtitle: 'Tap a category to see the transactions behind it',
+          title: context.strings.reportWhereItWent,
+          subtitle: context.strings.reportWhereItWentHint,
           padding: EdgeInsets.zero,
         ),
         const SizedBox(height: AppSpacing.md),
@@ -186,7 +195,7 @@ class _Report extends ConsumerWidget {
         const SizedBox(height: AppSpacing.sectionGap),
 
         AppButton.outlined(
-          label: 'Annual report',
+          label: context.strings.reportAnnualTitle,
           icon: AppIcons.calendar,
           onPressed: () => context.push(Routes.reportsAnnual),
         ),
@@ -194,13 +203,14 @@ class _Report extends ConsumerWidget {
     );
   }
 
-  static String _bucketLabel(ReportPeriod period) => switch (period.kind) {
-    ReportPeriodKind.today => 'the day',
-    ReportPeriodKind.week => 'day by day',
-    ReportPeriodKind.month => 'week by week',
-    ReportPeriodKind.year => 'month by month',
-    ReportPeriodKind.custom => 'across the range',
-  };
+  static String _bucketLabel(AppStrings strings, ReportPeriod period) =>
+      switch (period.kind) {
+        ReportPeriodKind.today => strings.reportBucketDay,
+        ReportPeriodKind.week => strings.reportBucketDayByDay,
+        ReportPeriodKind.month => strings.reportBucketWeekByWeek,
+        ReportPeriodKind.year => strings.reportBucketMonthByMonth,
+        ReportPeriodKind.custom => strings.reportBucketRange,
+      };
 
   /// Drill-down, done by handing the question to the screen that already
   /// answers it.
@@ -237,13 +247,14 @@ class _EmptyReport extends StatelessWidget {
         padding: const EdgeInsets.all(AppSpacing.screenH),
         child: EmptyState(
           icon: AppIcons.insights,
-          title: 'Nothing in ${period.title()}',
+          title: context.strings.reportNothingInPeriod(
+            period.title(DateLabels.of(context)),
+          ),
           // Distinct from "you have no records at all": the user can step
           // to another period and find something, so the way out is the
           // stepper above rather than adding a transaction.
           message:
-              'No transactions were recorded in this period. Step back to '
-              'an earlier one, or pick a wider window.',
+              context.strings.reportNothingInPeriodBody,
         ),
       ),
     );

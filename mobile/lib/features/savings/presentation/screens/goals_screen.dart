@@ -2,6 +2,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../core/api/failure_message.dart';
+import '../../../../core/l10n/strings.dart';
 import '../../../../core/design_system/design_system.dart';
 import '../../../../core/router/routes.dart';
 import '../../../../core/time/clock.dart';
@@ -21,15 +23,16 @@ class GoalsScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final strings = context.strings;
     final board = ref.watch(savingsBoardProvider);
 
     return Scaffold(
       appBar: AppTopBar(
-        title: 'Goals',
+        title: strings.goalsTitle,
         actions: [
           AppIconButton(
             icon: AppIcons.add,
-            tooltip: 'Create goal',
+            tooltip: strings.goalCreate,
             onPressed: () => context.push(Routes.goalNew),
           ),
           const SizedBox(width: AppSpacing.sm),
@@ -40,7 +43,8 @@ class GoalsScreen extends ConsumerWidget {
           AsyncData(:final value) when value.isEmpty => const _Empty(),
           AsyncData(:final value) => _Board(board: value),
           AsyncError(:final error) => ErrorState(
-            message: 'We could not load your goals. $error',
+            title: strings.goalsLoadFailedTitle,
+            message: apiMessage(strings, error),
             onRetry: () => ref.invalidate(savingsBoardProvider),
           ),
           _ => const _Loading(),
@@ -58,6 +62,7 @@ class _Board extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final finance = context.finance;
+    final strings = context.strings;
     final today = ref.watch(clockProvider)();
 
     return ListView(
@@ -75,8 +80,10 @@ class _Board extends ConsumerWidget {
         const SizedBox(height: AppSpacing.sectionGap),
 
         SectionHeader(
-          title: 'Saving toward',
-          subtitle: board.active.isEmpty ? null : 'The closest to done first',
+          title: strings.goalsSavingToward,
+          subtitle: board.active.isEmpty
+              ? null
+              : strings.goalsClosestFirst,
           padding: EdgeInsets.zero,
         ),
         const SizedBox(height: AppSpacing.md),
@@ -87,7 +94,7 @@ class _Board extends ConsumerWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Nothing in progress',
+                  strings.goalsNoneInProgressTitle,
                   style: AppTypography.titleCard.copyWith(
                     color: finance.textPrimary,
                   ),
@@ -95,16 +102,15 @@ class _Board extends ConsumerWidget {
                 const SizedBox(height: AppSpacing.xs),
                 Text(
                   board.hasCompleted
-                      ? 'Every goal you set has been reached. Start another '
-                            'when you are ready.'
-                      : 'Create a goal to start putting money aside.',
+                      ? strings.goalsAllDoneBody
+                      : strings.goalsNoneBody,
                   style: AppTypography.bodySmall.copyWith(
                     color: finance.textSecondary,
                   ),
                 ),
                 const SizedBox(height: AppSpacing.lg),
                 AppButton.outlined(
-                  label: 'Create goal',
+                  label: strings.goalCreate,
                   icon: AppIcons.add,
                   onPressed: () => context.push(Routes.goalNew),
                 ),
@@ -125,10 +131,8 @@ class _Board extends ConsumerWidget {
         if (board.hasCompleted) ...[
           const SizedBox(height: AppSpacing.sectionGap),
           SectionHeader(
-            title: 'Reached',
-            subtitle: board.completedCount == 1
-                ? 'One goal you finished'
-                : '${board.completedCount} goals you finished',
+            title: strings.goalsReached,
+            subtitle: strings.goalsFinishedCount(board.completedCount),
             padding: EdgeInsets.zero,
           ),
           const SizedBox(height: AppSpacing.md),
@@ -164,12 +168,9 @@ class _Empty extends StatelessWidget {
               padding: const EdgeInsets.all(AppSpacing.screenH),
               child: EmptyState(
                 icon: AppIcons.savings,
-                title: 'No savings goals yet.',
-                message:
-                    'Start saving toward something that matters to you. '
-                    'Set a target, put money aside when you can, and watch '
-                    'it add up.',
-                actionLabel: 'Create goal',
+                title: context.strings.goalsEmptyTitle,
+                message: context.strings.goalsEmptyBody,
+                actionLabel: context.strings.goalCreate,
                 onAction: () => context.push(Routes.goalNew),
               ),
             ),

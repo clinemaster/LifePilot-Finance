@@ -1,10 +1,12 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lifepilot_finance/app.dart';
 import 'package:lifepilot_finance/core/api/api_client.dart';
 import 'package:lifepilot_finance/core/router/app_router.dart';
 import 'package:lifepilot_finance/core/time/clock.dart';
 import 'package:lifepilot_finance/core/router/routes.dart';
+import 'package:lifepilot_finance/features/notifications/presentation/providers/notification_providers.dart';
 import 'package:lifepilot_finance/features/onboarding/data/mock_auth_repository.dart';
 import 'package:lifepilot_finance/features/onboarding/domain/auth_user.dart';
 import 'package:lifepilot_finance/features/onboarding/presentation/providers/auth_providers.dart';
@@ -36,6 +38,8 @@ class LiveHarness {
     required FakeBackend backend,
     String route = Routes.transactions,
     Size size = phone,
+    List<Override> overrides = const [],
+    bool withNotifications = false,
   }) async {
     tester.view
       ..physicalSize = size
@@ -50,6 +54,13 @@ class LiveHarness {
         ),
         authControllerProvider.overrideWith(_SignedInAuthController.new),
         apiClientProvider.overrideWithValue(backend.apiClient()),
+        // The app syncs notifications when it launches and whenever it
+        // resumes. That is real behaviour and has its own tests; here
+        // it would be background traffic landing in the middle of
+        // whichever request a test is actually asking about.
+        if (!withNotifications)
+          notificationRepositoryProvider.overrideWithValue(null),
+        ...overrides,
       ],
     );
     addTearDown(container.dispose);

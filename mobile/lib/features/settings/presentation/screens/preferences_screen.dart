@@ -2,8 +2,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../app.dart';
+import '../../../../core/l10n/strings.dart';
 import '../../../../core/design_system/design_system.dart';
-import '../../../onboarding/domain/app_language.dart';
+import '../../../../core/l10n/app_language.dart';
 import '../../../onboarding/domain/country.dart';
 import '../../../onboarding/presentation/providers/onboarding_providers.dart';
 import '../../domain/app_timezone.dart';
@@ -21,6 +22,7 @@ class PreferencesScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final finance = context.finance;
+    final strings = context.strings;
     final profile = ref.watch(onboardingControllerProvider).draft;
     final onboarding = ref.read(onboardingControllerProvider.notifier);
     final timezone = ref.watch(timezoneProvider);
@@ -28,7 +30,7 @@ class PreferencesScreen extends ConsumerWidget {
 
     return Scaffold(
       appBar: AppTopBar(
-        title: 'Preferences',
+        title: strings.settingsPreferences,
         showBack: true,
         onBack: () => leaveSettings(context),
       ),
@@ -42,9 +44,11 @@ class PreferencesScreen extends ConsumerWidget {
           ),
           children: [
             AppDropdown<AppLanguage>(
-              label: 'Language',
+              label: strings.prefLanguage,
               items: AppLanguage.values,
               value: profile?.language ?? AppLanguage.initial,
+              // Each language named in itself, which is how a speaker
+              // finds their own in a list they cannot otherwise read.
               itemLabel: (language) => language.label,
               onChanged: (language) {
                 if (language == null) return;
@@ -52,19 +56,18 @@ class PreferencesScreen extends ConsumerWidget {
               },
             ),
             const SizedBox(height: AppSpacing.sm),
-            // Said here rather than discovered: choosing Kiswahili and
-            // watching nothing change would be worse than not offering
-            // it, and the choice is still worth recording now so the
-            // preference is ready when the strings are.
-            const PlaceholderNote(
-              message:
-                  'The interface is English for now. Your choice is saved, '
-                  'and the app will follow it once the translations land.',
+            // No longer a placeholder: the choice takes effect on the
+            // next frame, so what this says is simply what happens.
+            Text(
+              strings.prefLanguageNote,
+              style: AppTypography.caption.copyWith(
+                color: finance.textTertiary,
+              ),
             ),
             const SizedBox(height: AppSpacing.xl),
 
             AppDropdown<Country>(
-              label: 'Country',
+              label: strings.prefCountry,
               items: Country.supported,
               value: profile?.country ?? Country.initial,
               itemLabel: (country) => country.name,
@@ -75,8 +78,7 @@ class PreferencesScreen extends ConsumerWidget {
             ),
             const SizedBox(height: AppSpacing.sm),
             Text(
-              'Changing country suggests its currency. You can set the '
-              'currency to anything you like below.',
+              strings.prefCountryNote,
               style: AppTypography.caption.copyWith(
                 color: finance.textTertiary,
               ),
@@ -84,7 +86,7 @@ class PreferencesScreen extends ConsumerWidget {
             const SizedBox(height: AppSpacing.xl),
 
             AppDropdown<Currency>(
-              label: 'Currency',
+              label: strings.currencyLabel,
               items: Currency.supported,
               value: profile?.currency ?? Currency.tzs,
               itemLabel: (currency) => '${currency.code} · ${currency.symbol}',
@@ -95,8 +97,7 @@ class PreferencesScreen extends ConsumerWidget {
             ),
             const SizedBox(height: AppSpacing.sm),
             Text(
-              'Amounts already recorded keep the currency they were '
-              'recorded in. Nothing is converted.',
+              strings.prefCurrencyNote,
               style: AppTypography.caption.copyWith(
                 color: finance.textTertiary,
               ),
@@ -104,7 +105,7 @@ class PreferencesScreen extends ConsumerWidget {
             const SizedBox(height: AppSpacing.xl),
 
             AppDropdown<AppTimezone>(
-              label: 'Timezone',
+              label: strings.prefTimezone,
               items: AppTimezone.supported,
               value: timezone,
               itemLabel: (zone) => zone.label,
@@ -115,8 +116,7 @@ class PreferencesScreen extends ConsumerWidget {
             ),
             const SizedBox(height: AppSpacing.sm),
             Text(
-              'Decides when your day ends, which is what "today" and "this '
-              'month" are measured against.',
+              strings.prefTimezoneNote,
               style: AppTypography.caption.copyWith(
                 color: finance.textTertiary,
               ),
@@ -124,13 +124,13 @@ class PreferencesScreen extends ConsumerWidget {
             const SizedBox(height: AppSpacing.xl),
 
             AppDropdown<ThemeMode>(
-              label: 'Appearance',
+              label: strings.settingsAppearance,
               items: ThemeMode.values,
               value: themeMode,
               itemLabel: (mode) => switch (mode) {
-                ThemeMode.system => 'Match system',
-                ThemeMode.light => 'Light',
-                ThemeMode.dark => 'Dark',
+                ThemeMode.system => strings.themeSystem,
+                ThemeMode.light => strings.themeLight,
+                ThemeMode.dark => strings.themeDark,
               },
               onChanged: (mode) {
                 if (mode == null) return;

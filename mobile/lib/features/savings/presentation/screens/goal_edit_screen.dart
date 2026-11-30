@@ -1,6 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../core/api/failure_message.dart';
+import '../../../../core/l10n/strings.dart';
 import '../../../../core/design_system/design_system.dart';
 import '../providers/savings_providers.dart';
 import '../leaving.dart';
@@ -27,7 +29,7 @@ class GoalEditScreen extends ConsumerWidget {
       ),
       AsyncData() => Scaffold(
         appBar: AppTopBar(
-          title: 'Edit goal',
+          title: context.strings.goalEditTitle,
           showBack: true,
           onBack: () => leave(context),
         ),
@@ -36,11 +38,9 @@ class GoalEditScreen extends ConsumerWidget {
           child: Center(
             child: EmptyState(
               icon: AppIcons.error,
-              title: 'That goal is gone',
-              message:
-                  'It may have been deleted. Go back to see your current '
-                  'goals.',
-              actionLabel: 'Back to goals',
+              title: context.strings.goalGoneTitle,
+              message: context.strings.goalGoneBody,
+              actionLabel: context.strings.goalGoneAction,
               onAction: () => leave(context),
             ),
           ),
@@ -48,18 +48,22 @@ class GoalEditScreen extends ConsumerWidget {
       ),
       AsyncError(:final error) => Scaffold(
         appBar: AppTopBar(
-          title: 'Edit goal',
+          title: context.strings.goalEditTitle,
           showBack: true,
           onBack: () => leave(context),
         ),
         body: ErrorState(
-          message: 'We could not open that goal. $error',
+          title: context.strings.goalOpenFailedTitle,
+          message: apiMessage(context.strings, error),
           onRetry: () => ref.invalidate(goalByIdProvider(id)),
         ),
       ),
-      _ => const Scaffold(
-        appBar: AppTopBar(title: 'Edit goal', showBack: true),
-        body: LoadingState(message: 'Opening goal'),
+      _ => Scaffold(
+        appBar: AppTopBar(
+          title: context.strings.goalEditTitle,
+          showBack: true,
+        ),
+        body: LoadingState(message: context.strings.goalOpening),
       ),
     };
   }

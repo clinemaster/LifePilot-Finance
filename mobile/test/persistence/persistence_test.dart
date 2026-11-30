@@ -6,7 +6,7 @@ import 'package:lifepilot_finance/core/storage/key_value_store.dart';
 import 'package:lifepilot_finance/core/time/clock.dart';
 import 'package:lifepilot_finance/features/onboarding/data/mock_auth_repository.dart';
 import 'package:lifepilot_finance/features/onboarding/data/session_store.dart';
-import 'package:lifepilot_finance/features/onboarding/domain/app_language.dart';
+import 'package:lifepilot_finance/core/l10n/app_language.dart';
 import 'package:lifepilot_finance/features/onboarding/domain/country.dart';
 import 'package:lifepilot_finance/features/onboarding/presentation/providers/auth_providers.dart';
 import 'package:lifepilot_finance/features/onboarding/presentation/providers/onboarding_providers.dart';

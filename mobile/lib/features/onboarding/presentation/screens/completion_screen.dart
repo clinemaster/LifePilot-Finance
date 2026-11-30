@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../core/l10n/strings.dart';
 import '../../../../core/design_system/design_system.dart';
 import '../../../../core/router/routes.dart';
 import '../providers/onboarding_providers.dart';
@@ -18,6 +19,7 @@ class CompletionScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final strings = context.strings;
     final state = ref.watch(onboardingControllerProvider);
     final draft = state.draft;
     if (draft == null) return const SizedBox.shrink();
@@ -28,11 +30,11 @@ class CompletionScreen extends ConsumerWidget {
     return OnboardingScaffold(
       step: 3,
       totalSteps: 3,
-      title: 'You are all set, $firstName',
-      subtitle: 'Here is what we have. Change anything that is not right.',
+      title: strings.onbAllSet(firstName),
+      subtitle: strings.onbAllSetSubtitle,
       onBack: () => context.go(Routes.onboardingPreferences),
       footer: AppButton.primary(
-        label: 'Start using LifePilot',
+        label: strings.onbStartUsing,
         icon: AppIcons.forward,
         // Marking onboarding complete is the whole action. The router's
         // guard notices and moves to the app, which keeps the "where do I go
@@ -68,14 +70,14 @@ class CompletionScreen extends ConsumerWidget {
             children: [
               _SummaryRow(
                 icon: AppIcons.profile,
-                label: 'Name',
+                label: strings.profileName,
                 value: draft.name,
                 onEdit: () => context.go(Routes.onboardingProfile),
               ),
               const AppDivider(),
               _SummaryRow(
                 icon: Icons.mail_outline_rounded,
-                label: 'Email',
+                label: strings.onbEmail,
                 value: draft.email,
                 // No edit affordance: the provider owns this one, and
                 // offering a tap that cannot change it would be a lie.
@@ -83,29 +85,29 @@ class CompletionScreen extends ConsumerWidget {
               const AppDivider(),
               _SummaryRow(
                 icon: Icons.phone_rounded,
-                label: 'Phone',
-                value: draft.hasPhone ? draft.phone! : 'Not added',
+                label: strings.profilePhone,
+                value: draft.hasPhone ? draft.phone! : strings.onbNotAdded,
                 isMuted: !draft.hasPhone,
                 onEdit: () => context.go(Routes.onboardingProfile),
               ),
               const AppDivider(),
               _SummaryRow(
                 icon: Icons.public_rounded,
-                label: 'Country',
+                label: strings.prefCountry,
                 value: draft.country.name,
                 onEdit: () => context.go(Routes.onboardingPreferences),
               ),
               const AppDivider(),
               _SummaryRow(
                 icon: AppIcons.currency,
-                label: 'Currency',
+                label: strings.currencyLabel,
                 value: '${draft.currency.code} · ${draft.currency.symbol}',
                 onEdit: () => context.go(Routes.onboardingPreferences),
               ),
               const AppDivider(),
               _SummaryRow(
                 icon: Icons.translate_rounded,
-                label: 'Language',
+                label: strings.prefLanguage,
                 value: draft.language.label,
                 onEdit: () => context.go(Routes.onboardingPreferences),
               ),
@@ -169,7 +171,7 @@ class _SummaryRow extends StatelessWidget {
           if (onEdit != null)
             AppIconButton(
               icon: AppIcons.edit,
-              tooltip: 'Edit $label',
+              tooltip: context.strings.onbEditField(label),
               size: AppIconSize.md,
               onPressed: onEdit,
             ),

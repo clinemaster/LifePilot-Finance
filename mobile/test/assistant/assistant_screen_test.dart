@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lifepilot_finance/core/l10n/date_labels.dart';
 import 'package:lifepilot_finance/core/design_system/design_system.dart';
 import 'package:lifepilot_finance/core/router/routes.dart';
 import 'package:lifepilot_finance/core/storage/key_value_store.dart';
@@ -78,7 +79,7 @@ void main() {
       // chip that appears twice on one screen reads as a mistake.
       await AssistantHarness.pump(tester);
 
-      for (final question in SuggestionGroup.opening) {
+      for (final question in SuggestionGroup.opening(DateLabels.fallback.strings)) {
         await AssistantHarness.dragTo(tester, find.text(question));
         expect(find.text(question), findsOneWidget, reason: question);
       }

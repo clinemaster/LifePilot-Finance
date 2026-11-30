@@ -1,5 +1,6 @@
 """The category and currency catalogues, and their agreement with the app."""
 
+import json
 import re
 from pathlib import Path
 
@@ -11,6 +12,12 @@ DART_CATEGORIES = (
 )
 DART_MONEY = (
     Path(__file__).resolve().parent.parent / "mobile/lib/core/money/money.dart"
+)
+ARB_EN = (
+    Path(__file__).resolve().parent.parent / "mobile/lib/l10n/app_en.arb"
+)
+ARB_SW = (
+    Path(__file__).resolve().parent.parent / "mobile/lib/l10n/app_sw.arb"
 )
 
 
@@ -58,20 +65,43 @@ class TestTheAppAgrees:
     """
 
     def test_the_category_lists_match(self):
+        """The ids, which are the thing both sides key on.
+
+        Labels are no longer compared: Phase 19 moved the app's wording
+        into its translation files, because "Food" in Kiswahili is not a
+        fact this module knows. The *id* is the contract — it is what a
+        save sends, what the icons key on, and what the app looks a
+        translation up by — so that is what is checked.
+        """
         dart = DART_CATEGORIES.read_text(encoding="utf-8")
 
-        # TransactionCategory(id: 'food', label: 'Food', type: TransactionType.expense)
+        # TransactionCategory(id: 'food', type: TransactionType.expense)
         found = set()
         for match in re.finditer(
-            r"id:\s*'([a-z]+)',\s*label:\s*'([^']+)',\s*type:\s*TransactionType\.(\w+)",
+            r"id:\s*'([a-z]+)',\s*type:\s*TransactionType\.(\w+)",
             dart,
         ):
-            found.add((match.group(1), match.group(2), match.group(3)))
+            found.add((match.group(1), match.group(2)))
 
-        mine = {(c.id, c.label, c.kind) for c in categories.ALL}
+        mine = {(c.id, c.kind) for c in categories.ALL}
 
         assert found, "could not read the Dart category list"
         assert found == mine
+
+    def test_every_category_is_named_in_both_languages(self):
+        """A category with no translation shows the app a raw key.
+
+        The fallback capitalises an id rather than printing nothing, so
+        a missing entry would be quiet rather than loud. This is the
+        thing that makes it loud.
+        """
+        english = json.loads(ARB_EN.read_text(encoding="utf-8"))
+        swahili = json.loads(ARB_SW.read_text(encoding="utf-8"))
+
+        for category in categories.ALL:
+            key = "category" + category.id[0].upper() + category.id[1:]
+            assert english.get(key), f"{category.id} has no English label"
+            assert swahili.get(key), f"{category.id} has no Kiswahili label"
 
     def test_the_currency_lists_match(self):
         dart = DART_MONEY.read_text(encoding="utf-8")

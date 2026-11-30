@@ -857,6 +857,149 @@ A cost ceiling, not a product tier. Nothing here bills.
 
 ---
 
+## Notifications
+
+What the app has to tell you, written once. `NOTIFICATIONS.md` has the
+model and the costs; this is the wire.
+
+### `POST /api/v1/notifications/sync/`
+
+The one that does the work: reads the ledger, writes whatever is newly
+true, and answers with **only what it wrote**.
+
+```json
+{"today": "2026-11-30", "currency": "TZS"}
+```
+
+`today` is the device's date, so "this month" is the user's month and a
+notice written just after midnight is filed on the right day.
+
+```json
+{
+  "new": [ ... ],
+  "new_count": 1,
+  "unread_count": 4,
+  "preferences": { ... }
+}
+```
+
+`new` is not the inbox. The device raises a notification for each entry
+and nothing else — a week away from the app must not arrive as a week of
+buzzing.
+
+### `GET /api/v1/notifications/`
+
+The inbox, newest first. `?unread=true` narrows it; `limit` and `offset`
+page it.
+
+```json
+{
+  "count": 12,
+  "unread_count": 4,
+  "limit": 50,
+  "offset": 0,
+  "next_offset": null,
+  "results": [ ... ]
+}
+```
+
+### The notice object
+
+```json
+{
+  "id": 7,
+  "kind": "budget",
+  "title": "Food budget nearly used",
+  "body": "You have used 90% of your Food budget.",
+  "quiet_title": "Budget update",
+  "quiet_body": "Open LifePilot to see how your budgets are going.",
+  "target": "budgets",
+  "target_id": "3",
+  "template": "budget_near",
+  "params": {"category": "food", "percent": 90},
+  "is_read": false,
+  "created_at": "2026-11-30T09:00:00+00:00"
+}
+```
+
+| Field | What it is |
+|---|---|
+| `kind` | `budget`, `savings_milestone`, `monthly_summary`, `budget_period`, `transaction_reminder`, `savings_reminder` |
+| `title` / `body` | the sentence, in English — for a client with no translations of its own |
+| `quiet_*` | the same message with every figure removed, for a lock screen |
+| `target` / `target_id` | where tapping it should land, and which row |
+| `template` / `params` | the *shape* of the sentence and its parts, so a client can write the words in the reader's own language. See `NOTIFICATIONS.md` §5 |
+
+`params.category` and `params.top` are category **ids**, not labels.
+
+### Marking and dismissing
+
+```
+PATCH  /api/v1/notifications/{id}/      {"is_read": true}
+POST   /api/v1/notifications/read-all/  → {"marked": 4, "unread_count": 0}
+DELETE /api/v1/notifications/{id}/      → 204
+DELETE /api/v1/notifications/           → {"deleted": 12}
+```
+
+A dismissed notice is kept, not removed: deleting the row would free its
+key and the next sync would write it again.
+
+### `GET` / `PATCH /api/v1/notifications/preferences/`
+
+```json
+{
+  "enabled": true,
+  "channels": {
+    "budget_alerts": true,
+    "savings_milestones": true,
+    "savings_reminders": false,
+    "transaction_reminders": false,
+    "monthly_summary": false
+  },
+  "quiet_content": false,
+  "reminder_minute": 1200,
+  "reminder_days": []
+}
+```
+
+`PATCH` is partial: a client toggling one switch does not restate the
+rest and so cannot silently reset something it never showed.
+
+`reminder_minute` is minutes past midnight in the user's own time and
+`reminder_days` is Monday = 0, empty meaning every day. Both are stored
+here and acted on by the device, because a server cannot ring a phone.
+
+### Refusals
+
+```json
+400 {"channels": ["That is not a notification channel."]}
+400 {"reminder_minute": ["Give a time between 00:00 and 23:59."]}
+```
+
+---
+
+## Languages
+
+Every request may carry
+
+```
+Accept-Language: sw
+```
+
+and the app always does. `en` and `sw` are understood; anything else
+falls back to English.
+
+| What it changes | What it does not |
+|---|---|
+| Assistant answers | Amounts — never converted, never reformatted per language |
+| Validation and refusal messages | Currency codes and symbols |
+| — | Notification wording: the server sends a template, the app writes the words (`NOTIFICATIONS.md` §5) |
+
+The assistant also reads the *question's* own language, so a Kiswahili
+question gets a Kiswahili answer whatever the header says.
+
+---
+
 ## Errors
 
 | Status | When | Body |
@@ -873,6 +1016,5 @@ client ids and stack traces stay in the log.
 
 ## What this version does not have
 
-No budgets, no savings goals, no CSV upload, no sync endpoint, and no
-exchange rates. They exist in the Python layer or in the app, and each
-arrives with its own phase.
+No CSV upload, no incremental sync endpoint, and no exchange rates.
+Amounts are never converted between currencies — see rule 3 above.

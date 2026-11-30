@@ -2,7 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lifepilot_finance/core/money/money.dart';
 import 'package:lifepilot_finance/features/onboarding/data/mock_auth_repository.dart';
-import 'package:lifepilot_finance/features/onboarding/domain/app_language.dart';
+import 'package:lifepilot_finance/core/l10n/app_language.dart';
 import 'package:lifepilot_finance/features/onboarding/domain/country.dart';
 import 'package:lifepilot_finance/features/onboarding/presentation/providers/auth_providers.dart';
 import 'package:lifepilot_finance/features/onboarding/presentation/providers/onboarding_providers.dart';

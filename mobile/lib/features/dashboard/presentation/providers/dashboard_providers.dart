@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../../core/l10n/locale_providers.dart';
 import '../../../../core/time/clock.dart';
 import '../../../budgets/presentation/providers/budget_providers.dart';
 import '../../../savings/presentation/providers/savings_providers.dart';
@@ -37,6 +38,7 @@ final dashboardRepositoryProvider = Provider<DashboardRepository>((ref) {
       now: ref.watch(clockProvider),
       budgets: ref.watch(budgetRepositoryProvider),
       savings: ref.watch(savingsRepositoryProvider),
+      labels: ref.watch(dateLabelsProvider),
     );
   }
 
@@ -49,6 +51,7 @@ final dashboardRepositoryProvider = Provider<DashboardRepository>((ref) {
     budgets: ref.watch(budgetRepositoryProvider),
     savings: ref.watch(savingsRepositoryProvider),
     now: ref.watch(clockProvider),
+    labels: ref.watch(dateLabelsProvider),
   );
 });
 /// Whether the mock reports a populated account or an empty one.

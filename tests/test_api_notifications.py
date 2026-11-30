@@ -1,0 +1,607 @@
+"""Notifications, over HTTP.
+
+The feature is easy to build and easy to get wrong in one specific way:
+telling someone the same thing twice. Most of what is protected here is
+that the second sync of an unchanged situation writes nothing, that
+crossing the next threshold writes something different, and that a
+channel the user turned off writes nothing at all.
+"""
+
+from datetime import date
+
+import pytest
+
+from lifepilot import db
+from lifepilot.models import Transaction
+
+INBOX = "/api/v1/notifications/"
+SYNC = "/api/v1/notifications/sync/"
+READ_ALL = "/api/v1/notifications/read-all/"
+PREFERENCES = "/api/v1/notifications/preferences/"
+
+TODAY = "2026-11-29"
+
+
+def tx(day, amount, category, description="Thing", month=11, currency="TZS"):
+    return Transaction(
+        date=date(2026, month, day),
+        description=description,
+        amount_cents=amount,
+        category=category,
+        currency=currency,
+    )
+
+
+def sync(api, **extra):
+    body = {"today": TODAY}
+    body.update(extra)
+    return api.post(SYNC, body, format="json")
+
+
+def synced(api, **extra) -> dict:
+    response = sync(api, **extra)
+    assert response.status_code == 200, response.json()
+    return response.json()
+
+
+def inbox(api, **params) -> dict:
+    return api.get(INBOX, params).json()
+
+
+def prefer(api, **changes):
+    return api.patch(PREFERENCES, changes, format="json")
+
+
+@pytest.fixture
+def money(ledger):
+    """An account with a budget under pressure and a goal part-way."""
+    for row in (
+        tx(1, 1_900_000, "salary", "Salary"),
+        tx(10, -450_000, "housing", "Rent"),
+        tx(12, -18_500, "food", "Lunch"),
+    ):
+        db.add_transaction(ledger, row)
+
+    db.add_budget_plan(
+        ledger,
+        kind="category",
+        category="food",
+        amount=20_000,
+        currency="TZS",
+        month="2026-11",
+    )
+    db.add_budget_plan(
+        ledger,
+        kind="overall",
+        category=None,
+        amount=800_000,
+        currency="TZS",
+        month="2026-11",
+    )
+
+    goal = db.add_savings_goal(
+        ledger, name="Emergency fund", target=2_000_000, currency="TZS"
+    )
+    db.add_goal_movement(
+        ledger,
+        goal_id=goal,
+        kind="contribution",
+        amount=1_100_000,
+        currency="TZS",
+        date="2026-11-05",
+    )
+    return ledger
+
+
+# --- the thing that must not happen twice --------------------------------
+
+
+class TestDuplicates:
+    def test_the_second_sync_of_the_same_situation_writes_nothing(self, api, money):
+        first = synced(api)
+        assert first["new_count"] > 0
+
+        assert synced(api)["new_count"] == 0
+        assert synced(api)["new_count"] == 0
+
+    def test_the_inbox_does_not_grow_on_a_repeat_sync(self, api, money):
+        synced(api)
+        before = inbox(api)["count"]
+
+        synced(api)
+
+        assert inbox(api)["count"] == before
+
+    def test_crossing_the_next_threshold_is_a_new_notice(self, api, money, ledger):
+        first = synced(api)
+        assert any("nearly used" in row["title"] for row in first["new"])
+
+        # 18,500 of 20,000 was near the limit; this passes it.
+        db.add_transaction(ledger, tx(20, -5_000, "food", "Dinner"))
+
+        second = synced(api)
+        assert [row["title"] for row in second["new"]] == ["Food budget reached"]
+
+    def test_spending_more_past_a_threshold_says_nothing_further(
+        self, api, money, ledger
+    ):
+        """Passing a limit is told once, not once per purchase."""
+        db.add_transaction(ledger, tx(20, -5_000, "food", "Dinner"))
+        synced(api)
+
+        db.add_transaction(ledger, tx(21, -5_000, "food", "More dinner"))
+
+        assert synced(api)["new_count"] == 0
+
+    def test_a_milestone_is_not_repeated_when_saving_continues(
+        self, api, money, ledger
+    ):
+        synced(api)
+
+        db.add_goal_movement(
+            ledger,
+            goal_id=1,
+            kind="contribution",
+            amount=50_000,
+            currency="TZS",
+            date="2026-11-10",
+        )
+
+        # Still 50%-something: no new milestone, so nothing to say.
+        assert synced(api)["new_count"] == 0
+
+    def test_the_next_milestone_is_a_new_notice(self, api, money, ledger):
+        synced(api)
+
+        db.add_goal_movement(
+            ledger,
+            goal_id=1,
+            kind="contribution",
+            amount=450_000,
+            currency="TZS",
+            date="2026-11-10",
+        )
+
+        assert any(
+            "75%" in row["title"] for row in synced(api)["new"]
+        )
+
+    def test_a_withdrawal_below_a_milestone_does_not_re_announce_it(
+        self, api, money, ledger
+    ):
+        """Dropping below and climbing back is not news.
+
+        The milestone was reached; saying so again would make a
+        withdrawal feel like a punishment and a re-deposit like an
+        achievement.
+        """
+        synced(api)
+
+        db.add_goal_movement(
+            ledger,
+            goal_id=1,
+            kind="withdrawal",
+            amount=200_000,
+            currency="TZS",
+            date="2026-11-10",
+        )
+        db.add_goal_movement(
+            ledger,
+            goal_id=1,
+            kind="contribution",
+            amount=200_000,
+            currency="TZS",
+            date="2026-11-11",
+        )
+
+        assert synced(api)["new_count"] == 0
+
+
+# --- what is worth saying -------------------------------------------------
+
+
+class TestBudgetAlerts:
+    def test_a_budget_near_its_limit_is_reported(self, api, money):
+        titles = [row["title"] for row in synced(api)["new"]]
+
+        assert "Food budget nearly used" in titles
+
+    def test_the_figure_matches_the_budgets_endpoint(self, api, money):
+        board = api.get(
+            "/api/v1/budgets/summary/", {"month": "2026-11", "today": TODAY}
+        ).json()
+        food = next(row for row in board["results"] if row["category"] == "food")
+
+        notice = next(
+            row for row in synced(api)["new"] if row["title"].startswith("Food")
+        )
+
+        assert f"{food['utilization_percent']}%" in notice["body"]
+
+    def test_a_comfortable_budget_says_nothing(self, api, ledger):
+        db.add_transaction(ledger, tx(10, -5_000, "food", "Lunch"))
+        db.add_budget_plan(
+            ledger,
+            kind="category",
+            category="food",
+            amount=100_000,
+            currency="TZS",
+            month="2026-11",
+        )
+
+        assert synced(api)["new_count"] == 0
+
+    def test_an_account_with_no_budgets_is_not_told_about_budgets(self, api, ledger):
+        """No budget set is not a budget of zero."""
+        db.add_transaction(ledger, tx(10, -50_000, "food", "Groceries"))
+
+        kinds = [row["kind"] for row in synced(api)["new"]]
+
+        assert "budget" not in kinds
+        assert "budget_period" not in kinds
+
+    def test_an_empty_account_is_told_nothing_at_all(self, api, ledger):
+        assert synced(api)["new_count"] == 0
+
+    def test_a_budget_notice_points_at_the_budget(self, api, money):
+        notice = next(
+            row for row in synced(api)["new"] if row["kind"] == "budget"
+        )
+
+        assert notice["target"] == "budgets"
+        assert notice["target_id"]
+
+
+class TestSavingsMilestones:
+    def test_a_milestone_is_reported_with_its_goal(self, api, money):
+        notice = next(
+            row
+            for row in synced(api)["new"]
+            if row["kind"] == "savings_milestone"
+        )
+
+        assert "Emergency fund" in notice["title"]
+        assert "50%" in notice["title"]
+        assert notice["target"] == "savings"
+
+    def test_a_goal_barely_started_says_nothing(self, api, ledger):
+        goal = db.add_savings_goal(
+            ledger, name="New laptop", target=1_000_000, currency="TZS"
+        )
+        db.add_goal_movement(
+            ledger,
+            goal_id=goal,
+            kind="contribution",
+            amount=50_000,
+            currency="TZS",
+            date="2026-11-05",
+        )
+
+        assert synced(api)["new_count"] == 0
+
+    def test_a_finished_goal_is_congratulated_once(self, api, ledger):
+        goal = db.add_savings_goal(
+            ledger, name="School fees", target=100_000, currency="TZS"
+        )
+        db.add_goal_movement(
+            ledger,
+            goal_id=goal,
+            kind="contribution",
+            amount=100_000,
+            currency="TZS",
+            date="2026-11-05",
+        )
+
+        titles = [row["title"] for row in synced(api)["new"]]
+        assert "School fees complete" in titles
+        assert synced(api)["new_count"] == 0
+
+
+class TestMonthlySummary:
+    def test_it_reports_last_month_with_real_figures(self, api, ledger):
+        prefer(api, channels={"monthly_summary": True})
+        db.add_transaction(ledger, tx(5, 1_800_000, "salary", "Salary", month=10))
+        db.add_transaction(ledger, tx(15, -40_000, "food", "Groceries", month=10))
+
+        notice = next(
+            row for row in synced(api)["new"] if row["kind"] == "monthly_summary"
+        )
+
+        assert "October" in notice["title"]
+        assert "1,800,000" in notice["body"]
+        assert "40,000" in notice["body"]
+        assert notice["target"] == "reports"
+
+    def test_a_month_with_nothing_in_it_is_not_summarised(self, api, ledger):
+        prefer(api, channels={"monthly_summary": True})
+        db.add_transaction(ledger, tx(10, -5_000, "food", "Lunch"))
+
+        kinds = [row["kind"] for row in synced(api)["new"]]
+        assert "monthly_summary" not in kinds
+
+    def test_it_is_off_by_default(self, api, ledger):
+        db.add_transaction(ledger, tx(5, 1_800_000, "salary", "Salary", month=10))
+
+        kinds = [row["kind"] for row in synced(api)["new"]]
+        assert "monthly_summary" not in kinds
+
+
+# --- the user's choices are obeyed ---------------------------------------
+
+
+class TestPreferences:
+    def test_the_defaults_are_the_two_that_act_on_money(self, api):
+        body = api.get(PREFERENCES).json()
+
+        assert body["channels"]["budget_alerts"] is True
+        assert body["channels"]["savings_milestones"] is True
+        assert body["channels"]["monthly_summary"] is False
+        assert body["channels"]["transaction_reminders"] is False
+
+    def test_turning_a_channel_off_stops_its_notices(self, api, money):
+        prefer(api, channels={"budget_alerts": False})
+
+        kinds = [row["kind"] for row in synced(api)["new"]]
+
+        assert "budget" not in kinds
+        # The others still arrive.
+        assert "savings_milestone" in kinds
+
+    def test_a_channel_that_is_off_writes_nothing_even_to_the_inbox(
+        self, api, money
+    ):
+        """Off means not written, not written-and-hidden.
+
+        An inbox that fills with things the user said they did not want
+        is the same intrusion by a quieter route.
+        """
+        prefer(api, channels={"budget_alerts": False, "savings_milestones": False})
+        synced(api)
+
+        assert inbox(api)["count"] == 0
+
+    def test_the_master_switch_stops_everything(self, api, money):
+        prefer(api, enabled=False)
+
+        assert synced(api)["new_count"] == 0
+        assert inbox(api)["count"] == 0
+
+    def test_a_change_is_partial_and_keeps_the_rest(self, api):
+        prefer(api, channels={"monthly_summary": True})
+
+        body = api.get(PREFERENCES).json()
+        assert body["channels"]["monthly_summary"] is True
+        assert body["channels"]["budget_alerts"] is True
+
+    def test_the_reminder_time_is_stored_for_the_device_to_use(self, api):
+        response = prefer(api, reminder_minute=19 * 60 + 30, reminder_days=[0, 2, 4])
+
+        assert response.status_code == 200
+        body = response.json()
+        assert body["reminder_minute"] == 1170
+        assert body["reminder_days"] == [0, 2, 4]
+
+    def test_days_are_sorted_and_deduplicated(self, api):
+        body = prefer(api, reminder_days=[4, 0, 4, 2]).json()
+
+        assert body["reminder_days"] == [0, 2, 4]
+
+    def test_an_impossible_time_is_refused(self, api):
+        assert prefer(api, reminder_minute=2000).status_code == 400
+        assert prefer(api, reminder_minute=-1).status_code == 400
+
+    def test_an_impossible_day_is_refused(self, api):
+        assert prefer(api, reminder_days=[9]).status_code == 400
+
+    def test_an_unknown_channel_is_refused(self, api):
+        response = prefer(api, channels={"marketing_blasts": True})
+
+        assert response.status_code == 400
+        assert "channels" in response.json()
+
+    def test_a_non_boolean_switch_is_refused(self, api):
+        assert prefer(api, channels={"budget_alerts": "yes"}).status_code == 400
+
+    def test_an_empty_change_is_refused(self, api):
+        assert api.patch(PREFERENCES, {}, format="json").status_code == 400
+
+
+class TestQuietContent:
+    def test_every_notice_carries_a_figureless_version(self, api, money):
+        for row in synced(api)["new"]:
+            assert row["quiet_title"]
+            assert row["quiet_body"]
+
+    def test_the_quiet_version_names_no_amount_or_percentage(self, api, money):
+        for row in synced(api)["new"]:
+            quiet = f"{row['quiet_title']} {row['quiet_body']}"
+            assert "%" not in quiet
+            assert not any(character.isdigit() for character in quiet)
+
+    def test_the_setting_travels_with_the_account(self, api):
+        prefer(api, quiet_content=True)
+
+        assert api.get(PREFERENCES).json()["quiet_content"] is True
+
+
+# --- the inbox ------------------------------------------------------------
+
+
+class TestInbox:
+    def test_it_lists_what_was_written(self, api, money):
+        written = synced(api)["new_count"]
+
+        body = inbox(api)
+        assert body["count"] == written
+        assert body["unread_count"] == written
+
+    def test_everything_starts_unread(self, api, money):
+        synced(api)
+
+        assert all(row["is_read"] is False for row in inbox(api)["results"])
+
+    def test_one_can_be_marked_read(self, api, money):
+        synced(api)
+        first = inbox(api)["results"][0]
+
+        response = api.patch(
+            f"{INBOX}{first['id']}/", {"is_read": True}, format="json"
+        )
+
+        assert response.status_code == 200
+        assert response.json()["is_read"] is True
+        assert inbox(api)["unread_count"] < inbox(api)["count"]
+
+    def test_marking_read_can_be_undone(self, api, money):
+        synced(api)
+        first = inbox(api)["results"][0]
+
+        api.patch(f"{INBOX}{first['id']}/", {"is_read": True}, format="json")
+        api.patch(f"{INBOX}{first['id']}/", {"is_read": False}, format="json")
+
+        assert inbox(api)["unread_count"] == inbox(api)["count"]
+
+    def test_all_can_be_marked_read_at_once(self, api, money):
+        synced(api)
+
+        response = api.post(READ_ALL, {}, format="json")
+
+        assert response.status_code == 200
+        assert response.json()["unread_count"] == 0
+        assert inbox(api)["unread_count"] == 0
+
+    def test_only_the_unread_can_be_listed(self, api, money):
+        synced(api)
+        first = inbox(api)["results"][0]
+        api.patch(f"{INBOX}{first['id']}/", {"is_read": True}, format="json")
+
+        body = inbox(api, unread="true")
+
+        assert all(row["is_read"] is False for row in body["results"])
+
+    def test_one_can_be_deleted(self, api, money):
+        synced(api)
+        first = inbox(api)["results"][0]
+
+        assert api.delete(f"{INBOX}{first['id']}/").status_code == 204
+        assert api.patch(
+            f"{INBOX}{first['id']}/", {"is_read": True}, format="json"
+        ).status_code == 404
+
+    def test_the_whole_inbox_can_be_cleared(self, api, money):
+        synced(api)
+
+        response = api.delete(INBOX)
+
+        assert response.status_code == 200
+        assert inbox(api)["count"] == 0
+
+    def test_a_deleted_notice_is_not_rewritten_by_the_next_sync(self, api, money):
+        """Dismissing is a decision, not a pause.
+
+        The key stays in the table only while the row does, so this is
+        the one case where a notice can return — and it should not,
+        because the user has already seen it and said no.
+        """
+        synced(api)
+        api.delete(INBOX)
+
+        assert synced(api)["new_count"] == 0
+
+    def test_it_pages(self, api, money):
+        synced(api)
+
+        body = inbox(api, limit=1)
+
+        assert len(body["results"]) == 1
+        assert body["next_offset"] == 1
+
+    def test_an_empty_inbox_is_empty_not_an_error(self, api):
+        body = inbox(api)
+
+        assert body["count"] == 0
+        assert body["unread_count"] == 0
+        assert body["results"] == []
+
+
+# --- refusals and the door ------------------------------------------------
+
+
+class TestRefusals:
+    def test_a_malformed_today_is_refused(self, api, money):
+        response = api.post(SYNC, {"today": "Tuesday"}, format="json")
+
+        assert response.status_code == 400
+
+    def test_an_unsupported_currency_is_refused(self, api, money):
+        assert sync(api, currency="XYZ").status_code == 400
+
+    def test_a_notice_that_is_gone_is_a_404(self, api):
+        assert api.delete(f"{INBOX}9999/").status_code == 404
+
+    def test_a_non_boolean_read_flag_is_refused(self, api, money):
+        synced(api)
+        first = inbox(api)["results"][0]
+
+        response = api.patch(
+            f"{INBOX}{first['id']}/", {"is_read": "yes"}, format="json"
+        )
+
+        assert response.status_code == 400
+
+
+class TestAuthentication:
+    @pytest.mark.parametrize("path", [INBOX, PREFERENCES])
+    def test_reading_needs_the_owner(self, anon, path):
+        assert anon.get(path).status_code in (401, 403)
+
+    def test_syncing_needs_the_owner(self, anon):
+        assert anon.post(SYNC, {}, format="json").status_code in (401, 403)
+
+    def test_changing_preferences_needs_the_owner(self, anon):
+        response = anon.patch(PREFERENCES, {"enabled": False}, format="json")
+
+        assert response.status_code in (401, 403)
+
+    def test_a_stranger_is_turned_away(self, api):
+        api.credentials(HTTP_AUTHORIZATION="Bearer stranger-token")
+
+        assert api.get(INBOX).status_code in (401, 403)
+
+
+# --- privacy --------------------------------------------------------------
+
+
+def test_a_notice_title_is_not_logged(api, money, caplog):
+    """A log is not exempt from the thing quiet content exists for."""
+    import logging
+
+    with caplog.at_level(logging.DEBUG):
+        synced(api)
+
+    assert "Food budget" not in caplog.text
+    assert "Emergency fund" not in caplog.text
+    assert "notification sync: new=" in caplog.text
+
+
+# --- syncing reads; it never writes a financial record --------------------
+
+
+def test_syncing_changes_no_financial_record(api, money):
+    before = api.get("/api/v1/transactions/").json()["count"]
+    budgets = api.get(
+        "/api/v1/budgets/summary/", {"month": "2026-11", "today": TODAY}
+    ).json()["budget_count"]
+    goals = api.get("/api/v1/savings-goals/summary/").json()["goal_count"]
+
+    synced(api)
+    synced(api)
+
+    assert api.get("/api/v1/transactions/").json()["count"] == before
+    assert (
+        api.get(
+            "/api/v1/budgets/summary/", {"month": "2026-11", "today": TODAY}
+        ).json()["budget_count"]
+        == budgets
+    )
+    assert api.get("/api/v1/savings-goals/summary/").json()["goal_count"] == goals

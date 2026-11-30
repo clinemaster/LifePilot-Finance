@@ -2,6 +2,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../core/api/failure_message.dart';
+import '../../../../core/l10n/strings.dart';
 import '../../../../core/design_system/design_system.dart';
 import '../../domain/report_data.dart';
 import '../providers/report_providers.dart';
@@ -16,11 +18,12 @@ class YearComparisonScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final strings = context.strings;
     final years = ref.watch(yearsWithDataProvider);
 
     return Scaffold(
       appBar: AppTopBar(
-        title: 'Compare years',
+        title: strings.reportCompareYears,
         showBack: true,
         onBack: () => context.pop(),
       ),
@@ -31,19 +34,19 @@ class YearComparisonScreen extends ConsumerWidget {
               padding: const EdgeInsets.all(AppSpacing.screenH),
               child: EmptyState(
                 icon: AppIcons.insights,
-                title: 'Not enough history yet',
+                title: strings.compareNotEnoughTitle,
                 message:
-                    'A comparison needs records in two different years. '
-                    'Come back once you have them.',
+                    strings.compareNotEnoughBody,
               ),
             ),
           ),
           AsyncData(:final value) => _Comparison(years: value),
           AsyncError(:final error) => ErrorState(
-            message: 'We could not load your years. $error',
+            title: strings.compareYearsFailedTitle,
+            message: apiMessage(strings, error),
             onRetry: () => ref.invalidate(yearsWithDataProvider),
           ),
-          _ => const LoadingState(message: 'Looking at your history'),
+          _ => LoadingState(message: strings.compareLookingAtHistory),
         },
       ),
     );
@@ -78,7 +81,7 @@ class _Comparison extends ConsumerWidget {
           children: [
             Expanded(
               child: AppDropdown<int>(
-                label: 'Earlier',
+                label: context.strings.compareEarlier,
                 items: years,
                 value: selection.earlier,
                 itemLabel: (year) => '$year',
@@ -94,7 +97,7 @@ class _Comparison extends ConsumerWidget {
             const SizedBox(width: AppSpacing.md),
             Expanded(
               child: AppDropdown<int>(
-                label: 'Later',
+                label: context.strings.compareLater,
                 items: years,
                 value: selection.later,
                 itemLabel: (year) => '$year',
@@ -116,10 +119,11 @@ class _Comparison extends ConsumerWidget {
             const _SameYearNote(),
           AsyncData(:final value) => _Lines(comparison: value),
           AsyncError(:final error) => ErrorState(
-            message: 'We could not compare those years. $error',
+            title: context.strings.compareFailedTitle,
+            message: apiMessageIn(context, error),
             onRetry: () => ref.invalidate(yearComparisonProvider(selection)),
           ),
-          _ => const LoadingState(message: 'Comparing'),
+          _ => LoadingState(message: context.strings.compareComparing),
         },
       ],
     );
@@ -130,9 +134,8 @@ class _SameYearNote extends StatelessWidget {
   const _SameYearNote();
 
   @override
-  Widget build(BuildContext context) => const InProgressNote(
-    message: 'Pick two different years to see a comparison.',
-  );
+  Widget build(BuildContext context) =>
+      InProgressNote(message: context.strings.comparePickTwo);
 }
 
 class _Lines extends StatelessWidget {
@@ -151,9 +154,7 @@ class _Lines extends StatelessWidget {
                 // The most common way a comparison misleads: a finished
                 // year against a few months of another, presented as a
                 // collapse in spending.
-                'One of these years is incomplete, so the percentages '
-                'below compare unequal stretches of time. Read them as a '
-                'direction, not a measurement.',
+                context.strings.compareUnequalNote,
           ),
           const SizedBox(height: AppSpacing.lg),
         ],
@@ -164,7 +165,10 @@ class _Lines extends StatelessWidget {
         ],
 
         const SizedBox(height: AppSpacing.lg),
-        SectionHeader(title: 'By category', padding: EdgeInsets.zero),
+        SectionHeader(
+          title: context.strings.compareByCategory,
+          padding: EdgeInsets.zero,
+        ),
         const SizedBox(height: AppSpacing.md),
         AppCard(
           padding: const EdgeInsets.symmetric(
@@ -291,7 +295,9 @@ class _ChangeBadge extends StatelessWidget {
     if (line.percentChange == null) {
       return Text(
         // No baseline to grow from. "Up 100%" from nothing is not a fact.
-        line.isUnchanged ? 'No change' : 'New',
+        line.isUnchanged
+            ? context.strings.compareNoChange
+            : context.strings.compareNew,
         style: AppTypography.caption.copyWith(color: finance.textTertiary),
       );
     }
@@ -315,7 +321,7 @@ class _ChangeBadge extends StatelessWidget {
         ),
         const SizedBox(width: AppSpacing.xxs),
         Text(
-          line.isUnchanged ? 'Same' : '$percent%',
+          line.isUnchanged ? context.strings.compareSame : '$percent%',
           style: AppTypography.label.copyWith(color: colour),
         ),
       ],

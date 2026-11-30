@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lifepilot_finance/core/l10n/date_labels.dart';
 import 'package:lifepilot_finance/features/transactions/domain/transaction.dart';
 import 'package:lifepilot_finance/features/voice/data/api_voice_repository.dart';
 import 'package:lifepilot_finance/features/voice/domain/voice_extraction.dart';
@@ -178,7 +179,7 @@ void main() {
         backend,
       ).extract(spoken('nimelipia umeme'));
 
-      expect(extraction.questionFor(VoiceField.amount), 'How much was it?');
+      expect(extraction.questionFor(VoiceField.amount, DateLabels.fallback.strings), 'How much was it?');
     });
 
     test('a field with no sentence falls back to the app wording', () async {
@@ -190,8 +191,8 @@ void main() {
       ).extract(spoken('last week I spent ten thousand'));
 
       expect(
-        extraction.questionFor(VoiceField.date),
-        VoiceField.date.question,
+        extraction.questionFor(VoiceField.date, DateLabels.fallback.strings),
+        VoiceField.date.question(DateLabels.fallback.strings),
       );
     });
 

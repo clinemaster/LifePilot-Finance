@@ -1,6 +1,6 @@
 import 'dart:math' as math;
 
-import '../domain/date_labels.dart';
+import '../../../core/l10n/date_labels.dart';
 import '../domain/transaction.dart';
 
 /// Three years of plausible activity, generated the same way every time.

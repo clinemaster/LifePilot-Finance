@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../l10n/strings.dart';
 import '../design_system/theme/context_ext.dart';
 import '../design_system/tokens/app_motion.dart';
 import '../design_system/tokens/app_shape.dart';
@@ -226,7 +227,7 @@ class AppButton extends StatelessWidget {
       enabled: _enabled,
       label: semanticLabel ?? label,
       // Announced so a screen-reader user knows the tap was accepted.
-      hint: isLoading ? 'Working' : null,
+      hint: isLoading ? context.strings.stateWorking : null,
       excludeSemantics: true,
       child: Material(
         color: effectiveBackground,

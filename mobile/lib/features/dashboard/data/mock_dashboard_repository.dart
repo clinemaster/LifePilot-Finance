@@ -1,8 +1,9 @@
 import '../../budgets/domain/budget_repository.dart';
 import '../../reports/domain/report_period.dart';
 import '../../reports/domain/report_repository.dart';
+import '../../savings/domain/goal_timing.dart';
 import '../../savings/domain/savings_repository.dart';
-import '../../transactions/domain/date_labels.dart';
+import '../../../core/l10n/date_labels.dart';
 import '../../transactions/domain/transaction_filter.dart';
 import '../../transactions/domain/transaction_repository.dart';
 import '../domain/dashboard_data.dart';
@@ -49,7 +50,13 @@ class MockDashboardRepository implements DashboardRepository {
     required this.now,
     this.mode = MockDataMode.populated,
     this.delay = const Duration(milliseconds: 250),
-  });
+    DateLabels? labels,
+  }) : labels = labels ?? DateLabels.fallback;
+
+  /// How dates become words. Optional so a unit test can build the
+  /// repository without wiring up localisation; every provider in the
+  /// app passes the user's own language.
+  final DateLabels labels;
 
   final ReportRepository reports;
   final TransactionRepository transactions;
@@ -116,10 +123,10 @@ class MockDashboardRepository implements DashboardRepository {
       for (final row in rows)
         TransactionSummary(
           id: row.id,
-          description: row.title,
-          category: row.categoryLabel,
+          description: row.title(labels.strings),
+          category: row.categoryId,
           amount: row.amount,
-          date: DateLabels.rowLabel(row.date, today),
+          date: labels.rowLabel(row.date, today),
         ),
     ];
   }
@@ -136,5 +143,9 @@ class MockDashboardRepository implements DashboardRepository {
   }
 
   Future<SavingsOverview?> _savingsPreview() =>
-      previews.savingsOverview(savings: savings, today: now());
+      previews.savingsOverview(
+        savings: savings,
+        today: now(),
+        timing: GoalTiming(labels),
+      );
 }

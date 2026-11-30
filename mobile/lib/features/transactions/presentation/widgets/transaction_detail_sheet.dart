@@ -4,7 +4,9 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/design_system/design_system.dart';
 import '../../../../core/router/routes.dart';
-import '../../domain/date_labels.dart';
+import '../../../../core/l10n/category_labels.dart';
+import '../../../../core/l10n/strings.dart';
+import '../../../../core/l10n/date_labels.dart';
 import '../../domain/transaction.dart';
 import '../providers/transaction_providers.dart';
 
@@ -22,13 +24,14 @@ class TransactionDetailSheet extends ConsumerWidget {
   static Future<void> show(BuildContext context, Transaction transaction) =>
       AppBottomSheet.show<void>(
         context,
-        title: 'Transaction',
+        title: context.strings.txnOne,
         child: TransactionDetailSheet(transaction: transaction),
       );
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final finance = context.finance;
+    final strings = context.strings;
     final isIncome = transaction.type.isIncome;
 
     return Column(
@@ -52,7 +55,7 @@ class TransactionDetailSheet extends ConsumerWidget {
                   // removes any doubt on the one screen where the user is
                   // deciding whether a record is correct.
                   AppBadge(
-                    label: transaction.type.label,
+                    label: transaction.type.label(context.strings),
                     tone: isIncome ? BadgeTone.income : BadgeTone.expense,
                     icon: isIncome ? AppIcons.income : AppIcons.expense,
                   ),
@@ -65,32 +68,46 @@ class TransactionDetailSheet extends ConsumerWidget {
         ),
         const SizedBox(height: AppSpacing.xl),
 
-        _Row(label: 'Category', value: transaction.categoryLabel),
+        _Row(
+          label: strings.txnCategory,
+          value: CategoryLabels.of(
+            strings,
+            transaction.categoryId,
+            fallback: transaction.categoryLabel,
+          ),
+        ),
         const AppDivider(),
         _Row(
-          label: 'Description',
+          label: strings.txnDescription,
           value: transaction.description.trim().isEmpty
-              ? 'None'
+              ? strings.txnNone
               : transaction.description,
           isMuted: transaction.description.trim().isEmpty,
         ),
         const AppDivider(),
-        _Row(label: 'Date', value: DateLabels.full(transaction.date)),
+        _Row(
+          label: strings.txnDate,
+          value: DateLabels.of(context).full(transaction.date),
+        ),
         const AppDivider(),
         _Row(
-          label: 'Currency',
+          label: strings.currencyLabel,
           value: '${transaction.currency.code} · '
               '${transaction.currency.symbol}',
         ),
         const AppDivider(),
-        _Row(label: 'Reference', value: transaction.id, isMonospaced: true),
+        _Row(
+          label: strings.txnReference,
+          value: transaction.id,
+          isMonospaced: true,
+        ),
         const SizedBox(height: AppSpacing.xl),
 
         Row(
           children: [
             Expanded(
               child: AppButton.outlined(
-                label: 'Edit',
+                label: strings.actionEdit,
                 icon: AppIcons.edit,
                 onPressed: () {
                   Navigator.of(context).pop();
@@ -101,7 +118,7 @@ class TransactionDetailSheet extends ConsumerWidget {
             const SizedBox(width: AppSpacing.md),
             Expanded(
               child: AppButton.destructive(
-                label: 'Delete',
+                label: strings.actionDelete,
                 icon: AppIcons.delete,
                 onPressed: () => _confirmDelete(context, ref),
               ),
@@ -113,13 +130,15 @@ class TransactionDetailSheet extends ConsumerWidget {
   }
 
   Future<void> _confirmDelete(BuildContext context, WidgetRef ref) async {
+    final strings = context.strings;
+
     final confirmed = await AppDialog.confirm(
       context,
-      title: 'Delete this transaction?',
-      message:
-          'This transaction will be removed from your transaction history. '
-          '${transaction.title} · ${transaction.amount.format()}',
-      confirmLabel: 'Delete',
+      title: strings.txnDeleteTitle,
+      message: strings.txnDeleteBodyNamed(
+        '${transaction.title(strings)} · ${transaction.amount.format()}',
+      ),
+      confirmLabel: strings.actionDelete,
       isDestructive: true,
       icon: AppIcons.delete,
     );
@@ -129,7 +148,7 @@ class TransactionDetailSheet extends ConsumerWidget {
 
     if (!context.mounted) return;
     Navigator.of(context).pop();
-    AppSnackbar.success(context, 'Transaction deleted');
+    AppSnackbar.success(context, strings.txnDeleted);
   }
 }
 

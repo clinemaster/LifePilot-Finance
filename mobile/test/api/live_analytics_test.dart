@@ -124,7 +124,10 @@ void main() {
       await LiveHarness.pump(tester, backend: backend, route: Routes.home);
 
       expect(find.byType(ErrorState), findsOneWidget);
-      expect(find.textContaining('Could not reach LifePilot'), findsOneWidget);
+      // The heading says what failed, the sentence says why. Neither
+      // says "ApiUnreachable", which is what the screen used to print.
+      expect(find.text('We could not load your overview'), findsOneWidget);
+      expect(find.textContaining('could not reach LifePilot'), findsOneWidget);
     });
 
     testWidgets('and the retry works', (tester) async {
@@ -152,7 +155,7 @@ void main() {
 
       await LiveHarness.pump(tester, backend: backend, route: Routes.home);
 
-      expect(find.textContaining('sign-in has expired'), findsOneWidget);
+      expect(find.textContaining('session has expired'), findsOneWidget);
     });
 
     testWidgets('an account with nothing in it is not an error', (

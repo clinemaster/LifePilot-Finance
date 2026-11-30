@@ -1,5 +1,5 @@
 import '../../../core/money/money.dart';
-import 'app_language.dart';
+import '../../../core/l10n/app_language.dart';
 import 'auth_user.dart';
 import 'country.dart';
 

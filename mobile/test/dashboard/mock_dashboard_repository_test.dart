@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lifepilot_finance/core/l10n/date_labels.dart';
 import 'package:lifepilot_finance/features/dashboard/data/mock_dashboard_repository.dart';
 import 'package:lifepilot_finance/features/dashboard/domain/dashboard_data.dart';
 import 'package:lifepilot_finance/features/dashboard/domain/dashboard_period.dart';
@@ -258,12 +259,14 @@ void main() {
       expect(rows.map((r) => r.id).toSet(), hasLength(rows.length));
     });
 
-    test('show the category by its label, not its id', () async {
+    test('carry the category key, which the row then names', () async {
+      // The key, not a label: the row has to pick an icon from it as
+      // well as write a name, and the name depends on the reader's
+      // language. One key means the two cannot disagree.
       final rows = (await load(const DashboardPeriod.thisMonth()))
           .recentTransactions;
 
-      expect(rows.map((r) => r.category), isNot(contains('food')));
-      expect(rows.map((r) => r.category), contains('Food'));
+      expect(rows.map((r) => r.category), contains('food'));
     });
   });
 
@@ -298,7 +301,7 @@ void main() {
         end: DateTime(2026, 3, 29),
       );
 
-      expect(period.describe(), '1 Mar – 29 Mar');
+      expect(period.describe(DateLabels.fallback), '1 Mar – 29 Mar');
     });
 
     test('covers only the chosen days', () async {

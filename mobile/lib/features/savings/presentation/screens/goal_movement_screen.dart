@@ -1,9 +1,11 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../core/api/failure_message.dart';
+import '../../../../core/l10n/strings.dart';
 import '../../../../core/design_system/design_system.dart';
 import '../../../../core/time/clock.dart';
-import '../../../transactions/domain/date_labels.dart';
+import '../../../../core/l10n/date_labels.dart';
 import '../../domain/goal_movement.dart';
 import '../../domain/goal_progress.dart';
 import '../../domain/savings_validator.dart';
@@ -48,18 +50,24 @@ class _GoalMovementScreenState extends ConsumerState<GoalMovementScreen> {
     super.dispose();
   }
 
-  String? _amountError(int savedMinorUnits) => _isContribution
-      ? SavingsValidator.contribution(_minorUnits)
-      : SavingsValidator.withdrawal(_minorUnits, savedMinorUnits);
+  String? _amountError(AppStrings strings, int savedMinorUnits) =>
+      _isContribution
+      ? SavingsValidator.contribution(strings, _minorUnits)
+      : SavingsValidator.withdrawal(strings, _minorUnits, savedMinorUnits);
 
   Future<void> _save(GoalProgress progress) async {
+    final strings = context.strings;
     final now = ref.read(clockProvider)();
     final date = _date ?? now;
 
     final failed =
-        _amountError(progress.saved.minorUnits) != null ||
-        SavingsValidator.movementDate(date, now) != null ||
-        SavingsValidator.description(_descriptionController.text) != null;
+        _amountError(strings, progress.saved.minorUnits) != null ||
+        SavingsValidator.movementDate(strings, date, now) != null ||
+        SavingsValidator.description(
+              strings,
+              _descriptionController.text,
+            ) !=
+            null;
 
     if (failed) {
       setState(() => _showErrors = true);
@@ -85,7 +93,7 @@ class _GoalMovementScreenState extends ConsumerState<GoalMovementScreen> {
     } catch (error) {
       if (!mounted) return;
       setState(() => _isSaving = false);
-      AppSnackbar.error(context, 'Could not record that. $error');
+      AppSnackbar.error(context, apiMessage(strings, error));
       return;
     }
 
@@ -93,19 +101,22 @@ class _GoalMovementScreenState extends ConsumerState<GoalMovementScreen> {
     AppSnackbar.success(
       context,
       _isContribution
-          ? 'Added to ${progress.goal.name}'
-          : 'Taken out of ${progress.goal.name}',
+          ? strings.goalAddedTo(progress.goal.name)
+          : strings.goalTakenOutOf(progress.goal.name),
     );
     leave(context, fallback: Routes.goalDetail(widget.goalId));
   }
 
   @override
   Widget build(BuildContext context) {
+    final strings = context.strings;
     final progress = ref.watch(goalProgressProvider(widget.goalId));
 
     return Scaffold(
       appBar: AppTopBar(
-        title: _isContribution ? 'Add money' : 'Take money out',
+        title: _isContribution
+            ? strings.goalAddMoney
+            : strings.goalTakeMoneyOut,
         showBack: true,
         onBack: () => leave(context, fallback: Routes.goalDetail(widget.goalId)),
       ),
@@ -117,20 +128,19 @@ class _GoalMovementScreenState extends ConsumerState<GoalMovementScreen> {
             child: Center(
               child: EmptyState(
                 icon: AppIcons.error,
-                title: 'That goal is gone',
-                message:
-                    'It may have been deleted. Go back to see your current '
-                    'goals.',
-                actionLabel: 'Back to goals',
+                title: strings.goalGoneTitle,
+                message: strings.goalGoneBody,
+                actionLabel: strings.goalGoneAction,
                 onAction: () => leave(context),
               ),
             ),
           ),
           AsyncError(:final error) => ErrorState(
-            message: 'We could not open that goal. $error',
+            title: strings.goalOpenFailedTitle,
+            message: apiMessage(strings, error),
             onRetry: () => ref.invalidate(goalProgressProvider(widget.goalId)),
           ),
-          _ => const LoadingState(message: 'Opening goal'),
+          _ => LoadingState(message: strings.goalOpening),
         },
       ),
     );
@@ -142,18 +152,19 @@ class _GoalMovementScreenState extends ConsumerState<GoalMovementScreen> {
   /// both a lint and a seam waiting to break.
   Widget _form(BuildContext context, GoalProgress progress) {
     final finance = context.finance;
+    final strings = context.strings;
     final now = ref.watch(clockProvider)();
     final date = _date ?? now;
     final isContribution = _isContribution;
 
     final amountError = _showErrors
-        ? _amountError(progress.saved.minorUnits)
+        ? _amountError(strings, progress.saved.minorUnits)
         : null;
     final dateError = _showErrors
-        ? SavingsValidator.movementDate(date, now)
+        ? SavingsValidator.movementDate(strings, date, now)
         : null;
     final descriptionError = _showErrors
-        ? SavingsValidator.description(_descriptionController.text)
+        ? SavingsValidator.description(strings, _descriptionController.text)
         : null;
 
     return Column(
@@ -212,13 +223,15 @@ class _GoalMovementScreenState extends ConsumerState<GoalMovementScreen> {
               const SizedBox(height: AppSpacing.xl),
 
               AmountField(
-                label: isContribution ? 'Amount to add' : 'Amount to take out',
+                label: isContribution
+                    ? strings.goalAmountToAdd
+                    : strings.goalAmountToTakeOut,
                 controller: _amountController,
                 autofocus: true,
                 error: amountError,
                 helper: isContribution
-                    ? 'Money you have set aside for this goal'
-                    : 'Cannot be more than this goal holds',
+                    ? strings.goalAddHelper
+                    : strings.goalTakeOutHelper,
                 onChangedMinorUnits: (value) {
                   _minorUnits = value;
                   if (_showErrors) setState(() {});
@@ -227,8 +240,8 @@ class _GoalMovementScreenState extends ConsumerState<GoalMovementScreen> {
               const SizedBox(height: AppSpacing.xl),
 
               DateField(
-                label: 'Date',
-                value: DateLabels.full(date),
+                label: strings.txnDate,
+                value: DateLabels.of(context).full(date),
                 error: dateError,
                 firstDate: DateTime(now.year - 5),
                 lastDate: now,
@@ -237,10 +250,12 @@ class _GoalMovementScreenState extends ConsumerState<GoalMovementScreen> {
               const SizedBox(height: AppSpacing.xl),
 
               AppTextField(
-                label: 'Note',
+                label: strings.goalNote,
                 controller: _descriptionController,
-                hint: isContribution ? 'Payday' : 'Emergency repair',
-                helper: 'Optional.',
+                hint: isContribution
+                    ? strings.goalAddNoteHint
+                    : strings.goalTakeOutNoteHint,
+                helper: strings.budgetNoteHelper,
                 error: descriptionError,
                 textInputAction: TextInputAction.done,
                 onChanged: (_) {
@@ -267,9 +282,7 @@ class _GoalMovementScreenState extends ConsumerState<GoalMovementScreen> {
                       const SizedBox(width: AppSpacing.sm),
                       Expanded(
                         child: Text(
-                          'Taking money out lowers what this goal holds. '
-                          'The movement stays in the history, so the goal '
-                          'still shows what happened.',
+                          strings.goalWithdrawalNote,
                           style: AppTypography.caption.copyWith(
                             color: finance.infoText,
                           ),
@@ -291,12 +304,12 @@ class _GoalMovementScreenState extends ConsumerState<GoalMovementScreen> {
           ),
           child: isContribution
               ? AppButton.primary(
-                  label: 'Add to goal',
+                  label: strings.goalAddToGoal,
                   isLoading: _isSaving,
                   onPressed: _isSaving ? null : () => _save(progress),
                 )
               : AppButton.secondary(
-                  label: 'Take out',
+                  label: strings.goalTakeOut,
                   isLoading: _isSaving,
                   onPressed: _isSaving ? null : () => _save(progress),
                 ),

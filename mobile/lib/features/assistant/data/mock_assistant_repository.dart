@@ -1,4 +1,7 @@
 import '../../../core/money/money.dart';
+import '../../../core/l10n/category_labels.dart';
+import '../../../core/l10n/date_labels.dart';
+import '../../../core/l10n/strings.dart';
 import '../../budgets/domain/budget_repository.dart';
 import '../../reports/domain/report_data.dart';
 import '../../reports/domain/report_repository.dart';
@@ -59,7 +62,14 @@ class MockAssistantRepository implements AssistantRepository {
     this.delay = const Duration(milliseconds: 700),
     this.dailyLimit = 20,
     this.shouldFail = false,
-  });
+    AppStrings? strings,
+  }) : strings = strings ?? DateLabels.fallback.strings;
+
+  /// The words the answers are written in.
+  ///
+  /// Optional so a unit test can build the repository without wiring up
+  /// localisation; the provider passes the user's own language.
+  final AppStrings strings;
 
   final DateTime Function() now;
   final ReportRepository reports;
@@ -152,9 +162,31 @@ class MockAssistantRepository implements AssistantRepository {
 
     bool has(List<String> words) => words.any(text.contains);
 
-    final aboutSavings = has(['saved', 'saving', 'savings', 'goal', 'akiba']);
-    final aboutBudget = has(['budget', 'limit', 'bajeti']);
-    final aboutIncome = has(['earn', 'income', 'salary', 'mapato', 'earned']);
+    // Both languages, because the chips the screen offers are written
+    // in whichever one the user reads — and Kiswahili marks person and
+    // tense on the verb, so "spend" arrives as nimetumia, nilitumia or
+    // plain tumia. All three are the same question. These mirror the
+    // server's own reader, which this class stands in for.
+    final aboutSavings = has([
+      'saved',
+      'saving',
+      'savings',
+      'goal',
+      'akiba',
+      'lengo',
+      'malengo',
+    ]);
+    final aboutBudget = has(['budget', 'limit', 'bajeti', 'kikomo']);
+    final aboutIncome = has([
+      'earn',
+      'income',
+      'salary',
+      'earned',
+      'mapato',
+      'nilipata',
+      'nimepata',
+      'mshahara',
+    ]);
     final aboutSpending = has([
       'spend',
       'spent',
@@ -163,43 +195,95 @@ class MockAssistantRepository implements AssistantRepository {
       'expenses',
       'cost',
       'matumizi',
+      'nimetumia',
+      'nilitumia',
+      'kutumia',
     ]);
 
     if (has(['summary', 'overview', 'how am i doing', 'muhtasari'])) {
       return Intent.summary;
     }
-    if (has(['changed', 'compared with last month', 'vs last month']) &&
+    if (has([
+          'changed',
+          'compared with last month',
+          'vs last month',
+          'kilibadilika',
+          'mwezi uliopita',
+        ]) &&
         !aboutIncome) {
       return Intent.monthComparison;
     }
     if (aboutSavings) {
-      if (has(['faster', 'how can i', 'reach', 'sooner', 'advice'])) {
+      if (has([
+        'faster',
+        'how can i',
+        'reach',
+        'sooner',
+        'advice',
+        'haraka',
+        'vipi',
+        'nitafikia',
+      ])) {
         return Intent.savingsAdvice;
       }
       return Intent.savingsTotal;
     }
     if (aboutBudget) {
-      if (has(['close', 'near', 'over', 'which', 'warning'])) {
+      // "ipi" and "lipi" are "which" — the word that turns "how are
+      // my budgets" into "which budget needs me".
+      if (has([
+        'close',
+        'near',
+        'over',
+        'which',
+        'warning',
+        'ipi',
+        'lipi',
+        'inakaribia',
+      ])) {
         return Intent.budgetPressure;
       }
       return Intent.budgetStatus;
     }
     if (aboutIncome) {
-      if (has(['compare', 'last year', 'versus', 'vs'])) {
+      if (has([
+        'compare',
+        'last year',
+        'versus',
+        'vs',
+        'linganisha',
+        'mwaka uliopita',
+      ])) {
         return Intent.incomeComparison;
       }
       return Intent.incomeTotal;
     }
     if (aboutSpending) {
-      if (has(['reduce', 'cut', 'save money', 'less', 'lower'])) {
+      if (has([
+        'reduce',
+        'cut',
+        'save money',
+        'less',
+        'lower',
+        'punguza',
+      ])) {
         return Intent.reduceSpending;
       }
-      if (has(['biggest', 'most', 'largest', 'top', 'category'])) {
+      if (has([
+        'biggest',
+        'most',
+        'largest',
+        'top',
+        'category',
+        'kundi',
+        'makundi',
+        'kubwa',
+      ])) {
         return Intent.biggestCategory;
       }
       return Intent.spendingTotal;
     }
-    if (has(['compare', 'last month', 'last year'])) {
+    if (has(['compare', 'last month', 'last year', 'linganisha'])) {
       return Intent.monthComparison;
     }
 
@@ -208,113 +292,105 @@ class MockAssistantRepository implements AssistantRepository {
 
   // ---------------------------------------------------------- answers
 
-  AssistantReply _nothingRecorded() => const AssistantReply(
-    text:
-        "You haven't recorded anything yet, so there is nothing for me to "
-        'look at. Add a transaction — by typing or by voice — and ask me '
-        'again.',
-    followUps: ['What can you help me with?'],
+  AssistantReply _nothingRecorded() => AssistantReply(
+    text: strings.mockNothingRecorded,
+    followUps: [strings.mockWhatCanYouHelpWith],
   );
 
   AssistantReply _spendingTotal(FinancialSnapshot snapshot) {
     final month = snapshot.thisMonth;
     if (!snapshot.hasThisMonth) {
-      return const AssistantReply(
-        text:
-            'Nothing has been recorded this month yet, so your spending is '
-            'still at zero.',
-        followUps: ['How much did I spend last month?'],
+      return AssistantReply(
+        text: strings.mockNothingThisMonth,
+        followUps: [strings.mockSpentLastMonth],
       );
     }
 
     final top = snapshot.topCategory;
     final text = top == null
-        ? 'You have spent ${month.expenses.format()} this month.'
-        : 'You have spent ${month.expenses.format()} this month. '
-              '${top.label} was your biggest category, about '
-              '${top.percent}% of it.';
+        ? strings.mockSpentThisMonth(month.expenses.format())
+        : strings.mockSpentThisMonthWithTop(
+            month.expenses.format(),
+            _named(top.categoryId, top.label),
+            top.percent,
+          );
 
     return AssistantReply(
       text: text,
       insights: [
         AssistantInsight(
-          title: 'Spending this month',
+          title: strings.mockSpendingThisMonth,
           amount: month.expenses,
-          caption: '${month.transactionCount} transactions recorded',
+          caption: strings.mockTransactionsRecorded(month.transactionCount),
           rows: _categoryRows(month, take: 3),
         ),
       ],
-      followUps: [
-        'What is my biggest spending category?',
-        'Am I within my budget?',
-      ],
+      followUps: [strings.askBiggestCategory, strings.askWithinBudget],
     );
   }
 
   AssistantReply _biggestCategory(FinancialSnapshot snapshot) {
     final top = snapshot.topCategory;
     if (top == null) {
-      return const AssistantReply(
-        text:
-            'Nothing has been recorded this month, so there is no biggest '
-            'category yet.',
-      );
+      return AssistantReply(text: strings.mockNoBiggestCategory);
     }
 
     return AssistantReply(
-      text:
-          '${top.label} is your biggest spending category this month at '
-          '${top.amount.format()} — about ${top.percent}% of everything you '
-          'spent, across ${top.transactionCount} transactions.',
+      text: strings.mockBiggestCategory(
+        _named(top.categoryId, top.label),
+        top.amount.format(),
+        top.percent,
+        top.transactionCount,
+      ),
       insights: [
         AssistantInsight(
-          title: 'Where it went this month',
+          title: strings.mockWhereItWentThisMonth,
           rows: _categoryRows(snapshot.thisMonth, take: 5),
         ),
       ],
-      followUps: ['Where can I reduce my expenses?'],
+      followUps: [strings.askReduceExpenses],
     );
   }
 
   AssistantReply _reduceSpending(FinancialSnapshot snapshot) {
     final month = snapshot.thisMonth;
     if (month.categories.isEmpty) {
-      return const AssistantReply(
-        text:
-            'There is nothing recorded this month for me to look through '
-            'yet.',
-      );
+      return AssistantReply(text: strings.mockNothingToLookThrough);
     }
 
     final top = month.categories.first;
     final unbudgeted = snapshot.budgets.unbudgetedSpending;
 
     final lines = <String>[
-      'Your three largest categories this month are '
-          '${month.categories.take(3).map((c) => '${c.label} '
-              '(${c.amount.format()})').join(', ')}.',
-      'The easiest change is usually the biggest one: ${top.label} is '
-          '${top.percent}% of your spending.',
+      strings.mockThreeLargest(
+        month.categories
+            .take(3)
+            .map(
+              (c) =>
+                  '${_named(c.categoryId, c.label)} (${c.amount.format()})',
+            )
+            .join(', '),
+      ),
+      strings.mockEasiestChange(
+        _named(top.categoryId, top.label),
+        top.percent,
+      ),
     ];
 
     if (unbudgeted.minorUnits > 0) {
-      lines.add(
-        '${unbudgeted.format()} went on categories with no budget set. '
-        'Setting a limit for those makes overspending visible before it '
-        'happens.',
-      );
+      lines.add(strings.mockUnbudgetedAdvice(unbudgeted.format()));
     }
 
     return AssistantReply(
       text: lines.join('\n\n'),
       insights: [
         AssistantInsight(
-          title: 'Largest categories',
+          title: strings.mockLargestCategories,
           rows: _categoryRows(month, take: 3),
           tone: InsightTone.watch,
         ),
       ],
-      followUps: ['Am I within my budget?'],
+      followUps: [strings.askWithinBudget],
     );
   }
 
@@ -322,24 +398,30 @@ class MockAssistantRepository implements AssistantRepository {
     final month = snapshot.thisMonth;
 
     return AssistantReply(
-      text:
-          'You have recorded ${month.income.format()} of income this month, '
-          'against ${month.expenses.format()} of spending. That leaves '
-          '${month.net.format()} — income less spending, not a bank '
-          'balance.',
+      text: strings.mockIncomeThisMonth(
+        month.income.format(),
+        month.expenses.format(),
+        month.net.format(),
+      ),
       insights: [
         AssistantInsight(
-          title: 'This month',
+          title: strings.mockThisMonth,
           amount: month.net,
-          caption: 'Income less spending',
+          caption: strings.mockIncomeLessSpending,
           rows: [
-            InsightRow(label: 'Money in', value: month.income.format()),
-            InsightRow(label: 'Money out', value: month.expenses.format()),
+            InsightRow(
+              label: strings.dashMoneyIn,
+              value: month.income.format(),
+            ),
+            InsightRow(
+              label: strings.dashMoneyOut,
+              value: month.expenses.format(),
+            ),
           ],
           tone: month.net.isNegative ? InsightTone.warning : InsightTone.good,
         ),
       ],
-      followUps: ['Compare my income this year with last year.'],
+      followUps: [strings.askCompareIncome],
     );
   }
 
@@ -349,15 +431,12 @@ class MockAssistantRepository implements AssistantRepository {
 
     if (lastYear == 0) {
       return AssistantReply(
-        text:
-            'You have recorded ${snapshot.thisYear.income.format()} of income '
-            'so far this year. There is nothing recorded for last year to '
-            'compare it with.',
+        text: strings.mockIncomeNoLastYear(snapshot.thisYear.income.format()),
         insights: [
           AssistantInsight(
-            title: 'Income this year',
+            title: strings.mockIncomeThisYear,
             amount: snapshot.thisYear.income,
-            caption: '${snapshot.today.year}, so far',
+            caption: strings.mockYearSoFar(snapshot.today.year),
           ),
         ],
       );
@@ -365,18 +444,22 @@ class MockAssistantRepository implements AssistantRepository {
 
     final difference = thisYear - lastYear;
     final share = (difference / lastYear * 100).abs().round();
-    final direction = difference >= 0 ? 'more' : 'less';
+    final direction = difference >= 0
+        ? strings.mockMore
+        : strings.mockLess;
 
     return AssistantReply(
-      text:
-          'So far in ${snapshot.today.year} you have recorded '
-          '${snapshot.thisYear.income.format()} of income. In '
-          '${snapshot.today.year - 1} it was '
-          '${snapshot.lastYear.income.format()} — about $share% $direction. '
-          'The year is not over, so this is a part-year comparison.',
+      text: strings.mockIncomeComparison(
+        snapshot.today.year,
+        snapshot.thisYear.income.format(),
+        snapshot.today.year - 1,
+        snapshot.lastYear.income.format(),
+        share,
+        direction,
+      ),
       insights: [
         AssistantInsight(
-          title: 'Income by year',
+          title: strings.mockIncomeByYear,
           rows: [
             InsightRow(
               label: '${snapshot.today.year}',
@@ -390,45 +473,61 @@ class MockAssistantRepository implements AssistantRepository {
           tone: difference >= 0 ? InsightTone.good : InsightTone.watch,
         ),
       ],
-      followUps: ['Give me a summary of my finances this month.'],
+      followUps: [strings.askSummary],
     );
   }
 
   AssistantReply _budgetStatus(FinancialSnapshot snapshot) {
     final overall = snapshot.budgets.overall;
     if (overall == null) {
-      return const AssistantReply(
-        text:
-            'You have not set an overall budget for this month, so there is '
-            'no limit for me to measure against. You can set one on the '
-            'Budgets screen.',
-        followUps: ['Which budget is close to its limit?'],
+      return AssistantReply(
+        text: strings.mockNoOverallBudget,
+        followUps: [strings.askBudgetNearLimit],
       );
     }
 
     final verdict = overall.isOver
-        ? 'You are over your budget for this month.'
-        : 'Yes — you are within your budget.';
+        ? strings.mockOverBudgetVerdict
+        : strings.mockWithinBudgetVerdict;
 
     return AssistantReply(
-      text:
-          '$verdict You have used ${overall.percent}% of it: '
-          '${overall.spent.format()} of ${overall.budget.amount.format()}, '
-          'with ${overall.isOver ? '${overall.overspend.format()} over' : '${overall.remaining.format()} remaining'}.',
+      text: overall.isOver
+          ? strings.mockBudgetUsedOver(
+              verdict,
+              overall.percent,
+              overall.spent.format(),
+              overall.budget.amount.format(),
+              overall.overspend.format(),
+            )
+          : strings.mockBudgetUsedLeft(
+              verdict,
+              overall.percent,
+              overall.spent.format(),
+              overall.budget.amount.format(),
+              overall.remaining.format(),
+            ),
       insights: [
         AssistantInsight(
-          title: 'Monthly budget',
+          title: strings.dashMonthlyBudget,
           amount: overall.isOver ? overall.overspend : overall.remaining,
-          caption: overall.isOver ? 'Over the limit' : 'Left to spend',
+          caption: overall.isOver
+              ? strings.mockOverTheLimit
+              : strings.budgetLeftToSpend,
           ratio: overall.ratio > 1 ? 1 : overall.ratio,
           tone: overall.isOver ? InsightTone.warning : InsightTone.good,
           rows: [
-            InsightRow(label: 'Spent', value: overall.spent.format()),
-            InsightRow(label: 'Budget', value: overall.budget.amount.format()),
+            InsightRow(
+              label: strings.budgetSpent,
+              value: overall.spent.format(),
+            ),
+            InsightRow(
+              label: strings.mockBudgetRow,
+              value: overall.budget.amount.format(),
+            ),
           ],
         ),
       ],
-      followUps: ['Which budget is close to its limit?'],
+      followUps: [strings.askBudgetNearLimit],
     );
   }
 
@@ -439,29 +538,25 @@ class MockAssistantRepository implements AssistantRepository {
     ];
 
     if (snapshot.budgets.categories.isEmpty) {
-      return const AssistantReply(
-        text:
-            'You have no category budgets set for this month, so there is '
-            'nothing close to a limit. Setting one for your biggest category '
-            'is usually the place to start.',
-        followUps: ['What is my biggest spending category?'],
+      return AssistantReply(
+        text: strings.mockNoCategoryBudgets,
+        followUps: [strings.askBiggestCategory],
       );
     }
 
     if (pressing.isEmpty) {
       return AssistantReply(
-        text:
-            'None of your ${snapshot.budgets.categories.length} category '
-            'budgets need attention right now — they are all comfortably '
-            'within their limits.',
+        text: strings.mockNoBudgetNeedsAttention(
+          snapshot.budgets.categories.length,
+        ),
         insights: [
           AssistantInsight(
-            title: 'Category budgets',
+            title: strings.mockCategoryBudgets,
             rows: [
               for (final progress in snapshot.budgets.categories.take(3))
                 InsightRow(
-                  label: progress.budget.name,
-                  value: '${progress.percent}% used',
+                  label: progress.budget.name(strings),
+                  value: strings.mockPercentUsed(progress.percent),
                   share: progress.ratio > 1 ? 1 : progress.ratio,
                 ),
             ],
@@ -473,18 +568,27 @@ class MockAssistantRepository implements AssistantRepository {
 
     final worst = pressing.first;
     return AssistantReply(
-      text:
-          '${pressing.length} of your budgets need attention. '
-          '${worst.budget.name} is the most pressing at ${worst.percent}% — '
-          '${worst.isOver ? '${worst.overspend.format()} over its limit' : 'only ${worst.remaining.format()} left'}.',
+      text: worst.isOver
+          ? strings.mockBudgetsNeedAttentionOver(
+              pressing.length,
+              worst.budget.name(strings),
+              worst.percent,
+              worst.overspend.format(),
+            )
+          : strings.mockBudgetsNeedAttentionLeft(
+              pressing.length,
+              worst.budget.name(strings),
+              worst.percent,
+              worst.remaining.format(),
+            ),
       insights: [
         AssistantInsight(
-          title: 'Needs attention',
+          title: strings.mockNeedsAttention,
           tone: InsightTone.warning,
           rows: [
             for (final progress in pressing)
               InsightRow(
-                label: progress.budget.name,
+                label: progress.budget.name(strings),
                 value:
                     '${progress.spent.format()} of ${progress.budget.amount.format()}',
                 share: progress.ratio > 1 ? 1 : progress.ratio,
@@ -492,39 +596,38 @@ class MockAssistantRepository implements AssistantRepository {
           ],
         ),
       ],
-      followUps: ['Where can I reduce my expenses?'],
+      followUps: [strings.askReduceExpenses],
     );
   }
 
   AssistantReply _savingsTotal(FinancialSnapshot snapshot) {
     final board = snapshot.savings;
     if (board.active.isEmpty && board.completed.isEmpty) {
-      return const AssistantReply(
-        text:
-            'You have not set any savings goals yet. Creating one — even a '
-            'small one — is what turns money left over into money set '
-            'aside.',
-        followUps: ['Give me a summary of my finances this month.'],
+      return AssistantReply(
+        text: strings.mockNoGoals,
+        followUps: [strings.askSummary],
       );
     }
 
     final leading = board.active.isEmpty ? null : board.active.first;
     final text = leading == null
-        ? 'All of your goals are complete. Nothing is in progress right now.'
-        : 'You have ${board.totalSaved.format()} set aside across '
-              '${board.activeCount} active '
-              '${board.activeCount == 1 ? 'goal' : 'goals'}, out of '
-              '${board.totalTarget.format()}. ${leading.goal.name} is '
-              'furthest along at ${leading.cappedPercent}%, with '
-              '${leading.remaining.format()} to go.';
+        ? strings.mockAllGoalsComplete
+        : strings.mockSavingsTotal(
+            board.activeCount,
+            board.totalSaved.format(),
+            board.totalTarget.format(),
+            leading.goal.name,
+            leading.cappedPercent,
+            leading.remaining.format(),
+          );
 
     return AssistantReply(
       text: text,
       insights: [
         AssistantInsight(
-          title: 'Set aside',
+          title: strings.dashSetAside,
           amount: board.totalSaved,
-          caption: 'Across active goals',
+          caption: strings.mockAcrossActiveGoals,
           ratio: board.barValue,
           tone: InsightTone.good,
           rows: [
@@ -538,41 +641,38 @@ class MockAssistantRepository implements AssistantRepository {
           ],
         ),
       ],
-      followUps: ['How can I reach my savings goal faster?'],
+      followUps: [strings.askReachGoalFaster],
     );
   }
 
   AssistantReply _savingsAdvice(FinancialSnapshot snapshot) {
     final board = snapshot.savings;
     if (board.active.isEmpty) {
-      return const AssistantReply(
-        text:
-            'There is no goal in progress at the moment. Setting one gives '
-            'the money somewhere to go.',
-      );
+      return AssistantReply(text: strings.mockNoGoalInProgress);
     }
 
     final goal = board.active.first;
     final unbudgeted = snapshot.budgets.unbudgetedSpending;
 
     final lines = <String>[
-      '${goal.goal.name} needs ${goal.remaining.format()} more to reach '
-          '${goal.goal.target.format()}.',
-      'I will not guess a date for you — that depends on what you put in. '
-          'What I can see is where the money is going now:',
+      strings.mockGoalNeedsMore(
+        goal.goal.name,
+        goal.remaining.format(),
+        goal.goal.target.format(),
+      ),
+      strings.mockNoDateGuess,
     ];
 
     if (unbudgeted.minorUnits > 0) {
-      lines.add(
-        '• ${unbudgeted.format()} went on categories with no budget this '
-        'month. A limit there is the most direct way to free something up.',
-      );
+      lines.add(strings.mockUnbudgetedBullet(unbudgeted.format()));
     }
     final top = snapshot.topCategory;
     if (top != null) {
       lines.add(
-        '• ${top.label} is your largest category at ${top.amount.format()}. '
-        'Even a tenth of that each month adds up against this goal.',
+        strings.mockTopCategoryBullet(
+          _named(top.categoryId, top.label),
+          top.amount.format(),
+        ),
       );
     }
 
@@ -582,12 +682,12 @@ class MockAssistantRepository implements AssistantRepository {
         AssistantInsight(
           title: goal.goal.name,
           amount: goal.remaining,
-          caption: 'Still to go',
+          caption: strings.mockStillToGo,
           ratio: goal.barValue,
           tone: InsightTone.neutral,
         ),
       ],
-      followUps: ['Where can I reduce my expenses?'],
+      followUps: [strings.askReduceExpenses],
     );
   }
 
@@ -597,29 +697,43 @@ class MockAssistantRepository implements AssistantRepository {
     final board = snapshot.savings;
 
     final lines = <String>[
-      'Here is this month so far.',
-      '• In: ${month.income.format()}, out: ${month.expenses.format()}, '
-          'leaving ${month.net.format()}.',
+      strings.mockSummaryOpening,
+      strings.mockSummaryFlow(
+        month.income.format(),
+        month.expenses.format(),
+        month.net.format(),
+      ),
     ];
 
     final top = snapshot.topCategory;
     if (top != null) {
       lines.add(
-        '• Biggest category: ${top.label} at ${top.amount.format()} '
-        '(${top.percent}%).',
+        strings.mockSummaryTop(
+          _named(top.categoryId, top.label),
+          top.amount.format(),
+          top.percent,
+        ),
       );
     }
     if (overall != null) {
       lines.add(
-        '• Budget: ${overall.percent}% used, '
-        '${overall.isOver ? '${overall.overspend.format()} over' : '${overall.remaining.format()} left'}.',
+        overall.isOver
+            ? strings.mockSummaryBudgetOver(
+                overall.percent,
+                overall.overspend.format(),
+              )
+            : strings.mockSummaryBudgetLeft(
+                overall.percent,
+                overall.remaining.format(),
+              ),
       );
     }
     if (board.active.isNotEmpty) {
       lines.add(
-        '• Savings: ${board.totalSaved.format()} set aside across '
-        '${board.activeCount} '
-        '${board.activeCount == 1 ? 'goal' : 'goals'}.',
+        strings.mockSummarySavings(
+          board.activeCount,
+          board.totalSaved.format(),
+        ),
       );
     }
 
@@ -627,23 +741,29 @@ class MockAssistantRepository implements AssistantRepository {
       text: lines.join('\n'),
       insights: [
         AssistantInsight(
-          title: 'This month',
+          title: strings.mockThisMonth,
           amount: month.net,
-          caption: 'Income less spending',
+          caption: strings.mockIncomeLessSpending,
           tone: month.net.isNegative ? InsightTone.warning : InsightTone.good,
           rows: [
-            InsightRow(label: 'Money in', value: month.income.format()),
-            InsightRow(label: 'Money out', value: month.expenses.format()),
+            InsightRow(
+              label: strings.dashMoneyIn,
+              value: month.income.format(),
+            ),
+            InsightRow(
+              label: strings.dashMoneyOut,
+              value: month.expenses.format(),
+            ),
             if (overall != null)
               InsightRow(
-                label: 'Budget used',
+                label: strings.mockBudgetUsedRow,
                 value: '${overall.percent}%',
                 share: overall.ratio > 1 ? 1 : overall.ratio,
               ),
           ],
         ),
       ],
-      followUps: ['What changed compared with last month?'],
+      followUps: [strings.askWhatChanged],
     );
   }
 
@@ -653,55 +773,51 @@ class MockAssistantRepository implements AssistantRepository {
 
     if (lastMonth == 0) {
       return AssistantReply(
-        text:
-            'There is nothing recorded for last month, so I have nothing to '
-            'compare this month with. So far this month you have spent '
-            '${snapshot.thisMonth.expenses.format()}.',
+        text: strings.mockNoLastMonth(snapshot.thisMonth.expenses.format()),
       );
     }
 
     final difference = thisMonth - lastMonth;
     final share = (difference / lastMonth * 100).abs().round();
-    final direction = difference >= 0 ? 'more' : 'less';
+    final direction = difference >= 0
+        ? strings.mockMore
+        : strings.mockLess;
     final amount = Money(difference.abs());
 
     return AssistantReply(
-      text:
-          'You have spent ${snapshot.thisMonth.expenses.format()} this month '
-          'against ${snapshot.lastMonth.expenses.format()} last month — '
-          '${amount.format()} $direction, about $share%. Bear in mind this '
-          'month is not finished yet.',
+      text: strings.mockMonthComparison(
+        snapshot.thisMonth.expenses.format(),
+        snapshot.lastMonth.expenses.format(),
+        amount.format(),
+        direction,
+        share,
+      ),
       insights: [
         AssistantInsight(
-          title: 'Spending, month on month',
+          title: strings.mockSpendingMonthOnMonth,
           rows: [
             InsightRow(
-              label: 'This month',
+              label: strings.mockThisMonth,
               value: snapshot.thisMonth.expenses.format(),
             ),
             InsightRow(
-              label: 'Last month',
+              label: strings.mockLastMonth,
               value: snapshot.lastMonth.expenses.format(),
             ),
           ],
           tone: difference > 0 ? InsightTone.watch : InsightTone.good,
         ),
       ],
-      followUps: ['What is my biggest spending category?'],
+      followUps: [strings.askBiggestCategory],
     );
   }
 
-  AssistantReply _help() => const AssistantReply(
-    text:
-        'I can answer questions about the money you have recorded in '
-        'LifePilot — what you spent, what came in, how your budgets are '
-        'doing and how your savings goals are coming along.\n\n'
-        'I do not give investment or tax advice, and I only see what is in '
-        'this app.',
+  AssistantReply _help() => AssistantReply(
+    text: strings.mockHelp,
     followUps: [
-      'How much did I spend this month?',
-      'Am I within my budget?',
-      'How much have I saved this year?',
+      strings.askSpendThisMonth,
+      strings.askWithinBudget,
+      strings.askSavedThisYear,
     ],
   );
 
@@ -710,9 +826,17 @@ class MockAssistantRepository implements AssistantRepository {
   List<InsightRow> _categoryRows(ReportData report, {required int take}) => [
     for (final slice in report.categories.take(take))
       InsightRow(
-        label: slice.label,
+        label: _named(slice.categoryId, slice.label),
         value: slice.amount.format(),
         share: slice.share,
       ),
   ];
+
+  /// A category's name, in the reader's own language.
+  ///
+  /// The report hands over an id and whatever label it was built with;
+  /// the id is the key the translation is looked up by, and the label
+  /// is the fallback for one this build has not heard of.
+  String _named(String id, String fallback) =>
+      CategoryLabels.of(strings, id, fallback: fallback);
 }

@@ -2,7 +2,7 @@ import 'dart:convert';
 
 import '../../../core/money/money.dart';
 import '../../../core/storage/key_value_store.dart';
-import '../domain/app_language.dart';
+import '../../../core/l10n/app_language.dart';
 import '../domain/auth_user.dart';
 import '../domain/country.dart';
 import '../domain/user_profile.dart';

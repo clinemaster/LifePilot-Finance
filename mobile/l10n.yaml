@@ -1,0 +1,17 @@
+# Where the translations live and what gets generated from them.
+#
+# `AppStrings` rather than `AppLocalizations`: the generated class is
+# named in almost every widget in the app, and the shorter name reads
+# better at the call site — `AppStrings.of(context).save`.
+arb-dir: lib/l10n
+template-arb-file: app_en.arb
+output-localization-file: app_strings.dart
+output-class: AppStrings
+output-dir: lib/l10n/generated
+
+# A key present in English and missing in Kiswahili is a screen that
+# falls back to English mid-sentence. Fail the build instead.
+untranslated-messages-file: l10n_missing.json
+# Escaping is off: the copy is full of apostrophes ("Here's", "don't")
+# and none of it uses braces as literals, so treating ' as an ICU quote
+# would only create syntax errors in sentences that are already correct.

@@ -1,5 +1,5 @@
 import '../../../core/money/money.dart';
-import '../domain/date_labels.dart';
+import '../../../core/l10n/date_labels.dart';
 import '../domain/transaction.dart';
 import '../domain/transaction_filter.dart';
 import '../domain/transaction_repository.dart';
@@ -33,7 +33,14 @@ class MockTransactionRepository implements TransactionRepository {
     List<Transaction>? seed,
     this.store,
     this.delay = const Duration(milliseconds: 250),
-  }) : _transactions = _initial(now: now, seed: seed, store: store);
+    DateLabels? labels,
+  }) : labels = labels ?? DateLabels.fallback,
+       _transactions = _initial(now: now, seed: seed, store: store);
+
+  /// How dates become words. Optional so a unit test can build the
+  /// repository without wiring up localisation; every provider in the
+  /// app passes the user's own language.
+  final DateLabels labels;
 
   /// What the repository starts with.
   ///
@@ -187,7 +194,9 @@ class MockTransactionRepository implements TransactionRepository {
     // than widening the way an any-word match would.
     return query
         .split(RegExp(r'\s+'))
-        .every((word) => transaction.searchHaystack.contains(word));
+        .every(
+          (word) => transaction.searchHaystack(labels.strings).contains(word),
+        );
   }
 
   /// Newest first, with creation order breaking same-day ties so the list
@@ -214,7 +223,7 @@ class MockTransactionRepository implements TransactionRepository {
       for (final day in days)
         TransactionGroup(
           date: day,
-          label: DateLabels.groupLabel(day, today),
+          label: labels.groupLabel(day, today),
           transactions: groups[day]!,
         ),
     ];

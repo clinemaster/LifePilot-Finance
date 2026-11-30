@@ -1,6 +1,7 @@
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../core/l10n/strings.dart';
 import '../../../../core/design_system/design_system.dart';
 import '../../../../core/router/routes.dart';
 import '../../domain/dashboard_data.dart';
@@ -22,14 +23,15 @@ class BudgetOverviewSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final finance = context.finance;
+    final strings = context.strings;
     final current = budget;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         SectionHeader(
-          title: 'Budget',
-          actionLabel: 'View all',
+          title: strings.dashBudgetTitle,
+          actionLabel: strings.dashViewAll,
           onAction: () => context.go(Routes.budgets),
           padding: EdgeInsets.zero,
         ),
@@ -40,15 +42,14 @@ class BudgetOverviewSection extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'No budget set',
+                  strings.dashNoBudgetTitle,
                   style: AppTypography.titleCard.copyWith(
                     color: finance.textPrimary,
                   ),
                 ),
                 const SizedBox(height: AppSpacing.xs),
                 Text(
-                  'Set a monthly limit and this card will show how much of '
-                  'it is left.',
+                  strings.dashNoBudgetBody,
                   style: AppTypography.bodySmall.copyWith(
                     color: finance.textSecondary,
                   ),
@@ -66,14 +67,14 @@ class BudgetOverviewSection extends StatelessWidget {
                   children: [
                     Expanded(
                       child: Text(
-                        'Monthly budget',
+                        strings.dashMonthlyBudget,
                         style: AppTypography.titleCard.copyWith(
                           color: finance.textPrimary,
                         ),
                       ),
                     ),
                     StatusIndicator(
-                      label: current.status.label,
+                      label: current.status.label(strings),
                       tone: switch (current.status) {
                         BudgetStatus.comfortable => StatusTone.success,
                         BudgetStatus.closeToLimit => StatusTone.warning,
@@ -99,7 +100,7 @@ class BudgetOverviewSection extends StatelessWidget {
                 ),
                 const SizedBox(height: AppSpacing.xxs),
                 Text(
-                  'of ${current.limit.format()}',
+                  strings.dashOfAmount(current.limit.format()),
                   style: AppTypography.bodySmall.copyWith(
                     color: finance.textSecondary,
                   ),
@@ -120,9 +121,10 @@ class BudgetOverviewSection extends StatelessWidget {
                     BudgetStatus.closeToLimit => finance.warning,
                     BudgetStatus.comfortable => context.colors.primary,
                   },
-                  semanticLabel:
-                      '${current.spent.semanticLabel} spent of '
-                      '${current.limit.semanticLabel}',
+                  semanticLabel: strings.a11ySpentOf(
+                    current.spent.semanticLabel,
+                    current.limit.semanticLabel,
+                  ),
                 ),
                 const SizedBox(height: AppSpacing.md),
                 Row(
@@ -130,8 +132,12 @@ class BudgetOverviewSection extends StatelessWidget {
                     Expanded(
                       child: Text(
                         current.remaining.isNegative
-                            ? '${current.remaining.format()} over'
-                            : '${current.remaining.format()} left',
+                            ? strings.dashAmountOver(
+                                current.remaining.format(),
+                              )
+                            : strings.dashAmountLeft(
+                                current.remaining.format(),
+                              ),
                         style: AppTypography.bodySmall.copyWith(
                           color: current.remaining.isNegative
                               ? finance.expenseText
@@ -140,7 +146,7 @@ class BudgetOverviewSection extends StatelessWidget {
                       ),
                     ),
                     Text(
-                      'Across ${current.categoryCount} categories',
+                      strings.dashAcrossCategories(current.categoryCount),
                       style: AppTypography.caption.copyWith(
                         color: finance.textTertiary,
                       ),

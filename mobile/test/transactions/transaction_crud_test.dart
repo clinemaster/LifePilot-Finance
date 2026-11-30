@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lifepilot_finance/core/l10n/date_labels.dart';
 import 'package:lifepilot_finance/core/design_system/design_system.dart';
 import 'package:lifepilot_finance/features/transactions/domain/transaction.dart';
 import 'package:lifepilot_finance/features/transactions/domain/transaction_validator.dart';
@@ -173,12 +174,12 @@ void main() {
     });
 
     test('the validator rejects an absurd amount', () {
-      expect(TransactionValidator.amount(null), isNotNull);
-      expect(TransactionValidator.amount(0), isNotNull);
-      expect(TransactionValidator.amount(-1), isNotNull);
-      expect(TransactionValidator.amount(1), isNull);
+      expect(TransactionValidator.amount(DateLabels.fallback.strings, null), isNotNull);
+      expect(TransactionValidator.amount(DateLabels.fallback.strings, 0), isNotNull);
+      expect(TransactionValidator.amount(DateLabels.fallback.strings, -1), isNotNull);
+      expect(TransactionValidator.amount(DateLabels.fallback.strings, 1), isNull);
       expect(
-        TransactionValidator.amount(TransactionValidator.maxMinorUnits + 1),
+        TransactionValidator.amount(DateLabels.fallback.strings, TransactionValidator.maxMinorUnits + 1),
         isNotNull,
       );
     });
@@ -187,24 +188,24 @@ void main() {
       final today = DateTime(2026, 11, 26);
 
       expect(
-        TransactionValidator.date(DateTime(2026, 11, 27), today: today),
+        TransactionValidator.date(DateLabels.fallback.strings, DateTime(2026, 11, 27), today: today),
         isNotNull,
       );
       expect(
-        TransactionValidator.date(DateTime(2026, 11, 26, 23), today: today),
+        TransactionValidator.date(DateLabels.fallback.strings, DateTime(2026, 11, 26, 23), today: today),
         isNull,
         reason: 'later today is still today',
       );
       expect(
-        TransactionValidator.date(DateTime(2020, 1, 1), today: today),
+        TransactionValidator.date(DateLabels.fallback.strings, DateTime(2020, 1, 1), today: today),
         isNull,
       );
     });
 
     test('the validator bounds the description', () {
-      expect(TransactionValidator.description(''), isNull);
-      expect(TransactionValidator.description('a' * 120), isNull);
-      expect(TransactionValidator.description('a' * 121), isNotNull);
+      expect(TransactionValidator.description(DateLabels.fallback.strings, ''), isNull);
+      expect(TransactionValidator.description(DateLabels.fallback.strings, 'a' * 120), isNull);
+      expect(TransactionValidator.description(DateLabels.fallback.strings, 'a' * 121), isNotNull);
     });
   });
 

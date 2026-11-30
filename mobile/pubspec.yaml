@@ -30,6 +30,11 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
+  # Material's own strings — "Cancel", "OK", the date picker's month
+  # names — in every locale the app offers. Without this the app would
+  # be Kiswahili with English dialogs.
+  flutter_localizations:
+    sdk: flutter
   material_ui: ^1.1.0
 
   # The following adds the Cupertino Icons font to your application.
@@ -43,6 +48,12 @@ dependencies:
   http: ^1.6.0
   speech_to_text: ^7.5.0
   permission_handler: ^13.0.2
+  flutter_local_notifications: ^23.0.4
+  timezone: ^0.11.2
+  flutter_timezone: ^5.1.1
+  # Dates, numbers and currency in the user's own locale. The figures
+  # themselves still come from the engine; this only formats them.
+  intl: any
 
 dev_dependencies:
   flutter_test:
@@ -65,6 +76,9 @@ flutter:
   # included with your application, so that you can use the icons in
   # the material Icons class.
   uses-material-design: true
+
+  # Builds `AppStrings` from lib/l10n/*.arb. See l10n.yaml.
+  generate: true
 
   # To add assets to your application, add an assets section, like this:
   # assets:

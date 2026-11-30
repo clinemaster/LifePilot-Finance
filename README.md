@@ -12,13 +12,16 @@ your phone, let rules categorize the transactions, and report on where the money
 - **Idempotent imports** — re-importing an overlapping export skips duplicates.
 - **One financial engine** — every total comes from `reports.py`. The app formats
   figures; it never computes them.
+- **Two languages** — English and Kiswahili, every screen, switching without a
+  restart. Amounts are never converted, only ever relabelled
+  ([LOCALIZATION.md](docs/LOCALIZATION.md)).
 
 | Interface | Where | Status |
 |---|---|---|
 | CLI | `src/lifepilot/cli.py` | Working |
 | Web dashboard | `src/lifepilot/web.py` | Working |
-| REST API | `backend/` — Django REST Framework | Transactions, dashboard, reports, budgets, savings goals, voice and the assistant ([API_REFERENCE.md](docs/API_REFERENCE.md), [REPORTING.md](docs/REPORTING.md), [BUDGETS.md](docs/BUDGETS.md), [SAVINGS.md](docs/SAVINGS.md), [VOICE.md](docs/VOICE.md), [ASSISTANT.md](docs/ASSISTANT.md), [BACKEND_SETUP.md](docs/BACKEND_SETUP.md)) |
-| Android app | `mobile/` — Flutter | Every feature is served: transactions, dashboard, reports, budgets, savings goals, voice entry and the assistant ([mobile/README.md](mobile/README.md)) |
+| REST API | `backend/` — Django REST Framework | Transactions, dashboard, reports, budgets, savings goals, voice, the assistant and notifications ([API_REFERENCE.md](docs/API_REFERENCE.md), [REPORTING.md](docs/REPORTING.md), [BUDGETS.md](docs/BUDGETS.md), [SAVINGS.md](docs/SAVINGS.md), [VOICE.md](docs/VOICE.md), [ASSISTANT.md](docs/ASSISTANT.md), [NOTIFICATIONS.md](docs/NOTIFICATIONS.md), [BACKEND_SETUP.md](docs/BACKEND_SETUP.md)) |
+| Android app | `mobile/` — Flutter | Every feature is served, in English and Kiswahili: transactions, dashboard, reports, budgets, savings goals, voice entry, the assistant and notifications ([mobile/README.md](mobile/README.md), [LOCALIZATION.md](docs/LOCALIZATION.md)) |
 
 ## Setup
 

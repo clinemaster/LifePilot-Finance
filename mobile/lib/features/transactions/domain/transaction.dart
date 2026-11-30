@@ -1,3 +1,5 @@
+import '../../../core/l10n/category_labels.dart';
+import '../../../core/l10n/strings.dart';
 import '../../../core/money/money.dart';
 
 /// Money in, or money out. The one distinction the whole feature turns on.
@@ -5,9 +7,9 @@ enum TransactionType {
   income,
   expense;
 
-  String get label => switch (this) {
-    TransactionType.income => 'Income',
-    TransactionType.expense => 'Expense',
+  String label(AppStrings strings) => switch (this) {
+    TransactionType.income => strings.typeIncome,
+    TransactionType.expense => strings.typeExpense,
   };
 
   bool get isIncome => this == TransactionType.income;
@@ -79,7 +81,15 @@ class Transaction {
   /// Lowercase key, resolved to an icon by `AppIcons.forCategory`.
   final String categoryId;
 
-  /// Human-readable category, as shown in the list.
+  /// The category's name as it was stored.
+  ///
+  /// A fallback, not the display value: [title] and the list resolve
+  /// [categoryId] through `CategoryLabels`, which is where the
+  /// translated wording lives. This carries whatever the server sent,
+  /// so a category a newer backend knows about and this build does not
+  /// still appears under a real name. A record created on the device
+  /// stores its own id here, because an id is the one wording that is
+  /// correct in every language.
   final String categoryLabel;
 
   /// Optional note. Empty means the user did not add one, and the row falls
@@ -97,13 +107,19 @@ class Transaction {
 
   /// What the row shows as its headline. A description if there is one,
   /// otherwise the category — never an empty line.
-  String get title => description.trim().isEmpty
-      ? categoryLabel
+  String title(AppStrings strings) => description.trim().isEmpty
+      ? CategoryLabels.of(strings, categoryId, fallback: categoryLabel)
       : description.trim();
 
   /// Everything a search should look at, lowercased once.
-  String get searchHaystack =>
-      '$description $categoryLabel $categoryId'.toLowerCase();
+  ///
+  /// The translated category name is in here too, so someone reading the
+  /// app in Kiswahili can search for "chakula" and find the row that the
+  /// ledger stores as `food`.
+  String searchHaystack(AppStrings strings) =>
+      '$description $categoryLabel $categoryId '
+              '${CategoryLabels.of(strings, categoryId, fallback: categoryLabel)}'
+          .toLowerCase();
 
   Transaction copyWith({
     TransactionType? type,

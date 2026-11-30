@@ -1,0 +1,174 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:lifepilot_finance/core/l10n/app_language.dart';
+import 'package:lifepilot_finance/l10n/generated/app_strings.dart';
+import 'package:material_ui/material_ui.dart';
+
+/// The translation files themselves, checked as data.
+///
+/// ## Why read the ARB rather than the generated class
+///
+/// A key present in English and missing in Kiswahili generates a getter
+/// that silently falls back to the English string. The app compiles, the
+/// tests pass, and a Kiswahili user meets one English sentence in the
+/// middle of a screen — the half-translated state that makes people
+/// distrust the rest of it. The files are the only place that mismatch
+/// is visible, so this reads them.
+void main() {
+  final root = Directory.current.path;
+  final en = _arb('$root/lib/l10n/app_en.arb');
+  final sw = _arb('$root/lib/l10n/app_sw.arb');
+
+  group('the two files line up', () {
+    test('every English string has a Kiswahili one', () {
+      final missing = en.keys.where((key) => !sw.containsKey(key)).toList()
+        ..sort();
+
+      expect(
+        missing,
+        isEmpty,
+        reason:
+            'These keys are English-only, so a Kiswahili screen would show '
+            'English where they appear: ${missing.join(', ')}',
+      );
+    });
+
+    test('and no Kiswahili string is left without an English one', () {
+      // The other direction matters too: an orphan is a translation of
+      // something that no longer exists, and it rots quietly.
+      final orphans = sw.keys.where((key) => !en.containsKey(key)).toList()
+        ..sort();
+
+      expect(orphans, isEmpty, reason: 'Orphaned keys: ${orphans.join(', ')}');
+    });
+
+    test('nothing is left blank', () {
+      for (final table in {'en': en, 'sw': sw}.entries) {
+        for (final entry in table.value.entries) {
+          expect(
+            entry.value.trim(),
+            isNotEmpty,
+            reason: '${entry.key} is empty in ${table.key}',
+          );
+        }
+      }
+    });
+
+    test('every placeholder in a string appears in its translation', () {
+      // A `{count}` dropped from the Kiswahili is a sentence with a
+      // figure missing from it — the one kind of translation mistake
+      // this app cannot afford.
+      for (final key in en.keys) {
+        expect(
+          _placeholders(sw[key]!),
+          _placeholders(en[key]!),
+          reason: '$key uses different placeholders in the two languages',
+        );
+      }
+    });
+
+    test('and the Kiswahili is not simply a copy of the English', () {
+      // Some strings are deliberately identical — a currency code, a
+      // brand name, "Premium". A whole file of them would mean the
+      // translation never happened, so the share is checked rather
+      // than each line.
+      final same = en.keys
+          .where((key) => en[key] == sw[key])
+          .toList(growable: false);
+
+      expect(
+        same.length / en.length,
+        lessThan(0.1),
+        reason:
+            '${same.length} of ${en.length} strings are identical in both '
+            'languages: ${same.take(20).join(', ')}',
+      );
+    });
+  });
+
+  group('the generated table', () {
+    test('offers both languages and nothing else', () {
+      expect(
+        AppStrings.supportedLocales.map((l) => l.languageCode).toSet(),
+        {'en', 'sw'},
+      );
+    });
+
+    test('matches the languages the app offers', () {
+      expect(
+        AppLanguage.values.map((l) => l.code).toSet(),
+        AppStrings.supportedLocales.map((l) => l.languageCode).toSet(),
+      );
+    });
+
+    test('loads Kiswahili without falling back', () {
+      final strings = lookupAppStrings(const Locale('sw'));
+
+      expect(strings.localeName, 'sw');
+      expect(strings.navHome, 'Mwanzo');
+      expect(strings.actionSave, 'Hifadhi');
+    });
+
+    test('and English', () {
+      final strings = lookupAppStrings(const Locale('en'));
+
+      expect(strings.localeName, 'en');
+      expect(strings.navHome, 'Home');
+    });
+
+    test('a locale with a country still resolves', () {
+      // A Kenyan phone reports sw_KE. It is the same interface — a
+      // country difference that mattered would be a currency, which
+      // the profile asks about separately.
+      expect(lookupAppStrings(const Locale('sw', 'KE')).navHome, 'Mwanzo');
+      expect(lookupAppStrings(const Locale('sw', 'TZ')).navHome, 'Mwanzo');
+    });
+  });
+
+  group('AppLanguage', () {
+    test('reads a stored code, and falls back rather than throwing', () {
+      expect(AppLanguage.fromCode('sw'), AppLanguage.swahili);
+      expect(AppLanguage.fromCode('en'), AppLanguage.english);
+      // A profile written by a later build that offers a third language
+      // must still open here.
+      expect(AppLanguage.fromCode('fr'), AppLanguage.initial);
+      expect(AppLanguage.fromCode(null), AppLanguage.initial);
+    });
+
+    test('matches a device locale on the language alone', () {
+      expect(AppLanguage.forLocale(const Locale('sw', 'KE')),
+          AppLanguage.swahili);
+      expect(AppLanguage.forLocale(const Locale('en', 'GB')),
+          AppLanguage.english);
+      expect(AppLanguage.forLocale(const Locale('fr')), isNull);
+    });
+
+    test('names each language in itself', () {
+      // How a speaker finds their own language in a list they cannot
+      // otherwise read.
+      expect(AppLanguage.swahili.label, 'Kiswahili');
+      expect(AppLanguage.english.label, 'English');
+    });
+  });
+}
+
+/// The ARB's strings, without its `@`-prefixed metadata.
+Map<String, String> _arb(String path) {
+  final raw = jsonDecode(File(path).readAsStringSync()) as Map<String, dynamic>;
+
+  return {
+    for (final entry in raw.entries)
+      if (!entry.key.startsWith('@') && entry.value is String)
+        entry.key: entry.value as String,
+  };
+}
+
+/// The `{names}` a string interpolates, ignoring ICU plural syntax.
+Set<String> _placeholders(String value) => {
+  for (final match in RegExp(r'\{(\w+)\}').allMatches(value))
+    if (!_icuKeywords.contains(match.group(1))) match.group(1)!,
+};
+
+const Set<String> _icuKeywords = {'plural', 'select', 'other', 'one', 'zero'};

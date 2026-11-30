@@ -20,7 +20,7 @@ import uuid
 from dataclasses import dataclass
 from datetime import date as Date
 
-from . import budgets, categories, currencies, db, periods, reports, savings
+from . import budgets, categories, currencies, db, money, notifications, periods, reports, savings
 from .filters import CurrencyTotals, TransactionQuery
 from .models import Transaction, parse_date
 
@@ -1348,3 +1348,184 @@ def savings_summary(conn, *, currency: str | None = None) -> dict:
             savings.COMPLETED: board.completed_count,
         },
     }
+
+
+# --- notifications --------------------------------------------------------
+#
+# Everything below reads the same figures the dashboard, the budgets and
+# the goals screens read, and writes a notice only when there is one to
+# write. Nothing here is scheduled: the sync runs when the app asks, and
+# the key on each notice is what stops the same situation being reported
+# twice. See `lifepilot.notifications`.
+
+
+def notification_preferences(conn) -> notifications.Preferences:
+    """What the user wants to hear about.
+
+    A fresh account has no row, and gets the defaults rather than
+    silence: budget alerts and savings milestones matter enough to be on
+    before anyone visits a settings screen, and the summaries do not.
+    """
+    stored = db.read_preferences(conn)
+    if stored is None:
+        return notifications.default_preferences()
+
+    return notifications.Preferences(
+        channels=stored["channels"],
+        quiet_content=stored["quiet_content"],
+        reminder_minute=stored["reminder_minute"],
+        reminder_days=stored["reminder_days"],
+        enabled=stored["enabled"],
+    )
+
+
+def save_notification_preferences(
+    conn,
+    *,
+    channels: dict | None = None,
+    quiet_content: object = None,
+    reminder_minute: object = None,
+    reminder_days: object = None,
+    enabled: object = None,
+) -> notifications.Preferences:
+    """Apply a change and return the whole set."""
+    current = notification_preferences(conn)
+    merged = notifications.validate_preferences(
+        channels=channels,
+        quiet_content=quiet_content,
+        reminder_minute=reminder_minute,
+        reminder_days=reminder_days,
+        enabled=enabled,
+        current=current,
+    )
+
+    db.write_preferences(
+        conn,
+        channels=merged.channels,
+        quiet_content=merged.quiet_content,
+        reminder_minute=merged.reminder_minute,
+        reminder_days=merged.reminder_days,
+        enabled=merged.enabled,
+    )
+    return merged
+
+
+def sync_notifications(
+    conn, *, today: Date, currency: str | None = None
+) -> list[dict]:
+    """Look at the account's figures and write whatever is newly true.
+
+    Returns the notices actually written — usually none, because most of
+    what it finds has already been said. The app fires those locally; the
+    rest are already in the inbox.
+
+    Run on demand rather than on a timer. A home server with one account
+    does not need a scheduler to notice that a budget crossed 90%: the
+    next time the app opens is soon enough, and a cron job that fires at
+    3am to tell someone about their shopping is worse than one that does
+    not.
+    """
+    preferences = notification_preferences(conn)
+    if not preferences.enabled:
+        return []
+
+    written: list[dict] = []
+
+    for notice in _due_notices(conn, today=today, currency=currency):
+        if not preferences.wants(notice.kind):
+            continue
+
+        notice_id = db.add_notification(
+            conn,
+            key=notice.key,
+            kind=notice.kind,
+            title=notice.title,
+            body=notice.body,
+            quiet_title=notice.quiet_title,
+            quiet_body=notice.quiet_body,
+            target=notice.target,
+            target_id=notice.target_id,
+            template=notice.template,
+            params=notice.params,
+        )
+        # None means the key was already there, which is the ordinary
+        # case and not worth telling anyone about again.
+        if notice_id is not None:
+            written.append(db.get_notification(conn, notice_id))
+
+    return written
+
+
+def _due_notices(conn, *, today: Date, currency: str | None):
+    """Everything true about this account that is worth saying."""
+    month = notifications.month_key(today.year, today.month)
+
+    yield from _budget_notices(conn, today=today, currency=currency, month=month)
+    yield from _savings_notices(conn, currency=currency)
+    yield from _summary_notices(conn, today=today, currency=currency)
+
+
+def _budget_notices(conn, *, today: Date, currency: str | None, month: str):
+    board = budget_board(conn, year=today.year, month=today.month, currency=currency)
+
+    # No budgets is not a budget of zero, and a month nobody has
+    # budgeted is not a month to send alerts about.
+    if board.is_empty:
+        return
+
+    everything = ([board.overall] if board.overall else []) + board.categories
+    for progress in everything:
+        notice = notifications.budget_notice(progress, month=month)
+        if notice is not None:
+            yield notice
+
+    # A new month, once, and only when there is something in it.
+    if today.day <= 3:
+        yield notifications.budget_period_notice(
+            month=month,
+            month_name=notifications.month_name(today.month),
+            count=len(everything),
+        )
+
+
+def _savings_notices(conn, *, currency: str | None):
+    board = savings_board(conn, currency=currency)
+
+    for progress in [*board.active, *board.completed]:
+        notice = notifications.savings_notice(progress)
+        if notice is not None:
+            yield notice
+
+
+def _summary_notices(conn, *, today: Date, currency: str | None):
+    """Last month, once it is over and once there is something in it."""
+    year, month = notifications.previous_month(today)
+    window = periods.resolve(periods.MONTH, anchor=Date(year, month, 1))
+
+    report = period_report(conn, window, currency=currency, today=today)
+    if report.totals.count == 0:
+        return
+
+    code = currencies.get(report.currency)
+    top = report.categories[0] if report.categories else None
+
+    def shown(amount: int) -> str:
+        # With the symbol: a notification is read on a lock screen with
+        # no column header to say what the number is.
+        return f"{code.symbol} {money.format_amount(amount, code)}".strip()
+
+    yield notifications.monthly_summary_notice(
+        month=notifications.month_key(year, month),
+        month_name=notifications.month_name(month),
+        income=shown(report.totals.income),
+        expense=shown(report.totals.expense),
+        top=(
+            categories.label_for(top.category, categories.EXPENSE)
+            if top is not None
+            else None
+        ),
+        # The id as well as the label: the sentence stored here is
+        # English, and the app names the category in the reader's own
+        # language from this.
+        top_category=top.category if top is not None else None,
+    )

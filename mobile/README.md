@@ -21,7 +21,7 @@ The Flutter client for LifePilot Finance. Built in phases:
 | 16 | Savings goals from the backend — a balance is its movements, added up | done |
 | 17 | Voice entry — the phone hears, the server reads, the user confirms | done |
 | 18 | The assistant — questions answered from the ledger, never from a guess | done |
-| 16 | Savings goals from the backend — a balance is its movements, added up | done |
+| 19 | Notifications, Kiswahili, and a pass over the whole app | done |
 
 **Transactions are real, once a build has been given a server.** With `API_BASE_URL`
 compiled in, the Activity tab, the dashboard and the reports all read the same records
@@ -511,9 +511,11 @@ review rather than as a cross-platform CI gate.
 - **A failed credential refresh never signs anyone out.** The provider cannot tell a revoked
   account from a phone in a tunnel, so the session restored from storage always stands. The
   refresh is only ever an improvement.
-- **Language is recorded, not applied.** Choosing Kiswahili stores the preference; the
-  interface stays English until localisation lands. The screen says so rather than
-  implying otherwise.
+- **Both languages, every screen.** English and Kiswahili, switching without a restart:
+  the choice is a profile edit, Riverpod rebuilds the locale, and the screen the user is
+  standing on redraws. Before any choice is made the app reads the phone's own locale, so
+  a Tanzanian phone opens in Kiswahili rather than greeting its owner in English and then
+  asking which language they read. See [LOCALIZATION.md](../docs/LOCALIZATION.md).
 - **Every dashboard figure is mock.** `MockDashboardRepository` stands where the Python
   reporting API will stand. Its derived values — net, remaining, each ratio — are written
   out as literals rather than computed, because that layer is what computes them, and
@@ -528,14 +530,17 @@ review rather than as a cross-platform CI gate.
   feedback and the legal documents each open a sheet explaining what they will do and that
   they do not do it yet. Confirming account deletion deletes nothing — faking it would leave
   someone's data here while telling them it had gone.
-- **Choosing Kiswahili saves the choice and changes nothing else.** The interface is English
-  until localisation lands, and the preference screen says that rather than letting the user
-  discover it.
-- **The assistant is a keyword matcher, not a model.** No AI provider, no API key, no
-  network call, nothing sent anywhere. It reads the question for what it is about, fetches
-  the matching numbers from the repositories that own them, and writes a sentence around
-  them — so every figure it states is one the user can go and check on Reports, Budgets or
-  Goals. Phase 18 replaces that one class.
+- **Amounts are relabelled, never converted.** A shilling is a shilling in both
+  languages: the figure, the symbol and the grouping come from the engine, and nothing in
+  the translation layer touches them. Category names are looked up from their ids, so a
+  record written in one language reads correctly in the other — including notifications
+  written months ago.
+- **Without a server the assistant is a keyword matcher, not a model.** No AI provider, no
+  API key, no network call, nothing sent anywhere. It reads the question for what it is
+  about, fetches the matching numbers from the repositories that own them, and writes a
+  sentence around them — in either language — so every figure it states is one the user can
+  go and check on Reports, Budgets or Goals. With a server configured, the backend answers
+  instead.
 - **It says what it cannot do.** No investment or tax advice, no projected dates, and no
   answer at all where there is no data: "you have not set an overall budget" rather than a
   budget answer of zero. The daily allowance on screen is a mock — nothing is billed,
@@ -612,7 +617,7 @@ State survives a relaunch, in `shared_preferences` behind `KeyValueStore`:
 | Savings goals | `savings.goals` | Plans only — no balance is stored |
 | Goal movements | `savings.movements` | Every contribution and withdrawal; the balances are derived from these |
 | Conversations | `assistant.conversations` | The words only — insight cards are rebuilt from today's figures, never restored stale |
-| Notification choices | `settings.notifications` | Which channels are on |
+| Notification choices | *the server* | Moved off the device in Phase 19, so the choice follows the account to a second phone. The *alarms* stay here — a phone cannot schedule one on another phone |
 | Timezone | `settings.timezone` | An IANA id, ready for a server that schedules |
 | Mock plan | `settings.plan` | Review state only — never an entitlement |
 | Theme | `settings.themeMode` | |

@@ -7,7 +7,15 @@ thing a client author wants from this file is to read the URLs.
 
 from django.urls import path
 
-from . import analytics, assistant_views, budgets, savings, views, voice
+from . import (
+    analytics,
+    assistant_views,
+    budgets,
+    notifications,
+    savings,
+    views,
+    voice,
+)
 
 urlpatterns = [
     path("health/", views.Health.as_view(), name="health"),
@@ -91,5 +99,30 @@ urlpatterns = [
         "assistant/conversations/<int:pk>/",
         assistant_views.AssistantConversationDetail.as_view(),
         name="assistant-conversation-detail",
+    ),
+    path(
+        "notifications/",
+        notifications.NotificationList.as_view(),
+        name="notifications",
+    ),
+    path(
+        "notifications/sync/",
+        notifications.NotificationSync.as_view(),
+        name="notification-sync",
+    ),
+    path(
+        "notifications/read-all/",
+        notifications.NotificationReadAll.as_view(),
+        name="notification-read-all",
+    ),
+    path(
+        "notifications/preferences/",
+        notifications.NotificationPreferences.as_view(),
+        name="notification-preferences",
+    ),
+    path(
+        "notifications/<int:pk>/",
+        notifications.NotificationDetail.as_view(),
+        name="notification-detail",
     ),
 ]

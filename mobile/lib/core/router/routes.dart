@@ -59,6 +59,10 @@ abstract final class Routes {
   static const String settingsProfile = '/settings/profile';
   static const String settingsPreferences = '/settings/preferences';
   static const String settingsNotifications = '/settings/notifications';
+
+  /// Everything the app has told you. Pushed over whatever you were
+  /// doing, because reading a notice is an interruption you chose.
+  static const String notifications = '/notifications';
   static const String settingsPrivacy = '/settings/privacy';
   static const String settingsSubscription = '/settings/subscription';
   static const String settingsHelp = '/settings/help';

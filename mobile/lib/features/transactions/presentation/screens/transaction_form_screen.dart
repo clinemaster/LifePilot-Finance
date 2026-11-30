@@ -7,7 +7,8 @@ import '../../../../core/design_system/design_system.dart';
 import '../../../../core/router/routes.dart';
 import '../../../../core/time/clock.dart';
 import '../../../onboarding/presentation/providers/onboarding_providers.dart';
-import '../../domain/date_labels.dart';
+import '../../../../core/l10n/date_labels.dart';
+import '../../../../core/l10n/strings.dart';
 import '../../domain/transaction.dart';
 import '../../domain/transaction_category.dart';
 import '../../domain/transaction_draft.dart';
@@ -58,7 +59,6 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
 
   late TransactionType _type;
   String? _categoryId;
-  String? _categoryLabel;
   late DateTime _date;
 
   int? _minorUnits;
@@ -83,7 +83,6 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
         widget.initialType ??
         TransactionType.expense;
     _categoryId = existing?.categoryId ?? draft?.categoryId;
-    _categoryLabel = existing?.categoryLabel ?? draft?.categoryLabel;
     _date = existing?.date ?? draft?.date ?? ref.read(clockProvider)();
 
     // Seeded as a magnitude: the form asks "how much", and the sign is the
@@ -115,9 +114,6 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
       final id = _categoryId;
       if (id != null && TransactionCategories.find(id, type) == null) {
         _categoryId = null;
-        _categoryLabel = null;
-      } else if (id != null) {
-        _categoryLabel = TransactionCategories.find(id, type)!.label;
       }
     });
   }
@@ -133,9 +129,11 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
       ref.read(onboardingControllerProvider).draft?.currency ?? Currency.tzs;
 
   Future<void> _save() async {
+    final strings = context.strings;
     final today = ref.read(clockProvider)();
 
     final canSave = TransactionValidator.canSave(
+      strings: strings,
       minorUnits: _minorUnits,
       categoryId: _categoryId,
       date: _date,
@@ -158,7 +156,11 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
       type: _type,
       magnitudeMinorUnits: _minorUnits!,
       categoryId: _categoryId!,
-      categoryLabel: _categoryLabel!,
+      // The id, not a label. A record written here is written in no
+      // particular language: the screen that shows it looks the wording
+      // up, so storing "Chakula" would freeze one reader's language into
+      // the ledger.
+      categoryLabel: _categoryId!,
       description: _descriptionController.text.trim(),
       date: _date,
       createdAt: existing?.createdAt ?? today,
@@ -189,7 +191,7 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
     if (!mounted) return;
     AppSnackbar.success(
       context,
-      _isEditing ? 'Transaction updated' : 'Transaction saved',
+      _isEditing ? strings.txnUpdated : strings.txnSaved,
     );
     context.pop();
   }
@@ -197,24 +199,25 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
   @override
   Widget build(BuildContext context) {
     final finance = context.finance;
+    final strings = context.strings;
     final today = ref.watch(clockProvider)();
 
     final amountError = _showErrors
-        ? TransactionValidator.amount(_minorUnits)
+        ? TransactionValidator.amount(strings, _minorUnits)
         : null;
     final categoryError = _showErrors
-        ? TransactionValidator.category(_categoryId)
+        ? TransactionValidator.category(strings, _categoryId)
         : null;
     final dateError = _showErrors
-        ? TransactionValidator.date(_date, today: today)
+        ? TransactionValidator.date(strings, _date, today: today)
         : null;
     final descriptionError = _showErrors
-        ? TransactionValidator.description(_descriptionController.text)
+        ? TransactionValidator.description(strings, _descriptionController.text)
         : null;
 
     return Scaffold(
       appBar: AppTopBar(
-        title: _isEditing ? 'Edit transaction' : 'New transaction',
+        title: _isEditing ? strings.txnEditTitle : strings.txnNewTitle,
         showBack: true,
         onBack: () => context.pop(),
       ),
@@ -237,7 +240,7 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
                   const SizedBox(height: AppSpacing.xl),
 
                   AmountField(
-                    label: 'Amount',
+                    label: strings.txnAmount,
                     controller: _amountController,
                     // The account's currency decides how many decimals
                     // the keypad will accept: TZS has none, so a user
@@ -246,8 +249,8 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
                     autofocus: !_isEditing,
                     error: amountError ?? _serverErrors['amount_minor'],
                     helper: _type.isIncome
-                        ? 'How much came in'
-                        : 'How much went out',
+                        ? strings.txnAmountHelperIn
+                        : strings.txnAmountHelperOut,
                     onChangedMinorUnits: (value) {
                       _minorUnits = value;
                       if (_showErrors) setState(() {});
@@ -259,16 +262,14 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
                     type: _type,
                     selectedId: _categoryId,
                     error: categoryError ?? _serverErrors['category'],
-                    onSelected: (category) => setState(() {
-                      _categoryId = category.id;
-                      _categoryLabel = category.label;
-                    }),
+                    onSelected: (category) =>
+                        setState(() => _categoryId = category.id),
                   ),
                   const SizedBox(height: AppSpacing.xl),
 
                   DateField(
-                    label: 'Date',
-                    value: DateLabels.full(_date),
+                    label: strings.txnDate,
+                    value: DateLabels.of(context).full(_date),
                     error: dateError,
                     lastDate: today,
                     onChanged: (picked) => setState(() => _date = picked),
@@ -276,15 +277,15 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
                   const SizedBox(height: AppSpacing.xl),
 
                   AppTextField(
-                    label: 'Description',
+                    label: strings.txnDescription,
                     controller: _descriptionController,
                     // Generic examples on purpose: a hint that reads like
                     // a real entry is mistaken for one, both by a user
                     // glancing at a pre-filled edit form and by a test.
                     hint: _type.isIncome
-                        ? 'Salary, sale, gift'
-                        : 'Lunch, bus fare, airtime',
-                    helper: 'Optional. Helps you find it later.',
+                        ? strings.txnDescriptionHintIn
+                        : strings.txnDescriptionHintOut,
+                    helper: strings.txnDescriptionHelper,
                     error: descriptionError,
                     maxLines: 1,
                     textInputAction: TextInputAction.done,
@@ -299,7 +300,7 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
                   // to speak are the ones who will take this.
                   if (!_isEditing)
                     AppButton.text(
-                      label: 'Say it instead',
+                      label: strings.txnSayItInstead,
                       icon: AppIcons.voice,
                       isFullWidth: true,
                       onPressed: () => context.pushReplacement(Routes.addVoice),
@@ -307,8 +308,7 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
                   const SizedBox(height: AppSpacing.md),
 
                   Text(
-                    'Saved on this device only. Nothing is sent anywhere '
-                    'in this phase.',
+                    strings.txnDeviceOnlyNotice,
                     style: AppTypography.caption.copyWith(
                       color: finance.textTertiary,
                     ),
@@ -324,7 +324,9 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
                 AppSpacing.lg,
               ),
               child: AppButton.primary(
-                label: _isEditing ? 'Save changes' : 'Save transaction',
+                label: _isEditing
+                    ? strings.actionSaveChanges
+                    : strings.txnSaveNew,
                 isLoading: _isSaving,
                 // Never disabled on an incomplete form: a dead button
                 // explains nothing, where a press that reveals what is

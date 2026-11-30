@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../core/l10n/strings.dart';
 import '../../../../core/design_system/design_system.dart';
 import 'onboarding_progress.dart';
 
@@ -24,7 +25,7 @@ class OnboardingScaffold extends StatelessWidget {
     super.key,
     this.subtitle,
     this.onBack,
-    this.backTooltip = 'Back',
+    this.backTooltip,
   });
 
   final String title;
@@ -45,7 +46,8 @@ class OnboardingScaffold extends StatelessWidget {
   /// nothing.
   final VoidCallback? onBack;
 
-  final String backTooltip;
+  /// Null for the plain "Back".
+  final String? backTooltip;
 
   @override
   Widget build(BuildContext context) {
@@ -57,7 +59,7 @@ class OnboardingScaffold extends StatelessWidget {
             ? null
             : AppIconButton(
                 icon: AppIcons.back,
-                tooltip: backTooltip,
+                tooltip: backTooltip ?? context.strings.actionBack,
                 onPressed: onBack,
               ),
         automaticallyImplyLeading: false,

@@ -1,3 +1,4 @@
+import '../../../core/l10n/strings.dart';
 /// Which language the user intends to speak.
 ///
 /// ## Why this is a choice and not a guess
@@ -12,19 +13,26 @@ enum VoiceLanguage {
   swahili,
   english;
 
-  String get label => switch (this) {
-    VoiceLanguage.automatic => 'Automatic',
+  /// The name of the language.
+  ///
+  /// "Kiswahili" and "English" are written in themselves, which is how a
+  /// speaker finds their own language in a list they cannot otherwise
+  /// read. Only "Automatic" is translated, because it is a word about
+  /// the app rather than the name of a language.
+  String label(AppStrings strings) => switch (this) {
+    VoiceLanguage.automatic => strings.voiceLangAutomatic,
     VoiceLanguage.swahili => 'Kiswahili',
     VoiceLanguage.english => 'English',
   };
 
   /// The short note under the picker.
-  String get hint => switch (this) {
-    VoiceLanguage.automatic =>
-      'We will work out which language you used. Mixing the two is fine.',
+  String hint(AppStrings strings) => switch (this) {
+    VoiceLanguage.automatic => strings.voiceLangHintAutomatic,
+    // Left in Kiswahili in both languages: it is an instruction about
+    // what to say, and saying it in the language being asked for is the
+    // instruction.
     VoiceLanguage.swahili => 'Sema kwa Kiswahili — kama unavyozungumza.',
-    VoiceLanguage.english =>
-      'Say it in English, the way you would to a friend.',
+    VoiceLanguage.english => strings.voiceLangHintEnglish,
   };
 
   /// What to say, shown before the user speaks.
@@ -52,9 +60,12 @@ enum VoiceLanguage {
   };
 
   /// What the status line says while the microphone is open.
-  String get listening => switch (this) {
+  String listening(AppStrings strings) => switch (this) {
+    // Spoken back in the language the microphone is listening for, not
+    // the language the interface is in: it is feedback about the
+    // recogniser.
     VoiceLanguage.swahili => 'Ninasikiliza…',
-    _ => 'Listening…',
+    _ => strings.voiceListening,
   };
 
   bool get isAutomatic => this == VoiceLanguage.automatic;

@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../core/l10n/strings.dart';
 import '../../../../core/design_system/design_system.dart';
 import '../../domain/report_data.dart';
 
@@ -23,12 +24,14 @@ class ReportTrendCard extends StatelessWidget {
     required this.subtitle,
     super.key,
     this.onPointTap,
-    this.title = 'Income and spending',
+    this.title,
   });
 
   final List<ReportPoint> points;
   final String subtitle;
-  final String title;
+
+  /// Null for the default "Income and spending".
+  final String? title;
 
   /// Tapping a bucket. Used by the annual report to open a month.
   final void Function(ReportPoint point)? onPointTap;
@@ -43,7 +46,7 @@ class ReportTrendCard extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              title,
+              title ?? context.strings.dashTrendTitle,
               style: AppTypography.titleCard.copyWith(
                 color: finance.textPrimary,
               ),
@@ -52,7 +55,7 @@ class ReportTrendCard extends StatelessWidget {
             Text(
               // A single day has a figure, not a trend. Saying so beats
               // drawing one bar and letting the user infer a shape.
-              'A single day has no trend to show. Pick a week or longer.',
+              context.strings.reportNoTrendForOneDay,
               style: AppTypography.bodySmall.copyWith(
                 color: finance.textSecondary,
               ),
@@ -68,14 +71,14 @@ class ReportTrendCard extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              title,
+              title ?? context.strings.dashTrendTitle,
               style: AppTypography.titleCard.copyWith(
                 color: finance.textPrimary,
               ),
             ),
             const SizedBox(height: AppSpacing.xs),
             Text(
-              'Nothing recorded in this period.',
+              context.strings.reportNothingRecordedHere,
               style: AppTypography.bodySmall.copyWith(
                 color: finance.textSecondary,
               ),
@@ -89,7 +92,7 @@ class ReportTrendCard extends StatelessWidget {
 
     final series = [
       ChartSeries(
-        name: 'Income',
+        name: context.strings.dashSeriesIncome,
         color: finance.income,
         points: [
           for (final point in points)
@@ -97,7 +100,7 @@ class ReportTrendCard extends StatelessWidget {
         ],
       ),
       ChartSeries(
-        name: 'Spending',
+        name: context.strings.dashSeriesSpending,
         color: finance.expense,
         points: [
           for (final point in points)
@@ -107,21 +110,21 @@ class ReportTrendCard extends StatelessWidget {
     ];
 
     return ChartContainer(
-      title: title,
+      title: title ?? context.strings.dashTrendTitle,
       subtitle: subtitle,
       height: 220,
-      semanticLabel: 'Income and spending across $subtitle.',
+      semanticLabel: context.strings.reportTrendSemantics(subtitle),
       legend: Row(
         children: [
           ChartLegendItem(
             color: finance.income,
-            label: 'Income',
+            label: context.strings.dashSeriesIncome,
             isLine: useLine,
           ),
           const SizedBox(width: AppSpacing.lg),
           ChartLegendItem(
             color: finance.expense,
-            label: 'Spending',
+            label: context.strings.dashSeriesSpending,
             isLine: useLine,
           ),
         ],
@@ -179,9 +182,13 @@ class _TrendTable extends StatelessWidget {
           padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
           child: Row(
             children: [
-              cell('Period', header: true, align: Alignment.centerLeft),
+              cell(
+                context.strings.dashTablePeriod,
+                header: true,
+                align: Alignment.centerLeft,
+              ),
               cell('In', header: true),
-              cell('Out', header: true),
+              cell(context.strings.dashTableOut, header: true),
             ],
           ),
         ),

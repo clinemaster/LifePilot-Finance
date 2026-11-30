@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../../core/l10n/locale_providers.dart';
 import '../../../../core/config/auth_config.dart';
 import '../../../../core/storage/credential_store.dart';
 import '../../../../core/storage/key_value_store.dart';
@@ -44,6 +45,10 @@ final authRepositoryProvider = Provider<AuthRepository>((ref) {
   return switch (config.provider) {
     SignInProvider.mock => MockAuthRepository(),
     SignInProvider.google => GoogleAuthRepository(
+      // The device's language, not the profile's: a sign-in failure is
+      // read before anyone has chosen one, and reading the profile here
+      // would close a loop through onboarding back to this provider.
+      strings: ref.watch(deviceStringsProvider),
       client: PluginGoogleSignInClient(config: config),
       vault: CredentialVault(ref.read(credentialStoreProvider)),
     ),

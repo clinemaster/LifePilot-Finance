@@ -1,5 +1,7 @@
 import '../../../core/money/money.dart';
-import '../../transactions/domain/date_labels.dart';
+import '../../../core/l10n/category_labels.dart';
+import '../../../core/l10n/strings.dart';
+import '../../../core/l10n/date_labels.dart';
 import '../../transactions/domain/transaction.dart';
 import '../../transactions/domain/transaction_filter.dart';
 import '../../transactions/domain/transaction_repository.dart';
@@ -33,7 +35,16 @@ class MockReportRepository implements ReportRepository {
     required this.transactions,
     required this.now,
     this.delay = const Duration(milliseconds: 300),
-  });
+    DateLabels? labels,
+  }) : labels = labels ?? DateLabels.fallback;
+
+  /// How dates become words. Optional so a unit test can build the
+  /// repository without wiring up localisation; every provider in the
+  /// app passes the user's own language.
+  final DateLabels labels;
+
+  /// The words the metric labels are written in.
+  AppStrings get strings => labels.strings;
 
   final TransactionRepository transactions;
   final DateTime Function() now;
@@ -65,7 +76,13 @@ class MockReportRepository implements ReportRepository {
       expenses += magnitude;
       final tally = byCategory.putIfAbsent(
         record.categoryId,
-        () => _CategoryTally(record.categoryLabel),
+        () => _CategoryTally(
+          CategoryLabels.of(
+            labels.strings,
+            record.categoryId,
+            fallback: record.categoryLabel,
+          ),
+        ),
       );
       tally.total += magnitude;
       tally.count++;
@@ -224,7 +241,7 @@ class MockReportRepository implements ReportRepository {
           final start = period.start.add(Duration(days: span * i));
           if (start.isAfter(period.end)) {
             return ReportPoint(
-              label: DateLabels.short(start),
+              label: labels.short(start),
               income: null,
               expenses: null,
             );
@@ -244,7 +261,7 @@ class MockReportRepository implements ReportRepository {
           return _pointFor(
             label: span == 1
                 ? (spansMonths
-                      ? DateLabels.short(start)
+                      ? labels.short(start)
                       : '${start.day}')
                 : '${start.day}–${stop.day}$suffix',
             matching: records.where((r) {
@@ -302,9 +319,9 @@ class MockReportRepository implements ReportRepository {
   }) {
     final metrics = <ReportMetric>[
       ReportMetric(
-        label: 'Transactions',
+        label: strings.metricTransactions,
         value: '${records.length}',
-        caption: 'in this period',
+        caption: strings.metricInThisPeriod,
       ),
     ];
 
@@ -317,16 +334,16 @@ class MockReportRepository implements ReportRepository {
       metrics
         ..add(
           ReportMetric(
-            label: 'Average month',
+            label: strings.metricAverageMonth,
             value: Money(expenses ~/ months).format(),
-            caption: 'spending',
+            caption: strings.metricSpending,
           ),
         )
         ..add(
           ReportMetric(
-            label: 'Average month',
+            label: strings.metricAverageMonth,
             value: Money(income ~/ months).format(),
-            caption: 'income',
+            caption: strings.metricIncome,
           ),
         );
 
@@ -334,8 +351,8 @@ class MockReportRepository implements ReportRepository {
       if (peak != null) {
         metrics.add(
           ReportMetric(
-            label: 'Biggest month',
-            value: ReportPeriod.monthName(peak.month),
+            label: strings.metricBiggestMonth,
+            value: labels.monthName(DateTime(now().year, peak.month)),
             caption: Money(peak.amount).format(),
           ),
         );
@@ -346,18 +363,22 @@ class MockReportRepository implements ReportRepository {
           : period.dayCount;
       metrics.add(
         ReportMetric(
-          label: 'Average day',
+          label: strings.metricAverageDay,
           value: Money(expenses ~/ (days < 1 ? 1 : days)).format(),
-          caption: 'spending',
+          caption: strings.metricSpending,
         ),
       );
 
       if (categories.isNotEmpty) {
         metrics.add(
           ReportMetric(
-            label: 'Biggest category',
-            value: categories.first.label,
-            caption: '${categories.first.percent}% of spending',
+            label: strings.metricBiggestCategory,
+            value: CategoryLabels.of(
+              strings,
+              categories.first.categoryId,
+              fallback: categories.first.label,
+            ),
+            caption: strings.metricShareOfSpending(categories.first.percent),
           ),
         );
       }

@@ -11,6 +11,16 @@
          people learn to tap Deny by reflex. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
 
+    <!-- Notifications. Asked when the user switches one on, never at
+         launch, for the same reason. Android 13 and later require it;
+         earlier versions grant it at install. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+    <!-- Reminders survive a restart. Without this a phone that reboots
+         forgets every alarm the user set, and they find out by not
+         being reminded. -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+
     <application
         android:label="lifepilot_finance"
         android:name="${applicationName}"
@@ -39,6 +49,21 @@
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
         </activity>
+        <!-- Reinstates scheduled reminders after a reboot. The plugin
+             re-reads what was scheduled; nothing else runs. -->
+        <receiver
+            android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationBootReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED"/>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED"/>
+                <action android:name="android.intent.action.QUICKBOOT_POWERON"/>
+            </intent-filter>
+        </receiver>
+        <receiver
+            android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationReceiver"
+            android:exported="false" />
+
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->
         <meta-data

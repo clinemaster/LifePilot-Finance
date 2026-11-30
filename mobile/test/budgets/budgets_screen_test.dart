@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lifepilot_finance/core/l10n/date_labels.dart';
 import 'package:lifepilot_finance/core/design_system/design_system.dart';
 import 'package:lifepilot_finance/features/budgets/domain/budget_status.dart';
 import 'package:lifepilot_finance/features/budgets/presentation/widgets/budget_widgets.dart';
@@ -110,7 +111,7 @@ void main() {
       expect(find.text('TSh 600,000'), findsOneWidget);
       expect(find.text('TSh 400,000 of TSh 1,000,000'), findsOneWidget);
       expect(find.text('40%'), findsOneWidget);
-      expect(find.text(BudgetStatus.onTrack.label), findsOneWidget);
+      expect(find.text(BudgetStatus.onTrack.label(DateLabels.fallback.strings)), findsOneWidget);
     });
 
     testWidgets('reports being over by how much, not a negative left', (
@@ -125,7 +126,7 @@ void main() {
       expect(find.text('Over by'), findsOneWidget);
       expect(find.text('TSh 150,000'), findsOneWidget);
       expect(find.text('Left to spend'), findsNothing);
-      expect(find.text(BudgetStatus.over.label), findsWidgets);
+      expect(find.text(BudgetStatus.over.label(DateLabels.fallback.strings)), findsWidgets);
       expect(find.text('130%'), findsOneWidget);
     });
 
@@ -237,8 +238,8 @@ void main() {
         ],
       );
 
-      expect(find.text(BudgetStatus.over.label), findsOneWidget);
-      expect(find.text(BudgetStatus.onTrack.label), findsNothing);
+      expect(find.text(BudgetStatus.over.label(DateLabels.fallback.strings)), findsOneWidget);
+      expect(find.text(BudgetStatus.onTrack.label(DateLabels.fallback.strings)), findsNothing);
     });
 
     testWidgets('invites a first category budget when there are none', (
@@ -300,7 +301,7 @@ void main() {
           seed: [spent(amount: spending)],
         );
 
-        expect(find.text(level.label), findsWidgets);
+        expect(find.text(level.label(DateLabels.fallback.strings)), findsWidgets);
       });
     }
   });
@@ -371,7 +372,7 @@ void main() {
       expect(find.text('40%'), findsWidgets);
       expect(find.text('November 2026'), findsWidgets);
       expect(find.text('Groceries'), findsOneWidget);
-      expect(find.text(BudgetStatus.onTrack.explanation), findsOneWidget);
+      expect(find.text(BudgetStatus.onTrack.explanation(DateLabels.fallback.strings)), findsOneWidget);
     });
 
     testWidgets('counts the transactions behind the figure', (tester) async {
@@ -436,7 +437,7 @@ void main() {
 
       expect(find.text('Left to spend'), findsWidgets);
       expect(find.text('TSh 10,000'), findsWidgets);
-      expect(find.text(BudgetStatus.nearLimit.explanation), findsOneWidget);
+      expect(find.text(BudgetStatus.nearLimit.explanation(DateLabels.fallback.strings)), findsOneWidget);
       expect(find.text('Overall'), findsOneWidget);
     });
   });

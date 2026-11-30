@@ -1,6 +1,7 @@
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../core/l10n/strings.dart';
 import '../../../../core/design_system/design_system.dart';
 import '../../../../core/router/routes.dart';
 import '../../../transactions/domain/transaction.dart';
@@ -17,13 +18,15 @@ class QuickActions extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final strings = context.strings;
+
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Expanded(
           child: _QuickAction(
             icon: AppIcons.expense,
-            label: 'Add expense',
+            label: strings.dashAddExpense,
             tone: _ActionTone.expense,
             onTap: () => context.push(
               Routes.transactionNewOfType(TransactionType.expense.name),
@@ -34,7 +37,7 @@ class QuickActions extends StatelessWidget {
         Expanded(
           child: _QuickAction(
             icon: AppIcons.income,
-            label: 'Add income',
+            label: strings.dashAddIncome,
             tone: _ActionTone.income,
             onTap: () => context.push(
               Routes.transactionNewOfType(TransactionType.income.name),
@@ -45,7 +48,7 @@ class QuickActions extends StatelessWidget {
         Expanded(
           child: _QuickAction(
             icon: AppIcons.voice,
-            label: 'By voice',
+            label: strings.dashByVoice,
             tone: _ActionTone.neutral,
             onTap: () => context.push(Routes.addVoice),
           ),

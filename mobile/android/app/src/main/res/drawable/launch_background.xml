@@ -1,12 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Modify this file to customize your launch splash screen -->
-<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <item android:drawable="@android:color/white" />
+<!-- What the user sees for the half second before Flutter draws.
 
-    <!-- You can insert your own image assets here -->
-    <!-- <item>
+     The app's own background, with the app's own icon centred — not
+     Flutter's logo on white, which is what the template ships and what
+     this app was still showing. The colour matches the welcome screen
+     behind it, so the handover is invisible rather than a flash. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:drawable="@color/lifepilot_background" />
+
+    <item>
         <bitmap
             android:gravity="center"
-            android:src="@mipmap/launch_image" />
-    </item> -->
+            android:src="@mipmap/ic_launcher" />
+    </item>
 </layer-list>

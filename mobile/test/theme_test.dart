@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lifepilot_finance/l10n/generated/app_strings.dart';
 import 'package:lifepilot_finance/core/design_system/design_system.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -35,6 +36,8 @@ void main() {
 
       await tester.pumpWidget(
         MaterialApp(
+          localizationsDelegates: AppStrings.localizationsDelegates,
+          supportedLocales: AppStrings.supportedLocales,
           theme: AppTheme.light,
           home: Builder(
             builder: (context) {
@@ -55,6 +58,8 @@ void main() {
 
       await tester.pumpWidget(
         MaterialApp(
+          localizationsDelegates: AppStrings.localizationsDelegates,
+          supportedLocales: AppStrings.supportedLocales,
           theme: AppTheme.light,
           darkTheme: AppTheme.dark,
           themeMode: ThemeMode.dark,

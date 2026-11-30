@@ -174,13 +174,33 @@ void main() {
       expect(harness.onboarding.draft!.language.code, 'sw');
     });
 
-    testWidgets('the language note does not promise a translated UI', (
+    testWidgets('the language note promises what now actually happens', (
       tester,
     ) async {
+      // It used to say the interface was English only. Phase 19 made the
+      // choice real, so the note says so instead.
       final harness = await OnboardingHarness.pump(tester);
       await harness.reachPreferences(tester);
 
-      expect(find.textContaining('English only for now'), findsOneWidget);
+      expect(find.textContaining('both languages'), findsOneWidget);
+      expect(find.textContaining('English only for now'), findsNothing);
+    });
+
+    testWidgets('choosing Kiswahili redraws setup in Kiswahili', (
+      tester,
+    ) async {
+      // The step a user is standing on, mid-setup, in the language they
+      // just picked — not after a restart.
+      final harness = await OnboardingHarness.pump(tester);
+      await harness.reachPreferences(tester);
+
+      await tester.tap(find.text('English').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Kiswahili').last);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Mapendeleo yako'), findsOneWidget);
+      expect(find.text('Endelea'), findsOneWidget);
     });
   });
 

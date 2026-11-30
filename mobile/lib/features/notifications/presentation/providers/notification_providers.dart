@@ -1,0 +1,311 @@
+import 'dart:async';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../../core/api/api_client.dart';
+import '../../../../core/l10n/locale_providers.dart';
+import '../../../../core/l10n/strings.dart';
+import '../../../../core/time/clock.dart';
+import '../../data/api_notification_repository.dart';
+import '../../data/local_device_notifier.dart';
+import '../../domain/app_notification.dart';
+import '../../domain/device_notifier.dart';
+import '../../domain/notification_repository.dart';
+import '../../domain/notification_settings.dart';
+
+/// The phone's own notification machinery.
+final deviceNotifierProvider = Provider<DeviceNotifier>(
+  (ref) => LocalDeviceNotifier(strings: ref.watch(appStringsProvider)),
+);
+
+/// Where notices come from.
+///
+/// Null without a server. The inbox is a server feature — the events in
+/// it are computed from the ledger — so a demo build shows the empty
+/// state rather than a list of invented alerts.
+final notificationRepositoryProvider = Provider<NotificationRepository?>((ref) {
+  final client = ref.watch(apiClientProvider);
+  if (client == null) return null;
+
+  return ApiNotificationRepository(
+    client: client,
+    now: ref.watch(clockProvider),
+    strings: ref.watch(appStringsProvider),
+  );
+});
+
+/// The inbox, and what is happening to it.
+class NotificationState {
+  const NotificationState({
+    this.inbox = NotificationInbox.empty,
+    this.settings = NotificationSettings.initial,
+    this.blocker = NotifierBlocker.none,
+    this.isLoading = false,
+    this.error,
+  });
+
+  final NotificationInbox inbox;
+  final NotificationSettings settings;
+
+  /// Why the phone will not show a notification, when it will not. The
+  /// inbox still works: a blocked phone is a phone that cannot
+  /// interrupt, not one that cannot be read.
+  final NotifierBlocker blocker;
+
+  final bool isLoading;
+  final String? error;
+
+  bool get isAvailable => error == null;
+
+  NotificationState copyWith({
+    NotificationInbox? inbox,
+    NotificationSettings? settings,
+    NotifierBlocker? blocker,
+    bool? isLoading,
+    String? error,
+    bool clearError = false,
+  }) => NotificationState(
+    inbox: inbox ?? this.inbox,
+    settings: settings ?? this.settings,
+    blocker: blocker ?? this.blocker,
+    isLoading: isLoading ?? this.isLoading,
+    error: clearError ? null : (error ?? this.error),
+  );
+}
+
+/// The inbox, the settings, and the one place that fires a notification.
+///
+/// ## Why the sync decides what the phone shows
+///
+/// The server returns only what it newly wrote. Everything else is
+/// already in the inbox and has already been seen. Firing a
+/// notification for each returned notice — and nothing else — is what
+/// stops a week away from the app arriving as a week of buzzing.
+class NotificationController extends Notifier<NotificationState> {
+  @override
+  NotificationState build() => const NotificationState();
+
+  NotificationRepository? get _repository =>
+      ref.read(notificationRepositoryProvider);
+
+  DeviceNotifier get _device => ref.read(deviceNotifierProvider);
+
+  AppStrings get _strings => ref.read(appStringsProvider);
+
+  /// Loads the inbox without asking the server to look for new events.
+  Future<void> load() async {
+    final repository = _repository;
+    if (repository == null) return;
+
+    state = state.copyWith(isLoading: true, clearError: true);
+
+    try {
+      final inbox = await repository.inbox();
+      final settings = await repository.settings();
+      state = state.copyWith(
+        inbox: inbox,
+        settings: settings,
+        isLoading: false,
+      );
+    } on NotificationsUnavailable catch (failure) {
+      state = state.copyWith(isLoading: false, error: failure.message);
+    } on Object {
+      state = state.copyWith(
+        isLoading: false,
+        error: _strings.noticeLoadFailed,
+      );
+    }
+  }
+
+  /// Asks the server what is newly true, and shows it.
+  ///
+  /// Called when the app opens and when the user pulls to refresh.
+  /// Silent about its own failures: a notification sync that cannot
+  /// reach the server is not worth an error on a screen the user opened
+  /// for something else.
+  Future<void> sync({bool quietly = true}) async {
+    final repository = _repository;
+    if (repository == null) return;
+
+    try {
+      final result = await repository.sync();
+
+      state = state.copyWith(
+        settings: result.settings,
+        inbox: NotificationInbox(
+          notices: state.inbox.notices,
+          unreadCount: result.unreadCount,
+        ),
+        clearError: true,
+      );
+
+      if (result.fresh.isNotEmpty && result.settings.enabled) {
+        final status = await _device.status();
+        if (status.canNotify) {
+          for (final notice in result.fresh) {
+            await _device.show(
+              notice,
+              quiet: result.settings.quietContent,
+            );
+          }
+        }
+      }
+
+      // The list itself, so a screen already open shows what arrived.
+      await load();
+    } on Object {
+      if (!quietly) {
+        state = state.copyWith(
+          error: _strings.noticeSyncFailed,
+        );
+      }
+    }
+  }
+
+  Future<void> markRead(String id) async {
+    final repository = _repository;
+    if (repository == null) return;
+
+    _applyLocally(id, isRead: true);
+    try {
+      await repository.markRead(id);
+    } on Object {
+      // The row is read on screen either way; the next load settles it.
+    }
+  }
+
+  Future<void> markAllRead() async {
+    final repository = _repository;
+    if (repository == null) return;
+
+    state = state.copyWith(
+      inbox: NotificationInbox(
+        notices: [
+          for (final notice in state.inbox.notices)
+            notice.copyWith(isRead: true),
+        ],
+        unreadCount: 0,
+      ),
+    );
+
+    try {
+      await repository.markAllRead();
+    } on Object {
+      await load();
+    }
+  }
+
+  Future<void> dismiss(String id) async {
+    final repository = _repository;
+    if (repository == null) return;
+
+    final remaining = <AppNotification>[];
+    var unread = state.inbox.unreadCount;
+
+    for (final notice in state.inbox.notices) {
+      if (notice.id == id) {
+        if (!notice.isRead) unread -= 1;
+      } else {
+        remaining.add(notice);
+      }
+    }
+
+    state = state.copyWith(
+      inbox: NotificationInbox(
+        notices: remaining,
+        unreadCount: unread < 0 ? 0 : unread,
+      ),
+    );
+
+    try {
+      await repository.dismiss(id);
+    } on Object {
+      // Gone from the screen either way — the user asked. The next
+      // load settles what the server thinks.
+      await load();
+    }
+  }
+
+  Future<void> dismissAll() async {
+    final repository = _repository;
+    if (repository == null) return;
+
+    state = state.copyWith(inbox: NotificationInbox.empty);
+
+    try {
+      await repository.dismissAll();
+    } on Object {
+      await load();
+    }
+  }
+
+  /// Changes a setting, and re-lays the device's alarms to match.
+  ///
+  /// Both halves, always: a channel switched off whose alarm survived
+  /// is a notification the user explicitly declined.
+  Future<void> update(NotificationChanges changes) async {
+    final repository = _repository;
+    if (repository == null) return;
+
+    try {
+      final settings = await repository.updateSettings(changes);
+      state = state.copyWith(settings: settings, clearError: true);
+      await _device.scheduleReminders(settings);
+    } on Object {
+      state = state.copyWith(
+        error: _strings.noticeSaveFailed,
+      );
+    }
+  }
+
+  /// Asks the phone for permission, at the moment the user turns
+  /// notifications on — never at launch.
+  Future<NotifierStatus> askForPermission() async {
+    final status = await _device.prepare();
+    state = state.copyWith(blocker: status.blocker);
+
+    if (status.canNotify) {
+      await _device.scheduleReminders(state.settings);
+    }
+    return status;
+  }
+
+  Future<void> refreshBlocker() async {
+    final status = await _device.status();
+    state = state.copyWith(blocker: status.blocker);
+  }
+
+  void _applyLocally(String id, {required bool isRead}) {
+    var unread = state.inbox.unreadCount;
+
+    final updated = [
+      for (final notice in state.inbox.notices)
+        if (notice.id == id)
+          () {
+            if (notice.isRead != isRead) {
+              unread = isRead ? unread - 1 : unread + 1;
+            }
+            return notice.copyWith(isRead: isRead);
+          }()
+        else
+          notice,
+    ];
+
+    state = state.copyWith(
+      inbox: NotificationInbox(
+        notices: updated,
+        unreadCount: unread.clamp(0, 1 << 30),
+      ),
+    );
+  }
+}
+
+final notificationsProvider =
+    NotifierProvider<NotificationController, NotificationState>(
+      NotificationController.new,
+    );
+
+/// Just the unread count, for the badge on the bell.
+final unreadNoticeCountProvider = Provider<int>(
+  (ref) => ref.watch(notificationsProvider).inbox.unreadCount,
+);

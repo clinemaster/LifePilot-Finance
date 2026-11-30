@@ -1,4 +1,5 @@
-import '../../transactions/domain/date_labels.dart';
+import '../../../core/l10n/strings.dart';
+import '../../../core/l10n/date_labels.dart';
 
 /// Which window a report covers.
 enum ReportPeriodKind {
@@ -8,12 +9,12 @@ enum ReportPeriodKind {
   year,
   custom;
 
-  String get label => switch (this) {
-    ReportPeriodKind.today => 'Day',
-    ReportPeriodKind.week => 'Week',
-    ReportPeriodKind.month => 'Month',
-    ReportPeriodKind.year => 'Year',
-    ReportPeriodKind.custom => 'Custom',
+  String label(AppStrings strings) => switch (this) {
+    ReportPeriodKind.today => strings.reportKindDay,
+    ReportPeriodKind.week => strings.reportKindWeek,
+    ReportPeriodKind.month => strings.reportKindMonth,
+    ReportPeriodKind.year => strings.reportKindYear,
+    ReportPeriodKind.custom => strings.periodCustom,
   };
 }
 
@@ -151,14 +152,17 @@ class ReportPeriod {
 
   /// The concrete window, spelled out: "November 2026", "2026",
   /// "24 – 30 Nov".
-  String title() => switch (kind) {
-    ReportPeriodKind.today => DateLabels.full(anchor),
-    ReportPeriodKind.week => '${DateLabels.short(start)} – '
-        '${DateLabels.short(end)}',
-    ReportPeriodKind.month => '${_months[anchor.month - 1]} ${anchor.year}',
+  ///
+  /// Takes the labeller rather than formatting here: a month's name
+  /// depends on the reader's language, and a domain object that chose
+  /// one would be choosing it for everybody.
+  String title(DateLabels labels) => switch (kind) {
+    ReportPeriodKind.today => labels.full(anchor),
+    ReportPeriodKind.week => '${labels.short(start)} – ${labels.short(end)}',
+    ReportPeriodKind.month => labels.monthAndYear(anchor),
     ReportPeriodKind.year => '${anchor.year}',
     ReportPeriodKind.custom =>
-      '${DateLabels.short(start)} – ${DateLabels.short(end)}'
+      '${labels.short(start)} – ${labels.short(end)}'
           '${start.year == end.year ? ' ${end.year}' : ''}',
   };
 
@@ -207,7 +211,8 @@ class ReportPeriod {
   int get hashCode => Object.hash(kind, anchor, from, to);
 
   @override
-  String toString() => 'ReportPeriod(${kind.name}, ${title()})';
+  String toString() =>
+      'ReportPeriod(${kind.name}, ${title(DateLabels.fallback)})';
 }
 
 /// Why a custom range was rejected.

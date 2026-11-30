@@ -14,6 +14,9 @@ analyzer:
     - build/**
     - android/**
     - ios/**
+    # Written by `flutter gen-l10n` from lib/l10n/*.arb. Reviewing it is
+    # reviewing the Flutter tool; the files worth reading are the ARBs.
+    - lib/l10n/generated/**
 
 linter:
   # The lint rules applied to this project can be customized in the

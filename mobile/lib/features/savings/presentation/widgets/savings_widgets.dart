@@ -1,7 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../core/l10n/strings.dart';
 import '../../../../core/design_system/design_system.dart';
-import '../../../transactions/domain/date_labels.dart';
+import '../../../../core/l10n/date_labels.dart';
 import '../../domain/goal_movement.dart';
 import '../../domain/goal_progress.dart';
 import '../../domain/goal_timing.dart';
@@ -21,6 +22,7 @@ class SavingsTotalCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final finance = context.finance;
+    final strings = context.strings;
 
     return AppCard(
       child: Column(
@@ -30,7 +32,7 @@ class SavingsTotalCard extends StatelessWidget {
             children: [
               Expanded(
                 child: Text(
-                  'Set aside',
+                  strings.dashSetAside,
                   style: AppTypography.bodySmall.copyWith(
                     color: finance.textSecondary,
                   ),
@@ -57,7 +59,7 @@ class SavingsTotalCard extends StatelessWidget {
           ),
           const SizedBox(height: AppSpacing.xs),
           Text(
-            'of ${board.totalTarget.format()} across active goals',
+            strings.goalsOfTargetAcross(board.totalTarget.format()),
             style: AppTypography.bodySmall.copyWith(
               color: finance.textSecondary,
             ),
@@ -85,7 +87,7 @@ class SavingsTotalCard extends StatelessWidget {
           ),
           const SizedBox(height: AppSpacing.lg),
           AppButton.primary(
-            label: 'Create goal',
+            label: strings.goalCreate,
             icon: AppIcons.add,
             onPressed: onCreate,
           ),
@@ -111,8 +113,11 @@ class GoalCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final finance = context.finance;
+    final strings = context.strings;
     final goal = progress.goal;
-    final timing = GoalTiming.remaining(goal.targetDate, today);
+    final timing = GoalTiming(
+      DateLabels.of(context),
+    ).remaining(goal.targetDate, today);
     final accent = progress.isComplete ? finance.success : finance.income;
 
     return AppCard(
@@ -175,7 +180,7 @@ class GoalCard extends StatelessWidget {
                 Expanded(
                   child: Text(
                     progress.isComplete
-                        ? 'Target reached'
+                        ? strings.goalTargetReached
                         : '${progress.remaining.format()} to go',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
@@ -188,7 +193,7 @@ class GoalCard extends StatelessWidget {
                 ),
                 if (progress.isComplete)
                   StatusIndicator(
-                    label: 'Complete',
+                    label: strings.goalComplete,
                     tone: StatusTone.success,
                     compact: true,
                   )
@@ -218,6 +223,7 @@ class MovementRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final finance = context.finance;
+    final strings = context.strings;
     final isIn = movement.isContribution;
 
     // Direction is carried by the icon, the words and the sign — not by
@@ -227,8 +233,9 @@ class MovementRow extends StatelessWidget {
 
     return Semantics(
       label:
-          '${movement.kind.label}, ${movement.amount.semanticLabel}, '
-          '${DateLabels.full(movement.date)}',
+          '${movement.kind.label(strings)}, '
+          '${movement.amount.semanticLabel}, '
+          '${DateLabels.of(context).full(movement.date)}',
       excludeSemantics: true,
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: AppSpacing.md),
@@ -253,7 +260,7 @@ class MovementRow extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    movement.title,
+                    movement.title(strings),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: AppTypography.label.copyWith(
@@ -268,9 +275,9 @@ class MovementRow extends StatelessWidget {
                     // Contribution · Today" is what the naive version
                     // reads as.
                     movement.description.trim().isEmpty
-                        ? DateLabels.rowLabel(movement.date, today)
-                        : '${movement.kind.label} · '
-                              '${DateLabels.rowLabel(movement.date, today)}',
+                        ? DateLabels.of(context).rowLabel(movement.date, today)
+                        : '${movement.kind.label(strings)} · '
+                              '${DateLabels.of(context).rowLabel(movement.date, today)}',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: AppTypography.caption.copyWith(
@@ -311,7 +318,7 @@ class GoalIconPicker extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          'Picture',
+          context.strings.goalPicture,
           style: AppTypography.label.copyWith(color: finance.textPrimary),
         ),
         const SizedBox(height: AppSpacing.md),
@@ -353,7 +360,7 @@ class _IconChip extends StatelessWidget {
     return Semantics(
       button: true,
       selected: isSelected,
-      label: icon.label,
+      label: icon.label(context.strings),
       excludeSemantics: true,
       child: Material(
         color: isSelected ? context.colors.primary : finance.surfaceMuted,
@@ -381,7 +388,7 @@ class _IconChip extends StatelessWidget {
                   ),
                   const SizedBox(width: AppSpacing.xs),
                   Text(
-                    icon.label,
+                    icon.label(context.strings),
                     style: AppTypography.labelSmall.copyWith(color: foreground),
                   ),
                 ],

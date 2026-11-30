@@ -1,6 +1,7 @@
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../core/l10n/strings.dart';
 import '../../../../core/design_system/design_system.dart';
 import '../../../../core/router/routes.dart';
 import '../../domain/dashboard_data.dart';
@@ -18,14 +19,15 @@ class SavingsOverviewSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final finance = context.finance;
+    final strings = context.strings;
     final current = savings;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         SectionHeader(
-          title: 'Savings goals',
-          actionLabel: 'View all',
+          title: strings.dashSavingsTitle,
+          actionLabel: strings.dashViewAll,
           onAction: () => context.go(Routes.goals),
           padding: EdgeInsets.zero,
         ),
@@ -36,14 +38,14 @@ class SavingsOverviewSection extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'No goals yet',
+                  strings.dashNoGoalsTitle,
                   style: AppTypography.titleCard.copyWith(
                     color: finance.textPrimary,
                   ),
                 ),
                 const SizedBox(height: AppSpacing.xs),
                 Text(
-                  'Name something you are saving for and track it here.',
+                  strings.dashNoGoalsBody,
                   style: AppTypography.bodySmall.copyWith(
                     color: finance.textSecondary,
                   ),
@@ -65,7 +67,7 @@ class SavingsOverviewSection extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'Set aside',
+                            strings.dashSetAside,
                             style: AppTypography.bodySmall.copyWith(
                               color: finance.textSecondary,
                             ),
@@ -81,9 +83,7 @@ class SavingsOverviewSection extends StatelessWidget {
                       ),
                     ),
                     AppBadge(
-                      label:
-                          '${current.activeGoals} '
-                          '${current.activeGoals == 1 ? 'goal' : 'goals'}',
+                      label: strings.dashGoalCount(current.activeGoals),
                       tone: BadgeTone.savings,
                       icon: AppIcons.goals,
                     ),
@@ -91,7 +91,7 @@ class SavingsOverviewSection extends StatelessWidget {
                 ),
                 const SizedBox(height: AppSpacing.xs),
                 Text(
-                  'of ${current.totalTarget.format()} target',
+                  strings.dashOfTarget(current.totalTarget.format()),
                   style: AppTypography.caption.copyWith(
                     color: finance.textTertiary,
                   ),
@@ -118,11 +118,14 @@ class _GoalRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final finance = context.finance;
+    final strings = context.strings;
 
     return Semantics(
-      label:
-          '${goal.name}: ${goal.saved.semanticLabel} saved of '
-          '${goal.target.semanticLabel}',
+      label: strings.a11yGoalProgress(
+        goal.name,
+        goal.saved.semanticLabel,
+        goal.target.semanticLabel,
+      ),
       excludeSemantics: true,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -139,7 +142,7 @@ class _GoalRow extends StatelessWidget {
           ),
           const SizedBox(height: AppSpacing.xxs),
           Text(
-            '${goal.saved.format()} of ${goal.target.format()}',
+            strings.dashSavedOf(goal.saved.format(), goal.target.format()),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: AppTypography.caption.copyWith(

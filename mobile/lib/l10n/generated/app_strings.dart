@@ -1,0 +1,5370 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:intl/intl.dart' as intl;
+
+import 'app_strings_en.dart';
+import 'app_strings_sw.dart';
+
+// ignore_for_file: type=lint
+
+/// Callers can lookup localized strings with an instance of AppStrings
+/// returned by `AppStrings.of(context)`.
+///
+/// Applications need to include `AppStrings.delegate()` in their app's
+/// `localizationDelegates` list, and the locales they support in the app's
+/// `supportedLocales` list. For example:
+///
+/// ```dart
+/// import 'generated/app_strings.dart';
+///
+/// return MaterialApp(
+///   localizationsDelegates: AppStrings.localizationsDelegates,
+///   supportedLocales: AppStrings.supportedLocales,
+///   home: MyApplicationHome(),
+/// );
+/// ```
+///
+/// ## Update pubspec.yaml
+///
+/// Please make sure to update your pubspec.yaml to include the following
+/// packages:
+///
+/// ```yaml
+/// dependencies:
+///   # Internationalization support.
+///   flutter_localizations:
+///     sdk: flutter
+///   intl: any # Use the pinned version from flutter_localizations
+///
+///   # Rest of dependencies
+/// ```
+///
+/// ## iOS Applications
+///
+/// iOS applications define key application metadata, including supported
+/// locales, in an Info.plist file that is built into the application bundle.
+/// To configure the locales supported by your app, you’ll need to edit this
+/// file.
+///
+/// First, open your project’s ios/Runner.xcworkspace Xcode workspace file.
+/// Then, in the Project Navigator, open the Info.plist file under the Runner
+/// project’s Runner folder.
+///
+/// Next, select the Information Property List item, select Add Item from the
+/// Editor menu, then select Localizations from the pop-up menu.
+///
+/// Select and expand the newly-created Localizations item then, for each
+/// locale your application supports, add a new item and select the locale
+/// you wish to add from the pop-up menu in the Value field. This list should
+/// be consistent with the languages listed in the AppStrings.supportedLocales
+/// property.
+abstract class AppStrings {
+  AppStrings(String locale)
+    : localeName = intl.Intl.canonicalizedLocale(locale.toString());
+
+  final String localeName;
+
+  static AppStrings? of(BuildContext context) {
+    return Localizations.of<AppStrings>(context, AppStrings);
+  }
+
+  static const LocalizationsDelegate<AppStrings> delegate =
+      _AppStringsDelegate();
+
+  /// A list of this localizations delegate along with the default localizations
+  /// delegates.
+  ///
+  /// Returns a list of localizations delegates containing this delegate along with
+  /// GlobalMaterialLocalizations.delegate, GlobalCupertinoLocalizations.delegate,
+  /// and GlobalWidgetsLocalizations.delegate.
+  ///
+  /// Additional delegates can be added by appending to this list in
+  /// MaterialApp. This list does not have to be used at all if a custom list
+  /// of delegates is preferred or required.
+  static const List<LocalizationsDelegate<dynamic>> localizationsDelegates =
+      <LocalizationsDelegate<dynamic>>[
+        delegate,
+        GlobalMaterialLocalizations.delegate,
+        GlobalCupertinoLocalizations.delegate,
+        GlobalWidgetsLocalizations.delegate,
+      ];
+
+  /// A list of this localizations delegate's supported locales.
+  static const List<Locale> supportedLocales = <Locale>[
+    Locale('en'),
+    Locale('sw'),
+  ];
+
+  /// No description provided for @appTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'LifePilot Finance'**
+  String get appTitle;
+
+  /// The product tagline, shown on the welcome screen.
+  ///
+  /// In en, this message translates to:
+  /// **'Your money, made simple'**
+  String get appTagline;
+
+  /// No description provided for @actionSave.
+  ///
+  /// In en, this message translates to:
+  /// **'Save'**
+  String get actionSave;
+
+  /// No description provided for @actionCancel.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel'**
+  String get actionCancel;
+
+  /// No description provided for @actionDone.
+  ///
+  /// In en, this message translates to:
+  /// **'Done'**
+  String get actionDone;
+
+  /// No description provided for @actionRetry.
+  ///
+  /// In en, this message translates to:
+  /// **'Try again'**
+  String get actionRetry;
+
+  /// No description provided for @actionClose.
+  ///
+  /// In en, this message translates to:
+  /// **'Close'**
+  String get actionClose;
+
+  /// No description provided for @actionSaveChanges.
+  ///
+  /// In en, this message translates to:
+  /// **'Save changes'**
+  String get actionSaveChanges;
+
+  /// No description provided for @actionConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm'**
+  String get actionConfirm;
+
+  /// No description provided for @actionGotIt.
+  ///
+  /// In en, this message translates to:
+  /// **'Got it'**
+  String get actionGotIt;
+
+  /// No description provided for @actionDelete.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete'**
+  String get actionDelete;
+
+  /// No description provided for @actionEdit.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit'**
+  String get actionEdit;
+
+  /// No description provided for @actionBack.
+  ///
+  /// In en, this message translates to:
+  /// **'Back'**
+  String get actionBack;
+
+  /// No description provided for @actionContinue.
+  ///
+  /// In en, this message translates to:
+  /// **'Continue'**
+  String get actionContinue;
+
+  /// No description provided for @actionSkip.
+  ///
+  /// In en, this message translates to:
+  /// **'Skip'**
+  String get actionSkip;
+
+  /// No description provided for @actionAdd.
+  ///
+  /// In en, this message translates to:
+  /// **'Add'**
+  String get actionAdd;
+
+  /// No description provided for @actionRefresh.
+  ///
+  /// In en, this message translates to:
+  /// **'Refresh'**
+  String get actionRefresh;
+
+  /// No description provided for @actionSeeAll.
+  ///
+  /// In en, this message translates to:
+  /// **'See all'**
+  String get actionSeeAll;
+
+  /// No description provided for @actionClear.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear'**
+  String get actionClear;
+
+  /// Announced to a screen reader while something is loading.
+  ///
+  /// In en, this message translates to:
+  /// **'Loading'**
+  String get stateLoading;
+
+  /// Heading above a failure the user can retry.
+  ///
+  /// In en, this message translates to:
+  /// **'Something went wrong'**
+  String get stateErrorTitle;
+
+  /// Screen-reader hint on a button that is mid-action.
+  ///
+  /// In en, this message translates to:
+  /// **'Working'**
+  String get stateWorking;
+
+  /// Button that swaps a chart for the numbers behind it.
+  ///
+  /// In en, this message translates to:
+  /// **'Table'**
+  String get chartShowTable;
+
+  /// Button that swaps the table back for the chart.
+  ///
+  /// In en, this message translates to:
+  /// **'Chart'**
+  String get chartShowChart;
+
+  /// No description provided for @chartShowTableHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Show values as a table'**
+  String get chartShowTableHint;
+
+  /// No description provided for @chartShowChartHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Show chart instead of table'**
+  String get chartShowChartHint;
+
+  /// No description provided for @searchHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Search'**
+  String get searchHint;
+
+  /// No description provided for @searchClear.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear search'**
+  String get searchClear;
+
+  /// No description provided for @datePickHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Select a date'**
+  String get datePickHint;
+
+  /// No description provided for @currencyLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Currency'**
+  String get currencyLabel;
+
+  /// No description provided for @currencyNameTZS.
+  ///
+  /// In en, this message translates to:
+  /// **'Tanzanian Shilling'**
+  String get currencyNameTZS;
+
+  /// No description provided for @currencyNameKES.
+  ///
+  /// In en, this message translates to:
+  /// **'Kenyan Shilling'**
+  String get currencyNameKES;
+
+  /// No description provided for @currencyNameUSD.
+  ///
+  /// In en, this message translates to:
+  /// **'US Dollar'**
+  String get currencyNameUSD;
+
+  /// No description provided for @currencyNameEUR.
+  ///
+  /// In en, this message translates to:
+  /// **'Euro'**
+  String get currencyNameEUR;
+
+  /// No description provided for @currencyNameGBP.
+  ///
+  /// In en, this message translates to:
+  /// **'British Pound'**
+  String get currencyNameGBP;
+
+  /// A budget with room left in it.
+  ///
+  /// In en, this message translates to:
+  /// **'On track'**
+  String get budgetStatusOnTrack;
+
+  /// A budget most of the way used.
+  ///
+  /// In en, this message translates to:
+  /// **'Close to limit'**
+  String get budgetStatusCloseToLimit;
+
+  /// A budget that has been exceeded.
+  ///
+  /// In en, this message translates to:
+  /// **'Over budget'**
+  String get budgetStatusOverBudget;
+
+  /// No description provided for @navHome.
+  ///
+  /// In en, this message translates to:
+  /// **'Home'**
+  String get navHome;
+
+  /// No description provided for @navActivity.
+  ///
+  /// In en, this message translates to:
+  /// **'Activity'**
+  String get navActivity;
+
+  /// No description provided for @navBudgets.
+  ///
+  /// In en, this message translates to:
+  /// **'Budgets'**
+  String get navBudgets;
+
+  /// No description provided for @navGoals.
+  ///
+  /// In en, this message translates to:
+  /// **'Goals'**
+  String get navGoals;
+
+  /// No description provided for @navAssistant.
+  ///
+  /// In en, this message translates to:
+  /// **'Assistant'**
+  String get navAssistant;
+
+  /// Screen-reader description of a budget card. The figures are already formatted by the money layer.
+  ///
+  /// In en, this message translates to:
+  /// **'{category} budget. {spent} spent of {limit}. {percent} percent used. {status}.'**
+  String a11yBudgetCard(
+    String category,
+    String spent,
+    String limit,
+    int percent,
+    String status,
+  );
+
+  /// Tail of a screen-reader description when a budget still has room.
+  ///
+  /// In en, this message translates to:
+  /// **'{amount} remaining.'**
+  String a11yAmountRemaining(String amount);
+
+  /// Tail of a screen-reader description when a budget has been exceeded.
+  ///
+  /// In en, this message translates to:
+  /// **'{amount} over.'**
+  String a11yAmountOver(String amount);
+
+  /// Group heading or row label for a date that is today.
+  ///
+  /// In en, this message translates to:
+  /// **'Today'**
+  String get dateToday;
+
+  /// No description provided for @dateYesterday.
+  ///
+  /// In en, this message translates to:
+  /// **'Yesterday'**
+  String get dateYesterday;
+
+  /// Filter chip when no date range has been chosen.
+  ///
+  /// In en, this message translates to:
+  /// **'Any date'**
+  String get dateAny;
+
+  /// Filter chip with an open end.
+  ///
+  /// In en, this message translates to:
+  /// **'From {date}'**
+  String dateFrom(String date);
+
+  /// Filter chip with an open start.
+  ///
+  /// In en, this message translates to:
+  /// **'Until {date}'**
+  String dateUntil(String date);
+
+  /// No description provided for @greetingMorning.
+  ///
+  /// In en, this message translates to:
+  /// **'Good morning'**
+  String get greetingMorning;
+
+  /// No description provided for @greetingAfternoon.
+  ///
+  /// In en, this message translates to:
+  /// **'Good afternoon'**
+  String get greetingAfternoon;
+
+  /// No description provided for @greetingEvening.
+  ///
+  /// In en, this message translates to:
+  /// **'Good evening'**
+  String get greetingEvening;
+
+  /// Stands in for a first name when the profile has none. English 'Good morning, there'; Kiswahili uses 'rafiki' (friend), which reads naturally where a bare pronoun would not.
+  ///
+  /// In en, this message translates to:
+  /// **'there'**
+  String get greetingNameFallback;
+
+  /// The dashboard greeting. A wave emoji is appended by the widget.
+  ///
+  /// In en, this message translates to:
+  /// **'{greeting}, {name}'**
+  String greetingLine(String greeting, String name);
+
+  /// No description provided for @dashboardSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Here\'s your financial overview.'**
+  String get dashboardSubtitle;
+
+  /// No description provided for @periodThisMonth.
+  ///
+  /// In en, this message translates to:
+  /// **'This month'**
+  String get periodThisMonth;
+
+  /// No description provided for @periodThisYear.
+  ///
+  /// In en, this message translates to:
+  /// **'This year'**
+  String get periodThisYear;
+
+  /// No description provided for @periodCustom.
+  ///
+  /// In en, this message translates to:
+  /// **'Custom'**
+  String get periodCustom;
+
+  /// No description provided for @periodCustomRange.
+  ///
+  /// In en, this message translates to:
+  /// **'Custom range'**
+  String get periodCustomRange;
+
+  /// No description provided for @navReports.
+  ///
+  /// In en, this message translates to:
+  /// **'Reports'**
+  String get navReports;
+
+  /// No description provided for @navNotifications.
+  ///
+  /// In en, this message translates to:
+  /// **'Notifications'**
+  String get navNotifications;
+
+  /// Tooltip on the bell when something is waiting.
+  ///
+  /// In en, this message translates to:
+  /// **'Notifications, {count} unread'**
+  String navNotificationsUnread(int count);
+
+  /// No description provided for @navProfileAndSettings.
+  ///
+  /// In en, this message translates to:
+  /// **'Profile and settings'**
+  String get navProfileAndSettings;
+
+  /// No description provided for @dashNetThisMonth.
+  ///
+  /// In en, this message translates to:
+  /// **'Net this month'**
+  String get dashNetThisMonth;
+
+  /// No description provided for @dashNetThisYear.
+  ///
+  /// In en, this message translates to:
+  /// **'Net this year'**
+  String get dashNetThisYear;
+
+  /// No description provided for @dashNetThisPeriod.
+  ///
+  /// In en, this message translates to:
+  /// **'Net this period'**
+  String get dashNetThisPeriod;
+
+  /// Keeps the headline honest: the app knows what was recorded, not what is in a bank account.
+  ///
+  /// In en, this message translates to:
+  /// **'Income minus expenses · not an account balance'**
+  String get dashNetCaption;
+
+  /// No description provided for @dashMoneyIn.
+  ///
+  /// In en, this message translates to:
+  /// **'Money in'**
+  String get dashMoneyIn;
+
+  /// No description provided for @dashMoneyOut.
+  ///
+  /// In en, this message translates to:
+  /// **'Money out'**
+  String get dashMoneyOut;
+
+  /// Screen-reader label for the period chips.
+  ///
+  /// In en, this message translates to:
+  /// **'Summary period'**
+  String get dashSummaryPeriod;
+
+  /// Title of the date-range picker.
+  ///
+  /// In en, this message translates to:
+  /// **'Select a period'**
+  String get dashPickPeriod;
+
+  /// No description provided for @dashAddExpense.
+  ///
+  /// In en, this message translates to:
+  /// **'Add expense'**
+  String get dashAddExpense;
+
+  /// No description provided for @dashAddIncome.
+  ///
+  /// In en, this message translates to:
+  /// **'Add income'**
+  String get dashAddIncome;
+
+  /// No description provided for @dashByVoice.
+  ///
+  /// In en, this message translates to:
+  /// **'By voice'**
+  String get dashByVoice;
+
+  /// No description provided for @dashEmptyTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Your money journey starts here.'**
+  String get dashEmptyTitle;
+
+  /// No description provided for @dashEmptyBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Record your first income or expense to see your financial overview.'**
+  String get dashEmptyBody;
+
+  /// No description provided for @dashEmptyPrimary.
+  ///
+  /// In en, this message translates to:
+  /// **'Add your first expense'**
+  String get dashEmptyPrimary;
+
+  /// No description provided for @dashEmptySecondary.
+  ///
+  /// In en, this message translates to:
+  /// **'Add income instead'**
+  String get dashEmptySecondary;
+
+  /// No description provided for @dashRecentTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Recent activity'**
+  String get dashRecentTitle;
+
+  /// No description provided for @dashViewAll.
+  ///
+  /// In en, this message translates to:
+  /// **'View all'**
+  String get dashViewAll;
+
+  /// No description provided for @dashNothingRecorded.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing recorded yet.'**
+  String get dashNothingRecorded;
+
+  /// No description provided for @dashTrendTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Income and spending'**
+  String get dashTrendTitle;
+
+  /// No description provided for @dashSeriesIncome.
+  ///
+  /// In en, this message translates to:
+  /// **'Income'**
+  String get dashSeriesIncome;
+
+  /// No description provided for @dashSeriesSpending.
+  ///
+  /// In en, this message translates to:
+  /// **'Spending'**
+  String get dashSeriesSpending;
+
+  /// Screen-reader description of the trend chart. The amounts arrive already formatted.
+  ///
+  /// In en, this message translates to:
+  /// **'Income and spending for {period}. Income {income}, spending {spending}.'**
+  String dashTrendSemantics(String period, String income, String spending);
+
+  /// Column heading in the table behind the trend chart.
+  ///
+  /// In en, this message translates to:
+  /// **'Period'**
+  String get dashTablePeriod;
+
+  /// Column heading for income in the table behind a chart. The Kiswahili is the full word: 'Ndani' means inside, which is not what a money column says.
+  ///
+  /// In en, this message translates to:
+  /// **'In'**
+  String get dashTableIn;
+
+  /// Column heading for spending in the table behind a chart.
+  ///
+  /// In en, this message translates to:
+  /// **'Out'**
+  String get dashTableOut;
+
+  /// No description provided for @dashBudgetTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Budget'**
+  String get dashBudgetTitle;
+
+  /// No description provided for @dashNoBudgetTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'No budget set'**
+  String get dashNoBudgetTitle;
+
+  /// No description provided for @dashNoBudgetBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Set a monthly limit and this card will show how much of it is left.'**
+  String get dashNoBudgetBody;
+
+  /// No description provided for @dashMonthlyBudget.
+  ///
+  /// In en, this message translates to:
+  /// **'Monthly budget'**
+  String get dashMonthlyBudget;
+
+  /// Caption under a spent figure, naming the limit it counts against.
+  ///
+  /// In en, this message translates to:
+  /// **'of {amount}'**
+  String dashOfAmount(String amount);
+
+  /// No description provided for @dashAmountOver.
+  ///
+  /// In en, this message translates to:
+  /// **'{amount} over'**
+  String dashAmountOver(String amount);
+
+  /// No description provided for @dashAmountLeft.
+  ///
+  /// In en, this message translates to:
+  /// **'{amount} left'**
+  String dashAmountLeft(String amount);
+
+  /// How many category budgets roll into the dashboard figure.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Across 1 category} other{Across {count} categories}}'**
+  String dashAcrossCategories(int count);
+
+  /// No description provided for @a11ySpentOf.
+  ///
+  /// In en, this message translates to:
+  /// **'{spent} spent of {limit}'**
+  String a11ySpentOf(String spent, String limit);
+
+  /// No description provided for @dashSavingsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Savings goals'**
+  String get dashSavingsTitle;
+
+  /// No description provided for @dashNoGoalsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'No goals yet'**
+  String get dashNoGoalsTitle;
+
+  /// No description provided for @dashNoGoalsBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Name something you are saving for and track it here.'**
+  String get dashNoGoalsBody;
+
+  /// No description provided for @dashSetAside.
+  ///
+  /// In en, this message translates to:
+  /// **'Set aside'**
+  String get dashSetAside;
+
+  /// No description provided for @dashGoalCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 goal} other{{count} goals}}'**
+  String dashGoalCount(int count);
+
+  /// No description provided for @dashOfTarget.
+  ///
+  /// In en, this message translates to:
+  /// **'of {amount} target'**
+  String dashOfTarget(String amount);
+
+  /// No description provided for @a11yGoalProgress.
+  ///
+  /// In en, this message translates to:
+  /// **'{name}: {saved} saved of {target}'**
+  String a11yGoalProgress(String name, String saved, String target);
+
+  /// No description provided for @dashSavedOf.
+  ///
+  /// In en, this message translates to:
+  /// **'{saved} of {target}'**
+  String dashSavedOf(String saved, String target);
+
+  /// No description provided for @goalTimingDatePassed.
+  ///
+  /// In en, this message translates to:
+  /// **'Date passed'**
+  String get goalTimingDatePassed;
+
+  /// No description provided for @goalTimingTomorrow.
+  ///
+  /// In en, this message translates to:
+  /// **'Tomorrow'**
+  String get goalTimingTomorrow;
+
+  /// No description provided for @goalTimingDays.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 day to go} other{{count} days to go}}'**
+  String goalTimingDays(int count);
+
+  /// No description provided for @goalTimingAboutAMonth.
+  ///
+  /// In en, this message translates to:
+  /// **'About a month to go'**
+  String get goalTimingAboutAMonth;
+
+  /// No description provided for @goalTimingMonths.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} months to go'**
+  String goalTimingMonths(int count);
+
+  /// No description provided for @goalTimingAboutAYear.
+  ///
+  /// In en, this message translates to:
+  /// **'About a year to go'**
+  String get goalTimingAboutAYear;
+
+  /// No description provided for @goalTimingYears.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} years to go'**
+  String goalTimingYears(int count);
+
+  /// Month and year of a goal's target date, already formatted.
+  ///
+  /// In en, this message translates to:
+  /// **'Target: {month}'**
+  String goalTimingTarget(String month);
+
+  /// The month a goal was created, already formatted.
+  ///
+  /// In en, this message translates to:
+  /// **'Started in {month}'**
+  String goalTimingStarted(String month);
+
+  /// Spending category. Everyday words, not accounting ones.
+  ///
+  /// In en, this message translates to:
+  /// **'Food'**
+  String get categoryFood;
+
+  /// No description provided for @categoryTransport.
+  ///
+  /// In en, this message translates to:
+  /// **'Transport'**
+  String get categoryTransport;
+
+  /// No description provided for @categoryShopping.
+  ///
+  /// In en, this message translates to:
+  /// **'Shopping'**
+  String get categoryShopping;
+
+  /// No description provided for @categoryHousing.
+  ///
+  /// In en, this message translates to:
+  /// **'Housing'**
+  String get categoryHousing;
+
+  /// No description provided for @categoryBills.
+  ///
+  /// In en, this message translates to:
+  /// **'Bills'**
+  String get categoryBills;
+
+  /// No description provided for @categoryHealth.
+  ///
+  /// In en, this message translates to:
+  /// **'Health'**
+  String get categoryHealth;
+
+  /// No description provided for @categoryEducation.
+  ///
+  /// In en, this message translates to:
+  /// **'Education'**
+  String get categoryEducation;
+
+  /// No description provided for @categoryEntertainment.
+  ///
+  /// In en, this message translates to:
+  /// **'Entertainment'**
+  String get categoryEntertainment;
+
+  /// No description provided for @categorySalary.
+  ///
+  /// In en, this message translates to:
+  /// **'Salary'**
+  String get categorySalary;
+
+  /// No description provided for @categoryBusiness.
+  ///
+  /// In en, this message translates to:
+  /// **'Business'**
+  String get categoryBusiness;
+
+  /// No description provided for @categoryFreelance.
+  ///
+  /// In en, this message translates to:
+  /// **'Freelance'**
+  String get categoryFreelance;
+
+  /// No description provided for @categoryInvestment.
+  ///
+  /// In en, this message translates to:
+  /// **'Investment'**
+  String get categoryInvestment;
+
+  /// No description provided for @categoryGift.
+  ///
+  /// In en, this message translates to:
+  /// **'Gift'**
+  String get categoryGift;
+
+  /// No description provided for @categorySavings.
+  ///
+  /// In en, this message translates to:
+  /// **'Savings'**
+  String get categorySavings;
+
+  /// Catches what the short category list does not cover.
+  ///
+  /// In en, this message translates to:
+  /// **'Other'**
+  String get categoryOther;
+
+  /// No description provided for @typeIncome.
+  ///
+  /// In en, this message translates to:
+  /// **'Income'**
+  String get typeIncome;
+
+  /// No description provided for @typeExpense.
+  ///
+  /// In en, this message translates to:
+  /// **'Expense'**
+  String get typeExpense;
+
+  /// No description provided for @txnTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Transactions'**
+  String get txnTitle;
+
+  /// No description provided for @txnOne.
+  ///
+  /// In en, this message translates to:
+  /// **'Transaction'**
+  String get txnOne;
+
+  /// No description provided for @txnFilter.
+  ///
+  /// In en, this message translates to:
+  /// **'Filter'**
+  String get txnFilter;
+
+  /// No description provided for @txnFilterActive.
+  ///
+  /// In en, this message translates to:
+  /// **'Filter ({count} active)'**
+  String txnFilterActive(int count);
+
+  /// No description provided for @txnAdd.
+  ///
+  /// In en, this message translates to:
+  /// **'Add transaction'**
+  String get txnAdd;
+
+  /// No description provided for @txnSearchHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Search description or category'**
+  String get txnSearchHint;
+
+  /// No description provided for @txnIncomes.
+  ///
+  /// In en, this message translates to:
+  /// **'Income'**
+  String get txnIncomes;
+
+  /// No description provided for @txnExpenses.
+  ///
+  /// In en, this message translates to:
+  /// **'Expenses'**
+  String get txnExpenses;
+
+  /// No description provided for @txnEmptyTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'No transactions yet'**
+  String get txnEmptyTitle;
+
+  /// No description provided for @txnEmptyBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Record what you spend and earn, and your history builds from here.'**
+  String get txnEmptyBody;
+
+  /// No description provided for @txnEmptyAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Add your first one'**
+  String get txnEmptyAction;
+
+  /// No description provided for @txnNoMatchTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing matches'**
+  String get txnNoMatchTitle;
+
+  /// No description provided for @txnNoMatchBody.
+  ///
+  /// In en, this message translates to:
+  /// **'No transactions match what you are looking for. Try different words, or widen the filters.'**
+  String get txnNoMatchBody;
+
+  /// No description provided for @txnClearSearch.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear search'**
+  String get txnClearSearch;
+
+  /// No description provided for @txnClearFilters.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear filters'**
+  String get txnClearFilters;
+
+  /// Shown when the list holds more than one currency. Rule: never convert silently.
+  ///
+  /// In en, this message translates to:
+  /// **'Totals cover {currency}. Also here: {others} — currencies are never added together.'**
+  String txnMixedCurrencies(String currency, String others);
+
+  /// No description provided for @txnDemoNotice.
+  ///
+  /// In en, this message translates to:
+  /// **'Demo data: these records are invented and are kept on this phone. Nothing here is your money.'**
+  String get txnDemoNotice;
+
+  /// No description provided for @txnCategory.
+  ///
+  /// In en, this message translates to:
+  /// **'Category'**
+  String get txnCategory;
+
+  /// No description provided for @txnDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Description'**
+  String get txnDescription;
+
+  /// No description provided for @txnDate.
+  ///
+  /// In en, this message translates to:
+  /// **'Date'**
+  String get txnDate;
+
+  /// No description provided for @txnReference.
+  ///
+  /// In en, this message translates to:
+  /// **'Reference'**
+  String get txnReference;
+
+  /// No description provided for @txnNone.
+  ///
+  /// In en, this message translates to:
+  /// **'None'**
+  String get txnNone;
+
+  /// No description provided for @txnDeleteTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete this transaction?'**
+  String get txnDeleteTitle;
+
+  /// No description provided for @txnDeleteBody.
+  ///
+  /// In en, this message translates to:
+  /// **'This transaction will be removed from your transaction history. This cannot be undone.'**
+  String get txnDeleteBody;
+
+  /// No description provided for @txnDeleted.
+  ///
+  /// In en, this message translates to:
+  /// **'Transaction deleted'**
+  String get txnDeleted;
+
+  /// No description provided for @txnSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Transaction saved'**
+  String get txnSaved;
+
+  /// No description provided for @txnUpdated.
+  ///
+  /// In en, this message translates to:
+  /// **'Transaction updated'**
+  String get txnUpdated;
+
+  /// No description provided for @txnFilterSheetTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Filter transactions'**
+  String get txnFilterSheetTitle;
+
+  /// No description provided for @txnFilterType.
+  ///
+  /// In en, this message translates to:
+  /// **'Type'**
+  String get txnFilterType;
+
+  /// No description provided for @txnFilterAll.
+  ///
+  /// In en, this message translates to:
+  /// **'All'**
+  String get txnFilterAll;
+
+  /// No description provided for @txnFilterCategories.
+  ///
+  /// In en, this message translates to:
+  /// **'Categories'**
+  String get txnFilterCategories;
+
+  /// No description provided for @txnFilterDateRange.
+  ///
+  /// In en, this message translates to:
+  /// **'Date range'**
+  String get txnFilterDateRange;
+
+  /// No description provided for @txnFilterClearAll.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear all filters'**
+  String get txnFilterClearAll;
+
+  /// No description provided for @txnFilterNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Filters change the list and the totals above it.'**
+  String get txnFilterNote;
+
+  /// No description provided for @txnFilterByDate.
+  ///
+  /// In en, this message translates to:
+  /// **'Filter by date'**
+  String get txnFilterByDate;
+
+  /// No description provided for @txnStripOut.
+  ///
+  /// In en, this message translates to:
+  /// **'Out'**
+  String get txnStripOut;
+
+  /// No description provided for @txnStripNet.
+  ///
+  /// In en, this message translates to:
+  /// **'Net'**
+  String get txnStripNet;
+
+  /// No description provided for @txnStripCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 transaction} other{{count} transactions}}'**
+  String txnStripCount(int count);
+
+  /// No description provided for @txnEditTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit transaction'**
+  String get txnEditTitle;
+
+  /// No description provided for @txnNewTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'New transaction'**
+  String get txnNewTitle;
+
+  /// No description provided for @txnOpening.
+  ///
+  /// In en, this message translates to:
+  /// **'Opening transaction'**
+  String get txnOpening;
+
+  /// No description provided for @txnGoneTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'That transaction is gone'**
+  String get txnGoneTitle;
+
+  /// No description provided for @txnGoneBody.
+  ///
+  /// In en, this message translates to:
+  /// **'It may have been deleted. Go back to see your current list.'**
+  String get txnGoneBody;
+
+  /// No description provided for @txnGoneAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Back to transactions'**
+  String get txnGoneAction;
+
+  /// No description provided for @txnAmount.
+  ///
+  /// In en, this message translates to:
+  /// **'Amount'**
+  String get txnAmount;
+
+  /// No description provided for @txnAmountHelperIn.
+  ///
+  /// In en, this message translates to:
+  /// **'How much came in'**
+  String get txnAmountHelperIn;
+
+  /// No description provided for @txnAmountHelperOut.
+  ///
+  /// In en, this message translates to:
+  /// **'How much went out'**
+  String get txnAmountHelperOut;
+
+  /// No description provided for @txnDescriptionHintIn.
+  ///
+  /// In en, this message translates to:
+  /// **'Salary, sale, gift'**
+  String get txnDescriptionHintIn;
+
+  /// No description provided for @txnDescriptionHintOut.
+  ///
+  /// In en, this message translates to:
+  /// **'Lunch, bus fare, airtime'**
+  String get txnDescriptionHintOut;
+
+  /// No description provided for @txnDescriptionHelper.
+  ///
+  /// In en, this message translates to:
+  /// **'Optional. Helps you find it later.'**
+  String get txnDescriptionHelper;
+
+  /// No description provided for @txnSayItInstead.
+  ///
+  /// In en, this message translates to:
+  /// **'Say it instead'**
+  String get txnSayItInstead;
+
+  /// No description provided for @txnDeviceOnlyNotice.
+  ///
+  /// In en, this message translates to:
+  /// **'Saved on this device only. Nothing is sent anywhere in this phase.'**
+  String get txnDeviceOnlyNotice;
+
+  /// No description provided for @txnSaveNew.
+  ///
+  /// In en, this message translates to:
+  /// **'Save transaction'**
+  String get txnSaveNew;
+
+  /// No description provided for @validateAmountRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter an amount'**
+  String get validateAmountRequired;
+
+  /// No description provided for @validateAmountPositive.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter an amount greater than zero'**
+  String get validateAmountPositive;
+
+  /// No description provided for @validateAmountTooLarge.
+  ///
+  /// In en, this message translates to:
+  /// **'That amount looks too large — check the figure'**
+  String get validateAmountTooLarge;
+
+  /// No description provided for @validateCategoryRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a category'**
+  String get validateCategoryRequired;
+
+  /// No description provided for @validateDateRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a date'**
+  String get validateDateRequired;
+
+  /// No description provided for @validateDateNotFuture.
+  ///
+  /// In en, this message translates to:
+  /// **'Pick today or a day in the past'**
+  String get validateDateNotFuture;
+
+  /// No description provided for @validateTooLong.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep it under {max} characters'**
+  String validateTooLong(int max);
+
+  /// No description provided for @txnFiltersApplied.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 filter applied} other{{count} filters applied}}'**
+  String txnFiltersApplied(int count);
+
+  /// Names the transaction being deleted, so the buttons are not the only thing the user can read.
+  ///
+  /// In en, this message translates to:
+  /// **'This transaction will be removed from your transaction history. {summary}'**
+  String txnDeleteBodyNamed(String summary);
+
+  /// No description provided for @budgetsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Budgets'**
+  String get budgetsTitle;
+
+  /// No description provided for @budgetCreate.
+  ///
+  /// In en, this message translates to:
+  /// **'Create budget'**
+  String get budgetCreate;
+
+  /// No description provided for @budgetNewTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'New budget'**
+  String get budgetNewTitle;
+
+  /// No description provided for @budgetEditTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit budget'**
+  String get budgetEditTitle;
+
+  /// No description provided for @budgetOpening.
+  ///
+  /// In en, this message translates to:
+  /// **'Opening budget'**
+  String get budgetOpening;
+
+  /// No description provided for @budgetGoneTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'That budget is gone'**
+  String get budgetGoneTitle;
+
+  /// No description provided for @budgetGoneBody.
+  ///
+  /// In en, this message translates to:
+  /// **'It may have been deleted. Go back to see your current list.'**
+  String get budgetGoneBody;
+
+  /// No description provided for @budgetGoneAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Back to budgets'**
+  String get budgetGoneAction;
+
+  /// No description provided for @budgetByCategory.
+  ///
+  /// In en, this message translates to:
+  /// **'By category'**
+  String get budgetByCategory;
+
+  /// No description provided for @budgetAttentionFirst.
+  ///
+  /// In en, this message translates to:
+  /// **'The ones needing attention first'**
+  String get budgetAttentionFirst;
+
+  /// No description provided for @budgetNoCategoryTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'No category budgets yet'**
+  String get budgetNoCategoryTitle;
+
+  /// No description provided for @budgetNoCategoryBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Set a limit for the things you spend most on, and this list will show how each is going.'**
+  String get budgetNoCategoryBody;
+
+  /// No description provided for @budgetAddCategory.
+  ///
+  /// In en, this message translates to:
+  /// **'Add a category budget'**
+  String get budgetAddCategory;
+
+  /// No description provided for @budgetNoOverallTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'No overall budget'**
+  String get budgetNoOverallTitle;
+
+  /// No description provided for @budgetNoOverallBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Set one limit for the whole month to see at a glance how much is left.'**
+  String get budgetNoOverallBody;
+
+  /// No description provided for @budgetSetMonthly.
+  ///
+  /// In en, this message translates to:
+  /// **'Set a monthly budget'**
+  String get budgetSetMonthly;
+
+  /// No description provided for @budgetEmptyTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Start planning your spending.'**
+  String get budgetEmptyTitle;
+
+  /// No description provided for @budgetEmptyCurrent.
+  ///
+  /// In en, this message translates to:
+  /// **'Create a budget to see how your money is being used.'**
+  String get budgetEmptyCurrent;
+
+  /// No description provided for @budgetEmptyPast.
+  ///
+  /// In en, this message translates to:
+  /// **'No budgets were set for this month. Step forward to this month to plan ahead.'**
+  String get budgetEmptyPast;
+
+  /// No description provided for @budgetAmount.
+  ///
+  /// In en, this message translates to:
+  /// **'Budget amount'**
+  String get budgetAmount;
+
+  /// No description provided for @budgetAmountHelperOverall.
+  ///
+  /// In en, this message translates to:
+  /// **'The most you plan to spend all month'**
+  String get budgetAmountHelperOverall;
+
+  /// No description provided for @budgetAmountHelperCategory.
+  ///
+  /// In en, this message translates to:
+  /// **'The most you plan to spend in this category'**
+  String get budgetAmountHelperCategory;
+
+  /// No description provided for @budgetNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Note'**
+  String get budgetNote;
+
+  /// No description provided for @budgetNoteHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Rent and service charge'**
+  String get budgetNoteHint;
+
+  /// No description provided for @budgetNoteHelper.
+  ///
+  /// In en, this message translates to:
+  /// **'Optional.'**
+  String get budgetNoteHelper;
+
+  /// No description provided for @budgetCreated.
+  ///
+  /// In en, this message translates to:
+  /// **'Budget created'**
+  String get budgetCreated;
+
+  /// No description provided for @budgetUpdated.
+  ///
+  /// In en, this message translates to:
+  /// **'Budget updated'**
+  String get budgetUpdated;
+
+  /// No description provided for @budgetCoversQuestion.
+  ///
+  /// In en, this message translates to:
+  /// **'What does this cover?'**
+  String get budgetCoversQuestion;
+
+  /// No description provided for @budgetWholeMonth.
+  ///
+  /// In en, this message translates to:
+  /// **'Whole month'**
+  String get budgetWholeMonth;
+
+  /// No description provided for @budgetOneCategory.
+  ///
+  /// In en, this message translates to:
+  /// **'One category'**
+  String get budgetOneCategory;
+
+  /// No description provided for @budgetPeriod.
+  ///
+  /// In en, this message translates to:
+  /// **'Period'**
+  String get budgetPeriod;
+
+  /// No description provided for @budgetMonthly.
+  ///
+  /// In en, this message translates to:
+  /// **'Monthly'**
+  String get budgetMonthly;
+
+  /// No description provided for @budgetOverBy.
+  ///
+  /// In en, this message translates to:
+  /// **'Over by'**
+  String get budgetOverBy;
+
+  /// No description provided for @budgetLeftToSpend.
+  ///
+  /// In en, this message translates to:
+  /// **'Left to spend'**
+  String get budgetLeftToSpend;
+
+  /// No description provided for @budgetRemaining.
+  ///
+  /// In en, this message translates to:
+  /// **'Remaining'**
+  String get budgetRemaining;
+
+  /// No description provided for @budgetBudgeted.
+  ///
+  /// In en, this message translates to:
+  /// **'Budgeted'**
+  String get budgetBudgeted;
+
+  /// No description provided for @budgetSpent.
+  ///
+  /// In en, this message translates to:
+  /// **'Spent'**
+  String get budgetSpent;
+
+  /// No description provided for @budgetUsed.
+  ///
+  /// In en, this message translates to:
+  /// **'Used'**
+  String get budgetUsed;
+
+  /// No description provided for @budgetType.
+  ///
+  /// In en, this message translates to:
+  /// **'Type'**
+  String get budgetType;
+
+  /// No description provided for @budgetOverall.
+  ///
+  /// In en, this message translates to:
+  /// **'Overall'**
+  String get budgetOverall;
+
+  /// No description provided for @budgetNoSpendingYet.
+  ///
+  /// In en, this message translates to:
+  /// **'No spending yet'**
+  String get budgetNoSpendingYet;
+
+  /// No description provided for @budgetSeeTransactions.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{See the 1 transaction} other{See the {count} transactions}}'**
+  String budgetSeeTransactions(int count);
+
+  /// No description provided for @budgetDeleteTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete this budget?'**
+  String get budgetDeleteTitle;
+
+  /// No description provided for @budgetDeleteBody.
+  ///
+  /// In en, this message translates to:
+  /// **'The {amount} budget for {name} in {month} will be removed. Your transactions are not affected.'**
+  String budgetDeleteBody(String amount, String name, String month);
+
+  /// No description provided for @budgetDeleted.
+  ///
+  /// In en, this message translates to:
+  /// **'Budget deleted'**
+  String get budgetDeleted;
+
+  /// No description provided for @budgetPreviousMonth.
+  ///
+  /// In en, this message translates to:
+  /// **'Previous month'**
+  String get budgetPreviousMonth;
+
+  /// No description provided for @budgetNextMonth.
+  ///
+  /// In en, this message translates to:
+  /// **'Next month'**
+  String get budgetNextMonth;
+
+  /// No description provided for @budgetKindOverallLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Overall monthly budget'**
+  String get budgetKindOverallLabel;
+
+  /// No description provided for @budgetKindCategoryLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Category budget'**
+  String get budgetKindCategoryLabel;
+
+  /// No description provided for @budgetNameOverall.
+  ///
+  /// In en, this message translates to:
+  /// **'Overall budget'**
+  String get budgetNameOverall;
+
+  /// No description provided for @budgetNameFallback.
+  ///
+  /// In en, this message translates to:
+  /// **'Budget'**
+  String get budgetNameFallback;
+
+  /// No description provided for @budgetStatusApproaching.
+  ///
+  /// In en, this message translates to:
+  /// **'Approaching limit'**
+  String get budgetStatusApproaching;
+
+  /// No description provided for @budgetStatusNearLimit.
+  ///
+  /// In en, this message translates to:
+  /// **'Near limit'**
+  String get budgetStatusNearLimit;
+
+  /// No description provided for @budgetStatusOnTrackWhy.
+  ///
+  /// In en, this message translates to:
+  /// **'Spending is within the plan for this month.'**
+  String get budgetStatusOnTrackWhy;
+
+  /// No description provided for @budgetStatusApproachingWhy.
+  ///
+  /// In en, this message translates to:
+  /// **'Most of this budget is still available, but it is going quickly.'**
+  String get budgetStatusApproachingWhy;
+
+  /// No description provided for @budgetStatusNearLimitWhy.
+  ///
+  /// In en, this message translates to:
+  /// **'Almost all of this budget is used. What is left will not go far.'**
+  String get budgetStatusNearLimitWhy;
+
+  /// No description provided for @budgetStatusOverWhy.
+  ///
+  /// In en, this message translates to:
+  /// **'Spending has passed the limit set for this month.'**
+  String get budgetStatusOverWhy;
+
+  /// No description provided for @budgetDuplicateOverall.
+  ///
+  /// In en, this message translates to:
+  /// **'This month already has an overall budget. Edit that one instead.'**
+  String get budgetDuplicateOverall;
+
+  /// No description provided for @budgetDuplicateCategory.
+  ///
+  /// In en, this message translates to:
+  /// **'{category} already has a budget this month. Edit that one instead.'**
+  String budgetDuplicateCategory(String category);
+
+  /// Screen-reader label for one category budget row.
+  ///
+  /// In en, this message translates to:
+  /// **'{name}, {spent} of {limit}, {status}'**
+  String a11yBudgetRow(String name, String spent, String limit, String status);
+
+  /// Lowercase subtitle under the month stepper when it is the current month.
+  ///
+  /// In en, this message translates to:
+  /// **'this month'**
+  String get budgetThisMonth;
+
+  /// No description provided for @budgetUnbudgeted.
+  ///
+  /// In en, this message translates to:
+  /// **'{amount} went on things with no budget set.'**
+  String budgetUnbudgeted(String amount);
+
+  /// No description provided for @voiceTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Say it'**
+  String get voiceTitle;
+
+  /// No description provided for @voicePrompt.
+  ///
+  /// In en, this message translates to:
+  /// **'What did you spend or earn?'**
+  String get voicePrompt;
+
+  /// No description provided for @voiceTapToStart.
+  ///
+  /// In en, this message translates to:
+  /// **'Tap to start'**
+  String get voiceTapToStart;
+
+  /// No description provided for @voiceTapToStop.
+  ///
+  /// In en, this message translates to:
+  /// **'Tap to stop when you are done'**
+  String get voiceTapToStop;
+
+  /// No description provided for @voiceEnterManually.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter transaction manually'**
+  String get voiceEnterManually;
+
+  /// Screen-reader label while the microphone is open. The elapsed time is already formatted.
+  ///
+  /// In en, this message translates to:
+  /// **'Recording, {elapsed}'**
+  String voiceRecordingLabel(String elapsed);
+
+  /// No description provided for @voiceStopAndContinue.
+  ///
+  /// In en, this message translates to:
+  /// **'Stop and continue'**
+  String get voiceStopAndContinue;
+
+  /// No description provided for @voicePreparingMic.
+  ///
+  /// In en, this message translates to:
+  /// **'Getting the microphone ready…'**
+  String get voicePreparingMic;
+
+  /// No description provided for @voiceStartRecording.
+  ///
+  /// In en, this message translates to:
+  /// **'Start recording'**
+  String get voiceStartRecording;
+
+  /// No description provided for @voiceStopRecording.
+  ///
+  /// In en, this message translates to:
+  /// **'Stop recording'**
+  String get voiceStopRecording;
+
+  /// No description provided for @voiceNeedsMicTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'LifePilot needs the microphone'**
+  String get voiceNeedsMicTitle;
+
+  /// No description provided for @voiceNeedsMicBody.
+  ///
+  /// In en, this message translates to:
+  /// **'To record a transaction by speaking, the app needs permission to use the microphone. Nothing is recorded until you tap the button, and the audio is not kept.'**
+  String get voiceNeedsMicBody;
+
+  /// No description provided for @voiceMicBlockedTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Microphone access is turned off'**
+  String get voiceMicBlockedTitle;
+
+  /// No description provided for @voiceMicBlockedBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Android is set to refuse this app the microphone. You can turn it back on in Settings — or just type the transaction instead.'**
+  String get voiceMicBlockedBody;
+
+  /// No description provided for @voiceNoRecogniserTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'This phone cannot do speech'**
+  String get voiceNoRecogniserTitle;
+
+  /// No description provided for @voiceNoRecogniserBody.
+  ///
+  /// In en, this message translates to:
+  /// **'There is no speech recogniser installed, so LifePilot cannot listen on this device. Typing a transaction works exactly the same way.'**
+  String get voiceNoRecogniserBody;
+
+  /// No description provided for @voiceLanguageMissingTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'That language is not installed'**
+  String get voiceLanguageMissingTitle;
+
+  /// No description provided for @voiceLanguageMissingNone.
+  ///
+  /// In en, this message translates to:
+  /// **'This phone has no speech language LifePilot can use. You can type the transaction instead.'**
+  String get voiceLanguageMissingNone;
+
+  /// No description provided for @voiceLanguageMissingSome.
+  ///
+  /// In en, this message translates to:
+  /// **'This phone cannot hear {wanted}. It can hear {available} — or you can type the transaction instead.'**
+  String voiceLanguageMissingSome(String wanted, String available);
+
+  /// No description provided for @voiceUnavailableTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Speech is not available'**
+  String get voiceUnavailableTitle;
+
+  /// No description provided for @voiceUnavailableBody.
+  ///
+  /// In en, this message translates to:
+  /// **'You can type the transaction instead.'**
+  String get voiceUnavailableBody;
+
+  /// No description provided for @voiceAllowMic.
+  ///
+  /// In en, this message translates to:
+  /// **'Allow microphone'**
+  String get voiceAllowMic;
+
+  /// No description provided for @voiceOpenSettings.
+  ///
+  /// In en, this message translates to:
+  /// **'Open Settings'**
+  String get voiceOpenSettings;
+
+  /// No description provided for @voiceSpeakInstead.
+  ///
+  /// In en, this message translates to:
+  /// **'Speak {language} instead'**
+  String voiceSpeakInstead(String language);
+
+  /// No description provided for @voiceUnderstanding.
+  ///
+  /// In en, this message translates to:
+  /// **'Understanding your transaction…'**
+  String get voiceUnderstanding;
+
+  /// No description provided for @voiceWhatYouSaid.
+  ///
+  /// In en, this message translates to:
+  /// **'What you said'**
+  String get voiceWhatYouSaid;
+
+  /// No description provided for @voiceEditHelper.
+  ///
+  /// In en, this message translates to:
+  /// **'Fix a word we got wrong and we will read it again.'**
+  String get voiceEditHelper;
+
+  /// No description provided for @voiceDiscard.
+  ///
+  /// In en, this message translates to:
+  /// **'Discard'**
+  String get voiceDiscard;
+
+  /// No description provided for @voiceUseThis.
+  ///
+  /// In en, this message translates to:
+  /// **'Use this'**
+  String get voiceUseThis;
+
+  /// No description provided for @voiceEditText.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit text'**
+  String get voiceEditText;
+
+  /// No description provided for @voiceNothingSavedYet.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing is saved yet. The next screen shows what we understood, for you to check.'**
+  String get voiceNothingSavedYet;
+
+  /// No description provided for @voiceWhatWeHeard.
+  ///
+  /// In en, this message translates to:
+  /// **'What we heard'**
+  String get voiceWhatWeHeard;
+
+  /// No description provided for @voiceYourCorrection.
+  ///
+  /// In en, this message translates to:
+  /// **'Your correction'**
+  String get voiceYourCorrection;
+
+  /// No description provided for @voiceTrySaying.
+  ///
+  /// In en, this message translates to:
+  /// **'Try saying'**
+  String get voiceTrySaying;
+
+  /// No description provided for @voiceNotHeard.
+  ///
+  /// In en, this message translates to:
+  /// **'Not heard'**
+  String get voiceNotHeard;
+
+  /// No description provided for @voiceReviewNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Please review your transaction before saving. These are suggestions from what you said.'**
+  String get voiceReviewNote;
+
+  /// No description provided for @voiceMoney.
+  ///
+  /// In en, this message translates to:
+  /// **'Money'**
+  String get voiceMoney;
+
+  /// No description provided for @voiceMoneyIn.
+  ///
+  /// In en, this message translates to:
+  /// **'In'**
+  String get voiceMoneyIn;
+
+  /// No description provided for @voiceMoneyOut.
+  ///
+  /// In en, this message translates to:
+  /// **'Out'**
+  String get voiceMoneyOut;
+
+  /// No description provided for @voiceBackToTranscript.
+  ///
+  /// In en, this message translates to:
+  /// **'Back to what you said'**
+  String get voiceBackToTranscript;
+
+  /// No description provided for @voiceConfirmAndSave.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm & save'**
+  String get voiceConfirmAndSave;
+
+  /// No description provided for @voiceAddMissing.
+  ///
+  /// In en, this message translates to:
+  /// **'Add the missing details'**
+  String get voiceAddMissing;
+
+  /// No description provided for @voiceEditDetails.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit details'**
+  String get voiceEditDetails;
+
+  /// No description provided for @voiceNotCaughtTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'We did not catch that'**
+  String get voiceNotCaughtTitle;
+
+  /// No description provided for @voiceNotCaughtBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Please try again, or enter the transaction yourself.'**
+  String get voiceNotCaughtBody;
+
+  /// No description provided for @voiceFieldType.
+  ///
+  /// In en, this message translates to:
+  /// **'Money in or out'**
+  String get voiceFieldType;
+
+  /// No description provided for @voiceQuestionType.
+  ///
+  /// In en, this message translates to:
+  /// **'We couldn\'t tell whether that was money in or money out. Please choose.'**
+  String get voiceQuestionType;
+
+  /// No description provided for @voiceQuestionAmount.
+  ///
+  /// In en, this message translates to:
+  /// **'We couldn\'t confidently identify the amount. Please enter it.'**
+  String get voiceQuestionAmount;
+
+  /// No description provided for @voiceQuestionCategory.
+  ///
+  /// In en, this message translates to:
+  /// **'We couldn\'t work out a category for this. Please choose one.'**
+  String get voiceQuestionCategory;
+
+  /// No description provided for @voiceQuestionDate.
+  ///
+  /// In en, this message translates to:
+  /// **'We couldn\'t tell which day you meant. Please check the date.'**
+  String get voiceQuestionDate;
+
+  /// No description provided for @voiceQuestionCurrency.
+  ///
+  /// In en, this message translates to:
+  /// **'Please check which currency you meant.'**
+  String get voiceQuestionCurrency;
+
+  /// No description provided for @voiceQuestionDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Add a note if this needs one.'**
+  String get voiceQuestionDescription;
+
+  /// No description provided for @voiceLangAutomatic.
+  ///
+  /// In en, this message translates to:
+  /// **'Automatic'**
+  String get voiceLangAutomatic;
+
+  /// No description provided for @voiceLangHintAutomatic.
+  ///
+  /// In en, this message translates to:
+  /// **'We will work out which language you used. Mixing the two is fine.'**
+  String get voiceLangHintAutomatic;
+
+  /// No description provided for @voiceLangHintEnglish.
+  ///
+  /// In en, this message translates to:
+  /// **'Say it in English, the way you would to a friend.'**
+  String get voiceLangHintEnglish;
+
+  /// No description provided for @voiceListening.
+  ///
+  /// In en, this message translates to:
+  /// **'Listening…'**
+  String get voiceListening;
+
+  /// No description provided for @reportsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Reports'**
+  String get reportsTitle;
+
+  /// No description provided for @reportAnnualTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Annual report'**
+  String get reportAnnualTitle;
+
+  /// No description provided for @reportCompareYears.
+  ///
+  /// In en, this message translates to:
+  /// **'Compare years'**
+  String get reportCompareYears;
+
+  /// No description provided for @reportStillRunning.
+  ///
+  /// In en, this message translates to:
+  /// **'still running'**
+  String get reportStillRunning;
+
+  /// No description provided for @reportNothingInYear.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing recorded in {year}'**
+  String reportNothingInYear(int year);
+
+  /// No description provided for @reportNothingInYearBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Step back to a year with records, or add transactions for this one.'**
+  String get reportNothingInYearBody;
+
+  /// No description provided for @reportYearInProgress.
+  ///
+  /// In en, this message translates to:
+  /// **'{year} is still running. Averages here are over the months so far, not twelve.'**
+  String reportYearInProgress(int year);
+
+  /// No description provided for @reportPeriodInProgress.
+  ///
+  /// In en, this message translates to:
+  /// **'{period} is still running, so these figures cover it only up to today.'**
+  String reportPeriodInProgress(String period);
+
+  /// No description provided for @reportMonthByMonth.
+  ///
+  /// In en, this message translates to:
+  /// **'Month by month'**
+  String get reportMonthByMonth;
+
+  /// No description provided for @reportYearByMonth.
+  ///
+  /// In en, this message translates to:
+  /// **'{year}, by month'**
+  String reportYearByMonth(int year);
+
+  /// No description provided for @reportTableHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Open the table to see each month, and tap one for its own report.'**
+  String get reportTableHint;
+
+  /// No description provided for @reportWhereItWentInYear.
+  ///
+  /// In en, this message translates to:
+  /// **'Where it went in {year}'**
+  String reportWhereItWentInYear(int year);
+
+  /// No description provided for @reportCompareWithYear.
+  ///
+  /// In en, this message translates to:
+  /// **'Compare with another year'**
+  String get reportCompareWithYear;
+
+  /// No description provided for @reportPeriodPicker.
+  ///
+  /// In en, this message translates to:
+  /// **'Report period'**
+  String get reportPeriodPicker;
+
+  /// No description provided for @reportWhereItWent.
+  ///
+  /// In en, this message translates to:
+  /// **'Where it went'**
+  String get reportWhereItWent;
+
+  /// No description provided for @reportWhereItWentHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Tap a category to see the transactions behind it'**
+  String get reportWhereItWentHint;
+
+  /// No description provided for @reportNothingInPeriod.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing in {period}'**
+  String reportNothingInPeriod(String period);
+
+  /// No description provided for @reportNothingInPeriodBody.
+  ///
+  /// In en, this message translates to:
+  /// **'No transactions were recorded in this period. Step back to an earlier one, or pick a wider window.'**
+  String get reportNothingInPeriodBody;
+
+  /// No description provided for @reportBucketDay.
+  ///
+  /// In en, this message translates to:
+  /// **'the day'**
+  String get reportBucketDay;
+
+  /// No description provided for @reportBucketDayByDay.
+  ///
+  /// In en, this message translates to:
+  /// **'day by day'**
+  String get reportBucketDayByDay;
+
+  /// No description provided for @reportBucketWeekByWeek.
+  ///
+  /// In en, this message translates to:
+  /// **'week by week'**
+  String get reportBucketWeekByWeek;
+
+  /// No description provided for @reportBucketMonthByMonth.
+  ///
+  /// In en, this message translates to:
+  /// **'month by month'**
+  String get reportBucketMonthByMonth;
+
+  /// No description provided for @reportBucketRange.
+  ///
+  /// In en, this message translates to:
+  /// **'across the range'**
+  String get reportBucketRange;
+
+  /// No description provided for @reportKindDay.
+  ///
+  /// In en, this message translates to:
+  /// **'Day'**
+  String get reportKindDay;
+
+  /// No description provided for @reportKindWeek.
+  ///
+  /// In en, this message translates to:
+  /// **'Week'**
+  String get reportKindWeek;
+
+  /// No description provided for @reportKindMonth.
+  ///
+  /// In en, this message translates to:
+  /// **'Month'**
+  String get reportKindMonth;
+
+  /// No description provided for @reportKindYear.
+  ///
+  /// In en, this message translates to:
+  /// **'Year'**
+  String get reportKindYear;
+
+  /// No description provided for @reportNetMovement.
+  ///
+  /// In en, this message translates to:
+  /// **'Net movement'**
+  String get reportNetMovement;
+
+  /// No description provided for @reportPreviousPeriod.
+  ///
+  /// In en, this message translates to:
+  /// **'Previous period'**
+  String get reportPreviousPeriod;
+
+  /// No description provided for @reportNextPeriod.
+  ///
+  /// In en, this message translates to:
+  /// **'Next period'**
+  String get reportNextPeriod;
+
+  /// No description provided for @reportNoSpending.
+  ///
+  /// In en, this message translates to:
+  /// **'No spending in this period.'**
+  String get reportNoSpending;
+
+  /// No description provided for @reportNoTrendForOneDay.
+  ///
+  /// In en, this message translates to:
+  /// **'A single day has no trend to show. Pick a week or longer.'**
+  String get reportNoTrendForOneDay;
+
+  /// No description provided for @reportNothingRecordedHere.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing recorded in this period.'**
+  String get reportNothingRecordedHere;
+
+  /// No description provided for @reportTrendSemantics.
+  ///
+  /// In en, this message translates to:
+  /// **'Income and spending across {buckets}.'**
+  String reportTrendSemantics(String buckets);
+
+  /// No description provided for @a11yCategorySlice.
+  ///
+  /// In en, this message translates to:
+  /// **'{name}, {amount}, {percent} percent of spending, rank {rank}'**
+  String a11yCategorySlice(String name, String amount, int percent, int rank);
+
+  /// No description provided for @reportSliceMeta.
+  ///
+  /// In en, this message translates to:
+  /// **'{percent}% · {count, plural, =1{1 entry} other{{count} entries}}'**
+  String reportSliceMeta(int percent, int count);
+
+  /// No description provided for @metricTransactions.
+  ///
+  /// In en, this message translates to:
+  /// **'Transactions'**
+  String get metricTransactions;
+
+  /// No description provided for @metricInThisPeriod.
+  ///
+  /// In en, this message translates to:
+  /// **'in this period'**
+  String get metricInThisPeriod;
+
+  /// No description provided for @metricAverageMonth.
+  ///
+  /// In en, this message translates to:
+  /// **'Average month'**
+  String get metricAverageMonth;
+
+  /// No description provided for @metricAverageDay.
+  ///
+  /// In en, this message translates to:
+  /// **'Average day'**
+  String get metricAverageDay;
+
+  /// No description provided for @metricSpending.
+  ///
+  /// In en, this message translates to:
+  /// **'spending'**
+  String get metricSpending;
+
+  /// No description provided for @metricIncome.
+  ///
+  /// In en, this message translates to:
+  /// **'income'**
+  String get metricIncome;
+
+  /// No description provided for @metricBiggestCategory.
+  ///
+  /// In en, this message translates to:
+  /// **'Biggest category'**
+  String get metricBiggestCategory;
+
+  /// No description provided for @metricBiggestMonth.
+  ///
+  /// In en, this message translates to:
+  /// **'Biggest month'**
+  String get metricBiggestMonth;
+
+  /// No description provided for @metricShareOfSpending.
+  ///
+  /// In en, this message translates to:
+  /// **'{percent}% of spending'**
+  String metricShareOfSpending(int percent);
+
+  /// No description provided for @compareNotEnoughTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Not enough history yet'**
+  String get compareNotEnoughTitle;
+
+  /// No description provided for @compareNotEnoughBody.
+  ///
+  /// In en, this message translates to:
+  /// **'A comparison needs records in two different years. Come back once you have them.'**
+  String get compareNotEnoughBody;
+
+  /// No description provided for @compareLookingAtHistory.
+  ///
+  /// In en, this message translates to:
+  /// **'Looking at your history'**
+  String get compareLookingAtHistory;
+
+  /// No description provided for @compareEarlier.
+  ///
+  /// In en, this message translates to:
+  /// **'Earlier'**
+  String get compareEarlier;
+
+  /// No description provided for @compareLater.
+  ///
+  /// In en, this message translates to:
+  /// **'Later'**
+  String get compareLater;
+
+  /// No description provided for @compareComparing.
+  ///
+  /// In en, this message translates to:
+  /// **'Comparing'**
+  String get compareComparing;
+
+  /// No description provided for @comparePickTwo.
+  ///
+  /// In en, this message translates to:
+  /// **'Pick two different years to see a comparison.'**
+  String get comparePickTwo;
+
+  /// No description provided for @compareUnequalNote.
+  ///
+  /// In en, this message translates to:
+  /// **'One of these years is incomplete, so the percentages below compare unequal stretches of time. Read them as a direction, not a measurement.'**
+  String get compareUnequalNote;
+
+  /// No description provided for @compareByCategory.
+  ///
+  /// In en, this message translates to:
+  /// **'By category'**
+  String get compareByCategory;
+
+  /// No description provided for @compareNoChange.
+  ///
+  /// In en, this message translates to:
+  /// **'No change'**
+  String get compareNoChange;
+
+  /// No description provided for @compareNew.
+  ///
+  /// In en, this message translates to:
+  /// **'New'**
+  String get compareNew;
+
+  /// No description provided for @compareSame.
+  ///
+  /// In en, this message translates to:
+  /// **'Same'**
+  String get compareSame;
+
+  /// No description provided for @goalsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Goals'**
+  String get goalsTitle;
+
+  /// No description provided for @goalOne.
+  ///
+  /// In en, this message translates to:
+  /// **'Goal'**
+  String get goalOne;
+
+  /// No description provided for @goalCreate.
+  ///
+  /// In en, this message translates to:
+  /// **'Create goal'**
+  String get goalCreate;
+
+  /// No description provided for @goalNewTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'New goal'**
+  String get goalNewTitle;
+
+  /// No description provided for @goalEditTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit goal'**
+  String get goalEditTitle;
+
+  /// No description provided for @goalGoneTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'That goal is gone'**
+  String get goalGoneTitle;
+
+  /// No description provided for @goalGoneBody.
+  ///
+  /// In en, this message translates to:
+  /// **'It may have been deleted. Go back to see your current list.'**
+  String get goalGoneBody;
+
+  /// No description provided for @goalGoneAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Back to goals'**
+  String get goalGoneAction;
+
+  /// No description provided for @goalOpening.
+  ///
+  /// In en, this message translates to:
+  /// **'Opening goal'**
+  String get goalOpening;
+
+  /// No description provided for @goalSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Saved'**
+  String get goalSaved;
+
+  /// No description provided for @goalSavedSoFar.
+  ///
+  /// In en, this message translates to:
+  /// **'Saved so far'**
+  String get goalSavedSoFar;
+
+  /// No description provided for @goalTarget.
+  ///
+  /// In en, this message translates to:
+  /// **'Target'**
+  String get goalTarget;
+
+  /// No description provided for @goalRemaining.
+  ///
+  /// In en, this message translates to:
+  /// **'Remaining'**
+  String get goalRemaining;
+
+  /// No description provided for @goalPutIn.
+  ///
+  /// In en, this message translates to:
+  /// **'Put in'**
+  String get goalPutIn;
+
+  /// No description provided for @goalTakenOut.
+  ///
+  /// In en, this message translates to:
+  /// **'Taken out'**
+  String get goalTakenOut;
+
+  /// No description provided for @goalTargetDate.
+  ///
+  /// In en, this message translates to:
+  /// **'Target date'**
+  String get goalTargetDate;
+
+  /// No description provided for @goalNoDateSet.
+  ///
+  /// In en, this message translates to:
+  /// **'No date set'**
+  String get goalNoDateSet;
+
+  /// No description provided for @goalTimeLeft.
+  ///
+  /// In en, this message translates to:
+  /// **'Time left'**
+  String get goalTimeLeft;
+
+  /// No description provided for @goalStarted.
+  ///
+  /// In en, this message translates to:
+  /// **'Started'**
+  String get goalStarted;
+
+  /// No description provided for @goalNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Note'**
+  String get goalNote;
+
+  /// No description provided for @goalHistory.
+  ///
+  /// In en, this message translates to:
+  /// **'History'**
+  String get goalHistory;
+
+  /// No description provided for @goalNoHistoryTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing recorded yet'**
+  String get goalNoHistoryTitle;
+
+  /// No description provided for @goalNoHistoryBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Add what you put aside and it will appear here, newest first.'**
+  String get goalNoHistoryBody;
+
+  /// No description provided for @goalAddMoney.
+  ///
+  /// In en, this message translates to:
+  /// **'Add money'**
+  String get goalAddMoney;
+
+  /// No description provided for @goalTakeOut.
+  ///
+  /// In en, this message translates to:
+  /// **'Take out'**
+  String get goalTakeOut;
+
+  /// No description provided for @goalTakeMoneyOut.
+  ///
+  /// In en, this message translates to:
+  /// **'Take money out'**
+  String get goalTakeMoneyOut;
+
+  /// No description provided for @goalDeleteTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete this goal?'**
+  String get goalDeleteTitle;
+
+  /// No description provided for @goalDeleteBodyWithHistory.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} and its {count} recorded movements will be removed. The {amount} set aside is not a real account, so no money moves.'**
+  String goalDeleteBodyWithHistory(String name, int count, String amount);
+
+  /// No description provided for @goalDeleteBody.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} will be removed from your goals.'**
+  String goalDeleteBody(String name);
+
+  /// No description provided for @goalDeleted.
+  ///
+  /// In en, this message translates to:
+  /// **'Goal deleted'**
+  String get goalDeleted;
+
+  /// No description provided for @goalTargetReachedNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Target reached. You saved {amount} for this.'**
+  String goalTargetReachedNote(String amount);
+
+  /// No description provided for @goalTargetReached.
+  ///
+  /// In en, this message translates to:
+  /// **'Target reached'**
+  String get goalTargetReached;
+
+  /// No description provided for @goalComplete.
+  ///
+  /// In en, this message translates to:
+  /// **'Complete'**
+  String get goalComplete;
+
+  /// No description provided for @goalCreated.
+  ///
+  /// In en, this message translates to:
+  /// **'Goal created'**
+  String get goalCreated;
+
+  /// No description provided for @goalUpdated.
+  ///
+  /// In en, this message translates to:
+  /// **'Goal updated'**
+  String get goalUpdated;
+
+  /// No description provided for @goalName.
+  ///
+  /// In en, this message translates to:
+  /// **'Goal name'**
+  String get goalName;
+
+  /// No description provided for @goalNameHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Emergency fund'**
+  String get goalNameHint;
+
+  /// No description provided for @goalTargetAmount.
+  ///
+  /// In en, this message translates to:
+  /// **'Target amount'**
+  String get goalTargetAmount;
+
+  /// No description provided for @goalTargetHelper.
+  ///
+  /// In en, this message translates to:
+  /// **'How much you want to have put aside'**
+  String get goalTargetHelper;
+
+  /// No description provided for @goalAlreadySaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Already saved'**
+  String get goalAlreadySaved;
+
+  /// No description provided for @goalAlreadySavedHelper.
+  ///
+  /// In en, this message translates to:
+  /// **'Optional. What you have put aside for this already.'**
+  String get goalAlreadySavedHelper;
+
+  /// No description provided for @goalOptional.
+  ///
+  /// In en, this message translates to:
+  /// **'Optional'**
+  String get goalOptional;
+
+  /// No description provided for @goalClearDate.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear date'**
+  String get goalClearDate;
+
+  /// No description provided for @goalNoteHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Three months of essentials'**
+  String get goalNoteHint;
+
+  /// No description provided for @goalCompletionWarning.
+  ///
+  /// In en, this message translates to:
+  /// **'You have already saved this much. Saving this target will mark the goal complete. Your history is kept.'**
+  String get goalCompletionWarning;
+
+  /// No description provided for @goalAddedTo.
+  ///
+  /// In en, this message translates to:
+  /// **'Added to {name}'**
+  String goalAddedTo(String name);
+
+  /// No description provided for @goalTakenOutOf.
+  ///
+  /// In en, this message translates to:
+  /// **'Taken out of {name}'**
+  String goalTakenOutOf(String name);
+
+  /// No description provided for @goalAmountToAdd.
+  ///
+  /// In en, this message translates to:
+  /// **'Amount to add'**
+  String get goalAmountToAdd;
+
+  /// No description provided for @goalAmountToTakeOut.
+  ///
+  /// In en, this message translates to:
+  /// **'Amount to take out'**
+  String get goalAmountToTakeOut;
+
+  /// No description provided for @goalAddHelper.
+  ///
+  /// In en, this message translates to:
+  /// **'Money you have set aside for this goal'**
+  String get goalAddHelper;
+
+  /// No description provided for @goalTakeOutHelper.
+  ///
+  /// In en, this message translates to:
+  /// **'Cannot be more than this goal holds'**
+  String get goalTakeOutHelper;
+
+  /// No description provided for @goalAddNoteHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Payday'**
+  String get goalAddNoteHint;
+
+  /// No description provided for @goalTakeOutNoteHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Emergency repair'**
+  String get goalTakeOutNoteHint;
+
+  /// No description provided for @goalWithdrawalNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Taking money out lowers what this goal holds. The movement stays in the history, so the goal still shows what happened.'**
+  String get goalWithdrawalNote;
+
+  /// No description provided for @goalAddToGoal.
+  ///
+  /// In en, this message translates to:
+  /// **'Add to goal'**
+  String get goalAddToGoal;
+
+  /// No description provided for @goalsSavingToward.
+  ///
+  /// In en, this message translates to:
+  /// **'Saving toward'**
+  String get goalsSavingToward;
+
+  /// No description provided for @goalsClosestFirst.
+  ///
+  /// In en, this message translates to:
+  /// **'The closest to done first'**
+  String get goalsClosestFirst;
+
+  /// No description provided for @goalsNoneInProgressTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing in progress'**
+  String get goalsNoneInProgressTitle;
+
+  /// No description provided for @goalsAllDoneBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Every goal you set has been reached. Start another when you are ready.'**
+  String get goalsAllDoneBody;
+
+  /// No description provided for @goalsNoneBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Create a goal to start putting money aside.'**
+  String get goalsNoneBody;
+
+  /// No description provided for @goalsReached.
+  ///
+  /// In en, this message translates to:
+  /// **'Reached'**
+  String get goalsReached;
+
+  /// No description provided for @goalsFinishedCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{One goal you finished} other{{count} goals you finished}}'**
+  String goalsFinishedCount(int count);
+
+  /// No description provided for @goalsEmptyTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'No savings goals yet.'**
+  String get goalsEmptyTitle;
+
+  /// No description provided for @goalsEmptyBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Start saving toward something that matters to you. Set a target, put money aside when you can, and watch it add up.'**
+  String get goalsEmptyBody;
+
+  /// No description provided for @goalsOfTargetAcross.
+  ///
+  /// In en, this message translates to:
+  /// **'of {amount} across active goals'**
+  String goalsOfTargetAcross(String amount);
+
+  /// No description provided for @goalPicture.
+  ///
+  /// In en, this message translates to:
+  /// **'Picture'**
+  String get goalPicture;
+
+  /// No description provided for @movementContribution.
+  ///
+  /// In en, this message translates to:
+  /// **'Contribution'**
+  String get movementContribution;
+
+  /// No description provided for @movementWithdrawal.
+  ///
+  /// In en, this message translates to:
+  /// **'Withdrawal'**
+  String get movementWithdrawal;
+
+  /// No description provided for @goalIconSavings.
+  ///
+  /// In en, this message translates to:
+  /// **'Savings'**
+  String get goalIconSavings;
+
+  /// No description provided for @goalIconEducation.
+  ///
+  /// In en, this message translates to:
+  /// **'Education'**
+  String get goalIconEducation;
+
+  /// No description provided for @goalIconTravel.
+  ///
+  /// In en, this message translates to:
+  /// **'Travel'**
+  String get goalIconTravel;
+
+  /// No description provided for @goalIconHome.
+  ///
+  /// In en, this message translates to:
+  /// **'Home'**
+  String get goalIconHome;
+
+  /// No description provided for @goalIconVehicle.
+  ///
+  /// In en, this message translates to:
+  /// **'Vehicle'**
+  String get goalIconVehicle;
+
+  /// No description provided for @goalIconBusiness.
+  ///
+  /// In en, this message translates to:
+  /// **'Business'**
+  String get goalIconBusiness;
+
+  /// No description provided for @goalIconDevice.
+  ///
+  /// In en, this message translates to:
+  /// **'Device'**
+  String get goalIconDevice;
+
+  /// No description provided for @validateGoalName.
+  ///
+  /// In en, this message translates to:
+  /// **'Give this goal a name'**
+  String get validateGoalName;
+
+  /// No description provided for @validateGoalNameLong.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep the name under {max} characters'**
+  String validateGoalNameLong(int max);
+
+  /// No description provided for @validateTargetRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a target amount'**
+  String get validateTargetRequired;
+
+  /// No description provided for @validateMoreThanTarget.
+  ///
+  /// In en, this message translates to:
+  /// **'That is more than the target'**
+  String get validateMoreThanTarget;
+
+  /// No description provided for @validateDateFuture.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a date in the future'**
+  String get validateDateFuture;
+
+  /// No description provided for @validateDateTooFar.
+  ///
+  /// In en, this message translates to:
+  /// **'That is further ahead than this app plans for'**
+  String get validateDateTooFar;
+
+  /// No description provided for @validateGoalEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'There is nothing in this goal to take out'**
+  String get validateGoalEmpty;
+
+  /// No description provided for @validateMoreThanGoalHolds.
+  ///
+  /// In en, this message translates to:
+  /// **'That is more than this goal holds'**
+  String get validateMoreThanGoalHolds;
+
+  /// No description provided for @validateDateTodayOrPast.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose today or a past date'**
+  String get validateDateTodayOrPast;
+
+  /// No description provided for @noticeInboxEmptyTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing to read'**
+  String get noticeInboxEmptyTitle;
+
+  /// No description provided for @noticeInboxEmptyBody.
+  ///
+  /// In en, this message translates to:
+  /// **'When a budget gets close to its limit or a savings goal reaches a milestone, it will appear here.'**
+  String get noticeInboxEmptyBody;
+
+  /// Top-bar action on the notification inbox. Kept short in both languages: it shares the bar with the title and a settings icon, and a long label overflows it on a narrow phone.
+  ///
+  /// In en, this message translates to:
+  /// **'Mark all read'**
+  String get noticeMarkAllRead;
+
+  /// No description provided for @noticeSettingsTooltip.
+  ///
+  /// In en, this message translates to:
+  /// **'Notification settings'**
+  String get noticeSettingsTooltip;
+
+  /// No description provided for @noticeDismiss.
+  ///
+  /// In en, this message translates to:
+  /// **'Dismiss'**
+  String get noticeDismiss;
+
+  /// No description provided for @noticeAllTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'All notifications'**
+  String get noticeAllTitle;
+
+  /// No description provided for @noticeAllSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'One switch for everything below.'**
+  String get noticeAllSubtitle;
+
+  /// No description provided for @noticeOnCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{on} of {total} on'**
+  String noticeOnCount(int on, int total);
+
+  /// No description provided for @noticeAllOff.
+  ///
+  /// In en, this message translates to:
+  /// **'Off — nothing will be sent'**
+  String get noticeAllOff;
+
+  /// No description provided for @noticeGroupMoney.
+  ///
+  /// In en, this message translates to:
+  /// **'Your money'**
+  String get noticeGroupMoney;
+
+  /// No description provided for @noticeGroupMoneySubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Things that need you to do something about them.'**
+  String get noticeGroupMoneySubtitle;
+
+  /// No description provided for @noticeGroupReminders.
+  ///
+  /// In en, this message translates to:
+  /// **'Reminders'**
+  String get noticeGroupReminders;
+
+  /// No description provided for @noticeGroupRemindersSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Nudges you asked for, at a time you choose.'**
+  String get noticeGroupRemindersSubtitle;
+
+  /// No description provided for @noticeGroupSummaries.
+  ///
+  /// In en, this message translates to:
+  /// **'Summaries'**
+  String get noticeGroupSummaries;
+
+  /// No description provided for @noticeGroupSummariesSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'A look back, once the month is done.'**
+  String get noticeGroupSummariesSubtitle;
+
+  /// No description provided for @noticeWhen.
+  ///
+  /// In en, this message translates to:
+  /// **'When'**
+  String get noticeWhen;
+
+  /// No description provided for @noticeTime.
+  ///
+  /// In en, this message translates to:
+  /// **'Time'**
+  String get noticeTime;
+
+  /// No description provided for @noticeDays.
+  ///
+  /// In en, this message translates to:
+  /// **'Days'**
+  String get noticeDays;
+
+  /// No description provided for @noticeEveryDay.
+  ///
+  /// In en, this message translates to:
+  /// **'Every day'**
+  String get noticeEveryDay;
+
+  /// No description provided for @noticeWhichDays.
+  ///
+  /// In en, this message translates to:
+  /// **'Which days'**
+  String get noticeWhichDays;
+
+  /// No description provided for @noticeWhichDaysHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose none for every day.'**
+  String get noticeWhichDaysHint;
+
+  /// No description provided for @noticePrivacy.
+  ///
+  /// In en, this message translates to:
+  /// **'Privacy'**
+  String get noticePrivacy;
+
+  /// No description provided for @noticePrivacySubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'What a notification shows before you unlock.'**
+  String get noticePrivacySubtitle;
+
+  /// No description provided for @noticeHideAmounts.
+  ///
+  /// In en, this message translates to:
+  /// **'Hide amounts'**
+  String get noticeHideAmounts;
+
+  /// No description provided for @noticeHideAmountsOn.
+  ///
+  /// In en, this message translates to:
+  /// **'“Your budget update is ready.”'**
+  String get noticeHideAmountsOn;
+
+  /// No description provided for @noticeHideAmountsOff.
+  ///
+  /// In en, this message translates to:
+  /// **'“You have used 90% of your Food budget.”'**
+  String get noticeHideAmountsOff;
+
+  /// No description provided for @noticeChannelBudgetAlerts.
+  ///
+  /// In en, this message translates to:
+  /// **'Budget alerts'**
+  String get noticeChannelBudgetAlerts;
+
+  /// No description provided for @noticeChannelBudgetAlertsWhy.
+  ///
+  /// In en, this message translates to:
+  /// **'When a budget is close to its limit, or past it.'**
+  String get noticeChannelBudgetAlertsWhy;
+
+  /// No description provided for @noticeChannelSavingsMilestones.
+  ///
+  /// In en, this message translates to:
+  /// **'Savings milestones'**
+  String get noticeChannelSavingsMilestones;
+
+  /// No description provided for @noticeChannelSavingsMilestonesWhy.
+  ///
+  /// In en, this message translates to:
+  /// **'When a goal reaches a quarter, half, three quarters or the whole thing.'**
+  String get noticeChannelSavingsMilestonesWhy;
+
+  /// No description provided for @noticeChannelSavingsReminders.
+  ///
+  /// In en, this message translates to:
+  /// **'Savings reminders'**
+  String get noticeChannelSavingsReminders;
+
+  /// No description provided for @noticeChannelSavingsRemindersWhy.
+  ///
+  /// In en, this message translates to:
+  /// **'A nudge to put something aside. Never a demand.'**
+  String get noticeChannelSavingsRemindersWhy;
+
+  /// No description provided for @noticeChannelTransactionReminders.
+  ///
+  /// In en, this message translates to:
+  /// **'Record your spending'**
+  String get noticeChannelTransactionReminders;
+
+  /// No description provided for @noticeChannelTransactionRemindersWhy.
+  ///
+  /// In en, this message translates to:
+  /// **'A daily prompt to record what you spent.'**
+  String get noticeChannelTransactionRemindersWhy;
+
+  /// No description provided for @noticeChannelMonthlySummary.
+  ///
+  /// In en, this message translates to:
+  /// **'Monthly summary'**
+  String get noticeChannelMonthlySummary;
+
+  /// No description provided for @noticeChannelMonthlySummaryWhy.
+  ///
+  /// In en, this message translates to:
+  /// **'What came in and what went out, once the month is over.'**
+  String get noticeChannelMonthlySummaryWhy;
+
+  /// No description provided for @noticeBlockedDenied.
+  ///
+  /// In en, this message translates to:
+  /// **'Your phone is not showing LifePilot notifications. Your choices here are saved either way.'**
+  String get noticeBlockedDenied;
+
+  /// No description provided for @noticeAllowAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Allow notifications'**
+  String get noticeAllowAction;
+
+  /// No description provided for @noticeBlockedPermanently.
+  ///
+  /// In en, this message translates to:
+  /// **'Android is set to block LifePilot notifications. You can turn them back on in Settings.'**
+  String get noticeBlockedPermanently;
+
+  /// No description provided for @noticeUnsupported.
+  ///
+  /// In en, this message translates to:
+  /// **'This phone cannot show notifications. Everything else works as usual.'**
+  String get noticeUnsupported;
+
+  /// No description provided for @noticeLoadFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'We could not load your notifications just now.'**
+  String get noticeLoadFailed;
+
+  /// No description provided for @noticeOfflineCatchUp.
+  ///
+  /// In en, this message translates to:
+  /// **'We could not reach LifePilot. Your notifications will catch up when you are back online.'**
+  String get noticeOfflineCatchUp;
+
+  /// No description provided for @noticeSyncFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'We could not check for new notifications.'**
+  String get noticeSyncFailed;
+
+  /// No description provided for @noticeSaveFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'We could not save that. Please try again.'**
+  String get noticeSaveFailed;
+
+  /// No description provided for @sessionExpired.
+  ///
+  /// In en, this message translates to:
+  /// **'Your session has expired. Sign in again.'**
+  String get sessionExpired;
+
+  /// Name of the Android notification channel, shown in system settings.
+  ///
+  /// In en, this message translates to:
+  /// **'Budgets and goals'**
+  String get noticeAndroidChannelAlerts;
+
+  /// No description provided for @noticeAndroidChannelAlertsWhy.
+  ///
+  /// In en, this message translates to:
+  /// **'When a budget is close to its limit, or a savings goal reaches a milestone.'**
+  String get noticeAndroidChannelAlertsWhy;
+
+  /// No description provided for @noticeAndroidChannelReminders.
+  ///
+  /// In en, this message translates to:
+  /// **'Reminders'**
+  String get noticeAndroidChannelReminders;
+
+  /// No description provided for @noticeAndroidChannelRemindersWhy.
+  ///
+  /// In en, this message translates to:
+  /// **'Reminders you asked for, at the time you chose.'**
+  String get noticeAndroidChannelRemindersWhy;
+
+  /// No description provided for @reminderTransactionTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Today in a minute'**
+  String get reminderTransactionTitle;
+
+  /// No description provided for @reminderTransactionBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Have you recorded today\'s spending?'**
+  String get reminderTransactionBody;
+
+  /// No description provided for @reminderSavingsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'A little aside'**
+  String get reminderSavingsTitle;
+
+  /// No description provided for @reminderSavingsBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Anything you put toward a goal today counts.'**
+  String get reminderSavingsBody;
+
+  /// No description provided for @settingsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Profile & settings'**
+  String get settingsTitle;
+
+  /// No description provided for @settingsPreferences.
+  ///
+  /// In en, this message translates to:
+  /// **'Preferences'**
+  String get settingsPreferences;
+
+  /// No description provided for @settingsRegionRow.
+  ///
+  /// In en, this message translates to:
+  /// **'Language, currency and region'**
+  String get settingsRegionRow;
+
+  /// No description provided for @settingsAppearance.
+  ///
+  /// In en, this message translates to:
+  /// **'Appearance'**
+  String get settingsAppearance;
+
+  /// No description provided for @themeSystem.
+  ///
+  /// In en, this message translates to:
+  /// **'Match system'**
+  String get themeSystem;
+
+  /// No description provided for @themeLight.
+  ///
+  /// In en, this message translates to:
+  /// **'Light'**
+  String get themeLight;
+
+  /// No description provided for @themeDark.
+  ///
+  /// In en, this message translates to:
+  /// **'Dark'**
+  String get themeDark;
+
+  /// No description provided for @settingsAlertsRow.
+  ///
+  /// In en, this message translates to:
+  /// **'Alerts and reminders'**
+  String get settingsAlertsRow;
+
+  /// No description provided for @settingsSecurityPrivacy.
+  ///
+  /// In en, this message translates to:
+  /// **'Security & privacy'**
+  String get settingsSecurityPrivacy;
+
+  /// No description provided for @settingsSecurity.
+  ///
+  /// In en, this message translates to:
+  /// **'Security'**
+  String get settingsSecurity;
+
+  /// No description provided for @settingsSecuritySubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'How you sign in, and what protects this app.'**
+  String get settingsSecuritySubtitle;
+
+  /// No description provided for @settingsYourData.
+  ///
+  /// In en, this message translates to:
+  /// **'Your data'**
+  String get settingsYourData;
+
+  /// No description provided for @settingsYourDataSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'What is kept, where it goes, and how to leave.'**
+  String get settingsYourDataSubtitle;
+
+  /// No description provided for @settingsSubscription.
+  ///
+  /// In en, this message translates to:
+  /// **'Subscription'**
+  String get settingsSubscription;
+
+  /// No description provided for @settingsYourPlan.
+  ///
+  /// In en, this message translates to:
+  /// **'Your plan'**
+  String get settingsYourPlan;
+
+  /// No description provided for @settingsPlanPremium.
+  ///
+  /// In en, this message translates to:
+  /// **'Premium, switched on for review'**
+  String get settingsPlanPremium;
+
+  /// No description provided for @settingsPlanFree.
+  ///
+  /// In en, this message translates to:
+  /// **'Free — see what Premium adds'**
+  String get settingsPlanFree;
+
+  /// No description provided for @settingsHelpSupport.
+  ///
+  /// In en, this message translates to:
+  /// **'Help & support'**
+  String get settingsHelpSupport;
+
+  /// No description provided for @settingsHelpRow.
+  ///
+  /// In en, this message translates to:
+  /// **'Help, contact and legal'**
+  String get settingsHelpRow;
+
+  /// No description provided for @settingsReviewControls.
+  ///
+  /// In en, this message translates to:
+  /// **'Review controls'**
+  String get settingsReviewControls;
+
+  /// No description provided for @settingsReviewControlsSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Development aids. These go away with the mock data.'**
+  String get settingsReviewControlsSubtitle;
+
+  /// No description provided for @settingsEmptyDashboard.
+  ///
+  /// In en, this message translates to:
+  /// **'Show the empty dashboard'**
+  String get settingsEmptyDashboard;
+
+  /// No description provided for @settingsEmptyDashboardSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Reports an account with nothing recorded yet.'**
+  String get settingsEmptyDashboardSubtitle;
+
+  /// No description provided for @settingsFailAssistant.
+  ///
+  /// In en, this message translates to:
+  /// **'Make the assistant fail'**
+  String get settingsFailAssistant;
+
+  /// No description provided for @settingsFailAssistantSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'The next question comes back as an error, so the retry path can be seen.'**
+  String get settingsFailAssistantSubtitle;
+
+  /// No description provided for @settingsShowcase.
+  ///
+  /// In en, this message translates to:
+  /// **'Design system showcase'**
+  String get settingsShowcase;
+
+  /// No description provided for @settingsAccount.
+  ///
+  /// In en, this message translates to:
+  /// **'Account'**
+  String get settingsAccount;
+
+  /// No description provided for @settingsSignOut.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign out'**
+  String get settingsSignOut;
+
+  /// No description provided for @settingsSignOutQuestion.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign out?'**
+  String get settingsSignOutQuestion;
+
+  /// No description provided for @settingsSignOutBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Your transactions, budgets and goals stay on this device. You will set up again the next time you sign in.'**
+  String get settingsSignOutBody;
+
+  /// No description provided for @settingsDeleteAccount.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete account'**
+  String get settingsDeleteAccount;
+
+  /// No description provided for @settingsDeleteAccountSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Removes your account and everything in it.'**
+  String get settingsDeleteAccountSubtitle;
+
+  /// No description provided for @prefLanguage.
+  ///
+  /// In en, this message translates to:
+  /// **'Language'**
+  String get prefLanguage;
+
+  /// No description provided for @prefLanguageNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Every screen is written in both English and Kiswahili. Changing this changes the app straight away.'**
+  String get prefLanguageNote;
+
+  /// No description provided for @prefCountry.
+  ///
+  /// In en, this message translates to:
+  /// **'Country'**
+  String get prefCountry;
+
+  /// No description provided for @prefCountryNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Changing country suggests its currency. You can set the currency to anything you like below.'**
+  String get prefCountryNote;
+
+  /// No description provided for @prefCurrencyNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Amounts already recorded keep the currency they were recorded in. Nothing is converted.'**
+  String get prefCurrencyNote;
+
+  /// No description provided for @prefTimezone.
+  ///
+  /// In en, this message translates to:
+  /// **'Timezone'**
+  String get prefTimezone;
+
+  /// No description provided for @prefTimezoneNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Decides when your day ends, which is what \"today\" and \"this month\" are measured against.'**
+  String get prefTimezoneNote;
+
+  /// No description provided for @planFree.
+  ///
+  /// In en, this message translates to:
+  /// **'Free'**
+  String get planFree;
+
+  /// No description provided for @planPremium.
+  ///
+  /// In en, this message translates to:
+  /// **'Premium'**
+  String get planPremium;
+
+  /// No description provided for @planFreeBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Everything you need to run your money. Premium adds higher limits and deeper reports.'**
+  String get planFreeBody;
+
+  /// No description provided for @planPremiumBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Every limit lifted, and the deeper reports unlocked.'**
+  String get planPremiumBody;
+
+  /// No description provided for @secSigningIn.
+  ///
+  /// In en, this message translates to:
+  /// **'Signing in'**
+  String get secSigningIn;
+
+  /// No description provided for @secSigningInMock.
+  ///
+  /// In en, this message translates to:
+  /// **'LifePilot will use your Google account.'**
+  String get secSigningInMock;
+
+  /// No description provided for @secSigningInReal.
+  ///
+  /// In en, this message translates to:
+  /// **'LifePilot uses your Google account.'**
+  String get secSigningInReal;
+
+  /// No description provided for @secSignedInAs.
+  ///
+  /// In en, this message translates to:
+  /// **'Signed in as'**
+  String get secSignedInAs;
+
+  /// No description provided for @secNotSignedIn.
+  ///
+  /// In en, this message translates to:
+  /// **'Not signed in'**
+  String get secNotSignedIn;
+
+  /// No description provided for @secDemo.
+  ///
+  /// In en, this message translates to:
+  /// **'Demo'**
+  String get secDemo;
+
+  /// No description provided for @secNoPasswordTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'No password to remember'**
+  String get secNoPasswordTitle;
+
+  /// No description provided for @secNoPasswordBody.
+  ///
+  /// In en, this message translates to:
+  /// **'There is no LifePilot password — Google handles who you are, so there is nothing here to lose or reuse.'**
+  String get secNoPasswordBody;
+
+  /// No description provided for @secKeystoreTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Your sign-in is kept in the phone keystore'**
+  String get secKeystoreTitle;
+
+  /// No description provided for @secKeystoreBody.
+  ///
+  /// In en, this message translates to:
+  /// **'The proof that you signed in is encrypted by Android itself, not stored with your settings. It is deleted the moment you sign out.'**
+  String get secKeystoreBody;
+
+  /// No description provided for @secMockBuildNote.
+  ///
+  /// In en, this message translates to:
+  /// **'This build signs in with a stand-in rather than Google: the name and email are invented and no account is contacted. A build with Google credentials compiled into it uses the real thing.'**
+  String get secMockBuildNote;
+
+  /// No description provided for @secLockingTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Locking the app'**
+  String get secLockingTitle;
+
+  /// No description provided for @secRequireUnlock.
+  ///
+  /// In en, this message translates to:
+  /// **'Require unlock to open'**
+  String get secRequireUnlock;
+
+  /// No description provided for @secRequireUnlockBody.
+  ///
+  /// In en, this message translates to:
+  /// **'A screen lock in front of your figures, for a shared phone.'**
+  String get secRequireUnlockBody;
+
+  /// No description provided for @secBiometrics.
+  ///
+  /// In en, this message translates to:
+  /// **'Use fingerprint or face'**
+  String get secBiometrics;
+
+  /// No description provided for @secBiometricsBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Unlock with whatever this phone already uses.'**
+  String get secBiometricsBody;
+
+  /// No description provided for @secLockNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Both of these are switched off and cannot be turned on yet — the lock itself arrives with the account service. They are here so the setting is where it will be.'**
+  String get secLockNote;
+
+  /// No description provided for @secDataSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'What LifePilot holds, and where it is.'**
+  String get secDataSubtitle;
+
+  /// No description provided for @secOnThisPhoneTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Everything stays on this phone'**
+  String get secOnThisPhoneTitle;
+
+  /// No description provided for @secOnThisPhoneBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Transactions, budgets, goals and conversations are stored on this device. No server has them, because there is no server yet.'**
+  String get secOnThisPhoneBody;
+
+  /// No description provided for @secExport.
+  ///
+  /// In en, this message translates to:
+  /// **'Export your data'**
+  String get secExport;
+
+  /// No description provided for @secExportSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'A copy of everything you have recorded.'**
+  String get secExportSubtitle;
+
+  /// No description provided for @secExportBody.
+  ///
+  /// In en, this message translates to:
+  /// **'This will produce a file holding every transaction, budget, savings goal and assistant conversation on this device.'**
+  String get secExportBody;
+
+  /// No description provided for @secExportNote.
+  ///
+  /// In en, this message translates to:
+  /// **'The export itself is built with the account service. Nothing is written or sent today.'**
+  String get secExportNote;
+
+  /// No description provided for @secPrivacyPolicy.
+  ///
+  /// In en, this message translates to:
+  /// **'Privacy policy'**
+  String get secPrivacyPolicy;
+
+  /// No description provided for @secPrivacyPolicyBody.
+  ///
+  /// In en, this message translates to:
+  /// **'The policy is written alongside the account service, and will open here when it exists.'**
+  String get secPrivacyPolicyBody;
+
+  /// No description provided for @secPrivacyTodayNote.
+  ///
+  /// In en, this message translates to:
+  /// **'What is true today: everything you record stays on this phone, nothing is uploaded, and no third party receives any of it.'**
+  String get secPrivacyTodayNote;
+
+  /// No description provided for @secLeaving.
+  ///
+  /// In en, this message translates to:
+  /// **'Leaving'**
+  String get secLeaving;
+
+  /// No description provided for @secDeleteSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Removes your profile and everything recorded against it.'**
+  String get secDeleteSubtitle;
+
+  /// No description provided for @secDeleteNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Deleting is permanent once the account service is live. In this build nothing is removed — the screen is here so the wording and the confirmation can be reviewed first.'**
+  String get secDeleteNote;
+
+  /// No description provided for @secDeleteQuestion.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete your account?'**
+  String get secDeleteQuestion;
+
+  /// No description provided for @secDeleteBody.
+  ///
+  /// In en, this message translates to:
+  /// **'This would remove your profile and every transaction, budget, goal and conversation recorded against it. It cannot be undone.'**
+  String get secDeleteBody;
+
+  /// No description provided for @secNothingDeletedTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing was deleted'**
+  String get secNothingDeletedTitle;
+
+  /// No description provided for @secNothingDeletedBody.
+  ///
+  /// In en, this message translates to:
+  /// **'You confirmed, and on purpose nothing happened: this build has no account service to delete from, and faking it would leave your data here while telling you it had gone.'**
+  String get secNothingDeletedBody;
+
+  /// No description provided for @secNothingDeletedNote.
+  ///
+  /// In en, this message translates to:
+  /// **'When deletion is real it will remove everything named in the confirmation, and sign you out on the spot.'**
+  String get secNothingDeletedNote;
+
+  /// No description provided for @helpGettingHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Getting help'**
+  String get helpGettingHelp;
+
+  /// No description provided for @helpCentre.
+  ///
+  /// In en, this message translates to:
+  /// **'Help centre'**
+  String get helpCentre;
+
+  /// No description provided for @helpCentreSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Guides for everything in the app.'**
+  String get helpCentreSubtitle;
+
+  /// No description provided for @helpCentreBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Written guides live on the web, and this opens them. They are written alongside the public release.'**
+  String get helpCentreBody;
+
+  /// No description provided for @helpFaq.
+  ///
+  /// In en, this message translates to:
+  /// **'Common questions'**
+  String get helpFaq;
+
+  /// No description provided for @helpFaqSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'The things people ask first.'**
+  String get helpFaqSubtitle;
+
+  /// No description provided for @helpFaqBody.
+  ///
+  /// In en, this message translates to:
+  /// **'A short list of answers — how budgets are measured, why the net is not a balance, what the assistant can see. It arrives with the help centre.'**
+  String get helpFaqBody;
+
+  /// No description provided for @helpGettingInTouch.
+  ///
+  /// In en, this message translates to:
+  /// **'Getting in touch'**
+  String get helpGettingInTouch;
+
+  /// No description provided for @helpContact.
+  ///
+  /// In en, this message translates to:
+  /// **'Contact support'**
+  String get helpContact;
+
+  /// No description provided for @helpContactSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'A person, for anything the guides do not cover.'**
+  String get helpContactSubtitle;
+
+  /// No description provided for @helpContactBody.
+  ///
+  /// In en, this message translates to:
+  /// **'This opens a message to the support team with your app version attached — and nothing else, unless you add it. There is no inbox behind it yet.'**
+  String get helpContactBody;
+
+  /// No description provided for @helpFeedback.
+  ///
+  /// In en, this message translates to:
+  /// **'Send feedback'**
+  String get helpFeedback;
+
+  /// No description provided for @helpFeedbackSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Tell us what is wrong, or what is missing.'**
+  String get helpFeedbackSubtitle;
+
+  /// No description provided for @helpFeedbackBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Somewhere to say what is not working without filing it as a support request. The route to the team is built with the backend.'**
+  String get helpFeedbackBody;
+
+  /// No description provided for @helpLegal.
+  ///
+  /// In en, this message translates to:
+  /// **'Legal'**
+  String get helpLegal;
+
+  /// No description provided for @helpTerms.
+  ///
+  /// In en, this message translates to:
+  /// **'Terms of service'**
+  String get helpTerms;
+
+  /// No description provided for @helpTermsBody.
+  ///
+  /// In en, this message translates to:
+  /// **'The terms are written before the public release, and will open here.'**
+  String get helpTermsBody;
+
+  /// No description provided for @helpVersion.
+  ///
+  /// In en, this message translates to:
+  /// **'Version {version}'**
+  String helpVersion(String version);
+
+  /// No description provided for @helpNotWiredUp.
+  ///
+  /// In en, this message translates to:
+  /// **'Not wired up in this build.'**
+  String get helpNotWiredUp;
+
+  /// No description provided for @subPlanTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Your plan'**
+  String get subPlanTitle;
+
+  /// No description provided for @subNoBillingNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Prices are not set and no payment can be taken: there is no billing in this build. Switching plans here only changes what this app shows you.'**
+  String get subNoBillingNote;
+
+  /// No description provided for @subYourSubscription.
+  ///
+  /// In en, this message translates to:
+  /// **'Your subscription'**
+  String get subYourSubscription;
+
+  /// No description provided for @subWouldRenew.
+  ///
+  /// In en, this message translates to:
+  /// **'Would renew'**
+  String get subWouldRenew;
+
+  /// No description provided for @subManage.
+  ///
+  /// In en, this message translates to:
+  /// **'Manage subscription'**
+  String get subManage;
+
+  /// No description provided for @subManageSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Opens the store account that owns the purchase, once there is one.'**
+  String get subManageSubtitle;
+
+  /// No description provided for @subManageTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Managing a subscription'**
+  String get subManageTitle;
+
+  /// No description provided for @subManageBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Changing or cancelling a plan happens in the app store that took the payment. There is no purchase to manage yet.'**
+  String get subManageBody;
+
+  /// No description provided for @subWhatPremiumAdds.
+  ///
+  /// In en, this message translates to:
+  /// **'What Premium adds'**
+  String get subWhatPremiumAdds;
+
+  /// No description provided for @subOnEveryPlan.
+  ///
+  /// In en, this message translates to:
+  /// **'On every plan'**
+  String get subOnEveryPlan;
+
+  /// No description provided for @subSwitchBackToFree.
+  ///
+  /// In en, this message translates to:
+  /// **'Switch back to Free'**
+  String get subSwitchBackToFree;
+
+  /// No description provided for @subTryPremium.
+  ///
+  /// In en, this message translates to:
+  /// **'Try Premium (review only)'**
+  String get subTryPremium;
+
+  /// No description provided for @subRestore.
+  ///
+  /// In en, this message translates to:
+  /// **'Restore purchases'**
+  String get subRestore;
+
+  /// No description provided for @subRestoreTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Restoring purchases'**
+  String get subRestoreTitle;
+
+  /// No description provided for @subRestoreBody.
+  ///
+  /// In en, this message translates to:
+  /// **'This asks the app store what you have already bought and puts it back. With no store and no purchases, there is nothing to restore.'**
+  String get subRestoreBody;
+
+  /// No description provided for @subProposalNote.
+  ///
+  /// In en, this message translates to:
+  /// **'The features listed are a proposal, not a commitment. Nothing in the app currently checks which plan you are on.'**
+  String get subProposalNote;
+
+  /// No description provided for @subSwitchQuestion.
+  ///
+  /// In en, this message translates to:
+  /// **'Switch to Premium?'**
+  String get subSwitchQuestion;
+
+  /// No description provided for @subSwitchBody.
+  ///
+  /// In en, this message translates to:
+  /// **'No payment is taken and no account is charged. This changes a setting on this phone so the Premium screens can be reviewed.'**
+  String get subSwitchBody;
+
+  /// No description provided for @subSwitch.
+  ///
+  /// In en, this message translates to:
+  /// **'Switch'**
+  String get subSwitch;
+
+  /// No description provided for @subSwitchedOn.
+  ///
+  /// In en, this message translates to:
+  /// **'Premium switched on for review'**
+  String get subSwitchedOn;
+
+  /// No description provided for @subSwitchBackQuestion.
+  ///
+  /// In en, this message translates to:
+  /// **'Switch back to Free?'**
+  String get subSwitchBackQuestion;
+
+  /// No description provided for @subSwitchBackBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing is refunded, because nothing was charged.'**
+  String get subSwitchBackBody;
+
+  /// No description provided for @subSwitchBack.
+  ///
+  /// In en, this message translates to:
+  /// **'Switch back'**
+  String get subSwitchBack;
+
+  /// No description provided for @subBackOnFree.
+  ///
+  /// In en, this message translates to:
+  /// **'Back on the free plan'**
+  String get subBackOnFree;
+
+  /// No description provided for @subOnFree.
+  ///
+  /// In en, this message translates to:
+  /// **'You are on the free plan.'**
+  String get subOnFree;
+
+  /// No description provided for @subOnPremium.
+  ///
+  /// In en, this message translates to:
+  /// **'You are on Premium.'**
+  String get subOnPremium;
+
+  /// No description provided for @subFeatureTransactions.
+  ///
+  /// In en, this message translates to:
+  /// **'Recording transactions'**
+  String get subFeatureTransactions;
+
+  /// No description provided for @subFeatureBudgetsGoals.
+  ///
+  /// In en, this message translates to:
+  /// **'Budgets and savings goals'**
+  String get subFeatureBudgetsGoals;
+
+  /// No description provided for @subFeatureReports.
+  ///
+  /// In en, this message translates to:
+  /// **'Monthly and yearly reports'**
+  String get subFeatureReports;
+
+  /// No description provided for @subFeatureVoice.
+  ///
+  /// In en, this message translates to:
+  /// **'Speaking a transaction'**
+  String get subFeatureVoice;
+
+  /// No description provided for @subFeatureAssistant.
+  ///
+  /// In en, this message translates to:
+  /// **'Assistant questions'**
+  String get subFeatureAssistant;
+
+  /// No description provided for @subFeatureComparisons.
+  ///
+  /// In en, this message translates to:
+  /// **'Year-on-year comparisons'**
+  String get subFeatureComparisons;
+
+  /// No description provided for @subFeatureInsights.
+  ///
+  /// In en, this message translates to:
+  /// **'Spending insights'**
+  String get subFeatureInsights;
+
+  /// No description provided for @subFeatureExport.
+  ///
+  /// In en, this message translates to:
+  /// **'Exporting your data'**
+  String get subFeatureExport;
+
+  /// No description provided for @subUnlimited.
+  ///
+  /// In en, this message translates to:
+  /// **'Unlimited'**
+  String get subUnlimited;
+
+  /// No description provided for @subIncluded.
+  ///
+  /// In en, this message translates to:
+  /// **'Included'**
+  String get subIncluded;
+
+  /// No description provided for @subTenADay.
+  ///
+  /// In en, this message translates to:
+  /// **'10 a day'**
+  String get subTenADay;
+
+  /// No description provided for @subTwentyADay.
+  ///
+  /// In en, this message translates to:
+  /// **'20 a day'**
+  String get subTwentyADay;
+
+  /// No description provided for @subTwoHundredADay.
+  ///
+  /// In en, this message translates to:
+  /// **'200 a day'**
+  String get subTwoHundredADay;
+
+  /// No description provided for @subThisYearAndLast.
+  ///
+  /// In en, this message translates to:
+  /// **'This year and last'**
+  String get subThisYearAndLast;
+
+  /// No description provided for @subEveryYear.
+  ///
+  /// In en, this message translates to:
+  /// **'Every year you have recorded'**
+  String get subEveryYear;
+
+  /// No description provided for @subCategoryBreakdown.
+  ///
+  /// In en, this message translates to:
+  /// **'Category breakdown'**
+  String get subCategoryBreakdown;
+
+  /// No description provided for @subTrendsAndOutliers.
+  ///
+  /// In en, this message translates to:
+  /// **'Trends, outliers and what changed'**
+  String get subTrendsAndOutliers;
+
+  /// No description provided for @subCsv.
+  ///
+  /// In en, this message translates to:
+  /// **'CSV'**
+  String get subCsv;
+
+  /// No description provided for @subCsvAndPdf.
+  ///
+  /// In en, this message translates to:
+  /// **'CSV and PDF reports'**
+  String get subCsvAndPdf;
+
+  /// No description provided for @profileTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Your profile'**
+  String get profileTitle;
+
+  /// No description provided for @profileUpdated.
+  ///
+  /// In en, this message translates to:
+  /// **'Profile updated'**
+  String get profileUpdated;
+
+  /// No description provided for @profileInitialsNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Your initials, for now'**
+  String get profileInitialsNote;
+
+  /// No description provided for @profilePhotoNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Uploading a photo arrives with the account service. Until then everyone gets their initials, which need no upload, no storage and no moderation.'**
+  String get profilePhotoNote;
+
+  /// No description provided for @profileName.
+  ///
+  /// In en, this message translates to:
+  /// **'Name'**
+  String get profileName;
+
+  /// No description provided for @profileNameHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Amina Hassan'**
+  String get profileNameHint;
+
+  /// No description provided for @profileNameHelper.
+  ///
+  /// In en, this message translates to:
+  /// **'How the app greets you.'**
+  String get profileNameHelper;
+
+  /// No description provided for @profilePhone.
+  ///
+  /// In en, this message translates to:
+  /// **'Phone'**
+  String get profilePhone;
+
+  /// No description provided for @profilePhoneHelper.
+  ///
+  /// In en, this message translates to:
+  /// **'Optional. Nothing is sent to it in this phase.'**
+  String get profilePhoneHelper;
+
+  /// No description provided for @profileCountryNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Sets the dialling code and suggests a currency. Change the currency itself under Preferences.'**
+  String get profileCountryNote;
+
+  /// No description provided for @onbTagline.
+  ///
+  /// In en, this message translates to:
+  /// **'Your money, made simple.'**
+  String get onbTagline;
+
+  /// No description provided for @onbWelcomeBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Take control of your money with a simple way to track spending, manage budgets and reach your savings goals.'**
+  String get onbWelcomeBody;
+
+  /// No description provided for @onbContinueWithGoogle.
+  ///
+  /// In en, this message translates to:
+  /// **'Continue with Google'**
+  String get onbContinueWithGoogle;
+
+  /// No description provided for @onbSigningInWithGoogle.
+  ///
+  /// In en, this message translates to:
+  /// **'Signing in with Google'**
+  String get onbSigningInWithGoogle;
+
+  /// No description provided for @onbSignInCancelled.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign-in cancelled. Tap below whenever you are ready.'**
+  String get onbSignInCancelled;
+
+  /// No description provided for @onbDemoSignInNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Demo sign-in: no Google account is contacted and the details are invented.'**
+  String get onbDemoSignInNote;
+
+  /// No description provided for @onbMockOutcomeTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Mock sign-in outcome'**
+  String get onbMockOutcomeTitle;
+
+  /// No description provided for @onbMockOutcomeBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Review only. Chooses what the mock provider returns next. No Google service is contacted in this phase.'**
+  String get onbMockOutcomeBody;
+
+  /// No description provided for @onbMockSucceed.
+  ///
+  /// In en, this message translates to:
+  /// **'Succeed'**
+  String get onbMockSucceed;
+
+  /// No description provided for @onbMockFail.
+  ///
+  /// In en, this message translates to:
+  /// **'Fail'**
+  String get onbMockFail;
+
+  /// No description provided for @onbAgreePrefix.
+  ///
+  /// In en, this message translates to:
+  /// **'By continuing you agree to our'**
+  String get onbAgreePrefix;
+
+  /// No description provided for @onbTerms.
+  ///
+  /// In en, this message translates to:
+  /// **'Terms of Service'**
+  String get onbTerms;
+
+  /// No description provided for @onbTermsBody.
+  ///
+  /// In en, this message translates to:
+  /// **'The full terms will be published before launch. LifePilot Finance is in development and this build stores nothing on a server.'**
+  String get onbTermsBody;
+
+  /// No description provided for @onbPrivacy.
+  ///
+  /// In en, this message translates to:
+  /// **'Privacy Policy'**
+  String get onbPrivacy;
+
+  /// No description provided for @onbPrivacyMockBody.
+  ///
+  /// In en, this message translates to:
+  /// **'The full policy will be published before launch. This build signs in with a mock provider, contacts no Google service, and keeps your answers on this device only.'**
+  String get onbPrivacyMockBody;
+
+  /// No description provided for @onbPrivacyRealBody.
+  ///
+  /// In en, this message translates to:
+  /// **'The full policy will be published before launch. Signing in asks Google who you are; your name and email come back to this phone and stay here. Everything you record — transactions, budgets, goals — is stored on this device only.'**
+  String get onbPrivacyRealBody;
+
+  /// No description provided for @onbStepOf.
+  ///
+  /// In en, this message translates to:
+  /// **'Step {step} of {total}'**
+  String onbStepOf(int step, int total);
+
+  /// No description provided for @onbAboutYou.
+  ///
+  /// In en, this message translates to:
+  /// **'About you'**
+  String get onbAboutYou;
+
+  /// No description provided for @onbAboutYouSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'We have filled in what Google told us. Change anything that is not right.'**
+  String get onbAboutYouSubtitle;
+
+  /// No description provided for @onbLeaveSetupTooltip.
+  ///
+  /// In en, this message translates to:
+  /// **'Leave setup'**
+  String get onbLeaveSetupTooltip;
+
+  /// No description provided for @onbLeaveSetupTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Leave setup?'**
+  String get onbLeaveSetupTitle;
+
+  /// No description provided for @onbLeaveSetupBody.
+  ///
+  /// In en, this message translates to:
+  /// **'You will be signed out and returned to the welcome screen. Nothing you have entered is saved yet.'**
+  String get onbLeaveSetupBody;
+
+  /// No description provided for @onbLeave.
+  ///
+  /// In en, this message translates to:
+  /// **'Leave'**
+  String get onbLeave;
+
+  /// No description provided for @onbKeepSettingUp.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep setting up'**
+  String get onbKeepSettingUp;
+
+  /// No description provided for @onbYourName.
+  ///
+  /// In en, this message translates to:
+  /// **'Your name'**
+  String get onbYourName;
+
+  /// No description provided for @onbYourNameHint.
+  ///
+  /// In en, this message translates to:
+  /// **'How should we greet you?'**
+  String get onbYourNameHint;
+
+  /// No description provided for @onbPhoneNumber.
+  ///
+  /// In en, this message translates to:
+  /// **'Phone number'**
+  String get onbPhoneNumber;
+
+  /// No description provided for @onbPhoneHelper.
+  ///
+  /// In en, this message translates to:
+  /// **'Optional. For mobile money later.'**
+  String get onbPhoneHelper;
+
+  /// No description provided for @onbEmail.
+  ///
+  /// In en, this message translates to:
+  /// **'Email'**
+  String get onbEmail;
+
+  /// No description provided for @onbEmailSemantics.
+  ///
+  /// In en, this message translates to:
+  /// **'Email, {email}, from your Google account and not editable'**
+  String onbEmailSemantics(String email);
+
+  /// No description provided for @onbFromGoogle.
+  ///
+  /// In en, this message translates to:
+  /// **'From your Google account'**
+  String get onbFromGoogle;
+
+  /// No description provided for @onbPreferencesTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Your preferences'**
+  String get onbPreferencesTitle;
+
+  /// No description provided for @onbPreferencesSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'These shape how amounts and dates appear. You can change them later in Settings.'**
+  String get onbPreferencesSubtitle;
+
+  /// No description provided for @onbCountryNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Sets your currency to match. Change it below if you budget in something else.'**
+  String get onbCountryNote;
+
+  /// No description provided for @onbLanguageNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Every screen is written in both languages. Choose one now and the app follows it straight away.'**
+  String get onbLanguageNote;
+
+  /// No description provided for @onbAllSet.
+  ///
+  /// In en, this message translates to:
+  /// **'You are all set, {name}'**
+  String onbAllSet(String name);
+
+  /// No description provided for @onbAllSetSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Here is what we have. Change anything that is not right.'**
+  String get onbAllSetSubtitle;
+
+  /// No description provided for @onbStartUsing.
+  ///
+  /// In en, this message translates to:
+  /// **'Start using LifePilot'**
+  String get onbStartUsing;
+
+  /// No description provided for @onbNotAdded.
+  ///
+  /// In en, this message translates to:
+  /// **'Not added'**
+  String get onbNotAdded;
+
+  /// No description provided for @onbEditField.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit {field}'**
+  String onbEditField(String field);
+
+  /// No description provided for @validateNameRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter your name so we know what to call you'**
+  String get validateNameRequired;
+
+  /// No description provided for @validateNameShort.
+  ///
+  /// In en, this message translates to:
+  /// **'That looks too short — use at least {min} characters'**
+  String validateNameShort(int min);
+
+  /// No description provided for @validateNameLong.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep your name under {max} characters'**
+  String validateNameLong(int max);
+
+  /// No description provided for @validateNameLetters.
+  ///
+  /// In en, this message translates to:
+  /// **'A name needs at least one letter'**
+  String get validateNameLetters;
+
+  /// No description provided for @validatePhoneDigits.
+  ///
+  /// In en, this message translates to:
+  /// **'Use digits only, optionally starting with +'**
+  String get validatePhoneDigits;
+
+  /// No description provided for @validatePhoneShort.
+  ///
+  /// In en, this message translates to:
+  /// **'That number looks too short'**
+  String get validatePhoneShort;
+
+  /// No description provided for @validatePhoneLong.
+  ///
+  /// In en, this message translates to:
+  /// **'That number looks too long'**
+  String get validatePhoneLong;
+
+  /// No description provided for @authGenericFailure.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not sign in with Google. Check your connection and try again.'**
+  String get authGenericFailure;
+
+  /// No description provided for @authUnsupportedPlatform.
+  ///
+  /// In en, this message translates to:
+  /// **'Google sign-in cannot open on this device. Please try the Android app on a phone with Google Play services.'**
+  String get authUnsupportedPlatform;
+
+  /// No description provided for @authKeystoreFailure.
+  ///
+  /// In en, this message translates to:
+  /// **'Signed in with Google, but this phone could not store the sign-in securely. Please try again.'**
+  String get authKeystoreFailure;
+
+  /// No description provided for @authNoGoogleAccount.
+  ///
+  /// In en, this message translates to:
+  /// **'There is no Google account on this phone yet. Add one in the phone settings, then try again.'**
+  String get authNoGoogleAccount;
+
+  /// No description provided for @authInterrupted.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign-in stopped before it finished. Please try again.'**
+  String get authInterrupted;
+
+  /// No description provided for @authUiUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Google could not open its sign-in screen. Please try again.'**
+  String get authUiUnavailable;
+
+  /// No description provided for @authMisconfigured.
+  ///
+  /// In en, this message translates to:
+  /// **'This build of LifePilot is missing its Google sign-in setup, so signing in cannot work yet. Nothing on this screen will fix it.'**
+  String get authMisconfigured;
+
+  /// No description provided for @authPlayServices.
+  ///
+  /// In en, this message translates to:
+  /// **'Google sign-in is unavailable on this device. It needs an up to date Google Play services.'**
+  String get authPlayServices;
+
+  /// No description provided for @authUserMismatch.
+  ///
+  /// In en, this message translates to:
+  /// **'That is a different Google account from the one in use. Sign out first, then sign in with the account you want.'**
+  String get authUserMismatch;
+
+  /// No description provided for @asstTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Assistant'**
+  String get asstTitle;
+
+  /// No description provided for @asstNewConversation.
+  ///
+  /// In en, this message translates to:
+  /// **'New conversation'**
+  String get asstNewConversation;
+
+  /// No description provided for @asstHistoryTooltip.
+  ///
+  /// In en, this message translates to:
+  /// **'Conversation history'**
+  String get asstHistoryTooltip;
+
+  /// No description provided for @asstGreeting.
+  ///
+  /// In en, this message translates to:
+  /// **'Hi! I\'m your LifePilot assistant.'**
+  String get asstGreeting;
+
+  /// No description provided for @asstIntro.
+  ///
+  /// In en, this message translates to:
+  /// **'I can help you understand your spending, follow your budgets and see how your savings are going — all from what you record here.'**
+  String get asstIntro;
+
+  /// No description provided for @asstTryAsking.
+  ///
+  /// In en, this message translates to:
+  /// **'Try asking'**
+  String get asstTryAsking;
+
+  /// No description provided for @asstComposerHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Ask about your money'**
+  String get asstComposerHint;
+
+  /// No description provided for @asstSend.
+  ///
+  /// In en, this message translates to:
+  /// **'Send'**
+  String get asstSend;
+
+  /// No description provided for @asstPrivacyNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Answers come from what you record in LifePilot — nothing else. This is general guidance, not financial advice.'**
+  String get asstPrivacyNote;
+
+  /// No description provided for @asstThinking.
+  ///
+  /// In en, this message translates to:
+  /// **'Thinking'**
+  String get asstThinking;
+
+  /// No description provided for @asstThinkingEllipsis.
+  ///
+  /// In en, this message translates to:
+  /// **'Thinking…'**
+  String get asstThinkingEllipsis;
+
+  /// No description provided for @asstNotSent.
+  ///
+  /// In en, this message translates to:
+  /// **'Not sent'**
+  String get asstNotSent;
+
+  /// No description provided for @asstYouAsked.
+  ///
+  /// In en, this message translates to:
+  /// **'You asked'**
+  String get asstYouAsked;
+
+  /// No description provided for @asstAnswered.
+  ///
+  /// In en, this message translates to:
+  /// **'Assistant answered'**
+  String get asstAnswered;
+
+  /// Screen-reader label for one chat bubble.
+  ///
+  /// In en, this message translates to:
+  /// **'{who}: {text}'**
+  String a11yChatTurn(String who, String text);
+
+  /// No description provided for @asstConversations.
+  ///
+  /// In en, this message translates to:
+  /// **'Conversations'**
+  String get asstConversations;
+
+  /// No description provided for @asstConversation.
+  ///
+  /// In en, this message translates to:
+  /// **'Conversation'**
+  String get asstConversation;
+
+  /// No description provided for @asstOpen.
+  ///
+  /// In en, this message translates to:
+  /// **'Open'**
+  String get asstOpen;
+
+  /// No description provided for @asstDeleteConversation.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete conversation'**
+  String get asstDeleteConversation;
+
+  /// No description provided for @asstDeleteTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete this conversation?'**
+  String get asstDeleteTitle;
+
+  /// No description provided for @asstDeleteBody.
+  ///
+  /// In en, this message translates to:
+  /// **'\"{title}\" and its {count} messages will be removed. Your transactions, budgets and goals are not affected.'**
+  String asstDeleteBody(String title, int count);
+
+  /// No description provided for @asstDeleted.
+  ///
+  /// In en, this message translates to:
+  /// **'Conversation deleted'**
+  String get asstDeleted;
+
+  /// No description provided for @asstNoHistoryTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'No conversations yet'**
+  String get asstNoHistoryTitle;
+
+  /// No description provided for @asstNoHistoryBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Ask the assistant something and it will be kept here, so you can pick the thread back up later.'**
+  String get asstNoHistoryBody;
+
+  /// No description provided for @asstNothingAsked.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing asked yet'**
+  String get asstNothingAsked;
+
+  /// No description provided for @asstUnreachable.
+  ///
+  /// In en, this message translates to:
+  /// **'I could not reach LifePilot to look at your finances. Check your connection and try again.'**
+  String get asstUnreachable;
+
+  /// No description provided for @asstSessionExpired.
+  ///
+  /// In en, this message translates to:
+  /// **'Your session has expired. Sign in again and ask me once more.'**
+  String get asstSessionExpired;
+
+  /// No description provided for @asstGroupSpending.
+  ///
+  /// In en, this message translates to:
+  /// **'Spending'**
+  String get asstGroupSpending;
+
+  /// No description provided for @asstGroupIncome.
+  ///
+  /// In en, this message translates to:
+  /// **'Income'**
+  String get asstGroupIncome;
+
+  /// No description provided for @asstGroupBudgets.
+  ///
+  /// In en, this message translates to:
+  /// **'Budgets'**
+  String get asstGroupBudgets;
+
+  /// No description provided for @asstGroupSavings.
+  ///
+  /// In en, this message translates to:
+  /// **'Savings'**
+  String get asstGroupSavings;
+
+  /// No description provided for @asstGroupOverview.
+  ///
+  /// In en, this message translates to:
+  /// **'Overview'**
+  String get asstGroupOverview;
+
+  /// No description provided for @askSpendThisMonth.
+  ///
+  /// In en, this message translates to:
+  /// **'How much did I spend this month?'**
+  String get askSpendThisMonth;
+
+  /// No description provided for @askBiggestCategory.
+  ///
+  /// In en, this message translates to:
+  /// **'What is my biggest spending category?'**
+  String get askBiggestCategory;
+
+  /// No description provided for @askReduceExpenses.
+  ///
+  /// In en, this message translates to:
+  /// **'Where can I reduce my expenses?'**
+  String get askReduceExpenses;
+
+  /// No description provided for @askEarnThisMonth.
+  ///
+  /// In en, this message translates to:
+  /// **'How much did I earn this month?'**
+  String get askEarnThisMonth;
+
+  /// No description provided for @askCompareIncome.
+  ///
+  /// In en, this message translates to:
+  /// **'Compare my income this year with last year.'**
+  String get askCompareIncome;
+
+  /// No description provided for @askWithinBudget.
+  ///
+  /// In en, this message translates to:
+  /// **'Am I within my budget?'**
+  String get askWithinBudget;
+
+  /// No description provided for @askBudgetNearLimit.
+  ///
+  /// In en, this message translates to:
+  /// **'Which budget is close to its limit?'**
+  String get askBudgetNearLimit;
+
+  /// No description provided for @askSavedThisYear.
+  ///
+  /// In en, this message translates to:
+  /// **'How much have I saved this year?'**
+  String get askSavedThisYear;
+
+  /// No description provided for @askReachGoalFaster.
+  ///
+  /// In en, this message translates to:
+  /// **'How can I reach my savings goal faster?'**
+  String get askReachGoalFaster;
+
+  /// No description provided for @askSummary.
+  ///
+  /// In en, this message translates to:
+  /// **'Give me a summary of my finances this month.'**
+  String get askSummary;
+
+  /// No description provided for @askWhatChanged.
+  ///
+  /// In en, this message translates to:
+  /// **'What changed compared with last month?'**
+  String get askWhatChanged;
+
+  /// Caption under the totals when a filter is narrowing the list.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 matching · not your whole history} other{{count} matching · not your whole history}}'**
+  String txnStripFiltered(int count);
+
+  /// Stands in for the category name on a notice about the whole month's budget.
+  ///
+  /// In en, this message translates to:
+  /// **'Overall'**
+  String get noticeBudgetOverallName;
+
+  /// No description provided for @noticeBudgetOverTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} budget reached'**
+  String noticeBudgetOverTitle(String name);
+
+  /// No description provided for @noticeBudgetOverBody.
+  ///
+  /// In en, this message translates to:
+  /// **'You have used all of your {name} budget for this month.'**
+  String noticeBudgetOverBody(String name);
+
+  /// No description provided for @noticeBudgetPastBody.
+  ///
+  /// In en, this message translates to:
+  /// **'You have gone past your {name} budget for this month.'**
+  String noticeBudgetPastBody(String name);
+
+  /// No description provided for @noticeBudgetNearTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} budget nearly used'**
+  String noticeBudgetNearTitle(String name);
+
+  /// No description provided for @noticeBudgetApproachingTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} budget at {percent}%'**
+  String noticeBudgetApproachingTitle(String name, int percent);
+
+  /// No description provided for @noticeBudgetUsedBody.
+  ///
+  /// In en, this message translates to:
+  /// **'You have used {percent}% of your {name} budget.'**
+  String noticeBudgetUsedBody(int percent, String name);
+
+  /// No description provided for @noticeSavingsCompleteTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'{goal} complete'**
+  String noticeSavingsCompleteTitle(String goal);
+
+  /// No description provided for @noticeSavingsCompleteBody.
+  ///
+  /// In en, this message translates to:
+  /// **'You have reached your {goal} goal. That is the whole thing saved.'**
+  String noticeSavingsCompleteBody(String goal);
+
+  /// No description provided for @noticeSavingsProgressTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'{goal} is {percent}% there'**
+  String noticeSavingsProgressTitle(String goal, int percent);
+
+  /// No description provided for @noticeSavingsProgressBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Good progress — you have reached {percent}% of your {goal} goal.'**
+  String noticeSavingsProgressBody(int percent, String goal);
+
+  /// The month arrives already formatted in the reader's language.
+  ///
+  /// In en, this message translates to:
+  /// **'Your {month} summary is ready'**
+  String noticeSummaryTitle(String month);
+
+  /// No description provided for @noticeSummaryBody.
+  ///
+  /// In en, this message translates to:
+  /// **'You received {income} and spent {expense}.'**
+  String noticeSummaryBody(String income, String expense);
+
+  /// Appended to the summary body. Keeps the leading space.
+  ///
+  /// In en, this message translates to:
+  /// **' Most of it went on {category}.'**
+  String noticeSummaryTopSuffix(String category);
+
+  /// No description provided for @noticePeriodBudgetsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Your {month} budgets are ready'**
+  String noticePeriodBudgetsTitle(String month);
+
+  /// No description provided for @noticePeriodBudgetsBody.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 budget is set for this month. Spending counts from today.} other{{count} budgets are set for this month. Spending counts from today.}}'**
+  String noticePeriodBudgetsBody(int count);
+
+  /// No description provided for @noticeQuietBudgetTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Budget update'**
+  String get noticeQuietBudgetTitle;
+
+  /// No description provided for @noticeQuietBudgetBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Open LifePilot to see how your budgets are going.'**
+  String get noticeQuietBudgetBody;
+
+  /// No description provided for @noticeQuietSavingsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Savings update'**
+  String get noticeQuietSavingsTitle;
+
+  /// No description provided for @noticeQuietSavingsBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Open LifePilot to see how your goals are going.'**
+  String get noticeQuietSavingsBody;
+
+  /// No description provided for @noticeQuietSummaryBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Open LifePilot to see how the month went.'**
+  String get noticeQuietSummaryBody;
+
+  /// No description provided for @noticeQuietPeriodBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Open LifePilot to start the month.'**
+  String get noticeQuietPeriodBody;
+
+  /// No description provided for @noticeQuietGenericTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'LifePilot update'**
+  String get noticeQuietGenericTitle;
+
+  /// No description provided for @noticeQuietGenericBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Open LifePilot to see what is new.'**
+  String get noticeQuietGenericBody;
+
+  /// Label over the income total on the transactions summary strip. Parallel with txnStripOut.
+  ///
+  /// In en, this message translates to:
+  /// **'In'**
+  String get txnStripIn;
+
+  /// No description provided for @mockNothingRecorded.
+  ///
+  /// In en, this message translates to:
+  /// **'You haven\'t recorded anything yet, so there is nothing for me to look at. Add a transaction — by typing or by voice — and ask me again.'**
+  String get mockNothingRecorded;
+
+  /// No description provided for @mockNothingThisMonth.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing has been recorded this month yet, so your spending is still at zero.'**
+  String get mockNothingThisMonth;
+
+  /// No description provided for @mockSpentThisMonth.
+  ///
+  /// In en, this message translates to:
+  /// **'You have spent {amount} this month.'**
+  String mockSpentThisMonth(String amount);
+
+  /// No description provided for @mockSpentThisMonthWithTop.
+  ///
+  /// In en, this message translates to:
+  /// **'You have spent {amount} this month. {category} was your biggest category, about {percent}% of it.'**
+  String mockSpentThisMonthWithTop(String amount, String category, int percent);
+
+  /// No description provided for @mockSpendingThisMonth.
+  ///
+  /// In en, this message translates to:
+  /// **'Spending this month'**
+  String get mockSpendingThisMonth;
+
+  /// No description provided for @mockTransactionsRecorded.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 transaction recorded} other{{count} transactions recorded}}'**
+  String mockTransactionsRecorded(int count);
+
+  /// No description provided for @mockNoBiggestCategory.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing has been recorded this month, so there is no biggest category yet.'**
+  String get mockNoBiggestCategory;
+
+  /// No description provided for @mockBiggestCategory.
+  ///
+  /// In en, this message translates to:
+  /// **'{category} is your biggest spending category this month at {amount} — about {percent}% of everything you spent, across {count} transactions.'**
+  String mockBiggestCategory(
+    String category,
+    String amount,
+    int percent,
+    int count,
+  );
+
+  /// No description provided for @mockWhereItWentThisMonth.
+  ///
+  /// In en, this message translates to:
+  /// **'Where it went this month'**
+  String get mockWhereItWentThisMonth;
+
+  /// No description provided for @mockNothingToLookThrough.
+  ///
+  /// In en, this message translates to:
+  /// **'There is nothing recorded this month for me to look through yet.'**
+  String get mockNothingToLookThrough;
+
+  /// No description provided for @mockThreeLargest.
+  ///
+  /// In en, this message translates to:
+  /// **'Your three largest categories this month are {list}.'**
+  String mockThreeLargest(String list);
+
+  /// No description provided for @mockEasiestChange.
+  ///
+  /// In en, this message translates to:
+  /// **'The easiest change is usually the biggest one: {category} is {percent}% of your spending.'**
+  String mockEasiestChange(String category, int percent);
+
+  /// No description provided for @mockUnbudgetedAdvice.
+  ///
+  /// In en, this message translates to:
+  /// **'{amount} went on categories with no budget set. Setting a limit for those makes overspending visible before it happens.'**
+  String mockUnbudgetedAdvice(String amount);
+
+  /// No description provided for @mockLargestCategories.
+  ///
+  /// In en, this message translates to:
+  /// **'Largest categories'**
+  String get mockLargestCategories;
+
+  /// No description provided for @mockIncomeThisMonth.
+  ///
+  /// In en, this message translates to:
+  /// **'You have recorded {income} of income this month, against {expenses} of spending. That leaves {net} — income less spending, not a bank balance.'**
+  String mockIncomeThisMonth(String income, String expenses, String net);
+
+  /// No description provided for @mockThisMonth.
+  ///
+  /// In en, this message translates to:
+  /// **'This month'**
+  String get mockThisMonth;
+
+  /// No description provided for @mockIncomeLessSpending.
+  ///
+  /// In en, this message translates to:
+  /// **'Income less spending'**
+  String get mockIncomeLessSpending;
+
+  /// No description provided for @mockIncomeNoLastYear.
+  ///
+  /// In en, this message translates to:
+  /// **'You have recorded {amount} of income so far this year. There is nothing recorded for last year to compare it with.'**
+  String mockIncomeNoLastYear(String amount);
+
+  /// No description provided for @mockIncomeThisYear.
+  ///
+  /// In en, this message translates to:
+  /// **'Income this year'**
+  String get mockIncomeThisYear;
+
+  /// No description provided for @mockYearSoFar.
+  ///
+  /// In en, this message translates to:
+  /// **'{year}, so far'**
+  String mockYearSoFar(int year);
+
+  /// No description provided for @mockIncomeComparison.
+  ///
+  /// In en, this message translates to:
+  /// **'So far in {year} you have recorded {amount} of income. In {previousYear} it was {previousAmount} — about {percent}% {direction}. The year is not over, so this is a part-year comparison.'**
+  String mockIncomeComparison(
+    int year,
+    String amount,
+    int previousYear,
+    String previousAmount,
+    int percent,
+    String direction,
+  );
+
+  /// Direction word inside a comparison sentence. Lowercase: it appears mid-sentence.
+  ///
+  /// In en, this message translates to:
+  /// **'more'**
+  String get mockMore;
+
+  /// No description provided for @mockLess.
+  ///
+  /// In en, this message translates to:
+  /// **'less'**
+  String get mockLess;
+
+  /// No description provided for @mockIncomeByYear.
+  ///
+  /// In en, this message translates to:
+  /// **'Income by year'**
+  String get mockIncomeByYear;
+
+  /// No description provided for @mockNoOverallBudget.
+  ///
+  /// In en, this message translates to:
+  /// **'You have not set an overall budget for this month, so there is no limit for me to measure against. You can set one on the Budgets screen.'**
+  String get mockNoOverallBudget;
+
+  /// No description provided for @mockOverBudgetVerdict.
+  ///
+  /// In en, this message translates to:
+  /// **'You are over your budget for this month.'**
+  String get mockOverBudgetVerdict;
+
+  /// No description provided for @mockWithinBudgetVerdict.
+  ///
+  /// In en, this message translates to:
+  /// **'Yes — you are within your budget.'**
+  String get mockWithinBudgetVerdict;
+
+  /// No description provided for @mockBudgetUsedOver.
+  ///
+  /// In en, this message translates to:
+  /// **'{verdict} You have used {percent}% of it: {spent} of {limit}, with {amount} over.'**
+  String mockBudgetUsedOver(
+    String verdict,
+    int percent,
+    String spent,
+    String limit,
+    String amount,
+  );
+
+  /// No description provided for @mockBudgetUsedLeft.
+  ///
+  /// In en, this message translates to:
+  /// **'{verdict} You have used {percent}% of it: {spent} of {limit}, with {amount} remaining.'**
+  String mockBudgetUsedLeft(
+    String verdict,
+    int percent,
+    String spent,
+    String limit,
+    String amount,
+  );
+
+  /// No description provided for @mockOverTheLimit.
+  ///
+  /// In en, this message translates to:
+  /// **'Over the limit'**
+  String get mockOverTheLimit;
+
+  /// No description provided for @mockBudgetRow.
+  ///
+  /// In en, this message translates to:
+  /// **'Budget'**
+  String get mockBudgetRow;
+
+  /// No description provided for @mockNoCategoryBudgets.
+  ///
+  /// In en, this message translates to:
+  /// **'You have no category budgets set for this month, so there is nothing close to a limit. Setting one for your biggest category is usually the place to start.'**
+  String get mockNoCategoryBudgets;
+
+  /// No description provided for @mockNoBudgetNeedsAttention.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Your one category budget does not need attention right now — it is comfortably within its limit.} other{None of your {count} category budgets need attention right now — they are all comfortably within their limits.}}'**
+  String mockNoBudgetNeedsAttention(int count);
+
+  /// No description provided for @mockCategoryBudgets.
+  ///
+  /// In en, this message translates to:
+  /// **'Category budgets'**
+  String get mockCategoryBudgets;
+
+  /// No description provided for @mockPercentUsed.
+  ///
+  /// In en, this message translates to:
+  /// **'{percent}% used'**
+  String mockPercentUsed(int percent);
+
+  /// No description provided for @mockBudgetsNeedAttentionOver.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} of your budgets need attention. {name} is the most pressing at {percent}% — {amount} over its limit.'**
+  String mockBudgetsNeedAttentionOver(
+    int count,
+    String name,
+    int percent,
+    String amount,
+  );
+
+  /// No description provided for @mockBudgetsNeedAttentionLeft.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} of your budgets need attention. {name} is the most pressing at {percent}% — only {amount} left.'**
+  String mockBudgetsNeedAttentionLeft(
+    int count,
+    String name,
+    int percent,
+    String amount,
+  );
+
+  /// No description provided for @mockNeedsAttention.
+  ///
+  /// In en, this message translates to:
+  /// **'Needs attention'**
+  String get mockNeedsAttention;
+
+  /// No description provided for @mockNoGoals.
+  ///
+  /// In en, this message translates to:
+  /// **'You have not set any savings goals yet. Creating one — even a small one — is what turns money left over into money set aside.'**
+  String get mockNoGoals;
+
+  /// No description provided for @mockAllGoalsComplete.
+  ///
+  /// In en, this message translates to:
+  /// **'All of your goals are complete. Nothing is in progress right now.'**
+  String get mockAllGoalsComplete;
+
+  /// No description provided for @mockSavingsTotal.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{You have {saved} set aside across 1 active goal, out of {target}. {name} is furthest along at {percent}%, with {remaining} to go.} other{You have {saved} set aside across {count} active goals, out of {target}. {name} is furthest along at {percent}%, with {remaining} to go.}}'**
+  String mockSavingsTotal(
+    int count,
+    String saved,
+    String target,
+    String name,
+    int percent,
+    String remaining,
+  );
+
+  /// No description provided for @mockAcrossActiveGoals.
+  ///
+  /// In en, this message translates to:
+  /// **'Across active goals'**
+  String get mockAcrossActiveGoals;
+
+  /// No description provided for @mockNoGoalInProgress.
+  ///
+  /// In en, this message translates to:
+  /// **'There is no goal in progress at the moment. Setting one gives the money somewhere to go.'**
+  String get mockNoGoalInProgress;
+
+  /// No description provided for @mockGoalNeedsMore.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} needs {amount} more to reach {target}.'**
+  String mockGoalNeedsMore(String name, String amount, String target);
+
+  /// No description provided for @mockNoDateGuess.
+  ///
+  /// In en, this message translates to:
+  /// **'I will not guess a date for you — that depends on what you put in. What I can see is where the money is going now:'**
+  String get mockNoDateGuess;
+
+  /// No description provided for @mockUnbudgetedBullet.
+  ///
+  /// In en, this message translates to:
+  /// **'• {amount} went on categories with no budget this month. A limit there is the most direct way to free something up.'**
+  String mockUnbudgetedBullet(String amount);
+
+  /// No description provided for @mockTopCategoryBullet.
+  ///
+  /// In en, this message translates to:
+  /// **'• {category} is your largest category at {amount}. Even a tenth of that each month adds up against this goal.'**
+  String mockTopCategoryBullet(String category, String amount);
+
+  /// No description provided for @mockStillToGo.
+  ///
+  /// In en, this message translates to:
+  /// **'Still to go'**
+  String get mockStillToGo;
+
+  /// No description provided for @mockSummaryOpening.
+  ///
+  /// In en, this message translates to:
+  /// **'Here is this month so far.'**
+  String get mockSummaryOpening;
+
+  /// No description provided for @mockSummaryFlow.
+  ///
+  /// In en, this message translates to:
+  /// **'• In: {income}, out: {expenses}, leaving {net}.'**
+  String mockSummaryFlow(String income, String expenses, String net);
+
+  /// No description provided for @mockSummaryTop.
+  ///
+  /// In en, this message translates to:
+  /// **'• Biggest category: {category} at {amount} ({percent}%).'**
+  String mockSummaryTop(String category, String amount, int percent);
+
+  /// No description provided for @mockSummaryBudgetOver.
+  ///
+  /// In en, this message translates to:
+  /// **'• Budget: {percent}% used, {amount} over.'**
+  String mockSummaryBudgetOver(int percent, String amount);
+
+  /// No description provided for @mockSummaryBudgetLeft.
+  ///
+  /// In en, this message translates to:
+  /// **'• Budget: {percent}% used, {amount} left.'**
+  String mockSummaryBudgetLeft(int percent, String amount);
+
+  /// No description provided for @mockSummarySavings.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{• Savings: {amount} set aside across 1 goal.} other{• Savings: {amount} set aside across {count} goals.}}'**
+  String mockSummarySavings(int count, String amount);
+
+  /// No description provided for @mockBudgetUsedRow.
+  ///
+  /// In en, this message translates to:
+  /// **'Budget used'**
+  String get mockBudgetUsedRow;
+
+  /// No description provided for @mockNoLastMonth.
+  ///
+  /// In en, this message translates to:
+  /// **'There is nothing recorded for last month, so I have nothing to compare this month with. So far this month you have spent {amount}.'**
+  String mockNoLastMonth(String amount);
+
+  /// No description provided for @mockMonthComparison.
+  ///
+  /// In en, this message translates to:
+  /// **'You have spent {amount} this month against {previous} last month — {difference} {direction}, about {percent}%. Bear in mind this month is not finished yet.'**
+  String mockMonthComparison(
+    String amount,
+    String previous,
+    String difference,
+    String direction,
+    int percent,
+  );
+
+  /// No description provided for @mockSpendingMonthOnMonth.
+  ///
+  /// In en, this message translates to:
+  /// **'Spending, month on month'**
+  String get mockSpendingMonthOnMonth;
+
+  /// No description provided for @mockLastMonth.
+  ///
+  /// In en, this message translates to:
+  /// **'Last month'**
+  String get mockLastMonth;
+
+  /// No description provided for @mockHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'I can answer questions about the money you have recorded in LifePilot — what you spent, what came in, how your budgets are doing and how your savings goals are coming along.\n\nI do not give investment or tax advice, and I only see what is in this app.'**
+  String get mockHelp;
+
+  /// No description provided for @mockWhatCanYouHelpWith.
+  ///
+  /// In en, this message translates to:
+  /// **'What can you help me with?'**
+  String get mockWhatCanYouHelpWith;
+
+  /// No description provided for @mockSpentLastMonth.
+  ///
+  /// In en, this message translates to:
+  /// **'How much did I spend last month?'**
+  String get mockSpentLastMonth;
+
+  /// No description provided for @apiUnreachable.
+  ///
+  /// In en, this message translates to:
+  /// **'We could not reach LifePilot. Check your connection and try again.'**
+  String get apiUnreachable;
+
+  /// No description provided for @apiNotFound.
+  ///
+  /// In en, this message translates to:
+  /// **'That record no longer exists.'**
+  String get apiNotFound;
+
+  /// No description provided for @apiBroken.
+  ///
+  /// In en, this message translates to:
+  /// **'Something went wrong on the server. Please try again.'**
+  String get apiBroken;
+
+  /// No description provided for @apiUnknown.
+  ///
+  /// In en, this message translates to:
+  /// **'Something went wrong. Please try again.'**
+  String get apiUnknown;
+
+  /// No description provided for @budgetLoadFailedTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'We could not load your budgets'**
+  String get budgetLoadFailedTitle;
+
+  /// No description provided for @budgetOpenFailedTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'We could not open that budget'**
+  String get budgetOpenFailedTitle;
+
+  /// No description provided for @budgetSaveFailedTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'We could not save that'**
+  String get budgetSaveFailedTitle;
+
+  /// No description provided for @dashLoadFailedTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'We could not load your overview'**
+  String get dashLoadFailedTitle;
+
+  /// No description provided for @reportBuildFailedTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'We could not build that report'**
+  String get reportBuildFailedTitle;
+
+  /// No description provided for @compareYearsFailedTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'We could not load your years'**
+  String get compareYearsFailedTitle;
+
+  /// No description provided for @compareFailedTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'We could not compare those years'**
+  String get compareFailedTitle;
+
+  /// No description provided for @goalsLoadFailedTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'We could not load your goals'**
+  String get goalsLoadFailedTitle;
+
+  /// No description provided for @goalOpenFailedTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'We could not open that goal'**
+  String get goalOpenFailedTitle;
+
+  /// No description provided for @goalHistoryFailedTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'We could not load this history'**
+  String get goalHistoryFailedTitle;
+
+  /// No description provided for @goalSaveFailedTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'We could not save that'**
+  String get goalSaveFailedTitle;
+
+  /// No description provided for @goalRecordFailedTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'We could not record that'**
+  String get goalRecordFailedTitle;
+
+  /// No description provided for @txnOpenFailedTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'We could not open that transaction'**
+  String get txnOpenFailedTitle;
+
+  /// No description provided for @txnLoadFailedTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'We could not load your transactions'**
+  String get txnLoadFailedTitle;
+}
+
+class _AppStringsDelegate extends LocalizationsDelegate<AppStrings> {
+  const _AppStringsDelegate();
+
+  @override
+  Future<AppStrings> load(Locale locale) {
+    return SynchronousFuture<AppStrings>(lookupAppStrings(locale));
+  }
+
+  @override
+  bool isSupported(Locale locale) =>
+      <String>['en', 'sw'].contains(locale.languageCode);
+
+  @override
+  bool shouldReload(_AppStringsDelegate old) => false;
+}
+
+AppStrings lookupAppStrings(Locale locale) {
+  // Lookup logic when only language code is specified.
+  switch (locale.languageCode) {
+    case 'en':
+      return AppStringsEn();
+    case 'sw':
+      return AppStringsSw();
+  }
+
+  throw FlutterError(
+    'AppStrings.delegate failed to load unsupported locale "$locale". This is likely '
+    'an issue with the localizations generation tool. Please file an issue '
+    'on GitHub with a reproducible sample app and the gen-l10n configuration '
+    'that was used.',
+  );
+}

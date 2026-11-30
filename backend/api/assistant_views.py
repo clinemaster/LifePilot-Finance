@@ -23,7 +23,14 @@ from rest_framework.views import APIView
 from lifepilot import assistant as brain
 from lifepilot import currencies, db
 
-from .assistant import ProviderUnavailable, account_key, provider, respond, usage
+from . import language
+from .assistant import (
+    ProviderUnavailable,
+    account_key,
+    provider,
+    respond,
+    usage,
+)
 from .ledger import ledger
 from .views import BadRequest, _date_param, _int_param
 
@@ -200,6 +207,7 @@ class AssistantChat(APIView):
                     if requested_currency
                     else None,
                     history=history,
+                    language=language.requested(request),
                 )
                 engine = provider()
             except ProviderUnavailable as unavailable:
@@ -317,8 +325,17 @@ class AssistantUsage(APIView):
             engine = None
             configured = False
 
-        language = (request.query_params.get("language") or "").strip().lower()
-        chosen = brain.SWAHILI if language.startswith("sw") else brain.ENGLISH
+        # The query parameter still works — it is how the web dashboard
+        # asks — but the app sends a header on every request and should
+        # not have to repeat itself in a URL.
+        asked = (request.query_params.get("language") or "").strip().lower()
+        chosen = (
+            language.requested(request)
+            if not asked
+            else brain.SWAHILI
+            if asked.startswith("sw")
+            else brain.ENGLISH
+        )
 
         return Response(
             {

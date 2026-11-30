@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../l10n/strings.dart';
 import '../design_system/theme/context_ext.dart';
 import '../design_system/tokens/app_icons.dart';
 import '../design_system/tokens/app_shape.dart';
@@ -299,14 +300,16 @@ class _SingleSeparatorFormatter extends TextInputFormatter {
 class SearchField extends StatefulWidget {
   const SearchField({
     super.key,
-    this.hint = 'Search',
+    this.hint,
     this.controller,
     this.onChanged,
     this.onSubmitted,
     this.autofocus = false,
   });
 
-  final String hint;
+  /// Null for the plain "Search", which is the right word on most
+  /// screens and the one Material already translates.
+  final String? hint;
   final TextEditingController? controller;
   final ValueChanged<String>? onChanged;
   final ValueChanged<String>? onSubmitted;
@@ -331,10 +334,11 @@ class _SearchFieldState extends State<SearchField> {
   Widget build(BuildContext context) {
     final finance = context.finance;
     final hasText = _controller.text.isNotEmpty;
+    final hint = widget.hint ?? context.strings.searchHint;
 
     return Semantics(
       textField: true,
-      label: widget.hint,
+      label: hint,
       child: TextField(
         controller: _controller,
         autofocus: widget.autofocus,
@@ -346,7 +350,7 @@ class _SearchFieldState extends State<SearchField> {
         onSubmitted: widget.onSubmitted,
         style: AppTypography.bodyLarge.copyWith(color: finance.textPrimary),
         decoration: InputDecoration(
-          hintText: widget.hint,
+          hintText: hint,
           fillColor: finance.surfaceMuted,
           prefixIcon: Icon(
             AppIcons.search,
@@ -357,7 +361,7 @@ class _SearchFieldState extends State<SearchField> {
               ? IconButton(
                   icon: const Icon(AppIcons.close, size: AppIconSize.md),
                   color: finance.textSecondary,
-                  tooltip: 'Clear search',
+                  tooltip: context.strings.searchClear,
                   onPressed: () {
                     _controller.clear();
                     setState(() {});
@@ -467,7 +471,7 @@ class DateField extends StatelessWidget {
     required this.value,
     required this.onChanged,
     super.key,
-    this.hint = 'Select a date',
+    this.hint,
     this.error,
     this.enabled = true,
     this.firstDate,
@@ -481,7 +485,9 @@ class DateField extends StatelessWidget {
   final String? value;
 
   final ValueChanged<DateTime> onChanged;
-  final String hint;
+
+  /// Null for the plain "Select a date".
+  final String? hint;
   final String? error;
   final bool enabled;
   final DateTime? firstDate;
@@ -540,7 +546,7 @@ class DateField extends StatelessWidget {
                   const SizedBox(width: AppSpacing.md),
                   Expanded(
                     child: Text(
-                      hasValue ? value! : hint,
+                      hasValue ? value! : (hint ?? context.strings.datePickHint),
                       style: AppTypography.bodyLarge.copyWith(
                         color: hasValue
                             ? finance.textPrimary
@@ -575,33 +581,42 @@ class CurrencyField extends StatelessWidget {
     required this.value,
     required this.onChanged,
     super.key,
-    this.label = 'Currency',
+    this.label,
     this.options = Currency.supported,
   });
 
   final Currency value;
   final ValueChanged<Currency?> onChanged;
-  final String label;
+  final String? label;
   final List<Currency> options;
 
-  static const Map<String, String> _names = {
-    'TZS': 'Tanzanian Shilling',
-    'KES': 'Kenyan Shilling',
-    'USD': 'US Dollar',
-    'EUR': 'Euro',
-    'GBP': 'British Pound',
-  };
+  /// The name of a currency, in the reader's own language.
+  ///
+  /// A code is not enough — "KSh" means nothing to someone who has only
+  /// used shillingi — and a currency the app has not been told about
+  /// falls back to its code rather than showing nothing.
+  static String nameFor(BuildContext context, String code) {
+    final strings = context.strings;
+    return switch (code) {
+      'TZS' => strings.currencyNameTZS,
+      'KES' => strings.currencyNameKES,
+      'USD' => strings.currencyNameUSD,
+      'EUR' => strings.currencyNameEUR,
+      'GBP' => strings.currencyNameGBP,
+      _ => code,
+    };
+  }
 
   @override
   Widget build(BuildContext context) {
     return AppDropdown<Currency>(
-      label: label,
+      label: label ?? context.strings.currencyLabel,
       items: options,
       value: value,
       onChanged: onChanged,
       itemLabel: (currency) =>
           '${currency.code} · ${currency.symbol} · '
-          '${_names[currency.code] ?? currency.code}',
+          '${nameFor(context, currency.code)}',
     );
   }
 }

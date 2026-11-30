@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../l10n/strings.dart';
 import '../design_system/theme/context_ext.dart';
 import '../design_system/tokens/app_icons.dart';
 import '../design_system/tokens/app_motion.dart';
@@ -108,21 +109,25 @@ class ErrorState extends StatelessWidget {
   const ErrorState({
     required this.message,
     super.key,
-    this.title = 'Something went wrong',
+    // Nullable rather than defaulted: a default string cannot read the
+    // locale, so an English default would surface on a Kiswahili
+    // screen. Resolved in build, where there is a context.
+    this.title,
     this.onRetry,
-    this.retryLabel = 'Try again',
+    this.retryLabel,
     this.icon = AppIcons.error,
   });
 
-  final String title;
+  final String? title;
   final String message;
   final VoidCallback? onRetry;
-  final String retryLabel;
+  final String? retryLabel;
   final IconData icon;
 
   @override
   Widget build(BuildContext context) {
     final finance = context.finance;
+    final strings = context.strings;
 
     return Padding(
       padding: const EdgeInsets.all(AppSpacing.huge),
@@ -145,7 +150,7 @@ class ErrorState extends StatelessWidget {
           ),
           const SizedBox(height: AppSpacing.xxl),
           Text(
-            title,
+            title ?? strings.stateErrorTitle,
             style: AppTypography.titleSection.copyWith(
               color: finance.textPrimary,
             ),
@@ -162,7 +167,7 @@ class ErrorState extends StatelessWidget {
           if (onRetry != null) ...[
             const SizedBox(height: AppSpacing.xxl),
             AppButton.outlined(
-              label: retryLabel,
+              label: retryLabel ?? strings.actionRetry,
               onPressed: onRetry,
               isFullWidth: false,
               icon: AppIcons.refresh,
@@ -190,7 +195,7 @@ class LoadingState extends StatelessWidget {
     final finance = context.finance;
 
     return Semantics(
-      label: message ?? 'Loading',
+      label: message ?? context.strings.stateLoading,
       liveRegion: true,
       // The label already is the message; without this the same words are
       // announced twice.
@@ -329,7 +334,7 @@ class SkeletonList extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Semantics(
-      label: 'Loading',
+      label: context.strings.stateLoading,
       liveRegion: true,
       child: Column(
         children: [

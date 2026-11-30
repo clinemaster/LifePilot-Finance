@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../core/l10n/strings.dart';
 import '../../../../core/design_system/design_system.dart';
 
 /// A short segmented progress bar for the onboarding steps.
@@ -26,7 +27,7 @@ class OnboardingProgress extends StatelessWidget {
     final finance = context.finance;
 
     return Semantics(
-      label: 'Step $step of $totalSteps',
+      label: context.strings.onbStepOf(step, totalSteps),
       excludeSemantics: true,
       child: Row(
         children: [

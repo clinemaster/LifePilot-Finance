@@ -1,11 +1,13 @@
+import '../../../core/l10n/strings.dart';
+
 /// Which plan the account is on.
 enum Plan {
   free,
   premium;
 
-  String get label => switch (this) {
-    Plan.free => 'Free',
-    Plan.premium => 'Premium',
+  String label(AppStrings strings) => switch (this) {
+    Plan.free => strings.planFree,
+    Plan.premium => strings.planPremium,
   };
 
   bool get isPremium => this == Plan.premium;
@@ -44,58 +46,60 @@ class PlanFeature {
   /// nothing in the app enforces a single line of it. These are a
   /// product proposal rendered as a table so it can be looked at and
   /// argued with before anyone builds billing.
-  static const List<PlanFeature> all = [
+  /// Takes the string table: every line of it is a sentence, and which
+  /// language they are in is not a property of a price plan.
+  static List<PlanFeature> all(AppStrings strings) => [
     PlanFeature(
-      title: 'Recording transactions',
-      free: 'Unlimited',
-      premium: 'Unlimited',
+      title: strings.subFeatureTransactions,
+      free: strings.subUnlimited,
+      premium: strings.subUnlimited,
     ),
     PlanFeature(
-      title: 'Budgets and savings goals',
-      free: 'Unlimited',
-      premium: 'Unlimited',
+      title: strings.subFeatureBudgetsGoals,
+      free: strings.subUnlimited,
+      premium: strings.subUnlimited,
     ),
     PlanFeature(
-      title: 'Monthly and yearly reports',
-      free: 'Included',
-      premium: 'Included',
+      title: strings.subFeatureReports,
+      free: strings.subIncluded,
+      premium: strings.subIncluded,
     ),
     PlanFeature(
-      title: 'Speaking a transaction',
-      free: '10 a day',
-      premium: 'Unlimited',
+      title: strings.subFeatureVoice,
+      free: strings.subTenADay,
+      premium: strings.subUnlimited,
     ),
     PlanFeature(
-      title: 'Assistant questions',
-      free: '20 a day',
-      premium: '200 a day',
+      title: strings.subFeatureAssistant,
+      free: strings.subTwentyADay,
+      premium: strings.subTwoHundredADay,
     ),
     PlanFeature(
-      title: 'Year-on-year comparisons',
-      free: 'This year and last',
-      premium: 'Every year you have recorded',
+      title: strings.subFeatureComparisons,
+      free: strings.subThisYearAndLast,
+      premium: strings.subEveryYear,
     ),
     PlanFeature(
-      title: 'Spending insights',
-      free: 'Category breakdown',
-      premium: 'Trends, outliers and what changed',
+      title: strings.subFeatureInsights,
+      free: strings.subCategoryBreakdown,
+      premium: strings.subTrendsAndOutliers,
     ),
     PlanFeature(
-      title: 'Exporting your data',
-      free: 'CSV',
-      premium: 'CSV and PDF reports',
+      title: strings.subFeatureExport,
+      free: strings.subCsv,
+      premium: strings.subCsvAndPdf,
     ),
   ];
 
   /// What everyone gets, whichever plan they are on.
-  static List<PlanFeature> get shared => [
-    for (final feature in all)
+  static List<PlanFeature> shared(AppStrings strings) => [
+    for (final feature in all(strings))
       if (!feature.differs) feature,
   ];
 
   /// What premium adds.
-  static List<PlanFeature> get upgrades => [
-    for (final feature in all)
+  static List<PlanFeature> upgrades(AppStrings strings) => [
+    for (final feature in all(strings))
       if (feature.differs) feature,
   ];
 }
@@ -127,8 +131,8 @@ class Subscription {
 
   bool get isPremium => plan.isPremium;
 
-  String get statusLine => switch (plan) {
-    Plan.free => 'You are on the free plan.',
-    Plan.premium => 'You are on Premium.',
+  String statusLine(AppStrings strings) => switch (plan) {
+    Plan.free => strings.subOnFree,
+    Plan.premium => strings.subOnPremium,
   };
 }

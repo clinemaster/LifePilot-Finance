@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lifepilot_finance/core/l10n/date_labels.dart';
 import 'package:lifepilot_finance/features/transactions/data/mock_transaction_repository.dart';
 import 'package:lifepilot_finance/features/transactions/domain/transaction.dart';
 import 'package:lifepilot_finance/features/transactions/domain/transaction_category.dart';
@@ -64,8 +65,8 @@ void main() {
 
     test('an empty description falls back to the category for the title', () {
       final row = make(id: 'd', type: TransactionType.expense, magnitude: 1);
-      expect(row.title, 'Food');
-      expect(row.copyWith(description: 'Lunch').title, 'Lunch');
+      expect(row.title(DateLabels.fallback.strings), 'Food');
+      expect(row.copyWith(description: 'Lunch').title(DateLabels.fallback.strings), 'Lunch');
     });
   });
 

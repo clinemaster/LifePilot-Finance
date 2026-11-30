@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../l10n/strings.dart';
+import '../l10n/category_labels.dart';
 import '../design_system/theme/context_ext.dart';
 import '../design_system/tokens/app_icons.dart';
 import '../design_system/tokens/app_shape.dart';
@@ -257,20 +259,25 @@ class BudgetCard extends StatelessWidget {
     final over = ratio > 1.0;
     final close = !over && ratio >= 0.8;
 
+    final strings = context.strings;
+
     final (StatusTone tone, String statusLabel) = over
-        ? (StatusTone.error, 'Over budget')
+        ? (StatusTone.error, strings.budgetStatusOverBudget)
         : close
-        ? (StatusTone.warning, 'Close to limit')
-        : (StatusTone.success, 'On track');
+        ? (StatusTone.warning, strings.budgetStatusCloseToLimit)
+        : (StatusTone.success, strings.budgetStatusOnTrack);
 
     return AppCard(
       onTap: onTap,
       semanticLabel:
-          '$category budget. '
-          '${spent.semanticLabel} spent of ${limit.semanticLabel}. '
-          '${(ratio * 100).round()} percent used. '
-          '$statusLabel. '
-          '${remaining.semanticLabel} ${over ? 'over' : 'remaining'}.',
+          '${strings.a11yBudgetCard(
+            category,
+            spent.semanticLabel,
+            limit.semanticLabel,
+            (ratio * 100).round(),
+            statusLabel,
+          )} '
+          '${over ? strings.a11yAmountOver(remaining.semanticLabel) : strings.a11yAmountRemaining(remaining.semanticLabel)}',
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -384,13 +391,26 @@ class TransactionTile extends StatelessWidget {
     required this.category,
     required this.amount,
     super.key,
+    this.categoryLabel,
     this.date,
     this.onTap,
     this.trailing,
   });
 
   final String description;
+
+  /// The category's lowercase key — "food", not "Food".
+  ///
+  /// A key rather than a label because the row needs it twice: once to
+  /// pick the icon, and once to write the name. Taking the key means the
+  /// two cannot disagree, and the name is written in the reader's own
+  /// language rather than whichever one the caller happened to hold.
   final String category;
+
+  /// What the server called the category, for a key this build has never
+  /// seen. Normally null.
+  final String? categoryLabel;
+
   final Money amount;
 
   /// Pre-formatted by the caller: date formatting is a localisation concern,
@@ -404,14 +424,19 @@ class TransactionTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final finance = context.finance;
 
-    final meta = [category, ?date].join(' · ');
+    final name = CategoryLabels.from(
+      context,
+      category,
+      fallback: categoryLabel,
+    );
+    final meta = [name, ?date].join(' · ');
 
     return InkWell(
       onTap: onTap,
       borderRadius: AppRadius.cardAll,
       child: Semantics(
         label:
-            '$description, $category'
+            '$description, $name'
             '${date == null ? '' : ', $date'}, ${amount.semanticLabel}',
         button: onTap != null,
         excludeSemantics: true,

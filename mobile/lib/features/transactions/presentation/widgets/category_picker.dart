@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../core/l10n/strings.dart';
 import '../../../../core/design_system/design_system.dart';
 import '../../domain/transaction.dart';
 import '../../domain/transaction_category.dart';
@@ -35,7 +36,7 @@ class CategoryPicker extends StatelessWidget {
         Row(
           children: [
             Text(
-              'Category',
+              context.strings.txnCategory,
               style: AppTypography.label.copyWith(color: finance.textPrimary),
             ),
             Text(
@@ -88,7 +89,7 @@ class _CategoryTile extends StatelessWidget {
     return Semantics(
       button: true,
       selected: isSelected,
-      label: category.label,
+      label: category.label(context.strings),
       excludeSemantics: true,
       child: Material(
         color: isSelected ? primary : finance.surfaceMuted,
@@ -115,7 +116,7 @@ class _CategoryTile extends StatelessWidget {
                 ),
                 const SizedBox(height: AppSpacing.sm),
                 Text(
-                  category.label,
+                  category.label(context.strings),
                   textAlign: TextAlign.center,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
@@ -203,7 +204,7 @@ class _TypeHalf extends StatelessWidget {
     return Semantics(
       button: true,
       selected: isSelected,
-      label: type.label,
+      label: type.label(context.strings),
       excludeSemantics: true,
       child: Material(
         color: isSelected ? surface : finance.surfaceMuted,
@@ -222,22 +223,32 @@ class _TypeHalf extends StatelessWidget {
             child: Container(
               height: AppSpacing.controlHeight,
               alignment: Alignment.center,
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(
-                    type.isIncome ? AppIcons.income : AppIcons.expense,
-                    size: AppIconSize.md,
-                    color: isSelected ? foreground : finance.textSecondary,
-                  ),
-                  const SizedBox(width: AppSpacing.sm),
-                  Text(
-                    type.label,
-                    style: AppTypography.button.copyWith(
+              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xs),
+              // Shrinks rather than clips. Two of these share a 320px
+              // row, and "Matumizi" is wider than "Expense" — enough to
+              // overflow by 21px in Kiswahili. Scaling down a point or
+              // two keeps both words readable, where an Expanded with
+              // ellipsis would print "Matumi…" and a shorter
+              // translation would be choosing words to fit a widget.
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(
+                      type.isIncome ? AppIcons.income : AppIcons.expense,
+                      size: AppIconSize.md,
                       color: isSelected ? foreground : finance.textSecondary,
                     ),
-                  ),
-                ],
+                    const SizedBox(width: AppSpacing.sm),
+                    Text(
+                      type.label(context.strings),
+                      style: AppTypography.button.copyWith(
+                        color: isSelected ? foreground : finance.textSecondary,
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),

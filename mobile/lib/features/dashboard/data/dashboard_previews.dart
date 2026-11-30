@@ -63,6 +63,7 @@ BudgetStatus statusFor(plans.BudgetStatus status) => switch (status) {
 Future<SavingsOverview?> savingsOverview({
   required SavingsRepository savings,
   required DateTime today,
+  required GoalTiming timing,
 }) async {
   final board = await savings.board();
 
@@ -80,7 +81,7 @@ Future<SavingsOverview?> savingsOverview({
           saved: progress.saved,
           target: progress.goal.target,
           ratio: progress.ratio,
-          caption: GoalTiming.caption(
+          caption: timing.caption(
             progress.goal.targetDate,
             progress.goal.createdAt,
             today,

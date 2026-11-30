@@ -1,6 +1,6 @@
 import '../../../core/api/api_client.dart';
 import '../../../core/money/money.dart';
-import '../domain/date_labels.dart';
+import '../../../core/l10n/date_labels.dart';
 import '../domain/transaction.dart';
 import '../domain/transaction_filter.dart';
 import '../domain/transaction_repository.dart';
@@ -33,7 +33,13 @@ class ApiTransactionRepository implements TransactionRepository {
     required this.client,
     required this.now,
     this.pageSize = 50,
-  });
+    DateLabels? labels,
+  }) : labels = labels ?? DateLabels.fallback;
+
+  /// How dates become words. Optional so a unit test can build the
+  /// repository without wiring up localisation; every provider in the
+  /// app passes the user's own language.
+  final DateLabels labels;
 
   final ApiClient client;
 
@@ -265,7 +271,7 @@ class ApiTransactionRepository implements TransactionRepository {
       for (final day in byDay.keys)
         TransactionGroup(
           date: day,
-          label: DateLabels.groupLabel(day, today),
+          label: labels.groupLabel(day, today),
           transactions: byDay[day]!,
         ),
     ];

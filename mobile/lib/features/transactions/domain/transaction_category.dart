@@ -1,3 +1,5 @@
+import '../../../core/l10n/category_labels.dart';
+import '../../../core/l10n/strings.dart';
 import 'transaction.dart';
 
 /// A category a transaction can be filed under.
@@ -7,16 +9,11 @@ import 'transaction.dart';
 /// what it means. "Bills" rather than "utilities and recurring
 /// liabilities"; "Food" rather than "groceries and dining".
 class TransactionCategory {
-  const TransactionCategory({
-    required this.id,
-    required this.label,
-    required this.type,
-  });
+  const TransactionCategory({required this.id, required this.type});
 
-  /// Lowercase key. Doubles as the icon lookup for `AppIcons.forCategory`.
+  /// Lowercase key. Doubles as the icon lookup for `AppIcons.forCategory`
+  /// and as the translation key for [label].
   final String id;
-
-  final String label;
 
   /// Which side of the ledger this category belongs to. A category list is
   /// filtered by the type the user picked, so nobody is offered "Salary"
@@ -30,8 +27,11 @@ class TransactionCategory {
   @override
   int get hashCode => Object.hash(id, type);
 
+  /// The name to show, in the reader's own language.
+  String label(AppStrings strings) => CategoryLabels.of(strings, id);
+
   @override
-  String toString() => label;
+  String toString() => 'TransactionCategory($id, ${type.name})';
 }
 
 /// The categories this phase offers.
@@ -44,80 +44,24 @@ abstract final class TransactionCategories {
   const TransactionCategories._();
 
   static const List<TransactionCategory> expense = [
-    TransactionCategory(id: 'food', label: 'Food', type: TransactionType.expense),
-    TransactionCategory(
-      id: 'transport',
-      label: 'Transport',
-      type: TransactionType.expense,
-    ),
-    TransactionCategory(
-      id: 'shopping',
-      label: 'Shopping',
-      type: TransactionType.expense,
-    ),
-    TransactionCategory(
-      id: 'housing',
-      label: 'Housing',
-      type: TransactionType.expense,
-    ),
-    TransactionCategory(
-      id: 'bills',
-      label: 'Bills',
-      type: TransactionType.expense,
-    ),
-    TransactionCategory(
-      id: 'health',
-      label: 'Health',
-      type: TransactionType.expense,
-    ),
-    TransactionCategory(
-      id: 'education',
-      label: 'Education',
-      type: TransactionType.expense,
-    ),
-    TransactionCategory(
-      id: 'entertainment',
-      label: 'Entertainment',
-      type: TransactionType.expense,
-    ),
-    TransactionCategory(
-      id: 'other',
-      label: 'Other',
-      type: TransactionType.expense,
-    ),
+    TransactionCategory(id: 'food', type: TransactionType.expense),
+    TransactionCategory(id: 'transport', type: TransactionType.expense),
+    TransactionCategory(id: 'shopping', type: TransactionType.expense),
+    TransactionCategory(id: 'housing', type: TransactionType.expense),
+    TransactionCategory(id: 'bills', type: TransactionType.expense),
+    TransactionCategory(id: 'health', type: TransactionType.expense),
+    TransactionCategory(id: 'education', type: TransactionType.expense),
+    TransactionCategory(id: 'entertainment', type: TransactionType.expense),
+    TransactionCategory(id: 'other', type: TransactionType.expense),
   ];
 
   static const List<TransactionCategory> income = [
-    TransactionCategory(
-      id: 'salary',
-      label: 'Salary',
-      type: TransactionType.income,
-    ),
-    TransactionCategory(
-      id: 'business',
-      label: 'Business',
-      type: TransactionType.income,
-    ),
-    TransactionCategory(
-      id: 'freelance',
-      label: 'Freelance',
-      type: TransactionType.income,
-    ),
-    TransactionCategory(
-      id: 'investment',
-      label: 'Investment',
-      type: TransactionType.income,
-    ),
-    TransactionCategory(
-      id: 'gift',
-      label: 'Gift',
-      type: TransactionType.income,
-    ),
-    TransactionCategory(
-      id: 'other',
-      label: 'Other',
-      type: TransactionType.income,
-    ),
+    TransactionCategory(id: 'salary', type: TransactionType.income),
+    TransactionCategory(id: 'business', type: TransactionType.income),
+    TransactionCategory(id: 'freelance', type: TransactionType.income),
+    TransactionCategory(id: 'investment', type: TransactionType.income),
+    TransactionCategory(id: 'gift', type: TransactionType.income),
+    TransactionCategory(id: 'other', type: TransactionType.income),
   ];
 
   /// The categories valid for [type].

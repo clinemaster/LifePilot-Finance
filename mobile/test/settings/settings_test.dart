@@ -1,9 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lifepilot_finance/core/l10n/app_language.dart';
 import 'package:lifepilot_finance/core/design_system/design_system.dart';
 import 'package:lifepilot_finance/core/router/routes.dart';
-import 'package:lifepilot_finance/core/storage/key_value_store.dart';
 import 'package:lifepilot_finance/features/onboarding/presentation/providers/onboarding_providers.dart';
-import 'package:lifepilot_finance/features/settings/domain/notification_preferences.dart';
 import 'package:lifepilot_finance/features/settings/domain/subscription.dart';
 import 'package:lifepilot_finance/features/settings/presentation/providers/settings_providers.dart';
 import 'package:material_ui/material_ui.dart';
@@ -184,18 +183,18 @@ void main() {
       }
     });
 
-    testWidgets('choosing Kiswahili is saved, and says what it does not do', (
+    testWidgets('choosing Kiswahili changes the app, there and then', (
       tester,
     ) async {
+      // The whole point of Phase 19's localisation: the choice is not a
+      // stored preference waiting for translations, it is the language
+      // the next frame is drawn in.
       final harness = await SettingsHarness.pump(
         tester,
         route: Routes.settingsPreferences,
       );
 
-      expect(
-        find.textContaining('The interface is English for now'),
-        findsOneWidget,
-      );
+      expect(find.text('Preferences'), findsOneWidget);
 
       await tester.tap(find.text('English').last);
       await tester.pumpAndSettle();
@@ -203,13 +202,40 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(
-        harness.container
-            .read(onboardingControllerProvider)
-            .draft!
-            .language
-            .label,
-        'Kiswahili',
+        harness.container.read(onboardingControllerProvider).draft!.language,
+        AppLanguage.swahili,
       );
+
+      // The screen the user is standing on has already redrawn.
+      expect(find.text('Mapendeleo'), findsOneWidget);
+      expect(find.text('Preferences'), findsNothing);
+      expect(find.text('Lugha'), findsOneWidget);
+
+      // And the language names stay written in themselves, so a
+      // speaker can still find their own.
+      expect(find.text('Kiswahili'), findsWidgets);
+    });
+
+    testWidgets('and switching back to English changes it back', (
+      tester,
+    ) async {
+      final harness = await SettingsHarness.pump(
+        tester,
+        route: Routes.settingsPreferences,
+      );
+
+      harness.container
+          .read(onboardingControllerProvider.notifier)
+          .updateLanguage(AppLanguage.swahili);
+      await tester.pumpAndSettle();
+      expect(find.text('Mapendeleo'), findsOneWidget);
+
+      harness.container
+          .read(onboardingControllerProvider.notifier)
+          .updateLanguage(AppLanguage.english);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Preferences'), findsOneWidget);
     });
 
     testWidgets('currency can be set to any supported one', (tester) async {
@@ -285,87 +311,16 @@ void main() {
   });
 
   group('notifications', () {
-    testWidgets('are grouped, described, and default sensibly', (tester) async {
-      // An app that arrives shouting is an app whose notifications get
-      // turned off wholesale in the first week.
-      await SettingsHarness.pump(tester, route: Routes.settingsNotifications);
+    // The screen moved: preferences live on the server now, so the
+    // choice follows the account to a second device. What a phone
+    // still owns is the alarm — a server cannot ring a handset — and
+    // `test/notifications/` covers both halves against a fake backend.
+    //
+    // What is kept here is that the settings hub still leads there.
+    testWidgets('the hub links to them', (tester) async {
+      await SettingsHarness.pump(tester);
 
-      expect(find.text('Your money'), findsOneWidget);
-      expect(find.text('Summaries'), findsOneWidget);
-      expect(find.text('Budget alerts'), findsOneWidget);
-      expect(
-        find.textContaining('When a budget is close to its limit'),
-        findsOneWidget,
-      );
-    });
-
-    testWidgets('a switch is kept', (tester) async {
-      final harness = await SettingsHarness.pump(
-        tester,
-        route: Routes.settingsNotifications,
-      );
-
-      await tester.tap(find.byType(Switch).first);
-      await tester.pumpAndSettle();
-
-      final preferences = harness.container.read(
-        notificationPreferencesProvider,
-      );
-      expect(preferences.isOn(NotificationChannel.budgetAlerts), isFalse);
-    });
-
-    testWidgets('all of them can be turned off and on again', (tester) async {
-      final harness = await SettingsHarness.pump(
-        tester,
-        route: Routes.settingsNotifications,
-      );
-
-      await tester.tap(find.text('All off'));
-      await tester.pumpAndSettle();
-      expect(
-        harness.container.read(notificationPreferencesProvider).allOff,
-        isTrue,
-      );
-
-      await tester.tap(find.text('All on'));
-      await tester.pumpAndSettle();
-      expect(
-        harness.container.read(notificationPreferencesProvider).onCount,
-        NotificationChannel.values.length,
-      );
-    });
-
-    testWidgets('says plainly that nothing is sent yet', (tester) async {
-      await SettingsHarness.pump(tester, route: Routes.settingsNotifications);
-
-      expect(find.textContaining('Nothing is sent yet'), findsOneWidget);
-    });
-
-    testWidgets('choices survive a relaunch', (tester) async {
-      final store = InMemoryKeyValueStore();
-
-      final first = await SettingsHarness.pump(
-        tester,
-        route: Routes.settingsNotifications,
-        store: store,
-      );
-      await tester.tap(find.text('All off'));
-      await tester.pumpAndSettle();
-      expect(
-        first.container.read(notificationPreferencesProvider).allOff,
-        isTrue,
-      );
-
-      final second = await SettingsHarness.pump(
-        tester,
-        route: Routes.settingsNotifications,
-        store: store,
-      );
-
-      expect(
-        second.container.read(notificationPreferencesProvider).allOff,
-        isTrue,
-      );
+      expect(find.text('Notifications'), findsWidgets);
     });
   });
 

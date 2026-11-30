@@ -203,11 +203,16 @@ def intent_of(question: str) -> str:
         return any(word in text for word in words)
 
     about_savings = has("saved", "saving", "savings", "goal", "goals", "akiba",
-                        "lengo", "malengo", "nimeokoa")
-    about_budget = has("budget", "budgets", "limit", "bajeti")
-    about_income = has("earn", "earned", "income", "salary", "mapato", "kipato")
+                        "lengo", "malengo", "nimeokoa", "nimeweka akiba")
+    about_budget = has("budget", "budgets", "limit", "bajeti", "kikomo")
+    about_income = has("earn", "earned", "income", "salary", "mapato", "kipato",
+                       "nilipata", "nimepata", "mshahara")
+    # Kiswahili marks person and tense on the verb, so "spend" arrives as
+    # nimetumia (I have spent), nilitumia (I spent) or plain tumia. All
+    # three are the same question.
     about_spending = has("spend", "spent", "spending", "expense", "expenses",
-                         "cost", "costs", "matumizi", "nimetumia")
+                         "cost", "costs", "matumizi", "nimetumia", "nilitumia",
+                         "nitatumia", "kutumia")
 
     if has("summary", "overview", "how am i doing", "muhtasari",
            "summarise", "summarize", "my finances"):
@@ -221,13 +226,16 @@ def intent_of(question: str) -> str:
 
     if about_savings:
         if has("faster", "how can i", "reach", "sooner", "advice", "plan",
-               "monthly", "jinsi", "haraka"):
+               "monthly", "jinsi", "haraka", "vipi", "nitafikia"):
             return SAVINGS_ADVICE
         return SAVINGS_TOTAL
 
     if about_budget:
+        # "ipi" and "lipi" are "which" — the word that turns "how are my
+        # budgets" into "which budget needs me".
         if has("close", "near", "over", "exceed", "exceeded", "which",
-               "warning", "remaining", "left"):
+               "warning", "remaining", "left", "ipi", "lipi", "inakaribia",
+               "karibu"):
             return BUDGET_PRESSURE
         return BUDGET_STATUS
 
@@ -239,8 +247,14 @@ def intent_of(question: str) -> str:
             return REDUCE_SPENDING
         if has("biggest", "largest", "top", "highest", "most expensive"):
             return TOP_EXPENSES
-        if has("most", "category", "categories", "where", "going", "wapi"):
+        # "kundi" is a category. Checked before the bare "kubwa"
+        # (biggest) below, because "kundi kubwa" asks which category is
+        # largest, not which single purchase was.
+        if has("most", "category", "categories", "where", "going", "wapi",
+               "kundi", "makundi"):
             return TOP_CATEGORY
+        if has("kubwa"):
+            return TOP_EXPENSES
         return SPENDING_TOTAL
 
     if has("biggest", "largest", "top", "highest"):

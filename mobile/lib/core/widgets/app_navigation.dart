@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../l10n/strings.dart';
 import '../design_system/theme/context_ext.dart';
 import '../design_system/tokens/app_icons.dart';
 import '../design_system/tokens/app_spacing.dart';
@@ -41,7 +42,7 @@ class AppTopBar extends StatelessWidget implements PreferredSizeWidget {
       leading: showBack
           ? IconButton(
               icon: const Icon(AppIcons.back),
-              tooltip: 'Back',
+              tooltip: context.strings.actionBack,
               onPressed: onBack ?? () => Navigator.of(context).maybePop(),
             )
           : leading,

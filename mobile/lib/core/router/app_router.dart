@@ -8,6 +8,7 @@ import '../../features/budgets/presentation/screens/budget_form_screen.dart';
 import '../../features/budgets/presentation/screens/budgets_screen.dart';
 import '../../features/assistant/presentation/screens/assistant_screen.dart';
 import '../../features/assistant/presentation/screens/conversation_history_screen.dart';
+import '../../features/notifications/presentation/screens/notification_inbox_screen.dart';
 import '../../features/dashboard/presentation/screens/dashboard_screen.dart';
 import '../../features/savings/domain/goal_movement.dart';
 import '../../features/savings/presentation/screens/goal_detail_screen.dart';
@@ -27,7 +28,7 @@ import '../../features/reports/presentation/screens/annual_report_screen.dart';
 import '../../features/reports/presentation/screens/reports_screen.dart';
 import '../../features/reports/presentation/screens/year_comparison_screen.dart';
 import '../../features/settings/presentation/screens/help_screen.dart';
-import '../../features/settings/presentation/screens/notifications_screen.dart';
+import '../../features/notifications/presentation/screens/notification_settings_screen.dart';
 import '../../features/settings/presentation/screens/preferences_screen.dart';
 import '../../features/settings/presentation/screens/profile_edit_screen.dart';
 import '../../features/settings/presentation/screens/security_privacy_screen.dart';
@@ -187,7 +188,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(
         path: Routes.settingsNotifications,
-        builder: (context, state) => const NotificationsScreen(),
+        builder: (context, state) => const NotificationSettingsScreen(),
       ),
       GoRoute(
         path: Routes.settingsPrivacy,
@@ -276,6 +277,10 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: Routes.assistantHistory,
         builder: (context, state) => const ConversationHistoryScreen(),
+      ),
+      GoRoute(
+        path: Routes.notifications,
+        builder: (context, state) => const NotificationInboxScreen(),
       ),
       GoRoute(
         path: Routes.reports,

@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lifepilot_finance/core/l10n/date_labels.dart';
 import 'package:lifepilot_finance/core/money/money.dart';
 import 'package:lifepilot_finance/features/savings/data/mock_savings_repository.dart';
 import 'package:lifepilot_finance/features/savings/domain/goal_movement.dart';
@@ -281,8 +282,8 @@ void main() {
         ],
       ).movements('goal');
 
-      expect(movements.firstWhere((m) => m.id == 'bare').title, 'Contribution');
-      expect(movements.firstWhere((m) => m.id == 'noted').title, 'Taxi home');
+      expect(movements.firstWhere((m) => m.id == 'bare').title(DateLabels.fallback.strings), 'Contribution');
+      expect(movements.firstWhere((m) => m.id == 'noted').title(DateLabels.fallback.strings), 'Taxi home');
     });
   });
 

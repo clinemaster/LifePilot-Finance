@@ -3,7 +3,9 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/design_system/design_system.dart';
 import '../../../../core/time/clock.dart';
-import '../../domain/date_labels.dart';
+import '../../../../core/l10n/category_labels.dart';
+import '../../../../core/l10n/strings.dart';
+import '../../../../core/l10n/date_labels.dart';
 import '../../domain/transaction.dart';
 import '../../domain/transaction_category.dart';
 import '../../domain/transaction_filter.dart';
@@ -24,7 +26,7 @@ class TransactionFilterSheet extends ConsumerWidget {
 
   static Future<void> show(BuildContext context) => AppBottomSheet.show<void>(
     context,
-    title: 'Filter transactions',
+    title: context.strings.txnFilterSheetTitle,
     child: const TransactionFilterSheet(),
   );
 
@@ -33,6 +35,7 @@ class TransactionFilterSheet extends ConsumerWidget {
     final filter = ref.watch(transactionFilterProvider);
     final controller = ref.read(transactionFilterProvider.notifier);
     final finance = context.finance;
+    final strings = context.strings;
 
     // The facets scroll; the actions stay pinned. With fifteen category
     // chips the content is taller than a phone, and a Done button that
@@ -47,19 +50,19 @@ class TransactionFilterSheet extends ConsumerWidget {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                _Label('Type'),
+                _Label(strings.txnFilterType),
                 const SizedBox(height: AppSpacing.sm),
                 Wrap(
                   spacing: AppSpacing.sm,
                   children: [
                     _Chip(
-                      label: 'All',
+                      label: strings.txnFilterAll,
                       isSelected: filter.type == null,
                       onTap: () => controller.setType(null),
                     ),
                     for (final type in TransactionType.values)
                       _Chip(
-                        label: type.label,
+                        label: type.label(context.strings),
                         isSelected: filter.type == type,
                         onTap: () => controller.setType(type),
                       ),
@@ -69,10 +72,10 @@ class TransactionFilterSheet extends ConsumerWidget {
 
                 Row(
                   children: [
-                    Expanded(child: _Label('Categories')),
+                    Expanded(child: _Label(strings.txnFilterCategories)),
                     if (filter.categoryIds.isNotEmpty)
                       AppButton.text(
-                        label: 'Clear',
+                        label: strings.actionClear,
                         size: AppButtonSize.small,
                         onPressed: () => controller.setCategories(const {}),
                       ),
@@ -87,7 +90,7 @@ class TransactionFilterSheet extends ConsumerWidget {
                     // ledger, and two identical chips would be a puzzle.
                     for (final id in _categoryIds(filter.type))
                       _Chip(
-                        label: _labelFor(id),
+                        label: _labelFor(context, id),
                         icon: AppIcons.forCategory(id),
                         isSelected: filter.categoryIds.contains(id),
                         onTap: () => controller.toggleCategory(id),
@@ -98,10 +101,10 @@ class TransactionFilterSheet extends ConsumerWidget {
 
                 Row(
                   children: [
-                    Expanded(child: _Label('Date range')),
+                    Expanded(child: _Label(strings.txnFilterDateRange)),
                     if (filter.hasDateRange)
                       AppButton.text(
-                        label: 'Clear',
+                        label: strings.actionClear,
                         size: AppButtonSize.small,
                         onPressed: controller.clearDateRange,
                       ),
@@ -109,7 +112,7 @@ class TransactionFilterSheet extends ConsumerWidget {
                 ),
                 const SizedBox(height: AppSpacing.sm),
                 AppButton.outlined(
-                  label: DateLabels.range(filter.from, filter.to),
+                  label: DateLabels.of(context).range(filter.from, filter.to),
                   icon: AppIcons.calendar,
                   onPressed: () => _pickRange(context, ref, filter),
                 ),
@@ -123,7 +126,7 @@ class TransactionFilterSheet extends ConsumerWidget {
           children: [
             Expanded(
               child: AppButton.text(
-                label: 'Clear all filters',
+                label: strings.txnFilterClearAll,
                 onPressed: filter.hasFilters
                     ? () {
                         controller.clearFilters();
@@ -135,7 +138,7 @@ class TransactionFilterSheet extends ConsumerWidget {
             const SizedBox(width: AppSpacing.md),
             Expanded(
               child: AppButton.primary(
-                label: 'Done',
+                label: strings.actionDone,
                 onPressed: () => Navigator.of(context).pop(),
               ),
             ),
@@ -143,7 +146,7 @@ class TransactionFilterSheet extends ConsumerWidget {
         ),
         SizedBox(height: MediaQuery.viewInsetsOf(context).bottom),
         Text(
-          'Filters change the list and the totals above it.',
+          strings.txnFilterNote,
           style: AppTypography.caption.copyWith(color: finance.textTertiary),
         ),
       ],
@@ -163,12 +166,8 @@ class TransactionFilterSheet extends ConsumerWidget {
     ];
   }
 
-  static String _labelFor(String id) {
-    for (final category in TransactionCategories.all) {
-      if (category.id == id) return category.label;
-    }
-    return id;
-  }
+  static String _labelFor(BuildContext context, String id) =>
+      CategoryLabels.from(context, id);
 
   Future<void> _pickRange(
     BuildContext context,
@@ -184,7 +183,7 @@ class TransactionFilterSheet extends ConsumerWidget {
       initialDateRange: filter.from != null && filter.to != null
           ? DateTimeRange(start: filter.from!, end: filter.to!)
           : null,
-      helpText: 'Filter by date',
+      helpText: context.strings.txnFilterByDate,
     );
     if (picked == null) return;
 

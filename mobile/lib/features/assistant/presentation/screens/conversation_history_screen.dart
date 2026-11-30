@@ -2,9 +2,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../core/l10n/strings.dart';
 import '../../../../core/design_system/design_system.dart';
 import '../../../../core/time/clock.dart';
-import '../../../transactions/domain/date_labels.dart';
+import '../../../../core/l10n/date_labels.dart';
 import '../../domain/conversation.dart';
 import '../providers/assistant_providers.dart';
 
@@ -30,7 +31,7 @@ class ConversationHistoryScreen extends ConsumerWidget {
 
     return Scaffold(
       appBar: AppTopBar(
-        title: 'Conversations',
+        title: context.strings.asstConversations,
         showBack: true,
         onBack: () => context.pop(),
       ),
@@ -73,14 +74,15 @@ class ConversationHistoryScreen extends ConsumerWidget {
     WidgetRef ref,
     Conversation conversation,
   ) async {
+    final strings = context.strings;
     final confirmed = await AppDialog.confirm(
       context,
-      title: 'Delete this conversation?',
-      message:
-          '"${conversation.title}" and its '
-          '${conversation.messages.length} messages will be removed. Your '
-          'transactions, budgets and goals are not affected.',
-      confirmLabel: 'Delete',
+      title: strings.asstDeleteTitle,
+      message: strings.asstDeleteBody(
+        conversation.title,
+        conversation.messages.length,
+      ),
+      confirmLabel: strings.actionDelete,
       isDestructive: true,
       icon: AppIcons.delete,
     );
@@ -89,7 +91,7 @@ class ConversationHistoryScreen extends ConsumerWidget {
     await ref.read(assistantProvider.notifier).delete(conversation.id);
 
     if (!context.mounted) return;
-    AppSnackbar.success(context, 'Conversation deleted');
+    AppSnackbar.success(context, strings.asstDeleted);
   }
 }
 
@@ -111,6 +113,7 @@ class _ConversationTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final finance = context.finance;
+    final strings = context.strings;
 
     return AppCard(
       onTap: onOpen,
@@ -122,7 +125,7 @@ class _ConversationTile extends StatelessWidget {
               Expanded(
                 child: Text(
                   conversation.title.isEmpty
-                      ? 'Conversation'
+                      ? strings.asstConversation
                       : conversation.title,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
@@ -133,16 +136,19 @@ class _ConversationTile extends StatelessWidget {
               ),
               if (isOpen) ...[
                 const SizedBox(width: AppSpacing.sm),
-                const AppBadge(label: 'Open', tone: BadgeTone.primary),
+                AppBadge(
+                  label: strings.asstOpen,
+                  tone: BadgeTone.primary,
+                ),
               ],
             ],
           ),
           // Skipped entirely for a thread whose messages are still on
           // the server: an empty line reads better than a wrong one.
-          if (conversation.preview.isNotEmpty) ...[
+          if (conversation.preview(strings).isNotEmpty) ...[
             const SizedBox(height: AppSpacing.xs),
             Text(
-              conversation.preview,
+              conversation.preview(strings),
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
               style: AppTypography.bodySmall.copyWith(
@@ -157,7 +163,7 @@ class _ConversationTile extends StatelessWidget {
                 child: Text(
                   '${conversation.questionCount} '
                   '${conversation.questionCount == 1 ? 'question' : 'questions'}'
-                  ' · ${DateLabels.timeLabel(conversation.lastActivity, today)}',
+                  ' · ${DateLabels.of(context).timeLabel(conversation.lastActivity, today)}',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: AppTypography.caption.copyWith(
@@ -167,7 +173,7 @@ class _ConversationTile extends StatelessWidget {
               ),
               AppIconButton(
                 icon: AppIcons.delete,
-                tooltip: 'Delete conversation',
+                tooltip: strings.asstDeleteConversation,
                 color: finance.expenseText,
                 onPressed: onDelete,
               ),
@@ -188,15 +194,13 @@ class _Empty extends StatelessWidget {
       builder: (context, constraints) => SingleChildScrollView(
         child: ConstrainedBox(
           constraints: BoxConstraints(minHeight: constraints.maxHeight),
-          child: const Center(
+          child: Center(
             child: Padding(
-              padding: EdgeInsets.all(AppSpacing.screenH),
+              padding: const EdgeInsets.all(AppSpacing.screenH),
               child: EmptyState(
                 icon: AppIcons.assistant,
-                title: 'No conversations yet',
-                message:
-                    'Ask the assistant something and it will be kept here, '
-                    'so you can pick the thread back up later.',
+                title: context.strings.asstNoHistoryTitle,
+                message: context.strings.asstNoHistoryBody,
               ),
             ),
           ),

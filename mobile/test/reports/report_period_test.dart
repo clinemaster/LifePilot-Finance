@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lifepilot_finance/core/l10n/date_labels.dart';
 import 'package:lifepilot_finance/features/reports/domain/report_period.dart';
 
 /// A Thursday, so weekday maths is exercised away from the boundaries.
@@ -53,7 +54,7 @@ void main() {
     test('a month steps back across a year boundary', () {
       final january = ReportPeriod.monthOf(2026, 1);
       expect(january.previous().start, DateTime(2025, 12));
-      expect(january.previous().title(), 'December 2025');
+      expect(january.previous().title(DateLabels.fallback), 'December 2025');
     });
 
     test('a week steps by seven days', () {
@@ -62,7 +63,7 @@ void main() {
     });
 
     test('a year steps by one', () {
-      expect(ReportPeriod.year(now).previous().title(), '2025');
+      expect(ReportPeriod.year(now).previous().title(DateLabels.fallback), '2025');
     });
 
     test('a custom range does not step', () {
@@ -115,10 +116,10 @@ void main() {
 
   group('titles', () {
     test('name the window concretely', () {
-      expect(ReportPeriod.monthOf(2026, 11).title(), 'November 2026');
-      expect(ReportPeriod.yearOf(2026).title(), '2026');
-      expect(ReportPeriod.today(now).title(), '26 November 2026');
-      expect(ReportPeriod.week(now).title(), '23 Nov – 29 Nov');
+      expect(ReportPeriod.monthOf(2026, 11).title(DateLabels.fallback), 'November 2026');
+      expect(ReportPeriod.yearOf(2026).title(DateLabels.fallback), '2026');
+      expect(ReportPeriod.today(now).title(DateLabels.fallback), '26 November 2026');
+      expect(ReportPeriod.week(now).title(DateLabels.fallback), '23 Nov – 29 Nov');
     });
   });
 

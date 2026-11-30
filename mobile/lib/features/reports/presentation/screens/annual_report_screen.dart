@@ -2,6 +2,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../core/api/failure_message.dart';
+import '../../../../core/l10n/strings.dart';
 import '../../../../core/design_system/design_system.dart';
 import '../../../../core/router/routes.dart';
 import '../../../../core/time/clock.dart';
@@ -39,19 +41,20 @@ class _AnnualReportScreenState extends ConsumerState<AnnualReportScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final strings = context.strings;
     final now = ref.watch(clockProvider)();
     final period = ReportPeriod.yearOf(_year);
     final report = ref.watch(reportForProvider(period));
 
     return Scaffold(
       appBar: AppTopBar(
-        title: 'Annual report',
+        title: strings.reportAnnualTitle,
         showBack: true,
         onBack: () => context.pop(),
         actions: [
           AppIconButton(
             icon: AppIcons.insights,
-            tooltip: 'Compare years',
+            tooltip: strings.reportCompareYears,
             onPressed: () => context.push(Routes.reportsCompare),
           ),
           const SizedBox(width: AppSpacing.sm),
@@ -69,7 +72,9 @@ class _AnnualReportScreenState extends ConsumerState<AnnualReportScreen> {
               ),
               child: PeriodStepper(
                 title: '$_year',
-                subtitle: period.isInProgress(now) ? 'still running' : null,
+                subtitle: period.isInProgress(now)
+                    ? strings.reportStillRunning
+                    : null,
                 onPrevious: () => setState(() => _year--),
                 onNext: _year < now.year
                     ? () => setState(() => _year++)
@@ -83,10 +88,9 @@ class _AnnualReportScreenState extends ConsumerState<AnnualReportScreen> {
                     padding: const EdgeInsets.all(AppSpacing.screenH),
                     child: EmptyState(
                       icon: AppIcons.insights,
-                      title: 'Nothing recorded in $_year',
+                      title: strings.reportNothingInYear(_year),
                       message:
-                          'Step back to a year with records, or add '
-                          'transactions for this one.',
+                          strings.reportNothingInYearBody,
                     ),
                   ),
                 ),
@@ -96,7 +100,8 @@ class _AnnualReportScreenState extends ConsumerState<AnnualReportScreen> {
                   period: period,
                 ),
                 AsyncError(:final error) => ErrorState(
-                  message: 'We could not build that report. $error',
+                  title: strings.reportBuildFailedTitle,
+                  message: apiMessage(strings, error),
                   onRetry: () => ref.invalidate(reportForProvider(period)),
                 ),
                 _ => const Padding(
@@ -143,8 +148,7 @@ class _Annual extends ConsumerWidget {
         if (data.isInProgress) ...[
           InProgressNote(
             message:
-                '$year is still running. Averages here are over the months '
-                'so far, not twelve.',
+                context.strings.reportYearInProgress(year),
           ),
           const SizedBox(height: AppSpacing.lg),
         ],
@@ -156,8 +160,8 @@ class _Annual extends ConsumerWidget {
 
         ReportTrendCard(
           points: data.points,
-          subtitle: '$year, by month',
-          title: 'Month by month',
+          subtitle: context.strings.reportYearByMonth(year),
+          title: context.strings.reportMonthByMonth,
           // Drill-down lives on the table rather than the painted bars:
           // a table row is an ordinary button, reachable by a screen
           // reader and by a thumb, where hit-testing a CustomPaint is
@@ -173,8 +177,7 @@ class _Annual extends ConsumerWidget {
         ),
         const SizedBox(height: AppSpacing.xs),
         Text(
-          'Open the table to see each month, and tap one for its own '
-          'report.',
+          context.strings.reportTableHint,
           style: AppTypography.caption.copyWith(
             color: context.finance.textTertiary,
           ),
@@ -182,7 +185,7 @@ class _Annual extends ConsumerWidget {
         const SizedBox(height: AppSpacing.sectionGap),
 
         SectionHeader(
-          title: 'Where it went in $year',
+          title: context.strings.reportWhereItWentInYear(year),
           padding: EdgeInsets.zero,
         ),
         const SizedBox(height: AppSpacing.md),
@@ -201,7 +204,7 @@ class _Annual extends ConsumerWidget {
         const SizedBox(height: AppSpacing.sectionGap),
 
         AppButton.outlined(
-          label: 'Compare with another year',
+          label: context.strings.reportCompareWithYear,
           icon: AppIcons.insights,
           onPressed: () => context.push(Routes.reportsCompare),
         ),

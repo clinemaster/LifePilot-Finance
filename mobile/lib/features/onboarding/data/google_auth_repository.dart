@@ -2,6 +2,8 @@ import 'package:flutter/foundation.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 
 import '../../../core/storage/credential_store.dart';
+import '../../../core/l10n/date_labels.dart';
+import '../../../core/l10n/strings.dart';
 import '../domain/auth_repository.dart';
 import '../domain/auth_result.dart';
 import '../domain/session_restore.dart';
@@ -35,15 +37,22 @@ import 'google_sign_in_client.dart';
 /// backend that will accept it, which does not exist yet. The app's job is
 /// to obtain the thing and keep it safe; believing it is the server's.
 class GoogleAuthRepository implements AuthRepository {
-  GoogleAuthRepository({required this.client, required this.vault});
+  GoogleAuthRepository({
+    required this.client,
+    required this.vault,
+    AppStrings? strings,
+  }) : strings = strings ?? DateLabels.fallback.strings;
 
   final GoogleSignInClient client;
   final CredentialVault vault;
 
-  /// Shown when there is nothing more specific to say. Deliberately offers
-  /// the one action that sometimes helps and does not speculate about why.
-  static const String _genericFailure =
-      'Could not sign in with Google. Check your connection and try again.';
+  /// The words its failure sentences are written in.
+  ///
+  /// A sign-in failure is the first thing a new user may ever read from
+  /// this app, so it is read in the language their phone is set to.
+  /// Optional so a unit test can build the repository without wiring up
+  /// localisation; the provider passes the user's own.
+  final AppStrings strings;
 
   @override
   Future<AuthResult> signInWithGoogle() async {
@@ -55,10 +64,7 @@ class GoogleAuthRepository implements AuthRepository {
       await client.initialize();
 
       if (!client.canPrompt) {
-        return const AuthFailed(
-          'Google sign-in cannot open on this device. Please try the '
-          'Android app on a phone with Google Play services.',
-        );
+        return AuthFailed(strings.authUnsupportedPlatform);
       }
 
       final session = await client.authenticate();
@@ -75,15 +81,14 @@ class GoogleAuthRepository implements AuthRepository {
       // that cannot be made. Undo the provider's side and ask for a retry.
       await _signOutQuietly();
 
-      return const AuthFailed(
-        'Signed in with Google, but this phone could not store the sign-in '
-        'securely. Please try again.',
+      return AuthFailed(
+        strings.authKeystoreFailure,
       );
     } on Object catch (error, stack) {
       // A platform exception, a missing plugin, anything unforeseen. The
       // user gets one sentence; the detail goes to the log.
       debugPrint('Unexpected sign-in error: $error\n$stack');
-      return const AuthFailed(_genericFailure);
+      return AuthFailed(strings.authGenericFailure);
     }
   }
 
@@ -133,7 +138,7 @@ class GoogleAuthRepository implements AuthRepository {
   /// codes are not a breaking change, so an exhaustive match here would turn
   /// a routine dependency bump into a compile error, and — worse — would
   /// invite handling a future code by guessing.
-  static AuthResult _resultFor(GoogleSignInException exception) {
+  AuthResult _resultFor(GoogleSignInException exception) {
     debugPrint('Google sign-in: $exception');
 
     // A phone with no Google account at all reaches us as `unknownError`
@@ -145,10 +150,7 @@ class GoogleAuthRepository implements AuthRepository {
     final description = exception.description?.toLowerCase() ?? '';
     if (exception.code == GoogleSignInExceptionCode.unknownError &&
         description.contains('no credential')) {
-      return const AuthFailed(
-        'There is no Google account on this phone yet. Add one in the '
-        'phone settings, then try again.',
-      );
+      return AuthFailed(strings.authNoGoogleAccount);
     }
 
     return switch (exception.code) {
@@ -158,30 +160,27 @@ class GoogleAuthRepository implements AuthRepository {
       // is the signature of that, and the log line above is where to look.
       GoogleSignInExceptionCode.canceled => const AuthCancelled(),
 
-      GoogleSignInExceptionCode.interrupted => const AuthFailed(
-        'Sign-in stopped before it finished. Please try again.',
+      GoogleSignInExceptionCode.interrupted => AuthFailed(
+        strings.authInterrupted,
       ),
 
-      GoogleSignInExceptionCode.uiUnavailable => const AuthFailed(
-        'Google could not open its sign-in screen. Please try again.',
+      GoogleSignInExceptionCode.uiUnavailable => AuthFailed(
+        strings.authUiUnavailable,
       ),
 
-      GoogleSignInExceptionCode.clientConfigurationError => const AuthFailed(
-        'This build of LifePilot is missing its Google sign-in setup, so '
-        'signing in cannot work yet. Nothing on this screen will fix it.',
+      GoogleSignInExceptionCode.clientConfigurationError => AuthFailed(
+        strings.authMisconfigured,
       ),
 
-      GoogleSignInExceptionCode.providerConfigurationError => const AuthFailed(
-        'Google sign-in is unavailable on this device. It needs an up to '
-        'date Google Play services.',
+      GoogleSignInExceptionCode.providerConfigurationError => AuthFailed(
+        strings.authPlayServices,
       ),
 
-      GoogleSignInExceptionCode.userMismatch => const AuthFailed(
-        'That is a different Google account from the one in use. Sign out '
-        'first, then sign in with the account you want.',
+      GoogleSignInExceptionCode.userMismatch => AuthFailed(
+        strings.authUserMismatch,
       ),
 
-      _ => const AuthFailed(_genericFailure),
+      _ => AuthFailed(strings.authGenericFailure),
     };
   }
 }

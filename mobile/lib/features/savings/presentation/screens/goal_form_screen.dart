@@ -1,9 +1,11 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../core/api/failure_message.dart';
+import '../../../../core/l10n/strings.dart';
 import '../../../../core/design_system/design_system.dart';
 import '../../../../core/time/clock.dart';
-import '../../../transactions/domain/date_labels.dart';
+import '../../../../core/l10n/date_labels.dart';
 import '../../domain/savings_goal.dart';
 import '../../domain/savings_validator.dart';
 import '../providers/savings_providers.dart';
@@ -73,9 +75,11 @@ class _GoalFormScreenState extends ConsumerState<GoalFormScreen> {
   }
 
   Future<void> _save() async {
+    final strings = context.strings;
     final now = ref.read(clockProvider)();
 
     final canSave = SavingsValidator.canSaveGoal(
+      strings: strings,
       name: _nameController.text,
       targetMinorUnits: _targetMinorUnits,
       initialMinorUnits: _initialMinorUnits,
@@ -114,34 +118,42 @@ class _GoalFormScreenState extends ConsumerState<GoalFormScreen> {
     } catch (error) {
       if (!mounted) return;
       setState(() => _isSaving = false);
-      AppSnackbar.error(context, 'Could not save that. $error');
+      AppSnackbar.error(context, apiMessage(context.strings, error));
       return;
     }
 
     if (!mounted) return;
-    AppSnackbar.success(context, _isEditing ? 'Goal updated' : 'Goal created');
+    AppSnackbar.success(
+      context,
+      _isEditing ? context.strings.goalUpdated : context.strings.goalCreated,
+    );
     leave(context);
   }
 
   @override
   Widget build(BuildContext context) {
     final finance = context.finance;
+    final strings = context.strings;
     final now = ref.watch(clockProvider)();
 
     final nameError = _showErrors
-        ? SavingsValidator.name(_nameController.text)
+        ? SavingsValidator.name(strings, _nameController.text)
         : null;
     final targetError = _showErrors
-        ? SavingsValidator.target(_targetMinorUnits)
+        ? SavingsValidator.target(strings, _targetMinorUnits)
         : null;
     final initialError = _showErrors && !_isEditing
-        ? SavingsValidator.initialAmount(_initialMinorUnits, _targetMinorUnits)
+        ? SavingsValidator.initialAmount(
+            strings,
+            _initialMinorUnits,
+            _targetMinorUnits,
+          )
         : null;
     final dateError = _showErrors
-        ? SavingsValidator.targetDate(_targetDate, now)
+        ? SavingsValidator.targetDate(strings, _targetDate, now)
         : null;
     final descriptionError = _showErrors
-        ? SavingsValidator.description(_descriptionController.text)
+        ? SavingsValidator.description(strings, _descriptionController.text)
         : null;
 
     // Lowering a target below what is already saved finishes the goal.
@@ -161,7 +173,7 @@ class _GoalFormScreenState extends ConsumerState<GoalFormScreen> {
 
     return Scaffold(
       appBar: AppTopBar(
-        title: _isEditing ? 'Edit goal' : 'New goal',
+        title: _isEditing ? strings.goalEditTitle : strings.goalNewTitle,
         showBack: true,
         onBack: () => leave(context),
       ),
@@ -178,9 +190,9 @@ class _GoalFormScreenState extends ConsumerState<GoalFormScreen> {
                 ),
                 children: [
                   AppTextField(
-                    label: 'Goal name',
+                    label: strings.goalName,
                     controller: _nameController,
-                    hint: 'Emergency fund',
+                    hint: strings.goalNameHint,
                     autofocus: !_isEditing,
                     error: nameError,
                     onChanged: (_) {
@@ -190,10 +202,10 @@ class _GoalFormScreenState extends ConsumerState<GoalFormScreen> {
                   const SizedBox(height: AppSpacing.xl),
 
                   AmountField(
-                    label: 'Target amount',
+                    label: strings.goalTargetAmount,
                     controller: _targetController,
                     error: targetError,
-                    helper: 'How much you want to have put aside',
+                    helper: strings.goalTargetHelper,
                     onChangedMinorUnits: (value) {
                       _targetMinorUnits = value;
                       if (_showErrors) setState(() {});
@@ -209,12 +221,10 @@ class _GoalFormScreenState extends ConsumerState<GoalFormScreen> {
                   // look like a way to overwrite them.
                   if (!_isEditing) ...[
                     AmountField(
-                      label: 'Already saved',
+                      label: strings.goalAlreadySaved,
                       controller: _initialController,
                       error: initialError,
-                      helper:
-                          'Optional. What you have put aside for this '
-                          'already.',
+                      helper: strings.goalAlreadySavedHelper,
                       onChangedMinorUnits: (value) {
                         _initialMinorUnits = value;
                         if (_showErrors) setState(() {});
@@ -230,11 +240,11 @@ class _GoalFormScreenState extends ConsumerState<GoalFormScreen> {
                   const SizedBox(height: AppSpacing.xl),
 
                   DateField(
-                    label: 'Target date',
-                    hint: 'Optional',
+                    label: strings.goalTargetDate,
+                    hint: strings.goalOptional,
                     value: _targetDate == null
                         ? null
-                        : DateLabels.full(_targetDate!),
+                        : DateLabels.of(context).full(_targetDate!),
                     error: dateError,
                     firstDate: DateTime(now.year, now.month, now.day),
                     lastDate: DateTime(
@@ -249,7 +259,7 @@ class _GoalFormScreenState extends ConsumerState<GoalFormScreen> {
                     Align(
                       alignment: Alignment.centerLeft,
                       child: AppButton.text(
-                        label: 'Clear date',
+                        label: strings.goalClearDate,
                         icon: AppIcons.close,
                         onPressed: () => setState(() => _targetDate = null),
                       ),
@@ -258,10 +268,10 @@ class _GoalFormScreenState extends ConsumerState<GoalFormScreen> {
                   const SizedBox(height: AppSpacing.xl),
 
                   AppTextField(
-                    label: 'Note',
+                    label: strings.goalNote,
                     controller: _descriptionController,
-                    hint: 'Three months of essentials',
-                    helper: 'Optional.',
+                    hint: strings.goalNoteHint,
+                    helper: strings.budgetNoteHelper,
                     error: descriptionError,
                     textInputAction: TextInputAction.done,
                     onChanged: (_) {
@@ -297,9 +307,7 @@ class _GoalFormScreenState extends ConsumerState<GoalFormScreen> {
                       const SizedBox(width: AppSpacing.sm),
                       Expanded(
                         child: Text(
-                          'You have already saved this much. Saving this '
-                          'target will mark the goal complete. Your history '
-                          'is kept.',
+                          strings.goalCompletionWarning,
                           style: AppTypography.caption.copyWith(
                             color: finance.successText,
                           ),
@@ -318,7 +326,9 @@ class _GoalFormScreenState extends ConsumerState<GoalFormScreen> {
                 AppSpacing.lg,
               ),
               child: AppButton.primary(
-                label: _isEditing ? 'Save changes' : 'Create goal',
+                label: _isEditing
+                    ? strings.actionSaveChanges
+                    : strings.goalCreate,
                 isLoading: _isSaving,
                 onPressed: _isSaving ? null : _save,
               ),

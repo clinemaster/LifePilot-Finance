@@ -7,7 +7,10 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../core/design_system/design_system.dart';
 import '../../../../core/router/routes.dart';
 import '../../../../core/time/clock.dart';
-import '../../../transactions/domain/date_labels.dart';
+import '../../../../core/api/failure_message.dart';
+import '../../../../core/l10n/strings.dart';
+import '../../../../core/l10n/category_labels.dart';
+import '../../../../core/l10n/date_labels.dart';
 import '../../../transactions/domain/transaction.dart';
 import '../../../transactions/presentation/providers/transaction_providers.dart';
 import '../../data/device_speech_service.dart';
@@ -94,7 +97,7 @@ class _VoiceEntryScreenState extends ConsumerState<VoiceEntryScreen> {
       },
       child: Scaffold(
         appBar: AppTopBar(
-          title: 'Say it',
+          title: context.strings.voiceTitle,
           showBack: true,
           onBack: () {
             controller.reset();
@@ -138,7 +141,7 @@ class _Idle extends ConsumerWidget {
       ),
       children: [
         Text(
-          'What did you spend or earn?',
+          context.strings.voicePrompt,
           textAlign: TextAlign.center,
           style: AppTypography.titleScreen.copyWith(color: finance.textPrimary),
         ),
@@ -160,7 +163,7 @@ class _Idle extends ConsumerWidget {
         ),
         const SizedBox(height: AppSpacing.md),
         Text(
-          'Tap to start',
+          context.strings.voiceTapToStart,
           textAlign: TextAlign.center,
           style: AppTypography.label.copyWith(color: finance.textSecondary),
         ),
@@ -178,7 +181,7 @@ class _Idle extends ConsumerWidget {
         // The way out, kept quiet but kept present: a voice feature that
         // corners someone into using it is worse than no voice feature.
         AppButton.text(
-          label: 'Enter transaction manually',
+          label: context.strings.voiceEnterManually,
           icon: AppIcons.edit,
           isFullWidth: true,
           onPressed: () => context.pushReplacement(Routes.transactionNew),
@@ -206,7 +209,9 @@ class _Recording extends ConsumerWidget {
           const Spacer(),
           Semantics(
             liveRegion: true,
-            label: 'Recording, ${session.elapsedLabel}',
+            label: context.strings.voiceRecordingLabel(
+              session.elapsedLabel,
+            ),
             excludeSemantics: true,
             child: Column(
               children: [
@@ -223,7 +228,7 @@ class _Recording extends ConsumerWidget {
                     ),
                     const SizedBox(width: AppSpacing.sm),
                     Text(
-                      session.language.listening,
+                      session.language.listening(context.strings),
                       style: AppTypography.label.copyWith(
                         color: finance.expenseText,
                       ),
@@ -245,7 +250,7 @@ class _Recording extends ConsumerWidget {
           MicButton(isRecording: true, onPressed: controller.stopRecording),
           const SizedBox(height: AppSpacing.md),
           Text(
-            'Tap to stop when you are done',
+            context.strings.voiceTapToStop,
             textAlign: TextAlign.center,
             style: AppTypography.bodySmall.copyWith(
               color: finance.textSecondary,
@@ -270,12 +275,12 @@ class _Recording extends ConsumerWidget {
 
           const Spacer(),
           AppButton.primary(
-            label: 'Stop and continue',
+            label: context.strings.voiceStopAndContinue,
             onPressed: controller.stopRecording,
           ),
           const SizedBox(height: AppSpacing.sm),
           AppButton.text(
-            label: 'Cancel',
+            label: context.strings.actionCancel,
             isFullWidth: true,
             onPressed: controller.cancel,
           ),
@@ -295,8 +300,8 @@ class _Preparing extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const Center(
-      child: LoadingState(message: 'Getting the microphone ready…'),
+    return Center(
+      child: LoadingState(message: context.strings.voicePreparingMic),
     );
   }
 }
@@ -313,38 +318,35 @@ class _Blocked extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final strings = context.strings;
     final controller = ref.read(voiceControllerProvider.notifier);
     final available = session.availability?.available ?? const <VoiceLanguage>{};
 
     final (title, message) = switch (session.blocker) {
       SpeechBlocker.permissionDenied => (
-        'LifePilot needs the microphone',
-        'To record a transaction by speaking, the app needs permission to '
-            'use the microphone. Nothing is recorded until you tap the '
-            'button, and the audio is not kept.',
+        strings.voiceNeedsMicTitle,
+        strings.voiceNeedsMicBody,
       ),
       SpeechBlocker.permissionPermanentlyDenied => (
-        'Microphone access is turned off',
-        'Android is set to refuse this app the microphone. You can turn it '
-            'back on in Settings — or just type the transaction instead.',
+        strings.voiceMicBlockedTitle,
+        strings.voiceMicBlockedBody,
       ),
       SpeechBlocker.noRecogniser => (
-        'This phone cannot do speech',
-        'There is no speech recogniser installed, so LifePilot cannot listen '
-            'on this device. Typing a transaction works exactly the same way.',
+        strings.voiceNoRecogniserTitle,
+        strings.voiceNoRecogniserBody,
       ),
       SpeechBlocker.languageUnavailable => (
-        'That language is not installed',
+        strings.voiceLanguageMissingTitle,
         available.isEmpty
-            ? 'This phone has no speech language LifePilot can use. You can '
-                  'type the transaction instead.'
-            : 'This phone cannot hear ${session.language.label}. It can hear '
-                  '${available.map((l) => l.label).join(' and ')} — or you can type the transaction '
-                  'instead.',
+            ? strings.voiceLanguageMissingNone
+            : strings.voiceLanguageMissingSome(
+                session.language.label(strings),
+                available.map((l) => l.label(strings)).join(', '),
+              ),
       ),
       SpeechBlocker.none => (
-        'Speech is not available',
-        'You can type the transaction instead.',
+        strings.voiceUnavailableTitle,
+        strings.voiceUnavailableBody,
       ),
     };
 
@@ -360,7 +362,7 @@ class _Blocked extends ConsumerWidget {
               message: message,
               // Asking again only helps where Android will ask again.
               actionLabel: session.blocker == SpeechBlocker.permissionDenied
-                  ? 'Allow microphone'
+                  ? strings.voiceAllowMic
                   : null,
               actionIcon: AppIcons.voice,
               onAction: session.blocker == SpeechBlocker.permissionDenied
@@ -371,7 +373,7 @@ class _Blocked extends ConsumerWidget {
 
             if (session.blocker == SpeechBlocker.permissionPermanentlyDenied)
               AppButton.secondary(
-                label: 'Open Settings',
+                label: strings.voiceOpenSettings,
                 icon: AppIcons.settings,
                 isFullWidth: true,
                 onPressed: DeviceSpeechService.openSettings,
@@ -384,7 +386,9 @@ class _Blocked extends ConsumerWidget {
                 Padding(
                   padding: const EdgeInsets.only(bottom: AppSpacing.sm),
                   child: AppButton.secondary(
-                    label: 'Speak ${language.label} instead',
+                    label: strings.voiceSpeakInstead(
+                      language.label(strings),
+                    ),
                     isFullWidth: true,
                     onPressed: () {
                       controller.setLanguage(language);
@@ -395,7 +399,7 @@ class _Blocked extends ConsumerWidget {
 
             const SizedBox(height: AppSpacing.sm),
             AppButton.text(
-              label: 'Enter transaction manually',
+              label: strings.voiceEnterManually,
               icon: AppIcons.edit,
               isFullWidth: true,
               onPressed: () {
@@ -416,8 +420,8 @@ class _Processing extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const Center(
-      child: LoadingState(message: 'Understanding your transaction…'),
+    return Center(
+      child: LoadingState(message: context.strings.voiceUnderstanding),
     );
   }
 }
@@ -446,6 +450,7 @@ class _TranscribedState extends ConsumerState<_Transcribed> {
 
   @override
   Widget build(BuildContext context) {
+    final strings = context.strings;
     final finance = context.finance;
     final controller = ref.read(voiceControllerProvider.notifier);
     final transcript = widget.session.transcript;
@@ -464,11 +469,11 @@ class _TranscribedState extends ConsumerState<_Transcribed> {
             children: [
               if (_isEditing)
                 AppTextField(
-                  label: 'What you said',
+                  label: strings.voiceWhatYouSaid,
                   controller: _text,
                   maxLines: 3,
                   autofocus: true,
-                  helper: 'Fix a word we got wrong and we will read it again.',
+                  helper: strings.voiceEditHelper,
                 )
               else
                 TranscriptCard(transcript: transcript),
@@ -479,7 +484,7 @@ class _TranscribedState extends ConsumerState<_Transcribed> {
                   children: [
                     Expanded(
                       child: AppButton.outlined(
-                        label: 'Discard',
+                        label: strings.voiceDiscard,
                         onPressed: () => setState(() {
                           _text.text = transcript.text;
                           _isEditing = false;
@@ -489,7 +494,7 @@ class _TranscribedState extends ConsumerState<_Transcribed> {
                     const SizedBox(width: AppSpacing.md),
                     Expanded(
                       child: AppButton.primary(
-                        label: 'Use this',
+                        label: strings.voiceUseThis,
                         onPressed: () async {
                           setState(() => _isEditing = false);
                           await controller.applyTranscript(_text.text);
@@ -503,7 +508,7 @@ class _TranscribedState extends ConsumerState<_Transcribed> {
                   children: [
                     Expanded(
                       child: AppButton.outlined(
-                        label: 'Edit text',
+                        label: strings.voiceEditText,
                         icon: AppIcons.edit,
                         onPressed: () => setState(() => _isEditing = true),
                       ),
@@ -511,7 +516,7 @@ class _TranscribedState extends ConsumerState<_Transcribed> {
                     const SizedBox(width: AppSpacing.md),
                     Expanded(
                       child: AppButton.outlined(
-                        label: 'Try again',
+                        label: strings.actionRetry,
                         icon: AppIcons.refresh,
                         onPressed: controller.reset,
                       ),
@@ -521,8 +526,7 @@ class _TranscribedState extends ConsumerState<_Transcribed> {
 
               const SizedBox(height: AppSpacing.lg),
               Text(
-                'Nothing is saved yet. The next screen shows what we '
-                'understood, for you to check.',
+                strings.voiceNothingSavedYet,
                 textAlign: TextAlign.center,
                 style: AppTypography.caption.copyWith(
                   color: finance.textTertiary,
@@ -539,7 +543,7 @@ class _TranscribedState extends ConsumerState<_Transcribed> {
             AppSpacing.lg,
           ),
           child: AppButton.primary(
-            label: 'Continue',
+            label: strings.actionContinue,
             onPressed: _isEditing ? null : controller.review,
           ),
         ),
@@ -556,6 +560,7 @@ class _Review extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final strings = context.strings;
     final finance = context.finance;
     final controller = ref.read(voiceControllerProvider.notifier);
     final extraction = session.extraction;
@@ -592,8 +597,7 @@ class _Review extends ConsumerWidget {
                     const SizedBox(width: AppSpacing.sm),
                     Expanded(
                       child: Text(
-                        'Please review your transaction before saving. These '
-                        'are suggestions from what you said.',
+                        strings.voiceReviewNote,
                         style: AppTypography.caption.copyWith(
                           color: finance.infoText,
                         ),
@@ -644,60 +648,66 @@ class _Review extends ConsumerWidget {
                 child: Column(
                   children: [
                     ExtractedRow(
-                      label: 'Money',
+                      label: strings.voiceMoney,
                       value: switch (draft.type) {
-                        TransactionType.expense => 'Out',
+                        TransactionType.expense => strings.voiceMoneyOut,
                         TransactionType.income => 'In',
                         null => null,
                       },
                       isUncertain: extraction.isUncertainAbout(VoiceField.type),
-                      question: extraction.questionFor(VoiceField.type),
+                      question: extraction.questionFor(VoiceField.type, strings),
                       onEdit: () => _openForm(context, ref),
                     ),
                     const AppDivider(),
                     ExtractedRow(
-                      label: 'Amount',
+                      label: strings.txnAmount,
                       value: draft.magnitudeMinorUnits == null
                           ? null
                           : Money(draft.magnitudeMinorUnits!).format(),
                       isUncertain: extraction.isUncertainAbout(
                         VoiceField.amount,
                       ),
-                      question: extraction.questionFor(VoiceField.amount),
+                      question: extraction.questionFor(VoiceField.amount, strings),
                       onEdit: () => _openForm(context, ref),
                     ),
                     const AppDivider(),
                     ExtractedRow(
-                      label: 'Category',
-                      value: draft.categoryLabel,
+                      label: strings.txnCategory,
+                      value: draft.categoryId == null
+                          ? null
+                          : CategoryLabels.of(
+                              strings,
+                              draft.categoryId!,
+                              fallback: draft.categoryLabel,
+                            ),
                       isUncertain: extraction.isUncertainAbout(
                         VoiceField.category,
                       ),
-                      question: extraction.questionFor(VoiceField.category),
+                      question: extraction.questionFor(VoiceField.category, strings),
                       onEdit: () => _openForm(context, ref),
                     ),
                     const AppDivider(),
                     ExtractedRow(
-                      label: 'Date',
+                      label: strings.txnDate,
                       value: draft.date == null
                           ? null
-                          : DateLabels.full(draft.date!),
+                          : DateLabels.of(context).full(draft.date!),
                       isUncertain: extraction.isUncertainAbout(VoiceField.date),
-                      question: extraction.questionFor(VoiceField.date),
+                      question: extraction.questionFor(VoiceField.date, strings),
                       onEdit: () => _openForm(context, ref),
                     ),
                     const AppDivider(),
                     ExtractedRow(
-                      label: 'Description',
+                      label: strings.txnDescription,
                       value: draft.description.isEmpty
                           ? null
                           : draft.description,
-                      emptyLabel: 'None',
+                      emptyLabel: strings.txnNone,
                       onEdit: () => _openForm(context, ref),
                     ),
                     const AppDivider(),
                     ExtractedRow(
-                      label: 'Currency',
+                      label: strings.currencyLabel,
                       value: Currency.tzs.code,
                       onEdit: () => _openForm(context, ref),
                     ),
@@ -707,7 +717,7 @@ class _Review extends ConsumerWidget {
 
               const SizedBox(height: AppSpacing.lg),
               AppButton.text(
-                label: 'Back to what you said',
+                label: strings.voiceBackToTranscript,
                 icon: AppIcons.back,
                 isFullWidth: true,
                 onPressed: controller.backToTranscript,
@@ -727,7 +737,7 @@ class _Review extends ConsumerWidget {
             children: [
               if (extraction.isReadyToSave)
                 AppButton.primary(
-                  label: 'Confirm & save',
+                  label: strings.voiceConfirmAndSave,
                   icon: AppIcons.check,
                   isLoading: isSaving,
                   onPressed: isSaving ? null : () => _save(context, ref),
@@ -738,7 +748,7 @@ class _Review extends ConsumerWidget {
                 // the primary action takes the user there rather than
                 // offering a save that would be refused.
                 AppButton.primary(
-                  label: 'Add the missing details',
+                  label: strings.voiceAddMissing,
                   icon: AppIcons.edit,
                   onPressed: () => _openForm(context, ref),
                 ),
@@ -752,13 +762,13 @@ class _Review extends ConsumerWidget {
                   if (extraction.isReadyToSave)
                     Expanded(
                       child: AppButton.text(
-                        label: 'Edit details',
+                        label: strings.voiceEditDetails,
                         onPressed: () => _openForm(context, ref),
                       ),
                     ),
                   Expanded(
                     child: AppButton.text(
-                      label: 'Cancel',
+                      label: strings.actionCancel,
                       onPressed: () {
                         controller.cancel();
                         _leaveVoice(context);
@@ -787,6 +797,7 @@ class _Review extends ConsumerWidget {
   }
 
   Future<void> _save(BuildContext context, WidgetRef ref) async {
+    final strings = context.strings;
     final controller = ref.read(voiceControllerProvider.notifier);
     final draft = session.extraction!.draft;
     final actions = ref.read(transactionActionsProvider);
@@ -804,7 +815,9 @@ class _Review extends ConsumerWidget {
           type: draft.type!,
           magnitudeMinorUnits: draft.magnitudeMinorUnits!,
           categoryId: draft.categoryId!,
-          categoryLabel: draft.categoryLabel!,
+          // The id, not a label: a saved record belongs to no one
+          // language, and the screens that show it look the wording up.
+          categoryLabel: draft.categoryId!,
           description: draft.description.trim(),
           date: draft.date ?? today,
           createdAt: today,
@@ -812,14 +825,14 @@ class _Review extends ConsumerWidget {
       );
     } catch (error) {
       if (!context.mounted) return;
-      controller.saveFailed('$error');
-      AppSnackbar.error(context, 'Could not save that. $error');
+      controller.saveFailed(apiMessage(strings, error));
+      AppSnackbar.error(context, apiMessage(strings, error));
       return;
     }
 
     controller.reset();
     if (!context.mounted) return;
-    AppSnackbar.success(context, 'Transaction saved');
+    AppSnackbar.success(context, strings.txnSaved);
     _leaveVoice(context);
   }
 }
@@ -832,6 +845,7 @@ class _Error extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final strings = context.strings;
     final controller = ref.read(voiceControllerProvider.notifier);
 
     return Padding(
@@ -842,17 +856,17 @@ class _Error extends ConsumerWidget {
           children: [
             EmptyState(
               icon: AppIcons.voice,
-              title: 'We did not catch that',
+              title: strings.voiceNotCaughtTitle,
               message:
                   session.errorMessage ??
-                  'Please try again, or enter the transaction yourself.',
-              actionLabel: 'Try again',
+                  strings.voiceNotCaughtBody,
+              actionLabel: strings.actionRetry,
               actionIcon: AppIcons.refresh,
               onAction: controller.reset,
             ),
             const SizedBox(height: AppSpacing.md),
             AppButton.text(
-              label: 'Enter transaction manually',
+              label: strings.voiceEnterManually,
               icon: AppIcons.edit,
               isFullWidth: true,
               onPressed: () {

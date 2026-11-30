@@ -1,3 +1,4 @@
+import '../../../core/l10n/strings.dart';
 import '../../../core/money/money.dart';
 
 /// A picture for a goal, chosen from a short list.
@@ -10,10 +11,21 @@ import '../../../core/money/money.dart';
 /// server later, and rendered by the same `CategoryIcon` every other
 /// feature uses.
 class GoalIcon {
-  const GoalIcon(this.key, this.label);
+  const GoalIcon(this.key);
 
   final String key;
-  final String label;
+
+  /// The name shown under the picture, in the reader's own language.
+  String label(AppStrings strings) => switch (key) {
+    'savings' => strings.goalIconSavings,
+    'education' => strings.goalIconEducation,
+    'travel' => strings.goalIconTravel,
+    'housing' => strings.goalIconHome,
+    'transport' => strings.goalIconVehicle,
+    'business' => strings.goalIconBusiness,
+    'airtime' => strings.goalIconDevice,
+    _ => strings.categoryOther,
+  };
 
   /// The set offered on the form.
   ///
@@ -21,24 +33,24 @@ class GoalIcon {
   /// browsing exercise, and the eight cover what people in the launch
   /// market actually save toward.
   static const List<GoalIcon> all = [
-    GoalIcon('savings', 'Savings'),
-    GoalIcon('education', 'Education'),
-    GoalIcon('travel', 'Travel'),
-    GoalIcon('housing', 'Home'),
-    GoalIcon('transport', 'Vehicle'),
-    GoalIcon('business', 'Business'),
-    GoalIcon('airtime', 'Device'),
-    GoalIcon('other', 'Other'),
+    GoalIcon('savings'),
+    GoalIcon('education'),
+    GoalIcon('travel'),
+    GoalIcon('housing'),
+    GoalIcon('transport'),
+    GoalIcon('business'),
+    GoalIcon('airtime'),
+    GoalIcon('other'),
   ];
 
   static const String fallback = 'savings';
 
   /// The label for a stored key, for the form's current selection.
-  static String labelFor(String key) {
+  static String labelFor(AppStrings strings, String key) {
     for (final icon in all) {
-      if (icon.key == key) return icon.label;
+      if (icon.key == key) return icon.label(strings);
     }
-    return 'Other';
+    return strings.categoryOther;
   }
 }
 

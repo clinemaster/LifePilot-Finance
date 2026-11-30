@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../core/l10n/strings.dart';
+import '../../../../core/l10n/date_labels.dart';
 import '../../../../core/design_system/design_system.dart';
 import '../../domain/dashboard_data.dart';
 import '../../domain/dashboard_period.dart';
@@ -23,20 +25,23 @@ class SummarySection extends StatelessWidget {
   final DashboardData data;
   final DashboardPeriod period;
 
-  String get _netLabel => switch (period.kind) {
-    PeriodKind.thisMonth => 'Net this month',
-    PeriodKind.thisYear => 'Net this year',
-    PeriodKind.custom => 'Net this period',
+  String _netLabel(AppStrings strings) => switch (period.kind) {
+    PeriodKind.thisMonth => strings.dashNetThisMonth,
+    PeriodKind.thisYear => strings.dashNetThisYear,
+    PeriodKind.custom => strings.dashNetThisPeriod,
   };
 
   @override
   Widget build(BuildContext context) {
+    final strings = context.strings;
+    final window = period.describe(DateLabels.of(context));
+
     return Column(
       children: [
         BalanceCard(
-          label: _netLabel,
+          label: _netLabel(strings),
           balance: data.net,
-          caption: 'Income minus expenses · not an account balance',
+          caption: strings.dashNetCaption,
         ),
         const SizedBox(height: AppSpacing.cardGap),
         // IntrinsicHeight so the two cards match whichever is taller.
@@ -49,17 +54,17 @@ class SummarySection extends StatelessWidget {
             children: [
               Expanded(
                 child: FinanceSummaryCard.income(
-                  label: 'Money in',
+                  label: strings.dashMoneyIn,
                   amount: data.income,
-                  caption: period.describe(),
+                  caption: window,
                 ),
               ),
               const SizedBox(width: AppSpacing.cardGap),
               Expanded(
                 child: FinanceSummaryCard.expense(
-                  label: 'Money out',
+                  label: strings.dashMoneyOut,
                   amount: data.expenses,
-                  caption: period.describe(),
+                  caption: window,
                 ),
               ),
             ],

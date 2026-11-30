@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lifepilot_finance/core/l10n/date_labels.dart';
 import 'package:lifepilot_finance/core/api/api_client.dart';
 import 'package:lifepilot_finance/core/money/money.dart';
 import 'package:lifepilot_finance/features/budgets/data/api_budget_repository.dart';
@@ -105,7 +106,7 @@ void main() {
 
       expect(board.overall, isNotNull);
       expect(board.overall!.budget.isOverall, isTrue);
-      expect(board.overall!.budget.name, 'Overall budget');
+      expect(board.overall!.budget.name(DateLabels.fallback.strings), 'Overall budget');
       expect(board.categories.length, 1);
     });
 

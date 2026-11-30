@@ -2,8 +2,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../core/l10n/strings.dart';
 import '../../../../core/design_system/design_system.dart';
 import '../../../../core/router/routes.dart';
+import '../../../notifications/presentation/providers/notification_providers.dart';
 import '../../../onboarding/presentation/providers/onboarding_providers.dart';
 import '../../domain/greeting.dart';
 import '../providers/dashboard_providers.dart';
@@ -19,80 +21,140 @@ class DashboardHeader extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final finance = context.finance;
+    final strings = context.strings;
     final draft = ref.watch(onboardingControllerProvider).draft;
     final now = ref.watch(clockProvider)();
 
     final fullName = draft?.name.trim() ?? '';
     final firstName = fullName.isEmpty
-        ? 'there'
+        ? strings.greetingNameFallback
         : fullName.split(RegExp(r'\s+')).first;
 
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.center,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                // The wave is the only emoji in the app. It earns its place
-                // by doing what a second sentence of welcome copy would,
-                // in one character.
-                //
-                // Joined to the name with a non-breaking space: a long
-                // greeting wraps to two lines on a narrow phone, and a bare
-                // wave stranded on its own line looks like a rendering
-                // fault rather than a flourish.
-                '${greetingFor(now)}, $firstName\u{00A0}👋',
-                style: AppTypography.titleScreen.copyWith(
-                  color: finance.textPrimary,
+        // Navigation first, on its own line.
+        //
+        // It used to share the line with the greeting, which left the
+        // greeting about half the screen — enough for "Good morning,
+        // Amina" and not enough for "Habari ya asubuhi, Amina", which
+        // arrived wrapped, elided and missing its wave. A welcome and a
+        // row of buttons are different things and do not have to
+        // compete for the same inches.
+        Row(
+          children: [
+            const Spacer(),
+            AppIconButton(
+              icon: AppIcons.insights,
+              tooltip: strings.navReports,
+              onPressed: () => context.push(Routes.reports),
+            ),
+            const SizedBox(width: AppSpacing.xs),
+            const _NotificationBell(),
+            const SizedBox(width: AppSpacing.xs),
+            Semantics(
+              button: true,
+              label: strings.navProfileAndSettings,
+              excludeSemantics: true,
+              child: InkWell(
+                onTap: () => context.push(Routes.settings),
+                customBorder: const CircleBorder(),
+                child: Padding(
+                  padding: const EdgeInsets.all(AppSpacing.xxs),
+                  child: AppAvatar(
+                    label: fullName.isEmpty ? '?' : fullName,
+                    size: AppSpacing.minTouchTarget,
+                  ),
                 ),
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
               ),
-              const SizedBox(height: AppSpacing.xxs),
-              Text(
-                "Here's your financial overview.",
-                style: AppTypography.bodyMedium.copyWith(
-                  color: finance.textSecondary,
-                ),
-              ),
-            ],
+            ),
+          ],
+        ),
+        const SizedBox(height: AppSpacing.sm),
+
+        Text(
+          // The wave is the only emoji in the app. It earns its place
+          // by doing what a second sentence of welcome copy would, in
+          // one character.
+          //
+          // Joined to the name with a non-breaking space: a long
+          // greeting wraps on a narrow phone, and a bare wave stranded
+          // on its own line looks like a rendering fault rather than a
+          // flourish.
+          '${strings.greetingLine(greetingFor(strings, now), firstName)}'
+          '\u{00A0}👋',
+          style: AppTypography.titleScreen.copyWith(
+            color: finance.textPrimary,
+          ),
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+        ),
+        const SizedBox(height: AppSpacing.xxs),
+        Text(
+          strings.dashboardSubtitle,
+          style: AppTypography.bodyMedium.copyWith(
+            color: finance.textSecondary,
           ),
         ),
-        const SizedBox(width: AppSpacing.md),
-        AppIconButton(
-          icon: AppIcons.insights,
-          tooltip: 'Reports',
-          onPressed: () => context.push(Routes.reports),
-        ),
-        const SizedBox(width: AppSpacing.xs),
-        AppIconButton(
-          icon: AppIcons.notifications,
-          tooltip: 'Notifications',
-          // Deliberately inert: Phase 04 ships the entry point, not the
-          // feature. A badge here would claim there is something to read.
-          onPressed: () => AppDialog.info(
-            context,
-            title: 'Notifications',
-            message:
-                'Alerts for budgets, goals and unusual spending arrive in a '
-                'later phase. Nothing is waiting for you yet.',
-          ),
-        ),
-        const SizedBox(width: AppSpacing.xs),
-        Semantics(
-          button: true,
-          label: 'Profile and settings',
-          excludeSemantics: true,
-          child: InkWell(
-            onTap: () => context.push(Routes.settings),
-            customBorder: const CircleBorder(),
-            child: Padding(
-              padding: const EdgeInsets.all(AppSpacing.xxs),
-              child: AppAvatar(
-                label: fullName.isEmpty ? '?' : fullName,
-                size: AppSpacing.minTouchTarget,
+      ],
+    );
+  }
+}
+
+
+/// The bell, and what is waiting behind it.
+///
+/// ## The badge only appears when it means something
+///
+/// A dot on a bell that leads to an empty list teaches people to ignore
+/// the dot. This one is drawn from the server's own unread count, so it
+/// is there when there is something to read and absent when there is
+/// not.
+class _NotificationBell extends ConsumerWidget {
+  const _NotificationBell();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final finance = context.finance;
+    final unread = ref.watch(unreadNoticeCountProvider);
+    final inbox = ref.watch(notificationsProvider).inbox;
+
+    final button = AppIconButton(
+      icon: AppIcons.notifications,
+      tooltip: unread == 0
+          ? context.strings.navNotifications
+          : context.strings.navNotificationsUnread(unread),
+      onPressed: () => context.push(Routes.notifications),
+    );
+
+    if (unread == 0) return button;
+
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        button,
+        Positioned(
+          right: AppSpacing.xxs,
+          top: AppSpacing.xxs,
+          child: IgnorePointer(
+            child: Container(
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.xs,
+                vertical: 1,
+              ),
+              decoration: BoxDecoration(
+                color: finance.expense,
+                borderRadius: BorderRadius.circular(AppRadius.pill),
+              ),
+              constraints: const BoxConstraints(minWidth: AppSpacing.md),
+              child: Text(
+                inbox.badge,
+                textAlign: TextAlign.center,
+                style: AppTypography.caption.copyWith(
+                  color: Colors.white,
+                  fontWeight: FontWeight.w700,
+                  height: 1.2,
+                ),
               ),
             ),
           ),

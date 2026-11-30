@@ -1,3 +1,5 @@
+import '../../../core/l10n/category_labels.dart';
+import '../../../core/l10n/strings.dart';
 import '../../../core/money/money.dart';
 
 /// What a budget covers.
@@ -8,9 +10,9 @@ enum BudgetKind {
   /// One category's spending.
   category;
 
-  String get label => switch (this) {
-    BudgetKind.overall => 'Overall monthly budget',
-    BudgetKind.category => 'Category budget',
+  String label(AppStrings strings) => switch (this) {
+    BudgetKind.overall => strings.budgetKindOverallLabel,
+    BudgetKind.category => strings.budgetKindCategoryLabel,
   };
 }
 
@@ -48,6 +50,11 @@ class Budget {
 
   /// Set for a category budget, null for an overall one.
   final String? categoryId;
+
+  /// The category's name as the server sent it.
+  ///
+  /// A fallback only: [name] resolves [categoryId] through
+  /// `CategoryLabels`, which is where the translated wording lives.
   final String? categoryLabel;
 
   /// Optional note from the user.
@@ -56,11 +63,23 @@ class Budget {
   bool get isOverall => kind == BudgetKind.overall;
 
   /// What the list and the detail sheet call it.
-  String get name => isOverall ? 'Overall budget' : (categoryLabel ?? 'Budget');
+  String name(AppStrings strings) {
+    if (isOverall) return strings.budgetNameOverall;
+
+    final id = categoryId;
+    if (id == null || id.isEmpty) {
+      return categoryLabel ?? strings.budgetNameFallback;
+    }
+    return CategoryLabels.of(strings, id, fallback: categoryLabel);
+  }
 
   /// The icon key. Overall budgets borrow the wallet, which is the icon
   /// the Budgets tab already wears.
-  String get iconKey => categoryLabel ?? 'budgets';
+  ///
+  /// Keyed on the id, not the label: a translated label would find no
+  /// icon, and an icon that silently falls back to the generic one is
+  /// the kind of difference nobody notices until it is everywhere.
+  String get iconKey => categoryId ?? 'budgets';
 
   Budget copyWith({
     BudgetKind? kind,

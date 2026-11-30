@@ -50,7 +50,9 @@ abstract final class TranscriptReader {
         type: type,
         magnitudeMinorUnits: amount,
         categoryId: match?.category.id,
-        categoryLabel: match?.category.label,
+        // Null, not a label: the id above is the key, and the review
+        // screen names it in whichever language the user reads.
+        categoryLabel: null,
         date: when ?? today,
         description: match?.description ?? '',
       ),
@@ -336,9 +338,10 @@ abstract final class TranscriptReader {
         category: category,
         // Only worth repeating when the user's word adds something the
         // category label does not already say.
-        description: spoken.toLowerCase() == category.label.toLowerCase()
-            ? ''
-            : spoken,
+        // Compared against the id rather than a label: the label is
+        // translated, and "chakula" should still count as the word the
+        // category already says.
+        description: spoken.toLowerCase() == category.id ? '' : spoken,
       );
     }
     return null;

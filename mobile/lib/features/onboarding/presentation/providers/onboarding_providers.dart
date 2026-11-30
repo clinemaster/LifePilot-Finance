@@ -3,7 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/money/money.dart';
 import '../../../../core/storage/key_value_store.dart';
 import '../../data/session_store.dart';
-import '../../domain/app_language.dart';
+import '../../../../core/l10n/app_language.dart';
 import '../../domain/country.dart';
 import '../../domain/profile_validator.dart';
 import '../../domain/user_profile.dart';

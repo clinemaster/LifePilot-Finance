@@ -1,3 +1,5 @@
+import '../../../core/l10n/strings.dart';
+
 import 'chat_message.dart';
 
 /// One thread of questions and answers.
@@ -45,14 +47,14 @@ class Conversation {
   /// Empty for a thread whose messages have not been fetched — the row
   /// knows how many it holds but not what they say, and "Nothing asked
   /// yet" under a thread with four messages in it is simply false.
-  String get preview {
+  String preview(AppStrings strings) {
     for (final message in messages.reversed) {
       if (!message.isUser && message.text.trim().isNotEmpty) {
         return message.text.trim();
       }
     }
     if (messages.isNotEmpty) return messages.last.text;
-    return messageCount == 0 ? 'Nothing asked yet' : '';
+    return messageCount == 0 ? strings.asstNothingAsked : '';
   }
 
   DateTime get lastActivity =>

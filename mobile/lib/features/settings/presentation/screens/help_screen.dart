@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../core/l10n/strings.dart';
 import '../../../../core/design_system/design_system.dart';
 import '../widgets/settings_widgets.dart';
 
@@ -21,10 +22,11 @@ class HelpScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final finance = context.finance;
+    final strings = context.strings;
 
     return Scaffold(
       appBar: AppTopBar(
-        title: 'Help & support',
+        title: strings.settingsHelpSupport,
         showBack: true,
         onBack: () => leaveSettings(context),
       ),
@@ -38,29 +40,26 @@ class HelpScreen extends StatelessWidget {
           ),
           children: [
             SettingsSection(
-              title: 'Getting help',
+              title: strings.helpGettingHelp,
               rows: [
                 SettingsRow(
-                  title: 'Help centre',
-                  subtitle: 'Guides for everything in the app.',
+                  title: strings.helpCentre,
+                  subtitle: strings.helpCentreSubtitle,
                   icon: AppIcons.info,
                   onTap: () => _sheet(
                     context,
-                    'Help centre',
-                    'Written guides live on the web, and this opens them. '
-                        'They are written alongside the public release.',
+                    strings.helpCentre,
+                    strings.helpCentreBody,
                   ),
                 ),
                 SettingsRow(
-                  title: 'Common questions',
-                  subtitle: 'The things people ask first.',
+                  title: strings.helpFaq,
+                  subtitle: strings.helpFaqSubtitle,
                   icon: AppIcons.assistant,
                   onTap: () => _sheet(
                     context,
-                    'Common questions',
-                    'A short list of answers — how budgets are measured, '
-                        'why the net is not a balance, what the assistant '
-                        'can see. It arrives with the help centre.',
+                    strings.helpFaq,
+                    strings.helpFaqBody,
                   ),
                 ),
               ],
@@ -68,30 +67,26 @@ class HelpScreen extends StatelessWidget {
             const SizedBox(height: AppSpacing.sectionGap),
 
             SettingsSection(
-              title: 'Getting in touch',
+              title: strings.helpGettingInTouch,
               rows: [
                 SettingsRow(
-                  title: 'Contact support',
-                  subtitle: 'A person, for anything the guides do not cover.',
+                  title: strings.helpContact,
+                  subtitle: strings.helpContactSubtitle,
                   icon: AppIcons.profile,
                   onTap: () => _sheet(
                     context,
-                    'Contact support',
-                    'This opens a message to the support team with your app '
-                        'version attached — and nothing else, unless you '
-                        'add it. There is no inbox behind it yet.',
+                    strings.helpContact,
+                    strings.helpContactBody,
                   ),
                 ),
                 SettingsRow(
-                  title: 'Send feedback',
-                  subtitle: 'Tell us what is wrong, or what is missing.',
+                  title: strings.helpFeedback,
+                  subtitle: strings.helpFeedbackSubtitle,
                   icon: AppIcons.edit,
                   onTap: () => _sheet(
                     context,
-                    'Send feedback',
-                    'Somewhere to say what is not working without filing it '
-                        'as a support request. The route to the team is '
-                        'built with the backend.',
+                    strings.helpFeedback,
+                    strings.helpFeedbackBody,
                   ),
                 ),
               ],
@@ -99,27 +94,24 @@ class HelpScreen extends StatelessWidget {
             const SizedBox(height: AppSpacing.sectionGap),
 
             SettingsSection(
-              title: 'Legal',
+              title: strings.helpLegal,
               rows: [
                 SettingsRow(
-                  title: 'Terms of service',
+                  title: strings.helpTerms,
                   icon: AppIcons.transactions,
                   onTap: () => _sheet(
                     context,
-                    'Terms of service',
-                    'The terms are written before the public release, and '
-                        'will open here.',
+                    strings.helpTerms,
+                    strings.helpTermsBody,
                   ),
                 ),
                 SettingsRow(
-                  title: 'Privacy policy',
+                  title: strings.secPrivacyPolicy,
                   icon: AppIcons.insurance,
                   onTap: () => _sheet(
                     context,
-                    'Privacy policy',
-                    'What is true today: everything you record stays on '
-                        'this phone, nothing is uploaded, and no third '
-                        'party receives any of it.',
+                    strings.secPrivacyPolicy,
+                    strings.secPrivacyTodayNote,
                   ),
                 ),
               ],
@@ -137,14 +129,14 @@ class HelpScreen extends StatelessWidget {
                   ),
                   const SizedBox(height: AppSpacing.xxs),
                   Text(
-                    'Version $appVersion',
+                    strings.helpVersion(appVersion),
                     style: AppTypography.bodySmall.copyWith(
                       color: finance.textSecondary,
                     ),
                   ),
                   const SizedBox(height: AppSpacing.xs),
                   Text(
-                    'Your money, made simple.',
+                    strings.appTagline,
                     style: AppTypography.caption.copyWith(
                       color: finance.textTertiary,
                     ),
@@ -174,10 +166,10 @@ class HelpScreen extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: AppSpacing.md),
-              const PlaceholderNote(message: 'Not wired up in this build.'),
+              PlaceholderNote(message: context.strings.helpNotWiredUp),
               const SizedBox(height: AppSpacing.lg),
               AppButton.primary(
-                label: 'Close',
+                label: context.strings.actionClose,
                 onPressed: () => Navigator.of(context).pop(),
               ),
             ],

@@ -3,6 +3,10 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../app.dart';
+import '../../../core/l10n/strings.dart';
+import '../../../core/l10n/app_language.dart';
+import '../../notifications/domain/notification_settings.dart';
+import '../../notifications/presentation/providers/notification_providers.dart';
 import '../../../core/design_system/design_system.dart';
 import '../../../core/router/routes.dart';
 import '../../assistant/presentation/providers/assistant_providers.dart';
@@ -29,14 +33,15 @@ class SettingsScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final finance = context.finance;
     final profile = ref.watch(onboardingControllerProvider).draft;
+    final strings = context.strings;
     final themeMode = ref.watch(themeModeProvider);
-    final notifications = ref.watch(notificationPreferencesProvider);
+    final notices = ref.watch(notificationsProvider).settings;
     final subscription = ref.watch(subscriptionProvider);
     final dataMode = ref.watch(mockDataModeProvider);
 
     return Scaffold(
       appBar: AppTopBar(
-        title: 'Profile & settings',
+        title: strings.settingsTitle,
         showBack: true,
         onBack: () => leaveSettings(context, fallback: Routes.home),
       ),
@@ -81,7 +86,7 @@ class SettingsScreen extends ConsumerWidget {
                           Row(
                             children: [
                               AppBadge(
-                                label: subscription.plan.label,
+                                label: subscription.plan.label(strings),
                                 tone: subscription.isPremium
                                     ? BadgeTone.income
                                     : BadgeTone.neutral,
@@ -114,23 +119,23 @@ class SettingsScreen extends ConsumerWidget {
             const SizedBox(height: AppSpacing.sectionGap),
 
             SettingsSection(
-              title: 'Preferences',
+              title: strings.settingsPreferences,
               rows: [
                 SettingsRow(
-                  title: 'Language, currency and region',
+                  title: strings.settingsRegionRow,
                   icon: AppIcons.settings,
                   value:
-                      '${profile?.language.label ?? 'English'} · '
+                      '${(profile?.language ?? AppLanguage.initial).label} · '
                       '${profile?.currency.code ?? 'TZS'}',
                   onTap: () => context.push(Routes.settingsPreferences),
                 ),
                 SettingsRow(
-                  title: 'Appearance',
+                  title: strings.settingsAppearance,
                   icon: AppIcons.visible,
                   value: switch (themeMode) {
-                    ThemeMode.system => 'Match system',
-                    ThemeMode.light => 'Light',
-                    ThemeMode.dark => 'Dark',
+                    ThemeMode.system => strings.themeSystem,
+                    ThemeMode.light => strings.themeLight,
+                    ThemeMode.dark => strings.themeDark,
                   },
                   onTap: () => context.push(Routes.settingsPreferences),
                 ),
@@ -139,12 +144,17 @@ class SettingsScreen extends ConsumerWidget {
             const SizedBox(height: AppSpacing.sectionGap),
 
             SettingsSection(
-              title: 'Notifications',
+              title: strings.navNotifications,
               rows: [
                 SettingsRow(
-                  title: 'Alerts and reminders',
+                  title: strings.settingsAlertsRow,
                   icon: AppIcons.notifications,
-                  value: notifications.summary,
+                  value: notices.enabled
+                      ? strings.noticeOnCount(
+                          notices.onCount,
+                          NoticeChannel.values.length,
+                        )
+                      : strings.noticeAllOff,
                   onTap: () => context.push(Routes.settingsNotifications),
                 ),
               ],
@@ -152,17 +162,17 @@ class SettingsScreen extends ConsumerWidget {
             const SizedBox(height: AppSpacing.sectionGap),
 
             SettingsSection(
-              title: 'Security & privacy',
+              title: strings.settingsSecurityPrivacy,
               rows: [
                 SettingsRow(
-                  title: 'Security',
-                  subtitle: 'How you sign in, and what protects this app.',
+                  title: strings.settingsSecurity,
+                  subtitle: strings.settingsSecuritySubtitle,
                   icon: AppIcons.insurance,
                   onTap: () => context.push(Routes.settingsPrivacy),
                 ),
                 SettingsRow(
-                  title: 'Your data',
-                  subtitle: 'What is kept, where it goes, and how to leave.',
+                  title: strings.settingsYourData,
+                  subtitle: strings.settingsYourDataSubtitle,
                   icon: AppIcons.download,
                   onTap: () => context.push(Routes.settingsPrivacy),
                 ),
@@ -171,15 +181,15 @@ class SettingsScreen extends ConsumerWidget {
             const SizedBox(height: AppSpacing.sectionGap),
 
             SettingsSection(
-              title: 'Subscription',
+              title: strings.settingsSubscription,
               rows: [
                 SettingsRow(
-                  title: 'Your plan',
+                  title: strings.settingsYourPlan,
                   subtitle: subscription.isPremium
-                      ? 'Premium, switched on for review'
-                      : 'Free — see what Premium adds',
+                      ? strings.settingsPlanPremium
+                      : strings.settingsPlanFree,
                   icon: AppIcons.success,
-                  value: subscription.plan.label,
+                  value: subscription.plan.label(strings),
                   onTap: () => context.push(Routes.settingsSubscription),
                 ),
               ],
@@ -187,10 +197,10 @@ class SettingsScreen extends ConsumerWidget {
             const SizedBox(height: AppSpacing.sectionGap),
 
             SettingsSection(
-              title: 'Help & support',
+              title: strings.settingsHelpSupport,
               rows: [
                 SettingsRow(
-                  title: 'Help, contact and legal',
+                  title: strings.settingsHelpRow,
                   icon: AppIcons.info,
                   onTap: () => context.push(Routes.settingsHelp),
                 ),
@@ -200,8 +210,8 @@ class SettingsScreen extends ConsumerWidget {
 
             // ------------------------------------------------ review only
             SectionHeader(
-              title: 'Review controls',
-              subtitle: 'Development aids. These go away with the mock data.',
+              title: strings.settingsReviewControls,
+              subtitle: strings.settingsReviewControlsSubtitle,
               padding: EdgeInsets.zero,
             ),
             const SizedBox(height: AppSpacing.md),
@@ -213,8 +223,8 @@ class SettingsScreen extends ConsumerWidget {
               child: Column(
                 children: [
                   SettingsRow(
-                    title: 'Show the empty dashboard',
-                    subtitle: 'Reports an account with nothing recorded yet.',
+                    title: strings.settingsEmptyDashboard,
+                    subtitle: strings.settingsEmptyDashboardSubtitle,
                     trailing: Switch.adaptive(
                       value: dataMode == MockDataMode.empty,
                       onChanged: (isEmpty) => ref
@@ -228,10 +238,8 @@ class SettingsScreen extends ConsumerWidget {
                   ),
                   const AppDivider(),
                   SettingsRow(
-                    title: 'Make the assistant fail',
-                    subtitle:
-                        'The next question comes back as an error, so the '
-                        'retry path can be seen.',
+                    title: strings.settingsFailAssistant,
+                    subtitle: strings.settingsFailAssistantSubtitle,
                     trailing: Switch.adaptive(
                       value: ref.watch(assistantShouldFailProvider),
                       onChanged: (shouldFail) => ref
@@ -241,7 +249,7 @@ class SettingsScreen extends ConsumerWidget {
                   ),
                   const AppDivider(),
                   SettingsRow(
-                    title: 'Design system showcase',
+                    title: strings.settingsShowcase,
                     onTap: () => context.go(Routes.showcase),
                   ),
                 ],
@@ -250,16 +258,16 @@ class SettingsScreen extends ConsumerWidget {
             const SizedBox(height: AppSpacing.sectionGap),
 
             SettingsSection(
-              title: 'Account',
+              title: strings.settingsAccount,
               rows: [
                 SettingsRow(
-                  title: 'Sign out',
+                  title: strings.settingsSignOut,
                   icon: Icons.logout_rounded,
                   onTap: () => _signOut(context, ref),
                 ),
                 SettingsRow(
-                  title: 'Delete account',
-                  subtitle: 'Removes your account and everything in it.',
+                  title: strings.settingsDeleteAccount,
+                  subtitle: strings.settingsDeleteAccountSubtitle,
                   icon: AppIcons.delete,
                   isDestructive: true,
                   onTap: () => context.push(Routes.settingsPrivacy),
@@ -273,13 +281,13 @@ class SettingsScreen extends ConsumerWidget {
   }
 
   Future<void> _signOut(BuildContext context, WidgetRef ref) async {
+    final strings = context.strings;
+
     final confirmed = await AppDialog.confirm(
       context,
-      title: 'Sign out?',
-      message:
-          'Your transactions, budgets and goals stay on this device. You '
-          'will set up again the next time you sign in.',
-      confirmLabel: 'Sign out',
+      title: strings.settingsSignOutQuestion,
+      message: strings.settingsSignOutBody,
+      confirmLabel: strings.settingsSignOut,
     );
     if (confirmed != true) return;
 

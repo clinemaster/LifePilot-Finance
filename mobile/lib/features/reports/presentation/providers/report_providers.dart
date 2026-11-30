@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../../core/l10n/locale_providers.dart';
 import '../../../../core/api/api_client.dart';
 import '../../../../core/time/clock.dart';
 import '../../../transactions/presentation/providers/transaction_providers.dart';
@@ -25,12 +26,17 @@ final reportRepositoryProvider = Provider<ReportRepository>((ref) {
   final client = ref.watch(apiClientProvider);
 
   if (client != null) {
-    return ApiReportRepository(client: client, now: ref.watch(clockProvider));
+    return ApiReportRepository(
+      client: client,
+      now: ref.watch(clockProvider),
+      labels: ref.watch(dateLabelsProvider),
+    );
   }
 
   return MockReportRepository(
     transactions: ref.watch(transactionRepositoryProvider),
     now: ref.watch(clockProvider),
+    labels: ref.watch(dateLabelsProvider),
   );
 });
 

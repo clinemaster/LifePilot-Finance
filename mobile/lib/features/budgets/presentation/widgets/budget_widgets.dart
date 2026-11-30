@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../core/l10n/strings.dart';
 import '../../../../core/design_system/design_system.dart';
 import '../../domain/budget_progress.dart';
 import '../../domain/budget_status.dart';
@@ -59,9 +60,10 @@ class BudgetStatusChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final paint = statusPaint(context, status);
+    final label = status.label(context.strings);
 
     return Semantics(
-      label: status.label,
+      label: label,
       excludeSemantics: true,
       child: Container(
         padding: EdgeInsets.symmetric(
@@ -79,7 +81,7 @@ class BudgetStatusChip extends StatelessWidget {
             const SizedBox(width: AppSpacing.xs),
             Flexible(
               child: Text(
-                status.label,
+                label,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: AppTypography.labelSmall.copyWith(color: paint.text),
@@ -110,6 +112,7 @@ class OverallBudgetCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final finance = context.finance;
+    final strings = context.strings;
     final paint = statusPaint(context, progress.status);
 
     return AppCard(
@@ -121,7 +124,7 @@ class OverallBudgetCard extends StatelessWidget {
             children: [
               Expanded(
                 child: Text(
-                  'Monthly budget',
+                  strings.dashMonthlyBudget,
                   style: AppTypography.titleCard.copyWith(
                     color: finance.textPrimary,
                   ),
@@ -133,7 +136,9 @@ class OverallBudgetCard extends StatelessWidget {
           const SizedBox(height: AppSpacing.lg),
 
           Text(
-            progress.isOver ? 'Over by' : 'Left to spend',
+            progress.isOver
+                ? strings.budgetOverBy
+                : strings.budgetLeftToSpend,
             style: AppTypography.bodySmall.copyWith(
               color: finance.textSecondary,
             ),
@@ -201,13 +206,17 @@ class CategoryBudgetRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final finance = context.finance;
+    final strings = context.strings;
     final paint = statusPaint(context, progress.status);
 
     return Semantics(
       button: true,
-      label:
-          '${progress.budget.name}, ${progress.spent.semanticLabel} of '
-          '${progress.budget.amount.semanticLabel}, ${progress.status.label}',
+      label: strings.a11yBudgetRow(
+        progress.budget.name(strings),
+        progress.spent.semanticLabel,
+        progress.budget.amount.semanticLabel,
+        progress.status.label(strings),
+      ),
       excludeSemantics: true,
       child: InkWell(
         onTap: onTap,
@@ -228,7 +237,7 @@ class CategoryBudgetRow extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          progress.budget.name,
+                          progress.budget.name(strings),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: AppTypography.label.copyWith(
@@ -237,8 +246,10 @@ class CategoryBudgetRow extends StatelessWidget {
                         ),
                         const SizedBox(height: AppSpacing.xxs),
                         Text(
-                          '${progress.spent.format()} of '
-                          '${progress.budget.amount.format()}',
+                          strings.dashSavedOf(
+                            progress.spent.format(),
+                            progress.budget.amount.format(),
+                          ),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: AppTypography.caption.copyWith(
@@ -259,7 +270,7 @@ class CategoryBudgetRow extends StatelessWidget {
               AppProgressBar(
                 value: progress.ratio,
                 color: paint.mark,
-                semanticLabel: progress.budget.name,
+                semanticLabel: progress.budget.name(strings),
               ),
               const SizedBox(height: AppSpacing.xs),
               Row(
@@ -267,8 +278,10 @@ class CategoryBudgetRow extends StatelessWidget {
                   Expanded(
                     child: Text(
                       progress.isOver
-                          ? '${progress.overspend.format()} over'
-                          : '${progress.remaining.format()} left',
+                          ? strings.dashAmountOver(progress.overspend.format())
+                          : strings.dashAmountLeft(
+                              progress.remaining.format(),
+                            ),
                       style: AppTypography.caption.copyWith(
                         color: progress.isOver
                             ? paint.text
@@ -316,7 +329,7 @@ class BudgetMonthStepper extends StatelessWidget {
       children: [
         AppIconButton(
           icon: AppIcons.back,
-          tooltip: 'Previous month',
+          tooltip: context.strings.budgetPreviousMonth,
           onPressed: onPrevious,
         ),
         Expanded(
@@ -344,7 +357,7 @@ class BudgetMonthStepper extends StatelessWidget {
         ),
         AppIconButton(
           icon: AppIcons.forward,
-          tooltip: 'Next month',
+          tooltip: context.strings.budgetNextMonth,
           onPressed: onNext,
         ),
       ],

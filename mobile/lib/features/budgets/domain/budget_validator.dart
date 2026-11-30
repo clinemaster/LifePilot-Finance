@@ -1,3 +1,5 @@
+import '../../../core/l10n/category_labels.dart';
+import '../../../core/l10n/strings.dart';
 import 'budget.dart';
 
 /// Validation for the budget form.
@@ -16,25 +18,29 @@ abstract final class BudgetValidator {
   /// Zero is rejected rather than treated as "no spending allowed": a
   /// budget of nothing is almost always a half-typed number, and the way
   /// to plan for no spending in a category is not to budget it.
-  static String? amount(int? minorUnits) {
-    if (minorUnits == null) return 'Enter an amount';
-    if (minorUnits <= 0) return 'Enter an amount greater than zero';
-    if (minorUnits > maxMinorUnits) {
-      return 'That amount looks too large — check the figure';
-    }
+  static String? amount(AppStrings strings, int? minorUnits) {
+    if (minorUnits == null) return strings.validateAmountRequired;
+    if (minorUnits <= 0) return strings.validateAmountPositive;
+    if (minorUnits > maxMinorUnits) return strings.validateAmountTooLarge;
     return null;
   }
 
   /// The category. Required for a category budget, meaningless otherwise.
-  static String? category(BudgetKind kind, String? categoryId) {
+  static String? category(
+    AppStrings strings,
+    BudgetKind kind,
+    String? categoryId,
+  ) {
     if (kind == BudgetKind.overall) return null;
-    return (categoryId ?? '').isEmpty ? 'Choose a category' : null;
+    return (categoryId ?? '').isEmpty
+        ? strings.validateCategoryRequired
+        : null;
   }
 
-  static String? description(String? value) {
+  static String? description(AppStrings strings, String? value) {
     final text = (value ?? '').trim();
     if (text.length > maxDescriptionLength) {
-      return 'Keep it under $maxDescriptionLength characters';
+      return strings.validateTooLong(maxDescriptionLength);
     }
     return null;
   }
@@ -46,6 +52,7 @@ abstract final class BudgetValidator {
   /// here, where it can be explained, rather than by letting the list
   /// show two bars for Food.
   static String? duplicate({
+    required AppStrings strings,
     required BudgetKind kind,
     required String? categoryId,
     required List<Budget> existing,
@@ -56,12 +63,16 @@ abstract final class BudgetValidator {
       if (budget.kind != kind) continue;
 
       if (kind == BudgetKind.overall) {
-        return 'This month already has an overall budget. Edit that one '
-            'instead.';
+        return strings.budgetDuplicateOverall;
       }
       if (budget.categoryId == categoryId) {
-        return '${budget.categoryLabel} already has a budget this month. '
-            'Edit that one instead.';
+        return strings.budgetDuplicateCategory(
+          CategoryLabels.of(
+            strings,
+            budget.categoryId ?? '',
+            fallback: budget.categoryLabel,
+          ),
+        );
       }
     }
     return null;
@@ -69,6 +80,7 @@ abstract final class BudgetValidator {
 
   /// Whether the form as a whole may be saved.
   static bool canSave({
+    required AppStrings strings,
     required BudgetKind kind,
     required int? minorUnits,
     required String? categoryId,
@@ -76,10 +88,11 @@ abstract final class BudgetValidator {
     required List<Budget> existing,
     String? editingId,
   }) =>
-      amount(minorUnits) == null &&
-      category(kind, categoryId) == null &&
-      BudgetValidator.description(description) == null &&
+      amount(strings, minorUnits) == null &&
+      category(strings, kind, categoryId) == null &&
+      BudgetValidator.description(strings, description) == null &&
       duplicate(
+            strings: strings,
             kind: kind,
             categoryId: categoryId,
             existing: existing,

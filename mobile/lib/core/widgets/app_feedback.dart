@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../l10n/strings.dart';
 import '../design_system/theme/context_ext.dart';
 import '../design_system/tokens/app_icons.dart';
 import '../design_system/tokens/app_shape.dart';
@@ -28,8 +29,11 @@ abstract final class AppDialog {
     BuildContext context, {
     required String title,
     required String message,
-    String confirmLabel = 'Confirm',
-    String cancelLabel = 'Cancel',
+    // Nullable rather than defaulted: a default string here would be
+    // English on a Kiswahili screen, and a default cannot read the
+    // locale. Resolved below, where there is a context.
+    String? confirmLabel,
+    String? cancelLabel,
     bool isDestructive = false,
     IconData? icon,
   }) {
@@ -37,6 +41,9 @@ abstract final class AppDialog {
       context: context,
       builder: (context) {
         final finance = context.finance;
+        final strings = context.strings;
+        final confirm = confirmLabel ?? strings.actionConfirm;
+        final cancel = cancelLabel ?? strings.actionCancel;
 
         return AlertDialog(
           icon: icon == null
@@ -73,17 +80,17 @@ abstract final class AppDialog {
               children: [
                 if (isDestructive)
                   AppButton.destructive(
-                    label: confirmLabel,
+                    label: confirm,
                     onPressed: () => Navigator.of(context).pop(true),
                   )
                 else
                   AppButton.primary(
-                    label: confirmLabel,
+                    label: confirm,
                     onPressed: () => Navigator.of(context).pop(true),
                   ),
                 const SizedBox(height: AppSpacing.sm),
                 AppButton.text(
-                  label: cancelLabel,
+                  label: cancel,
                   onPressed: () => Navigator.of(context).pop(false),
                   isFullWidth: true,
                 ),
@@ -100,7 +107,7 @@ abstract final class AppDialog {
     BuildContext context, {
     required String title,
     required String message,
-    String dismissLabel = 'Got it',
+    String? dismissLabel,
   }) {
     return showDialog<void>(
       context: context,
@@ -115,7 +122,7 @@ abstract final class AppDialog {
         ),
         actions: [
           AppButton.primary(
-            label: dismissLabel,
+            label: dismissLabel ?? context.strings.actionGotIt,
             onPressed: () => Navigator.of(context).pop(),
           ),
         ],
@@ -178,7 +185,7 @@ abstract final class AppBottomSheet {
                     if (showCloseButton)
                       AppIconButton(
                         icon: AppIcons.close,
-                        tooltip: 'Close',
+                        tooltip: context.strings.actionClose,
                         onPressed: () => Navigator.of(context).pop(),
                       ),
                   ],

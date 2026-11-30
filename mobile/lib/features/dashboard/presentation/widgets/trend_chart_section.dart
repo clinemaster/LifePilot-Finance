@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../core/l10n/date_labels.dart';
+import '../../../../core/l10n/strings.dart';
 import '../../../../core/design_system/design_system.dart';
 import '../../domain/dashboard_data.dart';
 import '../../domain/dashboard_period.dart';
@@ -31,12 +33,13 @@ class TrendChartSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final finance = context.finance;
+    final strings = context.strings;
     final trend = data.trend;
 
     if (trend.isEmpty) return const SizedBox.shrink();
 
     final incomeSeries = ChartSeries(
-      name: 'Income',
+      name: strings.dashSeriesIncome,
       color: finance.income,
       points: [
         for (var i = 0; i < trend.labels.length; i++)
@@ -45,7 +48,7 @@ class TrendChartSection extends StatelessWidget {
     );
 
     final expenseSeries = ChartSeries(
-      name: 'Spending',
+      name: strings.dashSeriesSpending,
       color: finance.expense,
       points: [
         for (var i = 0; i < trend.labels.length; i++)
@@ -56,25 +59,28 @@ class TrendChartSection extends StatelessWidget {
     final series = [incomeSeries, expenseSeries];
     final useLine = period.kind == PeriodKind.thisYear;
 
+    final window = period.describe(DateLabels.of(context));
+
     return ChartContainer(
-      title: 'Income and spending',
-      subtitle: period.describe(),
+      title: strings.dashTrendTitle,
+      subtitle: window,
       height: 220,
-      semanticLabel:
-          'Income and spending for ${period.describe()}. '
-          'Income ${data.income.semanticLabel}, '
-          'spending ${data.expenses.semanticLabel}.',
+      semanticLabel: strings.dashTrendSemantics(
+        window,
+        data.income.semanticLabel,
+        data.expenses.semanticLabel,
+      ),
       legend: Row(
         children: [
           ChartLegendItem(
             color: finance.income,
-            label: 'Income',
+            label: strings.dashSeriesIncome,
             isLine: useLine,
           ),
           const SizedBox(width: AppSpacing.lg),
           ChartLegendItem(
             color: finance.expense,
-            label: 'Spending',
+            label: strings.dashSeriesSpending,
             isLine: useLine,
           ),
         ],
@@ -97,6 +103,7 @@ class _TrendTable extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final finance = context.finance;
+    final strings = context.strings;
 
     Widget cell(String text, {bool header = false, Alignment? align}) => Expanded(
       child: Align(
@@ -121,9 +128,13 @@ class _TrendTable extends StatelessWidget {
           padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
           child: Row(
             children: [
-              cell('Period', header: true, align: Alignment.centerLeft),
-              cell('In', header: true),
-              cell('Out', header: true),
+              cell(
+                strings.dashTablePeriod,
+                header: true,
+                align: Alignment.centerLeft,
+              ),
+              cell(strings.dashTableIn, header: true),
+              cell(strings.dashTableOut, header: true),
             ],
           ),
         ),

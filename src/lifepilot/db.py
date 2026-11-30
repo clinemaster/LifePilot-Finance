@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import json
 import sqlite3
 from datetime import datetime, timezone
 from collections.abc import Iterable, Iterator
@@ -15,7 +16,7 @@ from . import savings as goals
 from .filters import TransactionQuery
 from .models import Budget, Rule, Transaction
 
-SCHEMA_VERSION = 5
+SCHEMA_VERSION = 7
 
 DEFAULT_DB_PATH = Path("data") / "finance.db"
 
@@ -314,8 +315,92 @@ def _to_v5(conn: sqlite3.Connection) -> None:
     )
 
 
+def _to_v6(conn: sqlite3.Connection) -> None:
+    """Somewhere to keep what the app has already said, and what to say.
+
+    The unique index on `key` is the whole duplicate-prevention design.
+    A notice's key names the situation exactly —
+    `budget:food:2026-11:approaching` — so the same read on the next
+    sync produces the same key and `INSERT OR IGNORE` drops it. Crossing
+    the next threshold produces a different key, which is a different
+    thing worth saying.
+
+    Preferences are one row because this is a single-user product. They
+    live on the server so the choice follows the account to a second
+    device; the scheduling of a device alarm stays on the device that
+    fires it, because a phone cannot set an alarm on another phone.
+    """
+    conn.execute(
+        """CREATE TABLE IF NOT EXISTS notifications (
+               id          INTEGER PRIMARY KEY AUTOINCREMENT,
+               key         TEXT    NOT NULL,
+               kind        TEXT    NOT NULL,
+               title       TEXT    NOT NULL,
+               body        TEXT    NOT NULL DEFAULT '',
+               quiet_title TEXT    NOT NULL DEFAULT '',
+               quiet_body  TEXT    NOT NULL DEFAULT '',
+               target      TEXT    NOT NULL DEFAULT '',
+               target_id   TEXT    NOT NULL DEFAULT '',
+               is_read     INTEGER NOT NULL DEFAULT 0,
+               dismissed   INTEGER NOT NULL DEFAULT 0,
+               created_at  TEXT    NOT NULL DEFAULT ''
+           )"""
+    )
+    conn.execute(
+        "CREATE UNIQUE INDEX IF NOT EXISTS idx_notification_key ON notifications(key)"
+    )
+    conn.execute(
+        """CREATE INDEX IF NOT EXISTS idx_notification_unread
+               ON notifications(is_read, created_at)"""
+    )
+
+    conn.execute(
+        """CREATE TABLE IF NOT EXISTS notification_prefs (
+               id                    INTEGER PRIMARY KEY CHECK (id = 1),
+               budget_alerts         INTEGER NOT NULL DEFAULT 1,
+               savings_milestones    INTEGER NOT NULL DEFAULT 1,
+               savings_reminders     INTEGER NOT NULL DEFAULT 0,
+               transaction_reminders INTEGER NOT NULL DEFAULT 0,
+               monthly_summary       INTEGER NOT NULL DEFAULT 0,
+               quiet_content         INTEGER NOT NULL DEFAULT 0,
+               reminder_minute       INTEGER NOT NULL DEFAULT 1200,
+               reminder_days         TEXT    NOT NULL DEFAULT '',
+               enabled               INTEGER NOT NULL DEFAULT 1,
+               updated_at            TEXT    NOT NULL DEFAULT ''
+           )"""
+    )
+
+
 #: version reached -> how to reach it
-MIGRATIONS = {2: _to_v2, 3: _to_v3, 4: _to_v4, 5: _to_v5}
+def _to_v7(conn: sqlite3.Connection) -> None:
+    """What a notice is about, beside the sentence it was written as.
+
+    A row written in English and read by someone who has since switched
+    to Kiswahili would otherwise stay English forever. `template` names
+    the shape of the sentence and `params` carries its parts — a
+    category id, a percentage, a month — so the app writes the words in
+    whichever language is in force when it is read.
+
+    `title` and `body` stay, and stay English: the CLI and the web
+    dashboard have no translation files, and a server with no app
+    attached must still be able to say what happened.
+    """
+    conn.execute(
+        "ALTER TABLE notifications ADD COLUMN template TEXT NOT NULL DEFAULT ''"
+    )
+    conn.execute(
+        "ALTER TABLE notifications ADD COLUMN params TEXT NOT NULL DEFAULT '{}'"
+    )
+
+
+MIGRATIONS = {
+    2: _to_v2,
+    3: _to_v3,
+    4: _to_v4,
+    5: _to_v5,
+    6: _to_v6,
+    7: _to_v7,
+}
 
 
 @contextmanager
@@ -1201,3 +1286,249 @@ def count_messages_since(
         (role, since),
     ).fetchone()
     return row[0]
+
+
+# --- notifications --------------------------------------------------------
+
+
+def _notice_from(row) -> dict:
+    return {
+        "id": row["id"],
+        "key": row["key"],
+        "kind": row["kind"],
+        "title": row["title"],
+        "body": row["body"],
+        "quiet_title": row["quiet_title"],
+        "quiet_body": row["quiet_body"],
+        "target": row["target"],
+        "target_id": row["target_id"],
+        # What the sentence is about, so a reader can write it in their
+        # own language rather than the one it happened to be written in.
+        "template": row["template"],
+        "params": _params_from(row["params"]),
+        "is_read": bool(row["is_read"]),
+        "created_at": row["created_at"],
+    }
+
+
+def _params_from(raw) -> dict:
+    """The stored parts of a notice, or nothing if they will not read.
+
+    A row written before v7, or one somebody edited by hand, falls back
+    to an empty dict — and the app then shows the stored English
+    sentence, which is the honest outcome rather than a blank card.
+    """
+    if not raw:
+        return {}
+    try:
+        value = json.loads(raw)
+    except (TypeError, ValueError):
+        return {}
+    return value if isinstance(value, dict) else {}
+
+
+def list_notifications(
+    conn: sqlite3.Connection,
+    *,
+    unread_only: bool = False,
+    limit: int | None = None,
+    offset: int = 0,
+) -> list[dict]:
+    """Notices, newest first."""
+    sql = ["SELECT * FROM notifications WHERE dismissed = 0"]
+    params: list[object] = []
+
+    if unread_only:
+        sql.append("AND is_read = 0")
+
+    sql.append("ORDER BY created_at DESC, id DESC")
+
+    if limit is not None:
+        sql.append("LIMIT ? OFFSET ?")
+        params.extend([limit, offset])
+
+    return [_notice_from(row) for row in conn.execute(" ".join(sql), params).fetchall()]
+
+
+def get_notification(conn: sqlite3.Connection, notice_id: int) -> dict | None:
+    row = conn.execute(
+        "SELECT * FROM notifications WHERE id = ? AND dismissed = 0", (notice_id,)
+    ).fetchone()
+    return _notice_from(row) if row else None
+
+
+def count_notifications(conn: sqlite3.Connection, *, unread_only: bool = False) -> int:
+    sql = "SELECT COUNT(*) FROM notifications WHERE dismissed = 0"
+    if unread_only:
+        sql += " AND is_read = 0"
+    return conn.execute(sql).fetchone()[0]
+
+
+def add_notification(
+    conn: sqlite3.Connection,
+    *,
+    key: str,
+    kind: str,
+    title: str,
+    body: str,
+    quiet_title: str = "",
+    quiet_body: str = "",
+    target: str = "",
+    target_id: str = "",
+    template: str = "",
+    params: dict | None = None,
+    now: str | None = None,
+) -> int | None:
+    """Record a notice, unless its key is already here.
+
+    Returns the new id, or None when the key was already present —
+    which is the ordinary case, because the same read runs on every
+    sync and most of what it finds has already been said.
+
+    `INSERT OR IGNORE` against a unique index rather than a SELECT and
+    then an INSERT: two syncs arriving together would both find nothing
+    and both write, and the user would be told twice.
+    """
+    stamp = now or utc_now()
+    with conn:
+        cur = conn.execute(
+            """INSERT OR IGNORE INTO notifications
+                   (key, kind, title, body, quiet_title, quiet_body,
+                    target, target_id, template, params, is_read, created_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)""",
+            (
+                key,
+                kind,
+                title,
+                body,
+                quiet_title,
+                quiet_body,
+                target,
+                target_id,
+                template,
+                json.dumps(params or {}, separators=(",", ":")),
+                stamp,
+            ),
+        )
+    return cur.lastrowid if cur.rowcount else None
+
+
+def mark_notification_read(
+    conn: sqlite3.Connection, notice_id: int, *, is_read: bool = True
+) -> bool:
+    with conn:
+        cur = conn.execute(
+            "UPDATE notifications SET is_read = ? WHERE id = ? AND dismissed = 0",
+            (1 if is_read else 0, notice_id),
+        )
+    return cur.rowcount > 0
+
+
+def mark_all_notifications_read(conn: sqlite3.Connection) -> int:
+    with conn:
+        cur = conn.execute(
+            "UPDATE notifications SET is_read = 1 WHERE is_read = 0 AND dismissed = 0"
+        )
+    return cur.rowcount
+
+
+def delete_notification(conn: sqlite3.Connection, notice_id: int) -> bool:
+    """Dismiss one notice.
+
+    The row stays, carrying the key that stops the same notice being
+    written again. Deleting it outright would hand the user back the
+    very thing they dismissed on the next sync, which is the kind of
+    notification spam this whole design exists to prevent.
+    """
+    with conn:
+        cur = conn.execute(
+            "UPDATE notifications SET dismissed = 1 WHERE id = ? AND dismissed = 0",
+            (notice_id,),
+        )
+    return cur.rowcount > 0
+
+
+def clear_notifications(conn: sqlite3.Connection) -> int:
+    """Dismiss the whole inbox. Same reasoning as one."""
+    with conn:
+        cur = conn.execute(
+            "UPDATE notifications SET dismissed = 1 WHERE dismissed = 0"
+        )
+    return cur.rowcount
+
+
+# --- notification preferences --------------------------------------------
+#
+# One row, because this is a single-user product. Stored on the server so
+# the choice follows the account to a second device; the scheduling of a
+# device alarm stays on the device that fires it.
+
+
+def read_preferences(conn: sqlite3.Connection) -> dict | None:
+    row = conn.execute("SELECT * FROM notification_prefs WHERE id = 1").fetchone()
+    if row is None:
+        return None
+
+    return {
+        "channels": {
+            name: bool(row[name])
+            for name in (
+                "budget_alerts",
+                "savings_milestones",
+                "savings_reminders",
+                "transaction_reminders",
+                "monthly_summary",
+            )
+        },
+        "quiet_content": bool(row["quiet_content"]),
+        "reminder_minute": row["reminder_minute"],
+        "reminder_days": tuple(
+            int(day) for day in row["reminder_days"].split(",") if day != ""
+        ),
+        "enabled": bool(row["enabled"]),
+        "updated_at": row["updated_at"],
+    }
+
+
+def write_preferences(
+    conn: sqlite3.Connection,
+    *,
+    channels: dict,
+    quiet_content: bool,
+    reminder_minute: int,
+    reminder_days: tuple[int, ...],
+    enabled: bool,
+    now: str | None = None,
+) -> None:
+    stamp = now or utc_now()
+    with conn:
+        conn.execute(
+            """INSERT INTO notification_prefs
+                   (id, budget_alerts, savings_milestones, savings_reminders,
+                    transaction_reminders, monthly_summary, quiet_content,
+                    reminder_minute, reminder_days, enabled, updated_at)
+               VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+               ON CONFLICT(id) DO UPDATE SET
+                   budget_alerts = excluded.budget_alerts,
+                   savings_milestones = excluded.savings_milestones,
+                   savings_reminders = excluded.savings_reminders,
+                   transaction_reminders = excluded.transaction_reminders,
+                   monthly_summary = excluded.monthly_summary,
+                   quiet_content = excluded.quiet_content,
+                   reminder_minute = excluded.reminder_minute,
+                   reminder_days = excluded.reminder_days,
+                   enabled = excluded.enabled,
+                   updated_at = excluded.updated_at""",
+            (
+                int(channels.get("budget_alerts", False)),
+                int(channels.get("savings_milestones", False)),
+                int(channels.get("savings_reminders", False)),
+                int(channels.get("transaction_reminders", False)),
+                int(channels.get("monthly_summary", False)),
+                int(quiet_content),
+                reminder_minute,
+                ",".join(str(day) for day in reminder_days),
+                int(enabled),
+                stamp,
+            ),
+        )

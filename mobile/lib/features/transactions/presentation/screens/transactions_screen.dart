@@ -5,7 +5,8 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../core/design_system/design_system.dart';
 import '../../../../core/router/routes.dart';
 import '../../../../core/time/clock.dart';
-import '../../domain/date_labels.dart';
+import '../../../../core/l10n/strings.dart';
+import '../../../../core/l10n/date_labels.dart';
 import '../../domain/transaction.dart';
 import '../../domain/transaction_filter.dart';
 import '../../domain/transaction_view.dart';
@@ -42,16 +43,17 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
     final filterController = ref.read(transactionFilterProvider.notifier);
     final listing = ref.watch(transactionListProvider);
     final finance = context.finance;
+    final strings = context.strings;
 
     return Scaffold(
       appBar: AppTopBar(
-        title: 'Transactions',
+        title: strings.txnTitle,
         actions: [
           AppIconButton(
             icon: AppIcons.filter,
             tooltip: filter.activeCount == 0
-                ? 'Filter'
-                : 'Filter (${filter.activeCount} active)',
+                ? strings.txnFilter
+                : strings.txnFilterActive(filter.activeCount),
             // Tinted when something is applied: a filtered list that looks
             // identical to an unfiltered one is how people conclude their
             // transactions have disappeared.
@@ -61,12 +63,12 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
           ),
           AppIconButton(
             icon: AppIcons.insights,
-            tooltip: 'Reports',
+            tooltip: strings.navReports,
             onPressed: () => context.push(Routes.reports),
           ),
           AppIconButton(
             icon: AppIcons.add,
-            tooltip: 'Add transaction',
+            tooltip: strings.txnAdd,
             onPressed: () => context.push(Routes.transactionNew),
           ),
           const SizedBox(width: AppSpacing.sm),
@@ -85,7 +87,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
               child: Column(
                 children: [
                   SearchField(
-                    hint: 'Search description or category',
+                    hint: strings.txnSearchHint,
                     controller: _searchController,
                     onChanged: filterController.setQuery,
                   ),
@@ -151,7 +153,9 @@ class _TypeChips extends StatelessWidget {
             const SizedBox(width: AppSpacing.sm),
           Expanded(
             child: _Chip(
-              label: type.isIncome ? 'Income' : 'Expenses',
+              label: type.isIncome
+                  ? context.strings.txnIncomes
+                  : context.strings.txnExpenses,
               icon: type.isIncome ? AppIcons.income : AppIcons.expense,
               isSelected: selected == type,
               onTap: () => onSelected(type),
@@ -240,12 +244,12 @@ class _ActiveFilterBar extends StatelessWidget {
           const SizedBox(width: AppSpacing.sm),
           Expanded(
             child: Text(
-              '$count ${count == 1 ? 'filter' : 'filters'} applied',
+              context.strings.txnFiltersApplied(count),
               style: AppTypography.caption.copyWith(color: finance.infoText),
             ),
           ),
           AppButton.text(
-            label: 'Clear',
+            label: context.strings.actionClear,
             size: AppButtonSize.small,
             onPressed: onClear,
           ),
@@ -276,11 +280,9 @@ class _Listing extends ConsumerWidget {
           padding: const EdgeInsets.all(AppSpacing.screenH),
           child: EmptyState(
             icon: AppIcons.transactions,
-            title: 'No transactions yet',
-            message:
-                'Record what you spend and earn, and your history builds '
-                'up here.',
-            actionLabel: 'Add your first one',
+            title: context.strings.txnEmptyTitle,
+            message: context.strings.txnEmptyBody,
+            actionLabel: context.strings.txnEmptyAction,
             onAction: () => context.push(Routes.transactionNew),
           ),
         ),
@@ -298,10 +300,8 @@ class _Listing extends ConsumerWidget {
             children: [
               EmptyState(
                 icon: AppIcons.search,
-                title: 'Nothing matches',
-                message:
-                    'No transactions match what you are looking for. Try '
-                    'different words, or widen the filters.',
+                title: context.strings.txnNoMatchTitle,
+                message: context.strings.txnNoMatchBody,
               ),
               const SizedBox(height: AppSpacing.lg),
               // Stacked, not side by side. When both a search and filters
@@ -309,14 +309,14 @@ class _Listing extends ConsumerWidget {
               // no results — two full labels do not fit a phone row.
               if (filter.hasQuery)
                 AppButton.outlined(
-                  label: 'Clear search',
+                  label: context.strings.txnClearSearch,
                   onPressed: onClearSearch,
                 ),
               if (filter.hasQuery && filter.hasFilters)
                 const SizedBox(height: AppSpacing.sm),
               if (filter.hasFilters)
                 AppButton.outlined(
-                  label: 'Clear filters',
+                  label: context.strings.txnClearFilters,
                   onPressed: onClearFilters,
                 ),
             ],
@@ -369,17 +369,15 @@ class _Listing extends ConsumerWidget {
                 if (view.otherCurrencies.isNotEmpty) ...[
                   const SizedBox(height: AppSpacing.sm),
                   _Caption(
-                    'Totals cover ${view.totals.net.currency.code}. '
-                    'Also here: ${view.otherCurrencies.join(', ')} — '
-                    'currencies are never added together.',
+                    context.strings.txnMixedCurrencies(
+                      view.totals.net.currency.code,
+                      view.otherCurrencies.join(', '),
+                    ),
                   ),
                 ],
                 if (!ref.watch(usingLiveTransactionsProvider)) ...[
                   const SizedBox(height: AppSpacing.sm),
-                  const _Caption(
-                    'Demo data: these records are invented and are kept on '
-                    'this phone. Nothing here is your money.',
-                  ),
+                  _Caption(context.strings.txnDemoNotice),
                 ],
               ],
             ),
@@ -402,14 +400,15 @@ class _Listing extends ConsumerWidget {
               children: [
                 for (final transaction in group.transactions) ...[
                   TransactionTile(
-                    description: transaction.title,
+                    description: transaction.title(context.strings),
                     // The label, not the id: the tile shows this string to
                     // the reader as well as using it for the icon, and
                     // `AppIcons.forCategory` lowercases before looking up,
                     // so "Food" resolves to the same icon as "food".
-                    category: transaction.categoryLabel,
+                    category: transaction.categoryId,
+                    categoryLabel: transaction.categoryLabel,
                     amount: transaction.amount,
-                    date: DateLabels.rowLabel(transaction.date, today),
+                    date: DateLabels.of(context).rowLabel(transaction.date, today),
                     onTap: () =>
                         TransactionDetailSheet.show(context, transaction),
                   ),
@@ -515,7 +514,7 @@ class _ListFooterState extends State<_ListFooter> {
             ),
             const SizedBox(height: AppSpacing.sm),
             AppButton.outlined(
-              label: 'Try again',
+              label: context.strings.actionRetry,
               size: AppButtonSize.small,
               onPressed: widget.onLoad,
             ),

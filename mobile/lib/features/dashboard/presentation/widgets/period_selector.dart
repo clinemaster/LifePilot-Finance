@@ -1,6 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../core/l10n/date_labels.dart';
+import '../../../../core/l10n/strings.dart';
 import '../../../../core/design_system/design_system.dart';
 import '../../domain/dashboard_period.dart';
 import '../providers/dashboard_providers.dart';
@@ -20,14 +22,15 @@ class PeriodSelector extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final selected = ref.watch(selectedPeriodProvider);
+    final strings = context.strings;
 
     return Semantics(
-      label: 'Summary period',
+      label: strings.dashSummaryPeriod,
       child: Row(
         children: [
           Expanded(
             child: _PeriodChip(
-              label: 'This month',
+              label: strings.periodThisMonth,
               isSelected: selected.kind == PeriodKind.thisMonth,
               onTap: () => ref
                   .read(selectedPeriodProvider.notifier)
@@ -37,7 +40,7 @@ class PeriodSelector extends ConsumerWidget {
           const SizedBox(width: AppSpacing.sm),
           Expanded(
             child: _PeriodChip(
-              label: 'This year',
+              label: strings.periodThisYear,
               isSelected: selected.kind == PeriodKind.thisYear,
               onTap: () => ref
                   .read(selectedPeriodProvider.notifier)
@@ -51,8 +54,8 @@ class PeriodSelector extends ConsumerWidget {
               // never leaves "Custom" standing for dates the user cannot
               // see without reopening the picker.
               label: selected.kind == PeriodKind.custom
-                  ? selected.describe()
-                  : 'Custom',
+                  ? selected.describe(DateLabels.of(context))
+                  : strings.periodCustom,
               isSelected: selected.kind == PeriodKind.custom,
               icon: AppIcons.calendar,
               onTap: () => _pickRange(context, ref, selected),
@@ -77,7 +80,7 @@ class PeriodSelector extends ConsumerWidget {
       initialDateRange: current.kind == PeriodKind.custom
           ? DateTimeRange(start: current.start!, end: current.end!)
           : null,
-      helpText: 'Select a period',
+      helpText: context.strings.dashPickPeriod,
     );
 
     if (picked == null) return;

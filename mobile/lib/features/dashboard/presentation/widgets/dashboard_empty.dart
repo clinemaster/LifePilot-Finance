@@ -1,6 +1,7 @@
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../core/l10n/strings.dart';
 import '../../../../core/design_system/design_system.dart';
 import '../../../../core/router/routes.dart';
 import '../../../transactions/domain/transaction.dart';
@@ -22,6 +23,7 @@ class DashboardEmpty extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final finance = context.finance;
+    final strings = context.strings;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -45,7 +47,7 @@ class DashboardEmpty extends StatelessWidget {
         ),
         const SizedBox(height: AppSpacing.xxl),
         Text(
-          'Your money journey starts here.',
+          strings.dashEmptyTitle,
           textAlign: TextAlign.center,
           style: AppTypography.titleSection.copyWith(
             color: finance.textPrimary,
@@ -53,8 +55,7 @@ class DashboardEmpty extends StatelessWidget {
         ),
         const SizedBox(height: AppSpacing.sm),
         Text(
-          'Record your first income or expense to see your financial '
-          'overview.',
+          strings.dashEmptyBody,
           textAlign: TextAlign.center,
           style: AppTypography.bodyMedium.copyWith(
             color: finance.textSecondary,
@@ -62,7 +63,7 @@ class DashboardEmpty extends StatelessWidget {
         ),
         const SizedBox(height: AppSpacing.xxxl),
         AppButton.primary(
-          label: 'Add your first expense',
+          label: strings.dashEmptyPrimary,
           icon: AppIcons.add,
           onPressed: () => context.push(
             Routes.transactionNewOfType(TransactionType.expense.name),
@@ -70,7 +71,7 @@ class DashboardEmpty extends StatelessWidget {
         ),
         const SizedBox(height: AppSpacing.md),
         AppButton.text(
-          label: 'Add income instead',
+          label: strings.dashEmptySecondary,
           isFullWidth: true,
           onPressed: () => context.push(
             Routes.transactionNewOfType(TransactionType.income.name),

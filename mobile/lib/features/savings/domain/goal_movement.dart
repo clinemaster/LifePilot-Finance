@@ -1,3 +1,4 @@
+import '../../../core/l10n/strings.dart';
 import '../../../core/money/money.dart';
 
 /// Money into a goal, or money back out of it.
@@ -5,9 +6,9 @@ enum MovementKind {
   contribution,
   withdrawal;
 
-  String get label => switch (this) {
-    MovementKind.contribution => 'Contribution',
-    MovementKind.withdrawal => 'Withdrawal',
+  String label(AppStrings strings) => switch (this) {
+    MovementKind.contribution => strings.movementContribution,
+    MovementKind.withdrawal => strings.movementWithdrawal,
   };
 
   /// The verb the confirmation uses.
@@ -65,8 +66,10 @@ class GoalMovement {
   bool get isContribution => kind.isContribution;
 
   /// What the history row says when the user left the note empty.
-  String get title =>
-      description.trim().isEmpty ? kind.label : description.trim();
+  String title(AppStrings strings) =>
+      description.trim().isEmpty
+      ? kind.label(strings)
+      : description.trim();
 
   @override
   bool operator ==(Object other) => other is GoalMovement && other.id == id;

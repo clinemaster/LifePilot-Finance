@@ -1,3 +1,5 @@
+import '../../../core/l10n/strings.dart';
+
 /// How a budget is doing.
 ///
 /// Four levels rather than two, because "fine" and "over" leaves nothing
@@ -21,21 +23,19 @@ enum BudgetStatus {
   /// Deliberately calm. "On track" rather than "Great job", "Over budget"
   /// rather than "You overspent!" — a budget is a plan the user made, and
   /// an app that scolds them for missing it is one they stop opening.
-  String get label => switch (this) {
-    BudgetStatus.onTrack => 'On track',
-    BudgetStatus.approaching => 'Approaching limit',
-    BudgetStatus.nearLimit => 'Near limit',
-    BudgetStatus.over => 'Over budget',
+  String label(AppStrings strings) => switch (this) {
+    BudgetStatus.onTrack => strings.budgetStatusOnTrack,
+    BudgetStatus.approaching => strings.budgetStatusApproaching,
+    BudgetStatus.nearLimit => strings.budgetStatusNearLimit,
+    BudgetStatus.over => strings.budgetStatusOverBudget,
   };
 
   /// A sentence of context, for the detail view.
-  String get explanation => switch (this) {
-    BudgetStatus.onTrack => 'Spending is within the plan for this month.',
-    BudgetStatus.approaching =>
-      'Most of this budget is still available, but it is going quickly.',
-    BudgetStatus.nearLimit =>
-      'Almost all of this budget is used. What is left will not go far.',
-    BudgetStatus.over => 'Spending has passed the limit set for this month.',
+  String explanation(AppStrings strings) => switch (this) {
+    BudgetStatus.onTrack => strings.budgetStatusOnTrackWhy,
+    BudgetStatus.approaching => strings.budgetStatusApproachingWhy,
+    BudgetStatus.nearLimit => strings.budgetStatusNearLimitWhy,
+    BudgetStatus.over => strings.budgetStatusOverWhy,
   };
 
   bool get needsAttention =>

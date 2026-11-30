@@ -1,6 +1,7 @@
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../core/l10n/strings.dart';
 import '../../../../core/design_system/design_system.dart';
 import '../../../../core/router/routes.dart';
 import '../../domain/dashboard_data.dart';
@@ -20,13 +21,14 @@ class RecentTransactionsSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final finance = context.finance;
+    final strings = context.strings;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         SectionHeader(
-          title: 'Recent activity',
-          actionLabel: 'View all',
+          title: strings.dashRecentTitle,
+          actionLabel: strings.dashViewAll,
           onAction: () => context.go(Routes.transactions),
           padding: EdgeInsets.zero,
         ),
@@ -34,7 +36,7 @@ class RecentTransactionsSection extends StatelessWidget {
         if (transactions.isEmpty)
           AppCard(
             child: Text(
-              'Nothing recorded yet.',
+              strings.dashNothingRecorded,
               style: AppTypography.bodyMedium.copyWith(
                 color: finance.textSecondary,
               ),

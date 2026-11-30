@@ -223,9 +223,12 @@ void main() {
       // Five is the bar's limit; a sixth would narrow every target.
       await ReportsHarness.pump(tester, route: Routes.home);
 
-      expect(MainShell.destinations, hasLength(5));
+      final destinations = MainShell.destinations(
+        tester.element(find.byType(MainShell)),
+      );
+      expect(destinations, hasLength(5));
       expect(
-        MainShell.destinations.map((d) => d.label),
+        destinations.map((d) => d.label),
         isNot(contains('Reports')),
       );
     });

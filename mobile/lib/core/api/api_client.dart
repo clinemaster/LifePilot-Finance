@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
 
 import '../config/api_config.dart';
+import '../l10n/locale_providers.dart';
 import '../../features/onboarding/data/credential_vault.dart';
 import '../storage/credential_store.dart';
 
@@ -88,12 +89,24 @@ class ApiClient {
     required this.vault,
     http.Client? client,
     this.timeout = const Duration(seconds: 15),
-  }) : _client = client ?? http.Client();
+    String Function()? language,
+  }) : _client = client ?? http.Client(),
+       _language = language ?? _english;
 
   final ApiConfig config;
   final CredentialVault vault;
   final Duration timeout;
   final http.Client _client;
+
+  /// The language tag to ask the server to answer in.
+  ///
+  /// A callback, not a value: the user can change language without the
+  /// client being rebuilt, and asking at send time means the next
+  /// request is in the new language rather than the one after a
+  /// restart.
+  final String Function() _language;
+
+  static String _english() => 'en';
 
   Uri _url(String path, [Map<String, String?>? query]) {
     final base = Uri.parse(config.normalizedBaseUrl);
@@ -120,6 +133,11 @@ class ApiClient {
 
     return {
       'Accept': 'application/json',
+      // The language the answer should come back in. The server writes
+      // notification wording and assistant answers, and a Kiswahili app
+      // showing English sentences from the server is the half-translated
+      // state that makes people distrust the rest.
+      'Accept-Language': _language(),
       if (withBody) 'Content-Type': 'application/json',
       if (token.isNotEmpty) 'Authorization': 'Bearer $token',
     };
@@ -247,6 +265,10 @@ final apiClientProvider = Provider<ApiClient?>((ref) {
   final client = ApiClient(
     config: config,
     vault: CredentialVault(ref.watch(credentialStoreProvider)),
+    // Read per request rather than watched: watching would rebuild the
+    // client — and every repository holding it — on a language change,
+    // for a header it can just as well look up when it sends.
+    language: () => ref.read(effectiveLanguageProvider).code,
   );
   ref.onDispose(client.close);
   return client;

@@ -11,9 +11,15 @@ void main() {
       await DashboardHarness.pump(tester);
 
       expect(find.byType(AppBottomNav), findsOneWidget);
-      expect(MainShell.destinations, hasLength(5));
 
-      for (final item in MainShell.destinations) {
+      // The labels are translated, so the list is read through the
+      // element that is actually on screen.
+      final destinations = MainShell.destinations(
+        tester.element(find.byType(AppBottomNav)),
+      );
+      expect(destinations, hasLength(5));
+
+      for (final item in destinations) {
         expect(
           find.text(item.label),
           findsWidgets,

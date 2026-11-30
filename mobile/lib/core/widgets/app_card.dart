@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../l10n/strings.dart';
 import '../design_system/theme/context_ext.dart';
 import '../design_system/tokens/app_shape.dart';
 import '../design_system/tokens/app_spacing.dart';
@@ -260,12 +261,14 @@ class _ChartContainerState extends State<ChartContainer> {
               ),
               if (widget.table != null)
                 AppButton.text(
-                  label: _showTable ? 'Chart' : 'Table',
+                  label: _showTable
+                      ? context.strings.chartShowChart
+                      : context.strings.chartShowTable,
                   onPressed: () => setState(() => _showTable = !_showTable),
                   size: AppButtonSize.small,
                   semanticLabel: _showTable
-                      ? 'Show chart instead of table'
-                      : 'Show values as a table',
+                      ? context.strings.chartShowChartHint
+                      : context.strings.chartShowTableHint,
                 ),
             ],
           ),

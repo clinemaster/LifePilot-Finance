@@ -365,7 +365,13 @@ void main() {
       await tester.tap(find.text('Add to goal'));
       await tester.pumpAndSettle();
 
-      expect(find.textContaining('Could not record that'), findsWidgets);
+      // The server's own sentence, not a generic one wrapped around
+      // it: the server knows which field was wrong and says so, and it
+      // answers in the language the request asked for.
+      expect(
+        find.textContaining('more than this goal holds'),
+        findsWidgets,
+      );
     });
   });
 

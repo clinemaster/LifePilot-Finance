@@ -2,6 +2,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../core/l10n/strings.dart';
+import '../../../../core/l10n/date_labels.dart';
 import '../../../../core/design_system/design_system.dart';
 import '../../../../core/router/routes.dart';
 import '../../../reports/domain/report_period.dart';
@@ -23,13 +25,14 @@ class BudgetDetailSheet extends ConsumerWidget {
   static Future<void> show(BuildContext context, BudgetProgress progress) =>
       AppBottomSheet.show<void>(
         context,
-        title: progress.budget.name,
+        title: progress.budget.name(context.strings),
         child: BudgetDetailSheet(progress: progress),
       );
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final finance = context.finance;
+    final strings = context.strings;
     final paint = statusPaint(context, progress.status);
     final budget = progress.budget;
 
@@ -64,7 +67,9 @@ class BudgetDetailSheet extends ConsumerWidget {
                           BudgetStatusChip(status: progress.status),
                           const SizedBox(height: AppSpacing.sm),
                           Text(
-                            progress.isOver ? 'Over by' : 'Left to spend',
+                            progress.isOver
+                                ? strings.budgetOverBy
+                                : strings.budgetLeftToSpend,
                             style: AppTypography.caption.copyWith(
                               color: finance.textSecondary,
                             ),
@@ -89,45 +94,60 @@ class BudgetDetailSheet extends ConsumerWidget {
                 AppProgressBar(
                   value: progress.ratio,
                   color: paint.mark,
-                  semanticLabel: progress.status.label,
+                  semanticLabel: progress.status.label(strings),
                 ),
                 const SizedBox(height: AppSpacing.sm),
                 Text(
-                  progress.status.explanation,
+                  progress.status.explanation(strings),
                   style: AppTypography.bodySmall.copyWith(
                     color: finance.textSecondary,
                   ),
                 ),
                 const SizedBox(height: AppSpacing.xl),
 
-                _Row(label: 'Budgeted', value: budget.amount.format()),
-                const AppDivider(),
-                _Row(label: 'Spent', value: progress.spent.format()),
+                _Row(
+                  label: strings.budgetBudgeted,
+                  value: budget.amount.format(),
+                ),
                 const AppDivider(),
                 _Row(
-                  label: progress.isOver ? 'Over by' : 'Remaining',
+                  label: strings.budgetSpent,
+                  value: progress.spent.format(),
+                ),
+                const AppDivider(),
+                _Row(
+                  label: progress.isOver
+                      ? strings.budgetOverBy
+                      : strings.budgetRemaining,
                   value: progress.isOver
                       ? progress.overspend.format()
                       : progress.remaining.format(),
                 ),
                 const AppDivider(),
-                _Row(label: 'Used', value: '${progress.percent}%'),
-                const AppDivider(),
                 _Row(
-                  label: 'Period',
-                  value:
-                      '${ReportPeriod.monthName(budget.month)} ${budget.year}',
+                  label: strings.budgetUsed,
+                  value: '${progress.percent}%',
                 ),
                 const AppDivider(),
                 _Row(
-                  label: 'Type',
+                  label: strings.budgetPeriod,
+                  value: DateLabels.of(
+                    context,
+                  ).monthAndYear(DateTime(budget.year, budget.month)),
+                ),
+                const AppDivider(),
+                _Row(
+                  label: strings.budgetType,
                   value: budget.isOverall
-                      ? 'Overall'
-                      : budget.categoryLabel ?? '—',
+                      ? strings.budgetOverall
+                      : budget.name(strings),
                 ),
                 if (budget.description.trim().isNotEmpty) ...[
                   const AppDivider(),
-                  _Row(label: 'Note', value: budget.description),
+                  _Row(
+                    label: strings.budgetNote,
+                    value: budget.description,
+                  ),
                 ],
               ],
             ),
@@ -140,10 +160,8 @@ class BudgetDetailSheet extends ConsumerWidget {
         // inside this sheet.
         AppButton.text(
           label: progress.transactionCount == 0
-              ? 'No spending yet'
-              : 'See the '
-                    '${progress.transactionCount} '
-                    '${progress.transactionCount == 1 ? 'transaction' : 'transactions'}',
+              ? strings.budgetNoSpendingYet
+              : strings.budgetSeeTransactions(progress.transactionCount),
           icon: AppIcons.transactions,
           onPressed: progress.transactionCount == 0
               ? null
@@ -155,7 +173,7 @@ class BudgetDetailSheet extends ConsumerWidget {
           children: [
             Expanded(
               child: AppButton.outlined(
-                label: 'Edit',
+                label: strings.actionEdit,
                 icon: AppIcons.edit,
                 onPressed: () {
                   Navigator.of(context).pop();
@@ -166,7 +184,7 @@ class BudgetDetailSheet extends ConsumerWidget {
             const SizedBox(width: AppSpacing.md),
             Expanded(
               child: AppButton.destructive(
-                label: 'Delete',
+                label: strings.actionDelete,
                 icon: AppIcons.delete,
                 onPressed: () => _confirmDelete(context, ref),
               ),
@@ -194,17 +212,21 @@ class BudgetDetailSheet extends ConsumerWidget {
 
   Future<void> _confirmDelete(BuildContext context, WidgetRef ref) async {
     final budget = progress.budget;
+    final strings = context.strings;
 
     final confirmed = await AppDialog.confirm(
       context,
-      title: 'Delete this budget?',
+      title: strings.budgetDeleteTitle,
       // Names the budget and its amount: a confirmation that just says
       // "this budget" is one people agree to without reading.
-      message:
-          'The ${budget.amount.format()} budget for ${budget.name} in '
-          '${ReportPeriod.monthName(budget.month)} will be removed. Your '
-          'transactions are not affected.',
-      confirmLabel: 'Delete',
+      message: strings.budgetDeleteBody(
+        budget.amount.format(),
+        budget.name(strings),
+        DateLabels.of(
+          context,
+        ).monthAndYear(DateTime(budget.year, budget.month)),
+      ),
+      confirmLabel: strings.actionDelete,
       isDestructive: true,
       icon: AppIcons.delete,
     );
@@ -214,7 +236,7 @@ class BudgetDetailSheet extends ConsumerWidget {
 
     if (!context.mounted) return;
     Navigator.of(context).pop();
-    AppSnackbar.success(context, 'Budget deleted');
+    AppSnackbar.success(context, strings.budgetDeleted);
   }
 }
 

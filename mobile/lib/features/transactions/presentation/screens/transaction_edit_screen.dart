@@ -2,6 +2,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../core/api/failure_message.dart';
+import '../../../../core/l10n/strings.dart';
 import '../../../../core/design_system/design_system.dart';
 import '../providers/transaction_providers.dart';
 import 'transaction_form_screen.dart';
@@ -20,6 +22,7 @@ class TransactionEditScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final strings = context.strings;
     final transaction = ref.watch(transactionByIdProvider(id));
 
     return switch (transaction) {
@@ -29,18 +32,19 @@ class TransactionEditScreen extends ConsumerWidget {
       AsyncData() => _Missing(onBack: () => context.pop()),
       AsyncError(:final error) => Scaffold(
         appBar: AppTopBar(
-          title: 'Edit transaction',
+          title: strings.txnEditTitle,
           showBack: true,
           onBack: () => context.pop(),
         ),
         body: ErrorState(
-          message: 'We could not open that transaction. $error',
+          title: strings.txnOpenFailedTitle,
+          message: apiMessage(strings, error),
           onRetry: () => ref.invalidate(transactionByIdProvider(id)),
         ),
       ),
-      _ => const Scaffold(
-        appBar: AppTopBar(title: 'Edit transaction', showBack: true),
-        body: LoadingState(message: 'Opening transaction'),
+      _ => Scaffold(
+        appBar: AppTopBar(title: strings.txnEditTitle, showBack: true),
+        body: LoadingState(message: strings.txnOpening),
       ),
     };
   }
@@ -53,9 +57,11 @@ class _Missing extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final strings = context.strings;
+
     return Scaffold(
       appBar: AppTopBar(
-        title: 'Edit transaction',
+        title: strings.txnEditTitle,
         showBack: true,
         onBack: onBack,
       ),
@@ -64,11 +70,9 @@ class _Missing extends StatelessWidget {
         child: Center(
           child: EmptyState(
             icon: AppIcons.error,
-            title: 'That transaction is gone',
-            message:
-                'It may have been deleted. Go back to see your current '
-                'history.',
-            actionLabel: 'Back to transactions',
+            title: strings.txnGoneTitle,
+            message: strings.txnGoneBody,
+            actionLabel: strings.txnGoneAction,
             onAction: onBack,
           ),
         ),

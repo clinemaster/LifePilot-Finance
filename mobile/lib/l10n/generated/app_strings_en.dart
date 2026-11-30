@@ -1,0 +1,3126 @@
+// ignore: unused_import
+import 'package:intl/intl.dart' as intl;
+
+import 'app_strings.dart';
+
+// ignore_for_file: type=lint
+
+/// The translations for English (`en`).
+class AppStringsEn extends AppStrings {
+  AppStringsEn([String locale = 'en']) : super(locale);
+
+  @override
+  String get appTitle => 'LifePilot Finance';
+
+  @override
+  String get appTagline => 'Your money, made simple';
+
+  @override
+  String get actionSave => 'Save';
+
+  @override
+  String get actionCancel => 'Cancel';
+
+  @override
+  String get actionDone => 'Done';
+
+  @override
+  String get actionRetry => 'Try again';
+
+  @override
+  String get actionClose => 'Close';
+
+  @override
+  String get actionSaveChanges => 'Save changes';
+
+  @override
+  String get actionConfirm => 'Confirm';
+
+  @override
+  String get actionGotIt => 'Got it';
+
+  @override
+  String get actionDelete => 'Delete';
+
+  @override
+  String get actionEdit => 'Edit';
+
+  @override
+  String get actionBack => 'Back';
+
+  @override
+  String get actionContinue => 'Continue';
+
+  @override
+  String get actionSkip => 'Skip';
+
+  @override
+  String get actionAdd => 'Add';
+
+  @override
+  String get actionRefresh => 'Refresh';
+
+  @override
+  String get actionSeeAll => 'See all';
+
+  @override
+  String get actionClear => 'Clear';
+
+  @override
+  String get stateLoading => 'Loading';
+
+  @override
+  String get stateErrorTitle => 'Something went wrong';
+
+  @override
+  String get stateWorking => 'Working';
+
+  @override
+  String get chartShowTable => 'Table';
+
+  @override
+  String get chartShowChart => 'Chart';
+
+  @override
+  String get chartShowTableHint => 'Show values as a table';
+
+  @override
+  String get chartShowChartHint => 'Show chart instead of table';
+
+  @override
+  String get searchHint => 'Search';
+
+  @override
+  String get searchClear => 'Clear search';
+
+  @override
+  String get datePickHint => 'Select a date';
+
+  @override
+  String get currencyLabel => 'Currency';
+
+  @override
+  String get currencyNameTZS => 'Tanzanian Shilling';
+
+  @override
+  String get currencyNameKES => 'Kenyan Shilling';
+
+  @override
+  String get currencyNameUSD => 'US Dollar';
+
+  @override
+  String get currencyNameEUR => 'Euro';
+
+  @override
+  String get currencyNameGBP => 'British Pound';
+
+  @override
+  String get budgetStatusOnTrack => 'On track';
+
+  @override
+  String get budgetStatusCloseToLimit => 'Close to limit';
+
+  @override
+  String get budgetStatusOverBudget => 'Over budget';
+
+  @override
+  String get navHome => 'Home';
+
+  @override
+  String get navActivity => 'Activity';
+
+  @override
+  String get navBudgets => 'Budgets';
+
+  @override
+  String get navGoals => 'Goals';
+
+  @override
+  String get navAssistant => 'Assistant';
+
+  @override
+  String a11yBudgetCard(
+    String category,
+    String spent,
+    String limit,
+    int percent,
+    String status,
+  ) {
+    return '$category budget. $spent spent of $limit. $percent percent used. $status.';
+  }
+
+  @override
+  String a11yAmountRemaining(String amount) {
+    return '$amount remaining.';
+  }
+
+  @override
+  String a11yAmountOver(String amount) {
+    return '$amount over.';
+  }
+
+  @override
+  String get dateToday => 'Today';
+
+  @override
+  String get dateYesterday => 'Yesterday';
+
+  @override
+  String get dateAny => 'Any date';
+
+  @override
+  String dateFrom(String date) {
+    return 'From $date';
+  }
+
+  @override
+  String dateUntil(String date) {
+    return 'Until $date';
+  }
+
+  @override
+  String get greetingMorning => 'Good morning';
+
+  @override
+  String get greetingAfternoon => 'Good afternoon';
+
+  @override
+  String get greetingEvening => 'Good evening';
+
+  @override
+  String get greetingNameFallback => 'there';
+
+  @override
+  String greetingLine(String greeting, String name) {
+    return '$greeting, $name';
+  }
+
+  @override
+  String get dashboardSubtitle => 'Here\'s your financial overview.';
+
+  @override
+  String get periodThisMonth => 'This month';
+
+  @override
+  String get periodThisYear => 'This year';
+
+  @override
+  String get periodCustom => 'Custom';
+
+  @override
+  String get periodCustomRange => 'Custom range';
+
+  @override
+  String get navReports => 'Reports';
+
+  @override
+  String get navNotifications => 'Notifications';
+
+  @override
+  String navNotificationsUnread(int count) {
+    return 'Notifications, $count unread';
+  }
+
+  @override
+  String get navProfileAndSettings => 'Profile and settings';
+
+  @override
+  String get dashNetThisMonth => 'Net this month';
+
+  @override
+  String get dashNetThisYear => 'Net this year';
+
+  @override
+  String get dashNetThisPeriod => 'Net this period';
+
+  @override
+  String get dashNetCaption => 'Income minus expenses · not an account balance';
+
+  @override
+  String get dashMoneyIn => 'Money in';
+
+  @override
+  String get dashMoneyOut => 'Money out';
+
+  @override
+  String get dashSummaryPeriod => 'Summary period';
+
+  @override
+  String get dashPickPeriod => 'Select a period';
+
+  @override
+  String get dashAddExpense => 'Add expense';
+
+  @override
+  String get dashAddIncome => 'Add income';
+
+  @override
+  String get dashByVoice => 'By voice';
+
+  @override
+  String get dashEmptyTitle => 'Your money journey starts here.';
+
+  @override
+  String get dashEmptyBody =>
+      'Record your first income or expense to see your financial overview.';
+
+  @override
+  String get dashEmptyPrimary => 'Add your first expense';
+
+  @override
+  String get dashEmptySecondary => 'Add income instead';
+
+  @override
+  String get dashRecentTitle => 'Recent activity';
+
+  @override
+  String get dashViewAll => 'View all';
+
+  @override
+  String get dashNothingRecorded => 'Nothing recorded yet.';
+
+  @override
+  String get dashTrendTitle => 'Income and spending';
+
+  @override
+  String get dashSeriesIncome => 'Income';
+
+  @override
+  String get dashSeriesSpending => 'Spending';
+
+  @override
+  String dashTrendSemantics(String period, String income, String spending) {
+    return 'Income and spending for $period. Income $income, spending $spending.';
+  }
+
+  @override
+  String get dashTablePeriod => 'Period';
+
+  @override
+  String get dashTableIn => 'In';
+
+  @override
+  String get dashTableOut => 'Out';
+
+  @override
+  String get dashBudgetTitle => 'Budget';
+
+  @override
+  String get dashNoBudgetTitle => 'No budget set';
+
+  @override
+  String get dashNoBudgetBody =>
+      'Set a monthly limit and this card will show how much of it is left.';
+
+  @override
+  String get dashMonthlyBudget => 'Monthly budget';
+
+  @override
+  String dashOfAmount(String amount) {
+    return 'of $amount';
+  }
+
+  @override
+  String dashAmountOver(String amount) {
+    return '$amount over';
+  }
+
+  @override
+  String dashAmountLeft(String amount) {
+    return '$amount left';
+  }
+
+  @override
+  String dashAcrossCategories(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Across $count categories',
+      one: 'Across 1 category',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String a11ySpentOf(String spent, String limit) {
+    return '$spent spent of $limit';
+  }
+
+  @override
+  String get dashSavingsTitle => 'Savings goals';
+
+  @override
+  String get dashNoGoalsTitle => 'No goals yet';
+
+  @override
+  String get dashNoGoalsBody =>
+      'Name something you are saving for and track it here.';
+
+  @override
+  String get dashSetAside => 'Set aside';
+
+  @override
+  String dashGoalCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count goals',
+      one: '1 goal',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String dashOfTarget(String amount) {
+    return 'of $amount target';
+  }
+
+  @override
+  String a11yGoalProgress(String name, String saved, String target) {
+    return '$name: $saved saved of $target';
+  }
+
+  @override
+  String dashSavedOf(String saved, String target) {
+    return '$saved of $target';
+  }
+
+  @override
+  String get goalTimingDatePassed => 'Date passed';
+
+  @override
+  String get goalTimingTomorrow => 'Tomorrow';
+
+  @override
+  String goalTimingDays(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count days to go',
+      one: '1 day to go',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get goalTimingAboutAMonth => 'About a month to go';
+
+  @override
+  String goalTimingMonths(int count) {
+    return '$count months to go';
+  }
+
+  @override
+  String get goalTimingAboutAYear => 'About a year to go';
+
+  @override
+  String goalTimingYears(int count) {
+    return '$count years to go';
+  }
+
+  @override
+  String goalTimingTarget(String month) {
+    return 'Target: $month';
+  }
+
+  @override
+  String goalTimingStarted(String month) {
+    return 'Started in $month';
+  }
+
+  @override
+  String get categoryFood => 'Food';
+
+  @override
+  String get categoryTransport => 'Transport';
+
+  @override
+  String get categoryShopping => 'Shopping';
+
+  @override
+  String get categoryHousing => 'Housing';
+
+  @override
+  String get categoryBills => 'Bills';
+
+  @override
+  String get categoryHealth => 'Health';
+
+  @override
+  String get categoryEducation => 'Education';
+
+  @override
+  String get categoryEntertainment => 'Entertainment';
+
+  @override
+  String get categorySalary => 'Salary';
+
+  @override
+  String get categoryBusiness => 'Business';
+
+  @override
+  String get categoryFreelance => 'Freelance';
+
+  @override
+  String get categoryInvestment => 'Investment';
+
+  @override
+  String get categoryGift => 'Gift';
+
+  @override
+  String get categorySavings => 'Savings';
+
+  @override
+  String get categoryOther => 'Other';
+
+  @override
+  String get typeIncome => 'Income';
+
+  @override
+  String get typeExpense => 'Expense';
+
+  @override
+  String get txnTitle => 'Transactions';
+
+  @override
+  String get txnOne => 'Transaction';
+
+  @override
+  String get txnFilter => 'Filter';
+
+  @override
+  String txnFilterActive(int count) {
+    return 'Filter ($count active)';
+  }
+
+  @override
+  String get txnAdd => 'Add transaction';
+
+  @override
+  String get txnSearchHint => 'Search description or category';
+
+  @override
+  String get txnIncomes => 'Income';
+
+  @override
+  String get txnExpenses => 'Expenses';
+
+  @override
+  String get txnEmptyTitle => 'No transactions yet';
+
+  @override
+  String get txnEmptyBody =>
+      'Record what you spend and earn, and your history builds from here.';
+
+  @override
+  String get txnEmptyAction => 'Add your first one';
+
+  @override
+  String get txnNoMatchTitle => 'Nothing matches';
+
+  @override
+  String get txnNoMatchBody =>
+      'No transactions match what you are looking for. Try different words, or widen the filters.';
+
+  @override
+  String get txnClearSearch => 'Clear search';
+
+  @override
+  String get txnClearFilters => 'Clear filters';
+
+  @override
+  String txnMixedCurrencies(String currency, String others) {
+    return 'Totals cover $currency. Also here: $others — currencies are never added together.';
+  }
+
+  @override
+  String get txnDemoNotice =>
+      'Demo data: these records are invented and are kept on this phone. Nothing here is your money.';
+
+  @override
+  String get txnCategory => 'Category';
+
+  @override
+  String get txnDescription => 'Description';
+
+  @override
+  String get txnDate => 'Date';
+
+  @override
+  String get txnReference => 'Reference';
+
+  @override
+  String get txnNone => 'None';
+
+  @override
+  String get txnDeleteTitle => 'Delete this transaction?';
+
+  @override
+  String get txnDeleteBody =>
+      'This transaction will be removed from your transaction history. This cannot be undone.';
+
+  @override
+  String get txnDeleted => 'Transaction deleted';
+
+  @override
+  String get txnSaved => 'Transaction saved';
+
+  @override
+  String get txnUpdated => 'Transaction updated';
+
+  @override
+  String get txnFilterSheetTitle => 'Filter transactions';
+
+  @override
+  String get txnFilterType => 'Type';
+
+  @override
+  String get txnFilterAll => 'All';
+
+  @override
+  String get txnFilterCategories => 'Categories';
+
+  @override
+  String get txnFilterDateRange => 'Date range';
+
+  @override
+  String get txnFilterClearAll => 'Clear all filters';
+
+  @override
+  String get txnFilterNote =>
+      'Filters change the list and the totals above it.';
+
+  @override
+  String get txnFilterByDate => 'Filter by date';
+
+  @override
+  String get txnStripOut => 'Out';
+
+  @override
+  String get txnStripNet => 'Net';
+
+  @override
+  String txnStripCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count transactions',
+      one: '1 transaction',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get txnEditTitle => 'Edit transaction';
+
+  @override
+  String get txnNewTitle => 'New transaction';
+
+  @override
+  String get txnOpening => 'Opening transaction';
+
+  @override
+  String get txnGoneTitle => 'That transaction is gone';
+
+  @override
+  String get txnGoneBody =>
+      'It may have been deleted. Go back to see your current list.';
+
+  @override
+  String get txnGoneAction => 'Back to transactions';
+
+  @override
+  String get txnAmount => 'Amount';
+
+  @override
+  String get txnAmountHelperIn => 'How much came in';
+
+  @override
+  String get txnAmountHelperOut => 'How much went out';
+
+  @override
+  String get txnDescriptionHintIn => 'Salary, sale, gift';
+
+  @override
+  String get txnDescriptionHintOut => 'Lunch, bus fare, airtime';
+
+  @override
+  String get txnDescriptionHelper => 'Optional. Helps you find it later.';
+
+  @override
+  String get txnSayItInstead => 'Say it instead';
+
+  @override
+  String get txnDeviceOnlyNotice =>
+      'Saved on this device only. Nothing is sent anywhere in this phase.';
+
+  @override
+  String get txnSaveNew => 'Save transaction';
+
+  @override
+  String get validateAmountRequired => 'Enter an amount';
+
+  @override
+  String get validateAmountPositive => 'Enter an amount greater than zero';
+
+  @override
+  String get validateAmountTooLarge =>
+      'That amount looks too large — check the figure';
+
+  @override
+  String get validateCategoryRequired => 'Choose a category';
+
+  @override
+  String get validateDateRequired => 'Choose a date';
+
+  @override
+  String get validateDateNotFuture => 'Pick today or a day in the past';
+
+  @override
+  String validateTooLong(int max) {
+    return 'Keep it under $max characters';
+  }
+
+  @override
+  String txnFiltersApplied(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count filters applied',
+      one: '1 filter applied',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String txnDeleteBodyNamed(String summary) {
+    return 'This transaction will be removed from your transaction history. $summary';
+  }
+
+  @override
+  String get budgetsTitle => 'Budgets';
+
+  @override
+  String get budgetCreate => 'Create budget';
+
+  @override
+  String get budgetNewTitle => 'New budget';
+
+  @override
+  String get budgetEditTitle => 'Edit budget';
+
+  @override
+  String get budgetOpening => 'Opening budget';
+
+  @override
+  String get budgetGoneTitle => 'That budget is gone';
+
+  @override
+  String get budgetGoneBody =>
+      'It may have been deleted. Go back to see your current list.';
+
+  @override
+  String get budgetGoneAction => 'Back to budgets';
+
+  @override
+  String get budgetByCategory => 'By category';
+
+  @override
+  String get budgetAttentionFirst => 'The ones needing attention first';
+
+  @override
+  String get budgetNoCategoryTitle => 'No category budgets yet';
+
+  @override
+  String get budgetNoCategoryBody =>
+      'Set a limit for the things you spend most on, and this list will show how each is going.';
+
+  @override
+  String get budgetAddCategory => 'Add a category budget';
+
+  @override
+  String get budgetNoOverallTitle => 'No overall budget';
+
+  @override
+  String get budgetNoOverallBody =>
+      'Set one limit for the whole month to see at a glance how much is left.';
+
+  @override
+  String get budgetSetMonthly => 'Set a monthly budget';
+
+  @override
+  String get budgetEmptyTitle => 'Start planning your spending.';
+
+  @override
+  String get budgetEmptyCurrent =>
+      'Create a budget to see how your money is being used.';
+
+  @override
+  String get budgetEmptyPast =>
+      'No budgets were set for this month. Step forward to this month to plan ahead.';
+
+  @override
+  String get budgetAmount => 'Budget amount';
+
+  @override
+  String get budgetAmountHelperOverall =>
+      'The most you plan to spend all month';
+
+  @override
+  String get budgetAmountHelperCategory =>
+      'The most you plan to spend in this category';
+
+  @override
+  String get budgetNote => 'Note';
+
+  @override
+  String get budgetNoteHint => 'Rent and service charge';
+
+  @override
+  String get budgetNoteHelper => 'Optional.';
+
+  @override
+  String get budgetCreated => 'Budget created';
+
+  @override
+  String get budgetUpdated => 'Budget updated';
+
+  @override
+  String get budgetCoversQuestion => 'What does this cover?';
+
+  @override
+  String get budgetWholeMonth => 'Whole month';
+
+  @override
+  String get budgetOneCategory => 'One category';
+
+  @override
+  String get budgetPeriod => 'Period';
+
+  @override
+  String get budgetMonthly => 'Monthly';
+
+  @override
+  String get budgetOverBy => 'Over by';
+
+  @override
+  String get budgetLeftToSpend => 'Left to spend';
+
+  @override
+  String get budgetRemaining => 'Remaining';
+
+  @override
+  String get budgetBudgeted => 'Budgeted';
+
+  @override
+  String get budgetSpent => 'Spent';
+
+  @override
+  String get budgetUsed => 'Used';
+
+  @override
+  String get budgetType => 'Type';
+
+  @override
+  String get budgetOverall => 'Overall';
+
+  @override
+  String get budgetNoSpendingYet => 'No spending yet';
+
+  @override
+  String budgetSeeTransactions(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'See the $count transactions',
+      one: 'See the 1 transaction',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get budgetDeleteTitle => 'Delete this budget?';
+
+  @override
+  String budgetDeleteBody(String amount, String name, String month) {
+    return 'The $amount budget for $name in $month will be removed. Your transactions are not affected.';
+  }
+
+  @override
+  String get budgetDeleted => 'Budget deleted';
+
+  @override
+  String get budgetPreviousMonth => 'Previous month';
+
+  @override
+  String get budgetNextMonth => 'Next month';
+
+  @override
+  String get budgetKindOverallLabel => 'Overall monthly budget';
+
+  @override
+  String get budgetKindCategoryLabel => 'Category budget';
+
+  @override
+  String get budgetNameOverall => 'Overall budget';
+
+  @override
+  String get budgetNameFallback => 'Budget';
+
+  @override
+  String get budgetStatusApproaching => 'Approaching limit';
+
+  @override
+  String get budgetStatusNearLimit => 'Near limit';
+
+  @override
+  String get budgetStatusOnTrackWhy =>
+      'Spending is within the plan for this month.';
+
+  @override
+  String get budgetStatusApproachingWhy =>
+      'Most of this budget is still available, but it is going quickly.';
+
+  @override
+  String get budgetStatusNearLimitWhy =>
+      'Almost all of this budget is used. What is left will not go far.';
+
+  @override
+  String get budgetStatusOverWhy =>
+      'Spending has passed the limit set for this month.';
+
+  @override
+  String get budgetDuplicateOverall =>
+      'This month already has an overall budget. Edit that one instead.';
+
+  @override
+  String budgetDuplicateCategory(String category) {
+    return '$category already has a budget this month. Edit that one instead.';
+  }
+
+  @override
+  String a11yBudgetRow(String name, String spent, String limit, String status) {
+    return '$name, $spent of $limit, $status';
+  }
+
+  @override
+  String get budgetThisMonth => 'this month';
+
+  @override
+  String budgetUnbudgeted(String amount) {
+    return '$amount went on things with no budget set.';
+  }
+
+  @override
+  String get voiceTitle => 'Say it';
+
+  @override
+  String get voicePrompt => 'What did you spend or earn?';
+
+  @override
+  String get voiceTapToStart => 'Tap to start';
+
+  @override
+  String get voiceTapToStop => 'Tap to stop when you are done';
+
+  @override
+  String get voiceEnterManually => 'Enter transaction manually';
+
+  @override
+  String voiceRecordingLabel(String elapsed) {
+    return 'Recording, $elapsed';
+  }
+
+  @override
+  String get voiceStopAndContinue => 'Stop and continue';
+
+  @override
+  String get voicePreparingMic => 'Getting the microphone ready…';
+
+  @override
+  String get voiceStartRecording => 'Start recording';
+
+  @override
+  String get voiceStopRecording => 'Stop recording';
+
+  @override
+  String get voiceNeedsMicTitle => 'LifePilot needs the microphone';
+
+  @override
+  String get voiceNeedsMicBody =>
+      'To record a transaction by speaking, the app needs permission to use the microphone. Nothing is recorded until you tap the button, and the audio is not kept.';
+
+  @override
+  String get voiceMicBlockedTitle => 'Microphone access is turned off';
+
+  @override
+  String get voiceMicBlockedBody =>
+      'Android is set to refuse this app the microphone. You can turn it back on in Settings — or just type the transaction instead.';
+
+  @override
+  String get voiceNoRecogniserTitle => 'This phone cannot do speech';
+
+  @override
+  String get voiceNoRecogniserBody =>
+      'There is no speech recogniser installed, so LifePilot cannot listen on this device. Typing a transaction works exactly the same way.';
+
+  @override
+  String get voiceLanguageMissingTitle => 'That language is not installed';
+
+  @override
+  String get voiceLanguageMissingNone =>
+      'This phone has no speech language LifePilot can use. You can type the transaction instead.';
+
+  @override
+  String voiceLanguageMissingSome(String wanted, String available) {
+    return 'This phone cannot hear $wanted. It can hear $available — or you can type the transaction instead.';
+  }
+
+  @override
+  String get voiceUnavailableTitle => 'Speech is not available';
+
+  @override
+  String get voiceUnavailableBody => 'You can type the transaction instead.';
+
+  @override
+  String get voiceAllowMic => 'Allow microphone';
+
+  @override
+  String get voiceOpenSettings => 'Open Settings';
+
+  @override
+  String voiceSpeakInstead(String language) {
+    return 'Speak $language instead';
+  }
+
+  @override
+  String get voiceUnderstanding => 'Understanding your transaction…';
+
+  @override
+  String get voiceWhatYouSaid => 'What you said';
+
+  @override
+  String get voiceEditHelper =>
+      'Fix a word we got wrong and we will read it again.';
+
+  @override
+  String get voiceDiscard => 'Discard';
+
+  @override
+  String get voiceUseThis => 'Use this';
+
+  @override
+  String get voiceEditText => 'Edit text';
+
+  @override
+  String get voiceNothingSavedYet =>
+      'Nothing is saved yet. The next screen shows what we understood, for you to check.';
+
+  @override
+  String get voiceWhatWeHeard => 'What we heard';
+
+  @override
+  String get voiceYourCorrection => 'Your correction';
+
+  @override
+  String get voiceTrySaying => 'Try saying';
+
+  @override
+  String get voiceNotHeard => 'Not heard';
+
+  @override
+  String get voiceReviewNote =>
+      'Please review your transaction before saving. These are suggestions from what you said.';
+
+  @override
+  String get voiceMoney => 'Money';
+
+  @override
+  String get voiceMoneyIn => 'In';
+
+  @override
+  String get voiceMoneyOut => 'Out';
+
+  @override
+  String get voiceBackToTranscript => 'Back to what you said';
+
+  @override
+  String get voiceConfirmAndSave => 'Confirm & save';
+
+  @override
+  String get voiceAddMissing => 'Add the missing details';
+
+  @override
+  String get voiceEditDetails => 'Edit details';
+
+  @override
+  String get voiceNotCaughtTitle => 'We did not catch that';
+
+  @override
+  String get voiceNotCaughtBody =>
+      'Please try again, or enter the transaction yourself.';
+
+  @override
+  String get voiceFieldType => 'Money in or out';
+
+  @override
+  String get voiceQuestionType =>
+      'We couldn\'t tell whether that was money in or money out. Please choose.';
+
+  @override
+  String get voiceQuestionAmount =>
+      'We couldn\'t confidently identify the amount. Please enter it.';
+
+  @override
+  String get voiceQuestionCategory =>
+      'We couldn\'t work out a category for this. Please choose one.';
+
+  @override
+  String get voiceQuestionDate =>
+      'We couldn\'t tell which day you meant. Please check the date.';
+
+  @override
+  String get voiceQuestionCurrency => 'Please check which currency you meant.';
+
+  @override
+  String get voiceQuestionDescription => 'Add a note if this needs one.';
+
+  @override
+  String get voiceLangAutomatic => 'Automatic';
+
+  @override
+  String get voiceLangHintAutomatic =>
+      'We will work out which language you used. Mixing the two is fine.';
+
+  @override
+  String get voiceLangHintEnglish =>
+      'Say it in English, the way you would to a friend.';
+
+  @override
+  String get voiceListening => 'Listening…';
+
+  @override
+  String get reportsTitle => 'Reports';
+
+  @override
+  String get reportAnnualTitle => 'Annual report';
+
+  @override
+  String get reportCompareYears => 'Compare years';
+
+  @override
+  String get reportStillRunning => 'still running';
+
+  @override
+  String reportNothingInYear(int year) {
+    return 'Nothing recorded in $year';
+  }
+
+  @override
+  String get reportNothingInYearBody =>
+      'Step back to a year with records, or add transactions for this one.';
+
+  @override
+  String reportYearInProgress(int year) {
+    return '$year is still running. Averages here are over the months so far, not twelve.';
+  }
+
+  @override
+  String reportPeriodInProgress(String period) {
+    return '$period is still running, so these figures cover it only up to today.';
+  }
+
+  @override
+  String get reportMonthByMonth => 'Month by month';
+
+  @override
+  String reportYearByMonth(int year) {
+    return '$year, by month';
+  }
+
+  @override
+  String get reportTableHint =>
+      'Open the table to see each month, and tap one for its own report.';
+
+  @override
+  String reportWhereItWentInYear(int year) {
+    return 'Where it went in $year';
+  }
+
+  @override
+  String get reportCompareWithYear => 'Compare with another year';
+
+  @override
+  String get reportPeriodPicker => 'Report period';
+
+  @override
+  String get reportWhereItWent => 'Where it went';
+
+  @override
+  String get reportWhereItWentHint =>
+      'Tap a category to see the transactions behind it';
+
+  @override
+  String reportNothingInPeriod(String period) {
+    return 'Nothing in $period';
+  }
+
+  @override
+  String get reportNothingInPeriodBody =>
+      'No transactions were recorded in this period. Step back to an earlier one, or pick a wider window.';
+
+  @override
+  String get reportBucketDay => 'the day';
+
+  @override
+  String get reportBucketDayByDay => 'day by day';
+
+  @override
+  String get reportBucketWeekByWeek => 'week by week';
+
+  @override
+  String get reportBucketMonthByMonth => 'month by month';
+
+  @override
+  String get reportBucketRange => 'across the range';
+
+  @override
+  String get reportKindDay => 'Day';
+
+  @override
+  String get reportKindWeek => 'Week';
+
+  @override
+  String get reportKindMonth => 'Month';
+
+  @override
+  String get reportKindYear => 'Year';
+
+  @override
+  String get reportNetMovement => 'Net movement';
+
+  @override
+  String get reportPreviousPeriod => 'Previous period';
+
+  @override
+  String get reportNextPeriod => 'Next period';
+
+  @override
+  String get reportNoSpending => 'No spending in this period.';
+
+  @override
+  String get reportNoTrendForOneDay =>
+      'A single day has no trend to show. Pick a week or longer.';
+
+  @override
+  String get reportNothingRecordedHere => 'Nothing recorded in this period.';
+
+  @override
+  String reportTrendSemantics(String buckets) {
+    return 'Income and spending across $buckets.';
+  }
+
+  @override
+  String a11yCategorySlice(String name, String amount, int percent, int rank) {
+    return '$name, $amount, $percent percent of spending, rank $rank';
+  }
+
+  @override
+  String reportSliceMeta(int percent, int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count entries',
+      one: '1 entry',
+    );
+    return '$percent% · $_temp0';
+  }
+
+  @override
+  String get metricTransactions => 'Transactions';
+
+  @override
+  String get metricInThisPeriod => 'in this period';
+
+  @override
+  String get metricAverageMonth => 'Average month';
+
+  @override
+  String get metricAverageDay => 'Average day';
+
+  @override
+  String get metricSpending => 'spending';
+
+  @override
+  String get metricIncome => 'income';
+
+  @override
+  String get metricBiggestCategory => 'Biggest category';
+
+  @override
+  String get metricBiggestMonth => 'Biggest month';
+
+  @override
+  String metricShareOfSpending(int percent) {
+    return '$percent% of spending';
+  }
+
+  @override
+  String get compareNotEnoughTitle => 'Not enough history yet';
+
+  @override
+  String get compareNotEnoughBody =>
+      'A comparison needs records in two different years. Come back once you have them.';
+
+  @override
+  String get compareLookingAtHistory => 'Looking at your history';
+
+  @override
+  String get compareEarlier => 'Earlier';
+
+  @override
+  String get compareLater => 'Later';
+
+  @override
+  String get compareComparing => 'Comparing';
+
+  @override
+  String get comparePickTwo => 'Pick two different years to see a comparison.';
+
+  @override
+  String get compareUnequalNote =>
+      'One of these years is incomplete, so the percentages below compare unequal stretches of time. Read them as a direction, not a measurement.';
+
+  @override
+  String get compareByCategory => 'By category';
+
+  @override
+  String get compareNoChange => 'No change';
+
+  @override
+  String get compareNew => 'New';
+
+  @override
+  String get compareSame => 'Same';
+
+  @override
+  String get goalsTitle => 'Goals';
+
+  @override
+  String get goalOne => 'Goal';
+
+  @override
+  String get goalCreate => 'Create goal';
+
+  @override
+  String get goalNewTitle => 'New goal';
+
+  @override
+  String get goalEditTitle => 'Edit goal';
+
+  @override
+  String get goalGoneTitle => 'That goal is gone';
+
+  @override
+  String get goalGoneBody =>
+      'It may have been deleted. Go back to see your current list.';
+
+  @override
+  String get goalGoneAction => 'Back to goals';
+
+  @override
+  String get goalOpening => 'Opening goal';
+
+  @override
+  String get goalSaved => 'Saved';
+
+  @override
+  String get goalSavedSoFar => 'Saved so far';
+
+  @override
+  String get goalTarget => 'Target';
+
+  @override
+  String get goalRemaining => 'Remaining';
+
+  @override
+  String get goalPutIn => 'Put in';
+
+  @override
+  String get goalTakenOut => 'Taken out';
+
+  @override
+  String get goalTargetDate => 'Target date';
+
+  @override
+  String get goalNoDateSet => 'No date set';
+
+  @override
+  String get goalTimeLeft => 'Time left';
+
+  @override
+  String get goalStarted => 'Started';
+
+  @override
+  String get goalNote => 'Note';
+
+  @override
+  String get goalHistory => 'History';
+
+  @override
+  String get goalNoHistoryTitle => 'Nothing recorded yet';
+
+  @override
+  String get goalNoHistoryBody =>
+      'Add what you put aside and it will appear here, newest first.';
+
+  @override
+  String get goalAddMoney => 'Add money';
+
+  @override
+  String get goalTakeOut => 'Take out';
+
+  @override
+  String get goalTakeMoneyOut => 'Take money out';
+
+  @override
+  String get goalDeleteTitle => 'Delete this goal?';
+
+  @override
+  String goalDeleteBodyWithHistory(String name, int count, String amount) {
+    return '$name and its $count recorded movements will be removed. The $amount set aside is not a real account, so no money moves.';
+  }
+
+  @override
+  String goalDeleteBody(String name) {
+    return '$name will be removed from your goals.';
+  }
+
+  @override
+  String get goalDeleted => 'Goal deleted';
+
+  @override
+  String goalTargetReachedNote(String amount) {
+    return 'Target reached. You saved $amount for this.';
+  }
+
+  @override
+  String get goalTargetReached => 'Target reached';
+
+  @override
+  String get goalComplete => 'Complete';
+
+  @override
+  String get goalCreated => 'Goal created';
+
+  @override
+  String get goalUpdated => 'Goal updated';
+
+  @override
+  String get goalName => 'Goal name';
+
+  @override
+  String get goalNameHint => 'Emergency fund';
+
+  @override
+  String get goalTargetAmount => 'Target amount';
+
+  @override
+  String get goalTargetHelper => 'How much you want to have put aside';
+
+  @override
+  String get goalAlreadySaved => 'Already saved';
+
+  @override
+  String get goalAlreadySavedHelper =>
+      'Optional. What you have put aside for this already.';
+
+  @override
+  String get goalOptional => 'Optional';
+
+  @override
+  String get goalClearDate => 'Clear date';
+
+  @override
+  String get goalNoteHint => 'Three months of essentials';
+
+  @override
+  String get goalCompletionWarning =>
+      'You have already saved this much. Saving this target will mark the goal complete. Your history is kept.';
+
+  @override
+  String goalAddedTo(String name) {
+    return 'Added to $name';
+  }
+
+  @override
+  String goalTakenOutOf(String name) {
+    return 'Taken out of $name';
+  }
+
+  @override
+  String get goalAmountToAdd => 'Amount to add';
+
+  @override
+  String get goalAmountToTakeOut => 'Amount to take out';
+
+  @override
+  String get goalAddHelper => 'Money you have set aside for this goal';
+
+  @override
+  String get goalTakeOutHelper => 'Cannot be more than this goal holds';
+
+  @override
+  String get goalAddNoteHint => 'Payday';
+
+  @override
+  String get goalTakeOutNoteHint => 'Emergency repair';
+
+  @override
+  String get goalWithdrawalNote =>
+      'Taking money out lowers what this goal holds. The movement stays in the history, so the goal still shows what happened.';
+
+  @override
+  String get goalAddToGoal => 'Add to goal';
+
+  @override
+  String get goalsSavingToward => 'Saving toward';
+
+  @override
+  String get goalsClosestFirst => 'The closest to done first';
+
+  @override
+  String get goalsNoneInProgressTitle => 'Nothing in progress';
+
+  @override
+  String get goalsAllDoneBody =>
+      'Every goal you set has been reached. Start another when you are ready.';
+
+  @override
+  String get goalsNoneBody => 'Create a goal to start putting money aside.';
+
+  @override
+  String get goalsReached => 'Reached';
+
+  @override
+  String goalsFinishedCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count goals you finished',
+      one: 'One goal you finished',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get goalsEmptyTitle => 'No savings goals yet.';
+
+  @override
+  String get goalsEmptyBody =>
+      'Start saving toward something that matters to you. Set a target, put money aside when you can, and watch it add up.';
+
+  @override
+  String goalsOfTargetAcross(String amount) {
+    return 'of $amount across active goals';
+  }
+
+  @override
+  String get goalPicture => 'Picture';
+
+  @override
+  String get movementContribution => 'Contribution';
+
+  @override
+  String get movementWithdrawal => 'Withdrawal';
+
+  @override
+  String get goalIconSavings => 'Savings';
+
+  @override
+  String get goalIconEducation => 'Education';
+
+  @override
+  String get goalIconTravel => 'Travel';
+
+  @override
+  String get goalIconHome => 'Home';
+
+  @override
+  String get goalIconVehicle => 'Vehicle';
+
+  @override
+  String get goalIconBusiness => 'Business';
+
+  @override
+  String get goalIconDevice => 'Device';
+
+  @override
+  String get validateGoalName => 'Give this goal a name';
+
+  @override
+  String validateGoalNameLong(int max) {
+    return 'Keep the name under $max characters';
+  }
+
+  @override
+  String get validateTargetRequired => 'Enter a target amount';
+
+  @override
+  String get validateMoreThanTarget => 'That is more than the target';
+
+  @override
+  String get validateDateFuture => 'Choose a date in the future';
+
+  @override
+  String get validateDateTooFar =>
+      'That is further ahead than this app plans for';
+
+  @override
+  String get validateGoalEmpty => 'There is nothing in this goal to take out';
+
+  @override
+  String get validateMoreThanGoalHolds => 'That is more than this goal holds';
+
+  @override
+  String get validateDateTodayOrPast => 'Choose today or a past date';
+
+  @override
+  String get noticeInboxEmptyTitle => 'Nothing to read';
+
+  @override
+  String get noticeInboxEmptyBody =>
+      'When a budget gets close to its limit or a savings goal reaches a milestone, it will appear here.';
+
+  @override
+  String get noticeMarkAllRead => 'Mark all read';
+
+  @override
+  String get noticeSettingsTooltip => 'Notification settings';
+
+  @override
+  String get noticeDismiss => 'Dismiss';
+
+  @override
+  String get noticeAllTitle => 'All notifications';
+
+  @override
+  String get noticeAllSubtitle => 'One switch for everything below.';
+
+  @override
+  String noticeOnCount(int on, int total) {
+    return '$on of $total on';
+  }
+
+  @override
+  String get noticeAllOff => 'Off — nothing will be sent';
+
+  @override
+  String get noticeGroupMoney => 'Your money';
+
+  @override
+  String get noticeGroupMoneySubtitle =>
+      'Things that need you to do something about them.';
+
+  @override
+  String get noticeGroupReminders => 'Reminders';
+
+  @override
+  String get noticeGroupRemindersSubtitle =>
+      'Nudges you asked for, at a time you choose.';
+
+  @override
+  String get noticeGroupSummaries => 'Summaries';
+
+  @override
+  String get noticeGroupSummariesSubtitle =>
+      'A look back, once the month is done.';
+
+  @override
+  String get noticeWhen => 'When';
+
+  @override
+  String get noticeTime => 'Time';
+
+  @override
+  String get noticeDays => 'Days';
+
+  @override
+  String get noticeEveryDay => 'Every day';
+
+  @override
+  String get noticeWhichDays => 'Which days';
+
+  @override
+  String get noticeWhichDaysHint => 'Choose none for every day.';
+
+  @override
+  String get noticePrivacy => 'Privacy';
+
+  @override
+  String get noticePrivacySubtitle =>
+      'What a notification shows before you unlock.';
+
+  @override
+  String get noticeHideAmounts => 'Hide amounts';
+
+  @override
+  String get noticeHideAmountsOn => '“Your budget update is ready.”';
+
+  @override
+  String get noticeHideAmountsOff => '“You have used 90% of your Food budget.”';
+
+  @override
+  String get noticeChannelBudgetAlerts => 'Budget alerts';
+
+  @override
+  String get noticeChannelBudgetAlertsWhy =>
+      'When a budget is close to its limit, or past it.';
+
+  @override
+  String get noticeChannelSavingsMilestones => 'Savings milestones';
+
+  @override
+  String get noticeChannelSavingsMilestonesWhy =>
+      'When a goal reaches a quarter, half, three quarters or the whole thing.';
+
+  @override
+  String get noticeChannelSavingsReminders => 'Savings reminders';
+
+  @override
+  String get noticeChannelSavingsRemindersWhy =>
+      'A nudge to put something aside. Never a demand.';
+
+  @override
+  String get noticeChannelTransactionReminders => 'Record your spending';
+
+  @override
+  String get noticeChannelTransactionRemindersWhy =>
+      'A daily prompt to record what you spent.';
+
+  @override
+  String get noticeChannelMonthlySummary => 'Monthly summary';
+
+  @override
+  String get noticeChannelMonthlySummaryWhy =>
+      'What came in and what went out, once the month is over.';
+
+  @override
+  String get noticeBlockedDenied =>
+      'Your phone is not showing LifePilot notifications. Your choices here are saved either way.';
+
+  @override
+  String get noticeAllowAction => 'Allow notifications';
+
+  @override
+  String get noticeBlockedPermanently =>
+      'Android is set to block LifePilot notifications. You can turn them back on in Settings.';
+
+  @override
+  String get noticeUnsupported =>
+      'This phone cannot show notifications. Everything else works as usual.';
+
+  @override
+  String get noticeLoadFailed =>
+      'We could not load your notifications just now.';
+
+  @override
+  String get noticeOfflineCatchUp =>
+      'We could not reach LifePilot. Your notifications will catch up when you are back online.';
+
+  @override
+  String get noticeSyncFailed => 'We could not check for new notifications.';
+
+  @override
+  String get noticeSaveFailed => 'We could not save that. Please try again.';
+
+  @override
+  String get sessionExpired => 'Your session has expired. Sign in again.';
+
+  @override
+  String get noticeAndroidChannelAlerts => 'Budgets and goals';
+
+  @override
+  String get noticeAndroidChannelAlertsWhy =>
+      'When a budget is close to its limit, or a savings goal reaches a milestone.';
+
+  @override
+  String get noticeAndroidChannelReminders => 'Reminders';
+
+  @override
+  String get noticeAndroidChannelRemindersWhy =>
+      'Reminders you asked for, at the time you chose.';
+
+  @override
+  String get reminderTransactionTitle => 'Today in a minute';
+
+  @override
+  String get reminderTransactionBody => 'Have you recorded today\'s spending?';
+
+  @override
+  String get reminderSavingsTitle => 'A little aside';
+
+  @override
+  String get reminderSavingsBody =>
+      'Anything you put toward a goal today counts.';
+
+  @override
+  String get settingsTitle => 'Profile & settings';
+
+  @override
+  String get settingsPreferences => 'Preferences';
+
+  @override
+  String get settingsRegionRow => 'Language, currency and region';
+
+  @override
+  String get settingsAppearance => 'Appearance';
+
+  @override
+  String get themeSystem => 'Match system';
+
+  @override
+  String get themeLight => 'Light';
+
+  @override
+  String get themeDark => 'Dark';
+
+  @override
+  String get settingsAlertsRow => 'Alerts and reminders';
+
+  @override
+  String get settingsSecurityPrivacy => 'Security & privacy';
+
+  @override
+  String get settingsSecurity => 'Security';
+
+  @override
+  String get settingsSecuritySubtitle =>
+      'How you sign in, and what protects this app.';
+
+  @override
+  String get settingsYourData => 'Your data';
+
+  @override
+  String get settingsYourDataSubtitle =>
+      'What is kept, where it goes, and how to leave.';
+
+  @override
+  String get settingsSubscription => 'Subscription';
+
+  @override
+  String get settingsYourPlan => 'Your plan';
+
+  @override
+  String get settingsPlanPremium => 'Premium, switched on for review';
+
+  @override
+  String get settingsPlanFree => 'Free — see what Premium adds';
+
+  @override
+  String get settingsHelpSupport => 'Help & support';
+
+  @override
+  String get settingsHelpRow => 'Help, contact and legal';
+
+  @override
+  String get settingsReviewControls => 'Review controls';
+
+  @override
+  String get settingsReviewControlsSubtitle =>
+      'Development aids. These go away with the mock data.';
+
+  @override
+  String get settingsEmptyDashboard => 'Show the empty dashboard';
+
+  @override
+  String get settingsEmptyDashboardSubtitle =>
+      'Reports an account with nothing recorded yet.';
+
+  @override
+  String get settingsFailAssistant => 'Make the assistant fail';
+
+  @override
+  String get settingsFailAssistantSubtitle =>
+      'The next question comes back as an error, so the retry path can be seen.';
+
+  @override
+  String get settingsShowcase => 'Design system showcase';
+
+  @override
+  String get settingsAccount => 'Account';
+
+  @override
+  String get settingsSignOut => 'Sign out';
+
+  @override
+  String get settingsSignOutQuestion => 'Sign out?';
+
+  @override
+  String get settingsSignOutBody =>
+      'Your transactions, budgets and goals stay on this device. You will set up again the next time you sign in.';
+
+  @override
+  String get settingsDeleteAccount => 'Delete account';
+
+  @override
+  String get settingsDeleteAccountSubtitle =>
+      'Removes your account and everything in it.';
+
+  @override
+  String get prefLanguage => 'Language';
+
+  @override
+  String get prefLanguageNote =>
+      'Every screen is written in both English and Kiswahili. Changing this changes the app straight away.';
+
+  @override
+  String get prefCountry => 'Country';
+
+  @override
+  String get prefCountryNote =>
+      'Changing country suggests its currency. You can set the currency to anything you like below.';
+
+  @override
+  String get prefCurrencyNote =>
+      'Amounts already recorded keep the currency they were recorded in. Nothing is converted.';
+
+  @override
+  String get prefTimezone => 'Timezone';
+
+  @override
+  String get prefTimezoneNote =>
+      'Decides when your day ends, which is what \"today\" and \"this month\" are measured against.';
+
+  @override
+  String get planFree => 'Free';
+
+  @override
+  String get planPremium => 'Premium';
+
+  @override
+  String get planFreeBody =>
+      'Everything you need to run your money. Premium adds higher limits and deeper reports.';
+
+  @override
+  String get planPremiumBody =>
+      'Every limit lifted, and the deeper reports unlocked.';
+
+  @override
+  String get secSigningIn => 'Signing in';
+
+  @override
+  String get secSigningInMock => 'LifePilot will use your Google account.';
+
+  @override
+  String get secSigningInReal => 'LifePilot uses your Google account.';
+
+  @override
+  String get secSignedInAs => 'Signed in as';
+
+  @override
+  String get secNotSignedIn => 'Not signed in';
+
+  @override
+  String get secDemo => 'Demo';
+
+  @override
+  String get secNoPasswordTitle => 'No password to remember';
+
+  @override
+  String get secNoPasswordBody =>
+      'There is no LifePilot password — Google handles who you are, so there is nothing here to lose or reuse.';
+
+  @override
+  String get secKeystoreTitle => 'Your sign-in is kept in the phone keystore';
+
+  @override
+  String get secKeystoreBody =>
+      'The proof that you signed in is encrypted by Android itself, not stored with your settings. It is deleted the moment you sign out.';
+
+  @override
+  String get secMockBuildNote =>
+      'This build signs in with a stand-in rather than Google: the name and email are invented and no account is contacted. A build with Google credentials compiled into it uses the real thing.';
+
+  @override
+  String get secLockingTitle => 'Locking the app';
+
+  @override
+  String get secRequireUnlock => 'Require unlock to open';
+
+  @override
+  String get secRequireUnlockBody =>
+      'A screen lock in front of your figures, for a shared phone.';
+
+  @override
+  String get secBiometrics => 'Use fingerprint or face';
+
+  @override
+  String get secBiometricsBody =>
+      'Unlock with whatever this phone already uses.';
+
+  @override
+  String get secLockNote =>
+      'Both of these are switched off and cannot be turned on yet — the lock itself arrives with the account service. They are here so the setting is where it will be.';
+
+  @override
+  String get secDataSubtitle => 'What LifePilot holds, and where it is.';
+
+  @override
+  String get secOnThisPhoneTitle => 'Everything stays on this phone';
+
+  @override
+  String get secOnThisPhoneBody =>
+      'Transactions, budgets, goals and conversations are stored on this device. No server has them, because there is no server yet.';
+
+  @override
+  String get secExport => 'Export your data';
+
+  @override
+  String get secExportSubtitle => 'A copy of everything you have recorded.';
+
+  @override
+  String get secExportBody =>
+      'This will produce a file holding every transaction, budget, savings goal and assistant conversation on this device.';
+
+  @override
+  String get secExportNote =>
+      'The export itself is built with the account service. Nothing is written or sent today.';
+
+  @override
+  String get secPrivacyPolicy => 'Privacy policy';
+
+  @override
+  String get secPrivacyPolicyBody =>
+      'The policy is written alongside the account service, and will open here when it exists.';
+
+  @override
+  String get secPrivacyTodayNote =>
+      'What is true today: everything you record stays on this phone, nothing is uploaded, and no third party receives any of it.';
+
+  @override
+  String get secLeaving => 'Leaving';
+
+  @override
+  String get secDeleteSubtitle =>
+      'Removes your profile and everything recorded against it.';
+
+  @override
+  String get secDeleteNote =>
+      'Deleting is permanent once the account service is live. In this build nothing is removed — the screen is here so the wording and the confirmation can be reviewed first.';
+
+  @override
+  String get secDeleteQuestion => 'Delete your account?';
+
+  @override
+  String get secDeleteBody =>
+      'This would remove your profile and every transaction, budget, goal and conversation recorded against it. It cannot be undone.';
+
+  @override
+  String get secNothingDeletedTitle => 'Nothing was deleted';
+
+  @override
+  String get secNothingDeletedBody =>
+      'You confirmed, and on purpose nothing happened: this build has no account service to delete from, and faking it would leave your data here while telling you it had gone.';
+
+  @override
+  String get secNothingDeletedNote =>
+      'When deletion is real it will remove everything named in the confirmation, and sign you out on the spot.';
+
+  @override
+  String get helpGettingHelp => 'Getting help';
+
+  @override
+  String get helpCentre => 'Help centre';
+
+  @override
+  String get helpCentreSubtitle => 'Guides for everything in the app.';
+
+  @override
+  String get helpCentreBody =>
+      'Written guides live on the web, and this opens them. They are written alongside the public release.';
+
+  @override
+  String get helpFaq => 'Common questions';
+
+  @override
+  String get helpFaqSubtitle => 'The things people ask first.';
+
+  @override
+  String get helpFaqBody =>
+      'A short list of answers — how budgets are measured, why the net is not a balance, what the assistant can see. It arrives with the help centre.';
+
+  @override
+  String get helpGettingInTouch => 'Getting in touch';
+
+  @override
+  String get helpContact => 'Contact support';
+
+  @override
+  String get helpContactSubtitle =>
+      'A person, for anything the guides do not cover.';
+
+  @override
+  String get helpContactBody =>
+      'This opens a message to the support team with your app version attached — and nothing else, unless you add it. There is no inbox behind it yet.';
+
+  @override
+  String get helpFeedback => 'Send feedback';
+
+  @override
+  String get helpFeedbackSubtitle =>
+      'Tell us what is wrong, or what is missing.';
+
+  @override
+  String get helpFeedbackBody =>
+      'Somewhere to say what is not working without filing it as a support request. The route to the team is built with the backend.';
+
+  @override
+  String get helpLegal => 'Legal';
+
+  @override
+  String get helpTerms => 'Terms of service';
+
+  @override
+  String get helpTermsBody =>
+      'The terms are written before the public release, and will open here.';
+
+  @override
+  String helpVersion(String version) {
+    return 'Version $version';
+  }
+
+  @override
+  String get helpNotWiredUp => 'Not wired up in this build.';
+
+  @override
+  String get subPlanTitle => 'Your plan';
+
+  @override
+  String get subNoBillingNote =>
+      'Prices are not set and no payment can be taken: there is no billing in this build. Switching plans here only changes what this app shows you.';
+
+  @override
+  String get subYourSubscription => 'Your subscription';
+
+  @override
+  String get subWouldRenew => 'Would renew';
+
+  @override
+  String get subManage => 'Manage subscription';
+
+  @override
+  String get subManageSubtitle =>
+      'Opens the store account that owns the purchase, once there is one.';
+
+  @override
+  String get subManageTitle => 'Managing a subscription';
+
+  @override
+  String get subManageBody =>
+      'Changing or cancelling a plan happens in the app store that took the payment. There is no purchase to manage yet.';
+
+  @override
+  String get subWhatPremiumAdds => 'What Premium adds';
+
+  @override
+  String get subOnEveryPlan => 'On every plan';
+
+  @override
+  String get subSwitchBackToFree => 'Switch back to Free';
+
+  @override
+  String get subTryPremium => 'Try Premium (review only)';
+
+  @override
+  String get subRestore => 'Restore purchases';
+
+  @override
+  String get subRestoreTitle => 'Restoring purchases';
+
+  @override
+  String get subRestoreBody =>
+      'This asks the app store what you have already bought and puts it back. With no store and no purchases, there is nothing to restore.';
+
+  @override
+  String get subProposalNote =>
+      'The features listed are a proposal, not a commitment. Nothing in the app currently checks which plan you are on.';
+
+  @override
+  String get subSwitchQuestion => 'Switch to Premium?';
+
+  @override
+  String get subSwitchBody =>
+      'No payment is taken and no account is charged. This changes a setting on this phone so the Premium screens can be reviewed.';
+
+  @override
+  String get subSwitch => 'Switch';
+
+  @override
+  String get subSwitchedOn => 'Premium switched on for review';
+
+  @override
+  String get subSwitchBackQuestion => 'Switch back to Free?';
+
+  @override
+  String get subSwitchBackBody =>
+      'Nothing is refunded, because nothing was charged.';
+
+  @override
+  String get subSwitchBack => 'Switch back';
+
+  @override
+  String get subBackOnFree => 'Back on the free plan';
+
+  @override
+  String get subOnFree => 'You are on the free plan.';
+
+  @override
+  String get subOnPremium => 'You are on Premium.';
+
+  @override
+  String get subFeatureTransactions => 'Recording transactions';
+
+  @override
+  String get subFeatureBudgetsGoals => 'Budgets and savings goals';
+
+  @override
+  String get subFeatureReports => 'Monthly and yearly reports';
+
+  @override
+  String get subFeatureVoice => 'Speaking a transaction';
+
+  @override
+  String get subFeatureAssistant => 'Assistant questions';
+
+  @override
+  String get subFeatureComparisons => 'Year-on-year comparisons';
+
+  @override
+  String get subFeatureInsights => 'Spending insights';
+
+  @override
+  String get subFeatureExport => 'Exporting your data';
+
+  @override
+  String get subUnlimited => 'Unlimited';
+
+  @override
+  String get subIncluded => 'Included';
+
+  @override
+  String get subTenADay => '10 a day';
+
+  @override
+  String get subTwentyADay => '20 a day';
+
+  @override
+  String get subTwoHundredADay => '200 a day';
+
+  @override
+  String get subThisYearAndLast => 'This year and last';
+
+  @override
+  String get subEveryYear => 'Every year you have recorded';
+
+  @override
+  String get subCategoryBreakdown => 'Category breakdown';
+
+  @override
+  String get subTrendsAndOutliers => 'Trends, outliers and what changed';
+
+  @override
+  String get subCsv => 'CSV';
+
+  @override
+  String get subCsvAndPdf => 'CSV and PDF reports';
+
+  @override
+  String get profileTitle => 'Your profile';
+
+  @override
+  String get profileUpdated => 'Profile updated';
+
+  @override
+  String get profileInitialsNote => 'Your initials, for now';
+
+  @override
+  String get profilePhotoNote =>
+      'Uploading a photo arrives with the account service. Until then everyone gets their initials, which need no upload, no storage and no moderation.';
+
+  @override
+  String get profileName => 'Name';
+
+  @override
+  String get profileNameHint => 'Amina Hassan';
+
+  @override
+  String get profileNameHelper => 'How the app greets you.';
+
+  @override
+  String get profilePhone => 'Phone';
+
+  @override
+  String get profilePhoneHelper =>
+      'Optional. Nothing is sent to it in this phase.';
+
+  @override
+  String get profileCountryNote =>
+      'Sets the dialling code and suggests a currency. Change the currency itself under Preferences.';
+
+  @override
+  String get onbTagline => 'Your money, made simple.';
+
+  @override
+  String get onbWelcomeBody =>
+      'Take control of your money with a simple way to track spending, manage budgets and reach your savings goals.';
+
+  @override
+  String get onbContinueWithGoogle => 'Continue with Google';
+
+  @override
+  String get onbSigningInWithGoogle => 'Signing in with Google';
+
+  @override
+  String get onbSignInCancelled =>
+      'Sign-in cancelled. Tap below whenever you are ready.';
+
+  @override
+  String get onbDemoSignInNote =>
+      'Demo sign-in: no Google account is contacted and the details are invented.';
+
+  @override
+  String get onbMockOutcomeTitle => 'Mock sign-in outcome';
+
+  @override
+  String get onbMockOutcomeBody =>
+      'Review only. Chooses what the mock provider returns next. No Google service is contacted in this phase.';
+
+  @override
+  String get onbMockSucceed => 'Succeed';
+
+  @override
+  String get onbMockFail => 'Fail';
+
+  @override
+  String get onbAgreePrefix => 'By continuing you agree to our';
+
+  @override
+  String get onbTerms => 'Terms of Service';
+
+  @override
+  String get onbTermsBody =>
+      'The full terms will be published before launch. LifePilot Finance is in development and this build stores nothing on a server.';
+
+  @override
+  String get onbPrivacy => 'Privacy Policy';
+
+  @override
+  String get onbPrivacyMockBody =>
+      'The full policy will be published before launch. This build signs in with a mock provider, contacts no Google service, and keeps your answers on this device only.';
+
+  @override
+  String get onbPrivacyRealBody =>
+      'The full policy will be published before launch. Signing in asks Google who you are; your name and email come back to this phone and stay here. Everything you record — transactions, budgets, goals — is stored on this device only.';
+
+  @override
+  String onbStepOf(int step, int total) {
+    return 'Step $step of $total';
+  }
+
+  @override
+  String get onbAboutYou => 'About you';
+
+  @override
+  String get onbAboutYouSubtitle =>
+      'We have filled in what Google told us. Change anything that is not right.';
+
+  @override
+  String get onbLeaveSetupTooltip => 'Leave setup';
+
+  @override
+  String get onbLeaveSetupTitle => 'Leave setup?';
+
+  @override
+  String get onbLeaveSetupBody =>
+      'You will be signed out and returned to the welcome screen. Nothing you have entered is saved yet.';
+
+  @override
+  String get onbLeave => 'Leave';
+
+  @override
+  String get onbKeepSettingUp => 'Keep setting up';
+
+  @override
+  String get onbYourName => 'Your name';
+
+  @override
+  String get onbYourNameHint => 'How should we greet you?';
+
+  @override
+  String get onbPhoneNumber => 'Phone number';
+
+  @override
+  String get onbPhoneHelper => 'Optional. For mobile money later.';
+
+  @override
+  String get onbEmail => 'Email';
+
+  @override
+  String onbEmailSemantics(String email) {
+    return 'Email, $email, from your Google account and not editable';
+  }
+
+  @override
+  String get onbFromGoogle => 'From your Google account';
+
+  @override
+  String get onbPreferencesTitle => 'Your preferences';
+
+  @override
+  String get onbPreferencesSubtitle =>
+      'These shape how amounts and dates appear. You can change them later in Settings.';
+
+  @override
+  String get onbCountryNote =>
+      'Sets your currency to match. Change it below if you budget in something else.';
+
+  @override
+  String get onbLanguageNote =>
+      'Every screen is written in both languages. Choose one now and the app follows it straight away.';
+
+  @override
+  String onbAllSet(String name) {
+    return 'You are all set, $name';
+  }
+
+  @override
+  String get onbAllSetSubtitle =>
+      'Here is what we have. Change anything that is not right.';
+
+  @override
+  String get onbStartUsing => 'Start using LifePilot';
+
+  @override
+  String get onbNotAdded => 'Not added';
+
+  @override
+  String onbEditField(String field) {
+    return 'Edit $field';
+  }
+
+  @override
+  String get validateNameRequired =>
+      'Enter your name so we know what to call you';
+
+  @override
+  String validateNameShort(int min) {
+    return 'That looks too short — use at least $min characters';
+  }
+
+  @override
+  String validateNameLong(int max) {
+    return 'Keep your name under $max characters';
+  }
+
+  @override
+  String get validateNameLetters => 'A name needs at least one letter';
+
+  @override
+  String get validatePhoneDigits =>
+      'Use digits only, optionally starting with +';
+
+  @override
+  String get validatePhoneShort => 'That number looks too short';
+
+  @override
+  String get validatePhoneLong => 'That number looks too long';
+
+  @override
+  String get authGenericFailure =>
+      'Could not sign in with Google. Check your connection and try again.';
+
+  @override
+  String get authUnsupportedPlatform =>
+      'Google sign-in cannot open on this device. Please try the Android app on a phone with Google Play services.';
+
+  @override
+  String get authKeystoreFailure =>
+      'Signed in with Google, but this phone could not store the sign-in securely. Please try again.';
+
+  @override
+  String get authNoGoogleAccount =>
+      'There is no Google account on this phone yet. Add one in the phone settings, then try again.';
+
+  @override
+  String get authInterrupted =>
+      'Sign-in stopped before it finished. Please try again.';
+
+  @override
+  String get authUiUnavailable =>
+      'Google could not open its sign-in screen. Please try again.';
+
+  @override
+  String get authMisconfigured =>
+      'This build of LifePilot is missing its Google sign-in setup, so signing in cannot work yet. Nothing on this screen will fix it.';
+
+  @override
+  String get authPlayServices =>
+      'Google sign-in is unavailable on this device. It needs an up to date Google Play services.';
+
+  @override
+  String get authUserMismatch =>
+      'That is a different Google account from the one in use. Sign out first, then sign in with the account you want.';
+
+  @override
+  String get asstTitle => 'Assistant';
+
+  @override
+  String get asstNewConversation => 'New conversation';
+
+  @override
+  String get asstHistoryTooltip => 'Conversation history';
+
+  @override
+  String get asstGreeting => 'Hi! I\'m your LifePilot assistant.';
+
+  @override
+  String get asstIntro =>
+      'I can help you understand your spending, follow your budgets and see how your savings are going — all from what you record here.';
+
+  @override
+  String get asstTryAsking => 'Try asking';
+
+  @override
+  String get asstComposerHint => 'Ask about your money';
+
+  @override
+  String get asstSend => 'Send';
+
+  @override
+  String get asstPrivacyNote =>
+      'Answers come from what you record in LifePilot — nothing else. This is general guidance, not financial advice.';
+
+  @override
+  String get asstThinking => 'Thinking';
+
+  @override
+  String get asstThinkingEllipsis => 'Thinking…';
+
+  @override
+  String get asstNotSent => 'Not sent';
+
+  @override
+  String get asstYouAsked => 'You asked';
+
+  @override
+  String get asstAnswered => 'Assistant answered';
+
+  @override
+  String a11yChatTurn(String who, String text) {
+    return '$who: $text';
+  }
+
+  @override
+  String get asstConversations => 'Conversations';
+
+  @override
+  String get asstConversation => 'Conversation';
+
+  @override
+  String get asstOpen => 'Open';
+
+  @override
+  String get asstDeleteConversation => 'Delete conversation';
+
+  @override
+  String get asstDeleteTitle => 'Delete this conversation?';
+
+  @override
+  String asstDeleteBody(String title, int count) {
+    return '\"$title\" and its $count messages will be removed. Your transactions, budgets and goals are not affected.';
+  }
+
+  @override
+  String get asstDeleted => 'Conversation deleted';
+
+  @override
+  String get asstNoHistoryTitle => 'No conversations yet';
+
+  @override
+  String get asstNoHistoryBody =>
+      'Ask the assistant something and it will be kept here, so you can pick the thread back up later.';
+
+  @override
+  String get asstNothingAsked => 'Nothing asked yet';
+
+  @override
+  String get asstUnreachable =>
+      'I could not reach LifePilot to look at your finances. Check your connection and try again.';
+
+  @override
+  String get asstSessionExpired =>
+      'Your session has expired. Sign in again and ask me once more.';
+
+  @override
+  String get asstGroupSpending => 'Spending';
+
+  @override
+  String get asstGroupIncome => 'Income';
+
+  @override
+  String get asstGroupBudgets => 'Budgets';
+
+  @override
+  String get asstGroupSavings => 'Savings';
+
+  @override
+  String get asstGroupOverview => 'Overview';
+
+  @override
+  String get askSpendThisMonth => 'How much did I spend this month?';
+
+  @override
+  String get askBiggestCategory => 'What is my biggest spending category?';
+
+  @override
+  String get askReduceExpenses => 'Where can I reduce my expenses?';
+
+  @override
+  String get askEarnThisMonth => 'How much did I earn this month?';
+
+  @override
+  String get askCompareIncome => 'Compare my income this year with last year.';
+
+  @override
+  String get askWithinBudget => 'Am I within my budget?';
+
+  @override
+  String get askBudgetNearLimit => 'Which budget is close to its limit?';
+
+  @override
+  String get askSavedThisYear => 'How much have I saved this year?';
+
+  @override
+  String get askReachGoalFaster => 'How can I reach my savings goal faster?';
+
+  @override
+  String get askSummary => 'Give me a summary of my finances this month.';
+
+  @override
+  String get askWhatChanged => 'What changed compared with last month?';
+
+  @override
+  String txnStripFiltered(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count matching · not your whole history',
+      one: '1 matching · not your whole history',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get noticeBudgetOverallName => 'Overall';
+
+  @override
+  String noticeBudgetOverTitle(String name) {
+    return '$name budget reached';
+  }
+
+  @override
+  String noticeBudgetOverBody(String name) {
+    return 'You have used all of your $name budget for this month.';
+  }
+
+  @override
+  String noticeBudgetPastBody(String name) {
+    return 'You have gone past your $name budget for this month.';
+  }
+
+  @override
+  String noticeBudgetNearTitle(String name) {
+    return '$name budget nearly used';
+  }
+
+  @override
+  String noticeBudgetApproachingTitle(String name, int percent) {
+    return '$name budget at $percent%';
+  }
+
+  @override
+  String noticeBudgetUsedBody(int percent, String name) {
+    return 'You have used $percent% of your $name budget.';
+  }
+
+  @override
+  String noticeSavingsCompleteTitle(String goal) {
+    return '$goal complete';
+  }
+
+  @override
+  String noticeSavingsCompleteBody(String goal) {
+    return 'You have reached your $goal goal. That is the whole thing saved.';
+  }
+
+  @override
+  String noticeSavingsProgressTitle(String goal, int percent) {
+    return '$goal is $percent% there';
+  }
+
+  @override
+  String noticeSavingsProgressBody(int percent, String goal) {
+    return 'Good progress — you have reached $percent% of your $goal goal.';
+  }
+
+  @override
+  String noticeSummaryTitle(String month) {
+    return 'Your $month summary is ready';
+  }
+
+  @override
+  String noticeSummaryBody(String income, String expense) {
+    return 'You received $income and spent $expense.';
+  }
+
+  @override
+  String noticeSummaryTopSuffix(String category) {
+    return ' Most of it went on $category.';
+  }
+
+  @override
+  String noticePeriodBudgetsTitle(String month) {
+    return 'Your $month budgets are ready';
+  }
+
+  @override
+  String noticePeriodBudgetsBody(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other:
+          '$count budgets are set for this month. Spending counts from today.',
+      one: '1 budget is set for this month. Spending counts from today.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get noticeQuietBudgetTitle => 'Budget update';
+
+  @override
+  String get noticeQuietBudgetBody =>
+      'Open LifePilot to see how your budgets are going.';
+
+  @override
+  String get noticeQuietSavingsTitle => 'Savings update';
+
+  @override
+  String get noticeQuietSavingsBody =>
+      'Open LifePilot to see how your goals are going.';
+
+  @override
+  String get noticeQuietSummaryBody =>
+      'Open LifePilot to see how the month went.';
+
+  @override
+  String get noticeQuietPeriodBody => 'Open LifePilot to start the month.';
+
+  @override
+  String get noticeQuietGenericTitle => 'LifePilot update';
+
+  @override
+  String get noticeQuietGenericBody => 'Open LifePilot to see what is new.';
+
+  @override
+  String get txnStripIn => 'In';
+
+  @override
+  String get mockNothingRecorded =>
+      'You haven\'t recorded anything yet, so there is nothing for me to look at. Add a transaction — by typing or by voice — and ask me again.';
+
+  @override
+  String get mockNothingThisMonth =>
+      'Nothing has been recorded this month yet, so your spending is still at zero.';
+
+  @override
+  String mockSpentThisMonth(String amount) {
+    return 'You have spent $amount this month.';
+  }
+
+  @override
+  String mockSpentThisMonthWithTop(
+    String amount,
+    String category,
+    int percent,
+  ) {
+    return 'You have spent $amount this month. $category was your biggest category, about $percent% of it.';
+  }
+
+  @override
+  String get mockSpendingThisMonth => 'Spending this month';
+
+  @override
+  String mockTransactionsRecorded(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count transactions recorded',
+      one: '1 transaction recorded',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get mockNoBiggestCategory =>
+      'Nothing has been recorded this month, so there is no biggest category yet.';
+
+  @override
+  String mockBiggestCategory(
+    String category,
+    String amount,
+    int percent,
+    int count,
+  ) {
+    return '$category is your biggest spending category this month at $amount — about $percent% of everything you spent, across $count transactions.';
+  }
+
+  @override
+  String get mockWhereItWentThisMonth => 'Where it went this month';
+
+  @override
+  String get mockNothingToLookThrough =>
+      'There is nothing recorded this month for me to look through yet.';
+
+  @override
+  String mockThreeLargest(String list) {
+    return 'Your three largest categories this month are $list.';
+  }
+
+  @override
+  String mockEasiestChange(String category, int percent) {
+    return 'The easiest change is usually the biggest one: $category is $percent% of your spending.';
+  }
+
+  @override
+  String mockUnbudgetedAdvice(String amount) {
+    return '$amount went on categories with no budget set. Setting a limit for those makes overspending visible before it happens.';
+  }
+
+  @override
+  String get mockLargestCategories => 'Largest categories';
+
+  @override
+  String mockIncomeThisMonth(String income, String expenses, String net) {
+    return 'You have recorded $income of income this month, against $expenses of spending. That leaves $net — income less spending, not a bank balance.';
+  }
+
+  @override
+  String get mockThisMonth => 'This month';
+
+  @override
+  String get mockIncomeLessSpending => 'Income less spending';
+
+  @override
+  String mockIncomeNoLastYear(String amount) {
+    return 'You have recorded $amount of income so far this year. There is nothing recorded for last year to compare it with.';
+  }
+
+  @override
+  String get mockIncomeThisYear => 'Income this year';
+
+  @override
+  String mockYearSoFar(int year) {
+    return '$year, so far';
+  }
+
+  @override
+  String mockIncomeComparison(
+    int year,
+    String amount,
+    int previousYear,
+    String previousAmount,
+    int percent,
+    String direction,
+  ) {
+    return 'So far in $year you have recorded $amount of income. In $previousYear it was $previousAmount — about $percent% $direction. The year is not over, so this is a part-year comparison.';
+  }
+
+  @override
+  String get mockMore => 'more';
+
+  @override
+  String get mockLess => 'less';
+
+  @override
+  String get mockIncomeByYear => 'Income by year';
+
+  @override
+  String get mockNoOverallBudget =>
+      'You have not set an overall budget for this month, so there is no limit for me to measure against. You can set one on the Budgets screen.';
+
+  @override
+  String get mockOverBudgetVerdict =>
+      'You are over your budget for this month.';
+
+  @override
+  String get mockWithinBudgetVerdict => 'Yes — you are within your budget.';
+
+  @override
+  String mockBudgetUsedOver(
+    String verdict,
+    int percent,
+    String spent,
+    String limit,
+    String amount,
+  ) {
+    return '$verdict You have used $percent% of it: $spent of $limit, with $amount over.';
+  }
+
+  @override
+  String mockBudgetUsedLeft(
+    String verdict,
+    int percent,
+    String spent,
+    String limit,
+    String amount,
+  ) {
+    return '$verdict You have used $percent% of it: $spent of $limit, with $amount remaining.';
+  }
+
+  @override
+  String get mockOverTheLimit => 'Over the limit';
+
+  @override
+  String get mockBudgetRow => 'Budget';
+
+  @override
+  String get mockNoCategoryBudgets =>
+      'You have no category budgets set for this month, so there is nothing close to a limit. Setting one for your biggest category is usually the place to start.';
+
+  @override
+  String mockNoBudgetNeedsAttention(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other:
+          'None of your $count category budgets need attention right now — they are all comfortably within their limits.',
+      one: 'Your one category budget does not need attention right now — it is comfortably within its limit.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get mockCategoryBudgets => 'Category budgets';
+
+  @override
+  String mockPercentUsed(int percent) {
+    return '$percent% used';
+  }
+
+  @override
+  String mockBudgetsNeedAttentionOver(
+    int count,
+    String name,
+    int percent,
+    String amount,
+  ) {
+    return '$count of your budgets need attention. $name is the most pressing at $percent% — $amount over its limit.';
+  }
+
+  @override
+  String mockBudgetsNeedAttentionLeft(
+    int count,
+    String name,
+    int percent,
+    String amount,
+  ) {
+    return '$count of your budgets need attention. $name is the most pressing at $percent% — only $amount left.';
+  }
+
+  @override
+  String get mockNeedsAttention => 'Needs attention';
+
+  @override
+  String get mockNoGoals =>
+      'You have not set any savings goals yet. Creating one — even a small one — is what turns money left over into money set aside.';
+
+  @override
+  String get mockAllGoalsComplete =>
+      'All of your goals are complete. Nothing is in progress right now.';
+
+  @override
+  String mockSavingsTotal(
+    int count,
+    String saved,
+    String target,
+    String name,
+    int percent,
+    String remaining,
+  ) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other:
+          'You have $saved set aside across $count active goals, out of $target. $name is furthest along at $percent%, with $remaining to go.',
+      one:
+          'You have $saved set aside across 1 active goal, out of $target. $name is furthest along at $percent%, with $remaining to go.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get mockAcrossActiveGoals => 'Across active goals';
+
+  @override
+  String get mockNoGoalInProgress =>
+      'There is no goal in progress at the moment. Setting one gives the money somewhere to go.';
+
+  @override
+  String mockGoalNeedsMore(String name, String amount, String target) {
+    return '$name needs $amount more to reach $target.';
+  }
+
+  @override
+  String get mockNoDateGuess =>
+      'I will not guess a date for you — that depends on what you put in. What I can see is where the money is going now:';
+
+  @override
+  String mockUnbudgetedBullet(String amount) {
+    return '• $amount went on categories with no budget this month. A limit there is the most direct way to free something up.';
+  }
+
+  @override
+  String mockTopCategoryBullet(String category, String amount) {
+    return '• $category is your largest category at $amount. Even a tenth of that each month adds up against this goal.';
+  }
+
+  @override
+  String get mockStillToGo => 'Still to go';
+
+  @override
+  String get mockSummaryOpening => 'Here is this month so far.';
+
+  @override
+  String mockSummaryFlow(String income, String expenses, String net) {
+    return '• In: $income, out: $expenses, leaving $net.';
+  }
+
+  @override
+  String mockSummaryTop(String category, String amount, int percent) {
+    return '• Biggest category: $category at $amount ($percent%).';
+  }
+
+  @override
+  String mockSummaryBudgetOver(int percent, String amount) {
+    return '• Budget: $percent% used, $amount over.';
+  }
+
+  @override
+  String mockSummaryBudgetLeft(int percent, String amount) {
+    return '• Budget: $percent% used, $amount left.';
+  }
+
+  @override
+  String mockSummarySavings(int count, String amount) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '• Savings: $amount set aside across $count goals.',
+      one: '• Savings: $amount set aside across 1 goal.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get mockBudgetUsedRow => 'Budget used';
+
+  @override
+  String mockNoLastMonth(String amount) {
+    return 'There is nothing recorded for last month, so I have nothing to compare this month with. So far this month you have spent $amount.';
+  }
+
+  @override
+  String mockMonthComparison(
+    String amount,
+    String previous,
+    String difference,
+    String direction,
+    int percent,
+  ) {
+    return 'You have spent $amount this month against $previous last month — $difference $direction, about $percent%. Bear in mind this month is not finished yet.';
+  }
+
+  @override
+  String get mockSpendingMonthOnMonth => 'Spending, month on month';
+
+  @override
+  String get mockLastMonth => 'Last month';
+
+  @override
+  String get mockHelp =>
+      'I can answer questions about the money you have recorded in LifePilot — what you spent, what came in, how your budgets are doing and how your savings goals are coming along.\n\nI do not give investment or tax advice, and I only see what is in this app.';
+
+  @override
+  String get mockWhatCanYouHelpWith => 'What can you help me with?';
+
+  @override
+  String get mockSpentLastMonth => 'How much did I spend last month?';
+
+  @override
+  String get apiUnreachable =>
+      'We could not reach LifePilot. Check your connection and try again.';
+
+  @override
+  String get apiNotFound => 'That record no longer exists.';
+
+  @override
+  String get apiBroken =>
+      'Something went wrong on the server. Please try again.';
+
+  @override
+  String get apiUnknown => 'Something went wrong. Please try again.';
+
+  @override
+  String get budgetLoadFailedTitle => 'We could not load your budgets';
+
+  @override
+  String get budgetOpenFailedTitle => 'We could not open that budget';
+
+  @override
+  String get budgetSaveFailedTitle => 'We could not save that';
+
+  @override
+  String get dashLoadFailedTitle => 'We could not load your overview';
+
+  @override
+  String get reportBuildFailedTitle => 'We could not build that report';
+
+  @override
+  String get compareYearsFailedTitle => 'We could not load your years';
+
+  @override
+  String get compareFailedTitle => 'We could not compare those years';
+
+  @override
+  String get goalsLoadFailedTitle => 'We could not load your goals';
+
+  @override
+  String get goalOpenFailedTitle => 'We could not open that goal';
+
+  @override
+  String get goalHistoryFailedTitle => 'We could not load this history';
+
+  @override
+  String get goalSaveFailedTitle => 'We could not save that';
+
+  @override
+  String get goalRecordFailedTitle => 'We could not record that';
+
+  @override
+  String get txnOpenFailedTitle => 'We could not open that transaction';
+
+  @override
+  String get txnLoadFailedTitle => 'We could not load your transactions';
+}

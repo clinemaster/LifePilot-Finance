@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lifepilot_finance/core/l10n/date_labels.dart';
 import 'package:lifepilot_finance/features/onboarding/data/mock_auth_repository.dart';
 import 'package:lifepilot_finance/features/onboarding/presentation/providers/auth_providers.dart';
 import 'package:lifepilot_finance/features/onboarding/presentation/screens/welcome_screen.dart';
@@ -15,8 +16,8 @@ void main() {
 
       expect(find.byType(BrandMark), findsOneWidget);
       expect(find.text('LifePilot'), findsOneWidget);
-      expect(find.text(WelcomeScreen.tagline), findsOneWidget);
-      expect(find.text(WelcomeScreen.intro), findsOneWidget);
+      expect(find.text(WelcomeScreen.tagline(DateLabels.fallback.strings)), findsOneWidget);
+      expect(find.text(WelcomeScreen.intro(DateLabels.fallback.strings)), findsOneWidget);
       expect(find.byType(GoogleSignInButton), findsOneWidget);
       expect(find.text('Continue with Google'), findsOneWidget);
     });

@@ -1,3 +1,5 @@
+import '../../../core/l10n/date_labels.dart';
+
 /// The window the dashboard summarises.
 ///
 /// The two presets cover almost every question a user actually asks ("how am
@@ -22,40 +24,26 @@ class DashboardPeriod {
   final DateTime? end;
 
   /// The label on the selector chip.
-  String get label => switch (kind) {
-    PeriodKind.thisMonth => 'This month',
-    PeriodKind.thisYear => 'This year',
-    PeriodKind.custom => 'Custom',
+  ///
+  /// Takes the labeller rather than holding words: "This month" is a
+  /// sentence, and which language it is in is not a property of a date
+  /// range.
+  String label(DateLabels labels) => switch (kind) {
+    PeriodKind.thisMonth => labels.strings.periodThisMonth,
+    PeriodKind.thisYear => labels.strings.periodThisYear,
+    PeriodKind.custom => labels.strings.periodCustom,
   };
 
-  /// A fuller description for the caption under the summary, so a user can
-  /// tell at a glance which window the figures belong to.
-  String describe() => switch (kind) {
-    PeriodKind.thisMonth => 'This month',
-    PeriodKind.thisYear => 'This year',
+  /// A fuller description for the caption under the summary, so a user
+  /// can tell at a glance which window the figures belong to.
+  String describe(DateLabels labels) => switch (kind) {
+    PeriodKind.thisMonth => labels.strings.periodThisMonth,
+    PeriodKind.thisYear => labels.strings.periodThisYear,
     PeriodKind.custom =>
       start == null || end == null
-          ? 'Custom range'
-          : '${_shortDate(start!)} – ${_shortDate(end!)}',
+          ? labels.strings.periodCustomRange
+          : '${labels.short(start!)} – ${labels.short(end!)}',
   };
-
-  static const List<String> _months = [
-    'Jan',
-    'Feb',
-    'Mar',
-    'Apr',
-    'May',
-    'Jun',
-    'Jul',
-    'Aug',
-    'Sep',
-    'Oct',
-    'Nov',
-    'Dec',
-  ];
-
-  static String _shortDate(DateTime date) =>
-      '${date.day} ${_months[date.month - 1]}';
 
   @override
   bool operator ==(Object other) =>
@@ -68,7 +56,7 @@ class DashboardPeriod {
   int get hashCode => Object.hash(kind, start, end);
 
   @override
-  String toString() => 'DashboardPeriod(${describe()})';
+  String toString() => 'DashboardPeriod(${describe(DateLabels.fallback)})';
 }
 
 enum PeriodKind { thisMonth, thisYear, custom }

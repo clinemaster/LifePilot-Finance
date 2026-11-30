@@ -1,3 +1,4 @@
+import '../../../core/l10n/strings.dart';
 import '../../transactions/domain/transaction_draft.dart';
 import 'voice_language.dart';
 
@@ -41,31 +42,26 @@ enum VoiceField {
   currency,
   description;
 
-  String get label => switch (this) {
-    VoiceField.type => 'Money in or out',
-    VoiceField.amount => 'Amount',
-    VoiceField.category => 'Category',
-    VoiceField.date => 'Date',
-    VoiceField.currency => 'Currency',
-    VoiceField.description => 'Description',
+  String label(AppStrings strings) => switch (this) {
+    VoiceField.type => strings.voiceFieldType,
+    VoiceField.amount => strings.txnAmount,
+    VoiceField.category => strings.txnCategory,
+    VoiceField.date => strings.txnDate,
+    VoiceField.currency => strings.currencyLabel,
+    VoiceField.description => strings.txnDescription,
   };
 
   /// What the user is asked, in their terms.
   ///
   /// Never "low confidence" or "parse failure": the user did nothing
   /// wrong, and the app is the one that did not understand.
-  String get question => switch (this) {
-    VoiceField.type =>
-      "We couldn't tell whether that was money in or money out. Please "
-          'choose.',
-    VoiceField.amount =>
-      "We couldn't confidently identify the amount. Please enter it.",
-    VoiceField.category =>
-      "We couldn't work out a category for this. Please choose one.",
-    VoiceField.date =>
-      "We couldn't tell which day you meant. Please check the date.",
-    VoiceField.currency => 'Please check which currency you meant.',
-    VoiceField.description => 'Add a note if this needs one.',
+  String question(AppStrings strings) => switch (this) {
+    VoiceField.type => strings.voiceQuestionType,
+    VoiceField.amount => strings.voiceQuestionAmount,
+    VoiceField.category => strings.voiceQuestionCategory,
+    VoiceField.date => strings.voiceQuestionDate,
+    VoiceField.currency => strings.voiceQuestionCurrency,
+    VoiceField.description => strings.voiceQuestionDescription,
   };
 }
 
@@ -115,7 +111,8 @@ class VoiceExtraction {
   final bool textLeftServer;
 
   /// What to ask about [field], preferring the server's wording.
-  String questionFor(VoiceField field) => questions[field] ?? field.question;
+  String questionFor(VoiceField field, AppStrings strings) =>
+      questions[field] ?? field.question(strings);
 
   bool isUncertainAbout(VoiceField field) => uncertain.contains(field);
 

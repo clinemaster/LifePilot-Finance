@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../core/l10n/strings.dart';
 import '../../../../core/design_system/design_system.dart';
 import '../../../../core/router/routes.dart';
 import '../../domain/profile_validator.dart';
@@ -67,14 +68,14 @@ class _ProfileSetupScreenState extends ConsumerState<ProfileSetupScreen> {
   /// signed in from. Confirming first keeps a stray back-tap from throwing
   /// away a sign-in.
   Future<void> _onBack() async {
+    final strings = context.strings;
+
     final confirmed = await AppDialog.confirm(
       context,
-      title: 'Leave setup?',
-      message:
-          'You will be signed out and returned to the welcome screen. '
-          'Nothing you have entered is saved yet.',
-      confirmLabel: 'Leave',
-      cancelLabel: 'Keep setting up',
+      title: strings.onbLeaveSetupTitle,
+      message: strings.onbLeaveSetupBody,
+      confirmLabel: strings.onbLeave,
+      cancelLabel: strings.onbKeepSettingUp,
       icon: AppIcons.back,
     );
 
@@ -95,30 +96,30 @@ class _ProfileSetupScreenState extends ConsumerState<ProfileSetupScreen> {
     if (draft == null) return const SizedBox.shrink();
 
     final controller = ref.read(onboardingControllerProvider.notifier);
+    final strings = context.strings;
     final nameError = _showErrors
-        ? ProfileValidator.name(_nameController.text)
+        ? ProfileValidator.name(strings, _nameController.text)
         : null;
     final phoneError = _showErrors
-        ? ProfileValidator.phone(_phoneController.text)
+        ? ProfileValidator.phone(strings, _phoneController.text)
         : null;
 
     return OnboardingScaffold(
       step: 1,
       totalSteps: 3,
-      title: 'About you',
-      subtitle: 'We have filled in what Google told us. Change anything that '
-          'is not right.',
+      title: strings.onbAboutYou,
+      subtitle: strings.onbAboutYouSubtitle,
       onBack: _onBack,
-      backTooltip: 'Leave setup',
+      backTooltip: strings.onbLeaveSetupTooltip,
       footer: AppButton.primary(
-        label: 'Continue',
+        label: strings.actionContinue,
         onPressed: _onContinue,
       ),
       children: [
         AppTextField(
-          label: 'Your name',
+          label: strings.onbYourName,
           controller: _nameController,
-          hint: 'How should we greet you?',
+          hint: strings.onbYourNameHint,
           prefixIcon: AppIcons.profile,
           isRequired: true,
           error: nameError,
@@ -134,12 +135,12 @@ class _ProfileSetupScreenState extends ConsumerState<ProfileSetupScreen> {
         const SizedBox(height: AppSpacing.xl),
 
         AppTextField(
-          label: 'Phone number',
+          label: strings.onbPhoneNumber,
           controller: _phoneController,
           hint: '${draft.country.dialCode} 712 345 678',
           // Kept short: the field's helper renders on a single line and
           // ellipsises, so a longer sentence loses its own ending.
-          helper: 'Optional. For mobile money later.',
+          helper: strings.onbPhoneHelper,
           prefixIcon: Icons.phone_rounded,
           keyboardType: TextInputType.phone,
           error: phoneError,
@@ -173,13 +174,13 @@ class _ReadOnlyEmail extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          'Email',
+          context.strings.onbEmail,
           style: AppTypography.label.copyWith(color: finance.textPrimary),
         ),
         const SizedBox(height: AppSpacing.sm),
         Semantics(
           readOnly: true,
-          label: 'Email, $email, from your Google account and not editable',
+          label: context.strings.onbEmailSemantics(email),
           excludeSemantics: true,
           child: Container(
             width: double.infinity,
@@ -218,7 +219,7 @@ class _ReadOnlyEmail extends StatelessWidget {
         ),
         const SizedBox(height: AppSpacing.xs),
         Text(
-          'From your Google account',
+          context.strings.onbFromGoogle,
           style: AppTypography.caption.copyWith(color: finance.textTertiary),
         ),
       ],

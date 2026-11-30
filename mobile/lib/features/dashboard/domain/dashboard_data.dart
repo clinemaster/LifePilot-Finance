@@ -1,3 +1,4 @@
+import '../../../core/l10n/strings.dart';
 import '../../../core/money/money.dart';
 
 /// Everything one dashboard render needs, for one period.
@@ -123,10 +124,11 @@ enum BudgetStatus {
   closeToLimit,
   overBudget;
 
-  String get label => switch (this) {
-    BudgetStatus.comfortable => 'On track',
-    BudgetStatus.closeToLimit => 'Close to limit',
-    BudgetStatus.overBudget => 'Over budget',
+  /// The chip's wording, in the reader's own language.
+  String label(AppStrings strings) => switch (this) {
+    BudgetStatus.comfortable => strings.budgetStatusOnTrack,
+    BudgetStatus.closeToLimit => strings.budgetStatusCloseToLimit,
+    BudgetStatus.overBudget => strings.budgetStatusOverBudget,
   };
 }
 

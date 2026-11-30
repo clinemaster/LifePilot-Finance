@@ -1,6 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../core/api/failure_message.dart';
+import '../../../../core/l10n/strings.dart';
 import '../../../../core/design_system/design_system.dart';
 import '../../domain/dashboard_data.dart';
 import '../../domain/dashboard_period.dart';
@@ -58,7 +60,8 @@ class DashboardScreen extends ConsumerWidget {
                   const DashboardEmpty(),
                 AsyncData(:final value) => _Loaded(data: value, period: period),
                 AsyncError(:final error) => ErrorState(
-                  message: 'We could not load your overview. $error',
+                  title: context.strings.dashLoadFailedTitle,
+                  message: apiMessage(context.strings, error),
                   onRetry: () => ref.invalidate(dashboardProvider),
                 ),
                 _ => const _LoadingSkeleton(),

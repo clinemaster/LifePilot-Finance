@@ -2,9 +2,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../core/api/failure_message.dart';
+import '../../../../core/l10n/strings.dart';
+import '../../../../core/l10n/date_labels.dart';
 import '../../../../core/design_system/design_system.dart';
 import '../../../../core/router/routes.dart';
-import '../../../reports/domain/report_period.dart';
 import '../../../transactions/domain/transaction.dart';
 import '../../../transactions/domain/transaction_category.dart';
 import '../../domain/budget.dart';
@@ -41,7 +43,6 @@ class _BudgetFormScreenState extends ConsumerState<BudgetFormScreen> {
 
   late BudgetKind _kind;
   String? _categoryId;
-  String? _categoryLabel;
 
   int? _minorUnits;
   bool _showErrors = false;
@@ -56,7 +57,6 @@ class _BudgetFormScreenState extends ConsumerState<BudgetFormScreen> {
 
     _kind = existing?.kind ?? widget.initialKind ?? BudgetKind.category;
     _categoryId = existing?.categoryId;
-    _categoryLabel = existing?.categoryLabel;
     _minorUnits = existing?.amount.minorUnits;
     _amountController = TextEditingController(
       text: existing == null ? '' : '${existing.amount.minorUnits}',
@@ -81,7 +81,6 @@ class _BudgetFormScreenState extends ConsumerState<BudgetFormScreen> {
       _kind = kind;
       if (kind == BudgetKind.overall) {
         _categoryId = null;
-        _categoryLabel = null;
       }
     });
   }
@@ -92,10 +91,12 @@ class _BudgetFormScreenState extends ConsumerState<BudgetFormScreen> {
     // loaded asynchronously, and a user who presses Create inside that
     // window would otherwise save a second budget for the same category
     // against an empty list.
+    final strings = context.strings;
     final existingBudgets = await ref.read(budgetsForMonthProvider.future);
     if (!mounted) return;
 
     final canSave = BudgetValidator.canSave(
+      strings: strings,
       kind: _kind,
       minorUnits: _minorUnits,
       categoryId: _categoryId,
@@ -122,7 +123,10 @@ class _BudgetFormScreenState extends ConsumerState<BudgetFormScreen> {
       year: existing?.year ?? month.year,
       month: existing?.month ?? month.month,
       categoryId: _categoryId,
-      categoryLabel: _categoryLabel,
+      // The id, not a label. A budget written here belongs to no
+      // particular language: the screens that show it look the wording
+      // up per locale.
+      categoryLabel: _categoryId,
       description: _descriptionController.text.trim(),
     );
 
@@ -135,14 +139,14 @@ class _BudgetFormScreenState extends ConsumerState<BudgetFormScreen> {
     } catch (error) {
       if (!mounted) return;
       setState(() => _isSaving = false);
-      AppSnackbar.error(context, 'Could not save that. $error');
+      AppSnackbar.error(context, apiMessage(strings, error));
       return;
     }
 
     if (!mounted) return;
     AppSnackbar.success(
       context,
-      _isEditing ? 'Budget updated' : 'Budget created',
+      _isEditing ? strings.budgetUpdated : strings.budgetCreated,
     );
     _leave(context);
   }
@@ -165,21 +169,23 @@ class _BudgetFormScreenState extends ConsumerState<BudgetFormScreen> {
   @override
   Widget build(BuildContext context) {
     final finance = context.finance;
+    final strings = context.strings;
     final month = ref.watch(budgetMonthProvider);
     final existingBudgets =
         ref.watch(budgetsForMonthProvider).value ?? const <Budget>[];
 
     final amountError = _showErrors
-        ? BudgetValidator.amount(_minorUnits)
+        ? BudgetValidator.amount(strings, _minorUnits)
         : null;
     final categoryError = _showErrors
-        ? BudgetValidator.category(_kind, _categoryId)
+        ? BudgetValidator.category(strings, _kind, _categoryId)
         : null;
     final descriptionError = _showErrors
-        ? BudgetValidator.description(_descriptionController.text)
+        ? BudgetValidator.description(strings, _descriptionController.text)
         : null;
     final duplicateError = _showErrors
         ? BudgetValidator.duplicate(
+            strings: strings,
             kind: _kind,
             categoryId: _categoryId,
             existing: existingBudgets,
@@ -187,14 +193,16 @@ class _BudgetFormScreenState extends ConsumerState<BudgetFormScreen> {
           )
         : null;
 
+    final labels = DateLabels.of(context);
     final period = _isEditing
-        ? '${ReportPeriod.monthName(widget.existing!.month)} '
-              '${widget.existing!.year}'
-        : '${ReportPeriod.monthName(month.month)} ${month.year}';
+        ? labels.monthAndYear(
+            DateTime(widget.existing!.year, widget.existing!.month),
+          )
+        : labels.monthAndYear(DateTime(month.year, month.month));
 
     return Scaffold(
       appBar: AppTopBar(
-        title: _isEditing ? 'Edit budget' : 'New budget',
+        title: _isEditing ? strings.budgetEditTitle : strings.budgetNewTitle,
         showBack: true,
         onBack: () => _leave(context),
       ),
@@ -214,13 +222,13 @@ class _BudgetFormScreenState extends ConsumerState<BudgetFormScreen> {
                   const SizedBox(height: AppSpacing.xl),
 
                   AmountField(
-                    label: 'Budget amount',
+                    label: strings.budgetAmount,
                     controller: _amountController,
                     autofocus: !_isEditing,
                     error: amountError,
                     helper: _kind == BudgetKind.overall
-                        ? 'The most you plan to spend all month'
-                        : 'The most you plan to spend in this category',
+                        ? strings.budgetAmountHelperOverall
+                        : strings.budgetAmountHelperCategory,
                     onChangedMinorUnits: (value) {
                       _minorUnits = value;
                       if (_showErrors) setState(() {});
@@ -232,10 +240,8 @@ class _BudgetFormScreenState extends ConsumerState<BudgetFormScreen> {
                     _CategoryPicker(
                       selectedId: _categoryId,
                       error: categoryError,
-                      onSelected: (category) => setState(() {
-                        _categoryId = category.id;
-                        _categoryLabel = category.label;
-                      }),
+                      onSelected: (category) =>
+                          setState(() => _categoryId = category.id),
                     ),
                     const SizedBox(height: AppSpacing.xl),
                   ],
@@ -247,10 +253,10 @@ class _BudgetFormScreenState extends ConsumerState<BudgetFormScreen> {
                   const SizedBox(height: AppSpacing.xl),
 
                   AppTextField(
-                    label: 'Note',
+                    label: strings.budgetNote,
                     controller: _descriptionController,
-                    hint: 'Rent and service charge',
-                    helper: 'Optional.',
+                    hint: strings.budgetNoteHint,
+                    helper: strings.budgetNoteHelper,
                     error: descriptionError,
                     textInputAction: TextInputAction.done,
                     onChanged: (_) {
@@ -311,7 +317,9 @@ class _BudgetFormScreenState extends ConsumerState<BudgetFormScreen> {
                 AppSpacing.lg,
               ),
               child: AppButton.primary(
-                label: _isEditing ? 'Save changes' : 'Create budget',
+                label: _isEditing
+                    ? strings.actionSaveChanges
+                    : strings.budgetCreate,
                 isLoading: _isSaving,
                 onPressed: _isSaving ? null : _save,
               ),
@@ -338,7 +346,7 @@ class _KindSelector extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          'What does this cover?',
+          context.strings.budgetCoversQuestion,
           style: AppTypography.label.copyWith(color: finance.textPrimary),
         ),
         const SizedBox(height: AppSpacing.md),
@@ -381,7 +389,9 @@ class _KindHalf extends StatelessWidget {
     return Semantics(
       button: true,
       selected: isSelected,
-      label: kind == BudgetKind.overall ? 'Whole month' : 'One category',
+      label: kind == BudgetKind.overall
+          ? context.strings.budgetWholeMonth
+          : context.strings.budgetOneCategory,
       excludeSemantics: true,
       child: Material(
         color: isSelected ? finance.infoSurface : finance.surfaceMuted,
@@ -420,7 +430,9 @@ class _KindHalf extends StatelessWidget {
                   Text(
                     // Plainer than the enum's own label: "Overall monthly
                     // budget" is accurate and reads like a form field.
-                    kind == BudgetKind.overall ? 'Whole month' : 'One category',
+                    kind == BudgetKind.overall
+                        ? context.strings.budgetWholeMonth
+                        : context.strings.budgetOneCategory,
                     textAlign: TextAlign.center,
                     style: AppTypography.labelSmall.copyWith(
                       color: isSelected ? primary : finance.textSecondary,
@@ -459,7 +471,7 @@ class _CategoryPicker extends StatelessWidget {
         Row(
           children: [
             Text(
-              'Category',
+              context.strings.txnCategory,
               style: AppTypography.label.copyWith(color: finance.textPrimary),
             ),
             Text(
@@ -514,7 +526,7 @@ class _CategoryChip extends StatelessWidget {
     return Semantics(
       button: true,
       selected: isSelected,
-      label: category.label,
+      label: category.label(context.strings),
       excludeSemantics: true,
       child: Material(
         color: isSelected ? context.colors.primary : finance.surfaceMuted,
@@ -542,7 +554,7 @@ class _CategoryChip extends StatelessWidget {
                   ),
                   const SizedBox(width: AppSpacing.xs),
                   Text(
-                    category.label,
+                    category.label(context.strings),
                     style: AppTypography.labelSmall.copyWith(color: foreground),
                   ),
                 ],
@@ -568,7 +580,7 @@ class _PeriodRow extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          'Period',
+          context.strings.budgetPeriod,
           style: AppTypography.label.copyWith(color: finance.textPrimary),
         ),
         const SizedBox(height: AppSpacing.sm),
@@ -598,7 +610,7 @@ class _PeriodRow extends StatelessWidget {
                 ),
               ),
               Text(
-                'Monthly',
+                context.strings.budgetMonthly,
                 style: AppTypography.caption.copyWith(
                   color: finance.textTertiary,
                 ),

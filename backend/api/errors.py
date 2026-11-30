@@ -21,6 +21,7 @@ from lifepilot.budgets import InvalidBudget
 from lifepilot.periods import InvalidPeriod
 from lifepilot.savings import InvalidGoal
 from lifepilot.assistant import InvalidQuestion
+from lifepilot.notifications import InvalidPreference
 from lifepilot.voice import InvalidTranscription
 from lifepilot.services import InvalidTransaction
 
@@ -35,6 +36,7 @@ FIELD_ERRORS = (
     InvalidGoal,
     InvalidTranscription,
     InvalidQuestion,
+    InvalidPreference,
     InvalidPeriod,
 )
 

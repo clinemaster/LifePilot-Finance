@@ -2,9 +2,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../core/l10n/strings.dart';
 import '../../../../core/design_system/design_system.dart';
 import '../../../../core/router/routes.dart';
-import '../../domain/app_language.dart';
+import '../../../../core/l10n/app_language.dart';
 import '../../domain/country.dart';
 import '../providers/onboarding_providers.dart';
 import '../widgets/onboarding_scaffold.dart';
@@ -19,6 +20,7 @@ class PreferencesSetupScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final strings = context.strings;
     final draft = ref.watch(onboardingControllerProvider).draft;
     if (draft == null) return const SizedBox.shrink();
 
@@ -28,17 +30,16 @@ class PreferencesSetupScreen extends ConsumerWidget {
     return OnboardingScaffold(
       step: 2,
       totalSteps: 3,
-      title: 'Your preferences',
-      subtitle: 'These shape how amounts and dates appear. You can change '
-          'them later in Settings.',
+      title: strings.onbPreferencesTitle,
+      subtitle: strings.onbPreferencesSubtitle,
       onBack: () => context.go(Routes.onboardingProfile),
       footer: AppButton.primary(
-        label: 'Continue',
+        label: strings.actionContinue,
         onPressed: () => context.go(Routes.onboardingComplete),
       ),
       children: [
         AppDropdown<Country>(
-          label: 'Country',
+          label: strings.prefCountry,
           items: Country.supported,
           value: draft.country,
           itemLabel: (country) => country.name,
@@ -48,8 +49,7 @@ class PreferencesSetupScreen extends ConsumerWidget {
         ),
         const SizedBox(height: AppSpacing.xs),
         Text(
-          'Sets your currency to match. Change it below if you budget in '
-          'something else.',
+          strings.onbCountryNote,
           style: AppTypography.caption.copyWith(color: finance.textTertiary),
         ),
         const SizedBox(height: AppSpacing.xl),
@@ -63,7 +63,7 @@ class PreferencesSetupScreen extends ConsumerWidget {
         const SizedBox(height: AppSpacing.xl),
 
         AppDropdown<AppLanguage>(
-          label: 'Language',
+          label: strings.prefLanguage,
           items: AppLanguage.values,
           value: draft.language,
           itemLabel: (language) => language.label,
@@ -73,8 +73,7 @@ class PreferencesSetupScreen extends ConsumerWidget {
         ),
         const SizedBox(height: AppSpacing.xs),
         Text(
-          'Saved as a preference. The interface is English only for now — '
-          'Kiswahili arrives with translation in a later release.',
+          strings.onbLanguageNote,
           style: AppTypography.caption.copyWith(color: finance.textTertiary),
         ),
       ],

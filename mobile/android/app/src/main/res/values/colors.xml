@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The two surfaces the app paints on, so the window behind it and the
+     splash in front of it are the same colour as the first screen.
+     Mirrors AppColors.background and AppColors.darkBackground. -->
+<resources>
+    <color name="lifepilot_background">#FFF8FAFC</color>
+</resources>

@@ -1,6 +1,8 @@
 import '../../../core/api/api_client.dart';
 import '../../../core/money/money.dart';
-import '../../transactions/domain/date_labels.dart';
+import '../../../core/l10n/strings.dart';
+import '../../../core/l10n/category_labels.dart';
+import '../../../core/l10n/date_labels.dart';
 import '../domain/report_data.dart';
 import '../domain/report_period.dart';
 import '../domain/report_repository.dart';
@@ -29,10 +31,22 @@ import '../domain/report_repository.dart';
 /// decided; `today` goes with the request because the device is where the
 /// user actually is.
 class ApiReportRepository implements ReportRepository {
-  ApiReportRepository({required this.client, required this.now});
+  ApiReportRepository({
+    required this.client,
+    required this.now,
+    DateLabels? labels,
+  }) : labels = labels ?? DateLabels.fallback;
 
   final ApiClient client;
   final DateTime Function() now;
+
+  /// How dates become words. Optional so a unit test can build the
+  /// repository without wiring up localisation; every provider in the
+  /// app passes the user's own language.
+  final DateLabels labels;
+
+  /// The words the metric labels are written in.
+  AppStrings get strings => labels.strings;
 
   @override
   Future<ReportData> report(ReportPeriod period) async {
@@ -151,7 +165,7 @@ class ApiReportRepository implements ReportRepository {
               ReportPeriodKind.year => ReportPeriod.shortMonthName(month ?? 1),
               ReportPeriodKind.week => ReportPeriod.weekdayName(from),
               _ when from == to =>
-                spansMonths ? DateLabels.short(from) : '${from.day}',
+                spansMonths ? labels.short(from) : '${from.day}',
               _ =>
                 '${from.day}–${to.day}'
                     '${spansMonths ? ' ${ReportPeriod.shortMonthName(to.month)}' : ''}',
@@ -179,9 +193,9 @@ class ApiReportRepository implements ReportRepository {
 
     final out = <ReportMetric>[
       ReportMetric(
-        label: 'Transactions',
+        label: strings.metricTransactions,
         value: '${_int(metrics['transaction_count'])}',
-        caption: 'in this period',
+        caption: strings.metricInThisPeriod,
       ),
     ];
 
@@ -189,33 +203,33 @@ class ApiReportRepository implements ReportRepository {
       out
         ..add(
           ReportMetric(
-            label: 'Average month',
+            label: strings.metricAverageMonth,
             value: Money(
               _int(metrics['monthly_average_expense_minor']),
               currency: currency,
             ).format(),
-            caption: 'spending',
+            caption: strings.metricSpending,
           ),
         )
         ..add(
           ReportMetric(
-            label: 'Average month',
+            label: strings.metricAverageMonth,
             value: Money(
               _int(metrics['monthly_average_income_minor']),
               currency: currency,
             ).format(),
-            caption: 'income',
+            caption: strings.metricIncome,
           ),
         );
     } else {
       out.add(
         ReportMetric(
-          label: 'Average day',
+          label: strings.metricAverageDay,
           value: Money(
             _int(metrics['daily_average_expense_minor']),
             currency: currency,
           ).format(),
-          caption: 'spending',
+          caption: strings.metricSpending,
         ),
       );
     }
@@ -223,9 +237,13 @@ class ApiReportRepository implements ReportRepository {
     if (categories.isNotEmpty) {
       out.add(
         ReportMetric(
-          label: 'Biggest category',
-          value: categories.first.label,
-          caption: '${categories.first.percent}% of spending',
+          label: strings.metricBiggestCategory,
+          value: CategoryLabels.of(
+            strings,
+            categories.first.categoryId,
+            fallback: categories.first.label,
+          ),
+          caption: strings.metricShareOfSpending(categories.first.percent),
         ),
       );
     }

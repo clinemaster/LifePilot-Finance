@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../core/l10n/strings.dart';
 import '../../../../core/design_system/design_system.dart';
 import '../../domain/transaction_view.dart';
 
@@ -26,6 +27,7 @@ class TransactionsSummaryStrip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final finance = context.finance;
+    final strings = context.strings;
 
     return AppCard(
       padding: const EdgeInsets.symmetric(
@@ -40,21 +42,21 @@ class TransactionsSummaryStrip extends StatelessWidget {
             children: [
               Expanded(
                 child: _Figure(
-                  label: 'In',
+                  label: strings.txnStripIn,
                   amount: totals.income,
                   color: finance.incomeText,
                 ),
               ),
               Expanded(
                 child: _Figure(
-                  label: 'Out',
+                  label: strings.txnStripOut,
                   amount: totals.expenses,
                   color: finance.expenseText,
                 ),
               ),
               Expanded(
                 child: _Figure(
-                  label: 'Net',
+                  label: strings.txnStripNet,
                   amount: totals.net,
                   color: finance.textPrimary,
                 ),
@@ -64,9 +66,8 @@ class TransactionsSummaryStrip extends StatelessWidget {
           const SizedBox(height: AppSpacing.sm),
           Text(
             isFiltered
-                ? '${totals.count} matching · not your whole history'
-                : '${totals.count} '
-                      '${totals.count == 1 ? 'transaction' : 'transactions'}',
+                ? strings.txnStripFiltered(totals.count)
+                : strings.txnStripCount(totals.count),
             style: AppTypography.caption.copyWith(color: finance.textTertiary),
           ),
         ],

@@ -1,3 +1,5 @@
+import '../../../core/l10n/strings.dart';
+
 /// Questions worth asking, grouped the way a user thinks about money.
 ///
 /// ## Why the suggestions are the product
@@ -15,57 +17,50 @@ class SuggestionGroup {
 
   /// The questions this group adds beyond the quick picks, so the
   /// welcome screen never shows the same chip twice.
-  List<String> get remaining => [
+  List<String> remaining(AppStrings strings) => [
     for (final question in questions)
-      if (!opening.contains(question)) question,
+      if (!opening(strings).contains(question)) question,
   ];
 
   /// The full set, in the order the screen shows them.
-  static const List<SuggestionGroup> all = [
+  ///
+  /// Written in the reader's own language, and sent that way: the
+  /// server reads both, so a Kiswahili chip asks a Kiswahili question
+  /// and gets a Kiswahili answer. A chip someone cannot read is not a
+  /// suggestion, it is decoration.
+  static List<SuggestionGroup> all(AppStrings strings) => [
     SuggestionGroup(
-      title: 'Spending',
+      title: strings.asstGroupSpending,
       questions: [
-        'How much did I spend this month?',
-        'What is my biggest spending category?',
-        'Where can I reduce my expenses?',
+        strings.askSpendThisMonth,
+        strings.askBiggestCategory,
+        strings.askReduceExpenses,
       ],
     ),
     SuggestionGroup(
-      title: 'Income',
-      questions: [
-        'How much did I earn this month?',
-        'Compare my income this year with last year.',
-      ],
+      title: strings.asstGroupIncome,
+      questions: [strings.askEarnThisMonth, strings.askCompareIncome],
     ),
     SuggestionGroup(
-      title: 'Budgets',
-      questions: [
-        'Am I within my budget?',
-        'Which budget is close to its limit?',
-      ],
+      title: strings.asstGroupBudgets,
+      questions: [strings.askWithinBudget, strings.askBudgetNearLimit],
     ),
     SuggestionGroup(
-      title: 'Savings',
-      questions: [
-        'How much have I saved this year?',
-        'How can I reach my savings goal faster?',
-      ],
+      title: strings.asstGroupSavings,
+      questions: [strings.askSavedThisYear, strings.askReachGoalFaster],
     ),
     SuggestionGroup(
-      title: 'Overview',
-      questions: [
-        'Give me a summary of my finances this month.',
-        'What changed compared with last month?',
-      ],
+      title: strings.asstGroupOverview,
+      questions: [strings.askSummary, strings.askWhatChanged],
     ),
   ];
 
   /// The handful shown on the welcome screen, one from each area so the
   /// range is visible without a wall of chips.
-  static const List<String> opening = [
-    'How much did I spend this month?',
-    'Am I within my budget?',
-    'How much have I saved this year?',
-    'Give me a summary of my finances this month.',
+  static List<String> opening(AppStrings strings) => [
+    strings.askSpendThisMonth,
+    strings.askWithinBudget,
+    strings.askSavedThisYear,
+    strings.askSummary,
   ];
 }

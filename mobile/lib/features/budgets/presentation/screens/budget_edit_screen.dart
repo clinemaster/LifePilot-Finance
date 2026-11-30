@@ -2,6 +2,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../core/api/failure_message.dart';
+import '../../../../core/l10n/strings.dart';
 import '../../../../core/design_system/design_system.dart';
 import '../providers/budget_providers.dart';
 import 'budget_form_screen.dart';
@@ -27,7 +29,7 @@ class BudgetEditScreen extends ConsumerWidget {
       ),
       AsyncData() => Scaffold(
         appBar: AppTopBar(
-          title: 'Edit budget',
+          title: context.strings.budgetEditTitle,
           showBack: true,
           onBack: () => context.pop(),
         ),
@@ -36,11 +38,9 @@ class BudgetEditScreen extends ConsumerWidget {
           child: Center(
             child: EmptyState(
               icon: AppIcons.error,
-              title: 'That budget is gone',
-              message:
-                  'It may have been deleted. Go back to see your current '
-                  'budgets.',
-              actionLabel: 'Back to budgets',
+              title: context.strings.budgetGoneTitle,
+              message: context.strings.budgetGoneBody,
+              actionLabel: context.strings.budgetGoneAction,
               onAction: () => context.pop(),
             ),
           ),
@@ -48,18 +48,22 @@ class BudgetEditScreen extends ConsumerWidget {
       ),
       AsyncError(:final error) => Scaffold(
         appBar: AppTopBar(
-          title: 'Edit budget',
+          title: context.strings.budgetEditTitle,
           showBack: true,
           onBack: () => context.pop(),
         ),
         body: ErrorState(
-          message: 'We could not open that budget. $error',
+          title: context.strings.budgetOpenFailedTitle,
+          message: apiMessage(context.strings, error),
           onRetry: () => ref.invalidate(budgetByIdProvider(id)),
         ),
       ),
-      _ => const Scaffold(
-        appBar: AppTopBar(title: 'Edit budget', showBack: true),
-        body: LoadingState(message: 'Opening budget'),
+      _ => Scaffold(
+        appBar: AppTopBar(
+          title: context.strings.budgetEditTitle,
+          showBack: true,
+        ),
+        body: LoadingState(message: context.strings.budgetOpening),
       ),
     };
   }

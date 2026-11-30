@@ -1,8 +1,9 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../core/l10n/strings.dart';
 import '../../../../core/design_system/design_system.dart';
-import '../../../transactions/domain/date_labels.dart';
+import '../../../../core/l10n/date_labels.dart';
 import '../../domain/subscription.dart';
 import '../providers/settings_providers.dart';
 import '../widgets/settings_widgets.dart';
@@ -22,12 +23,13 @@ class SubscriptionScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final finance = context.finance;
+    final strings = context.strings;
     final subscription = ref.watch(subscriptionProvider);
     final controller = ref.read(subscriptionProvider.notifier);
 
     return Scaffold(
       appBar: AppTopBar(
-        title: 'Your plan',
+        title: strings.subPlanTitle,
         showBack: true,
         onBack: () => leaveSettings(context),
       ),
@@ -43,35 +45,26 @@ class SubscriptionScreen extends ConsumerWidget {
             PlanCard(subscription: subscription),
             const SizedBox(height: AppSpacing.md),
 
-            const PlaceholderNote(
-              message:
-                  'Prices are not set and no payment can be taken: there is '
-                  'no billing in this build. Switching plans here only '
-                  'changes what this app shows you.',
-            ),
+            PlaceholderNote(message: strings.subNoBillingNote),
             const SizedBox(height: AppSpacing.sectionGap),
 
             if (subscription.isPremium && subscription.renewsOn != null) ...[
               SettingsSection(
-                title: 'Your subscription',
+                title: strings.subYourSubscription,
                 rows: [
                   SettingsRow(
-                    title: 'Would renew',
-                    value: DateLabels.full(subscription.renewsOn!),
+                    title: strings.subWouldRenew,
+                    value: DateLabels.of(context).full(subscription.renewsOn!),
                     icon: AppIcons.calendar,
                   ),
                   SettingsRow(
-                    title: 'Manage subscription',
-                    subtitle:
-                        'Opens the store account that owns the purchase, '
-                        'once there is one.',
+                    title: strings.subManage,
+                    subtitle: strings.subManageSubtitle,
                     icon: AppIcons.settings,
                     onTap: () => _notYet(
                       context,
-                      'Managing a subscription',
-                      'Changing or cancelling a plan happens in the app '
-                          'store that took the payment. There is no '
-                          'purchase to manage yet.',
+                      strings.subManageTitle,
+                      strings.subManageBody,
                     ),
                   ),
                 ],
@@ -80,45 +73,42 @@ class SubscriptionScreen extends ConsumerWidget {
             ],
 
             FeatureComparison(
-              title: 'What Premium adds',
-              features: PlanFeature.upgrades,
+              title: strings.subWhatPremiumAdds,
+              features: PlanFeature.upgrades(strings),
             ),
             const SizedBox(height: AppSpacing.md),
             FeatureComparison(
-              title: 'On every plan',
-              features: PlanFeature.shared,
+              title: strings.subOnEveryPlan,
+              features: PlanFeature.shared(strings),
             ),
             const SizedBox(height: AppSpacing.sectionGap),
 
             if (subscription.isPremium)
               AppButton.outlined(
-                label: 'Switch back to Free',
+                label: strings.subSwitchBackToFree,
                 onPressed: () => _downgrade(context, ref),
               )
             else
               AppButton.primary(
-                label: 'Try Premium (review only)',
+                label: strings.subTryPremium,
                 icon: AppIcons.success,
                 onPressed: () => _upgrade(context, controller),
               ),
             const SizedBox(height: AppSpacing.sm),
 
             AppButton.text(
-              label: 'Restore purchases',
+              label: strings.subRestore,
               isFullWidth: true,
               onPressed: () => _notYet(
                 context,
-                'Restoring purchases',
-                'This asks the app store what you have already bought and '
-                    'puts it back. With no store and no purchases, there '
-                    'is nothing to restore.',
+                strings.subRestoreTitle,
+                strings.subRestoreBody,
               ),
             ),
             const SizedBox(height: AppSpacing.lg),
 
             Text(
-              'The features listed are a proposal, not a commitment. '
-              'Nothing in the app currently checks which plan you are on.',
+              strings.subProposalNote,
               textAlign: TextAlign.center,
               style: AppTypography.caption.copyWith(
                 color: finance.textTertiary,
@@ -134,13 +124,13 @@ class SubscriptionScreen extends ConsumerWidget {
     BuildContext context,
     SubscriptionController controller,
   ) async {
+    final strings = context.strings;
+
     final confirmed = await AppDialog.confirm(
       context,
-      title: 'Switch to Premium?',
-      message:
-          'No payment is taken and no account is charged. This changes a '
-          'setting on this phone so the Premium screens can be reviewed.',
-      confirmLabel: 'Switch',
+      title: strings.subSwitchQuestion,
+      message: strings.subSwitchBody,
+      confirmLabel: strings.subSwitch,
       icon: AppIcons.success,
     );
     if (confirmed != true) return;
@@ -148,22 +138,24 @@ class SubscriptionScreen extends ConsumerWidget {
     controller.upgrade();
 
     if (!context.mounted) return;
-    AppSnackbar.success(context, 'Premium switched on for review');
+    AppSnackbar.success(context, strings.subSwitchedOn);
   }
 
   Future<void> _downgrade(BuildContext context, WidgetRef ref) async {
+    final strings = context.strings;
+
     final confirmed = await AppDialog.confirm(
       context,
-      title: 'Switch back to Free?',
-      message: 'Nothing is refunded, because nothing was charged.',
-      confirmLabel: 'Switch back',
+      title: strings.subSwitchBackQuestion,
+      message: strings.subSwitchBackBody,
+      confirmLabel: strings.subSwitchBack,
     );
     if (confirmed != true) return;
 
     ref.read(subscriptionProvider.notifier).cancel();
 
     if (!context.mounted) return;
-    AppSnackbar.info(context, 'Back on the free plan');
+    AppSnackbar.info(context, strings.subBackOnFree);
   }
 
   Future<void> _notYet(
@@ -186,7 +178,7 @@ class SubscriptionScreen extends ConsumerWidget {
           ),
           const SizedBox(height: AppSpacing.lg),
           AppButton.primary(
-            label: 'Close',
+            label: context.strings.actionClose,
             onPressed: () => Navigator.of(context).pop(),
           ),
         ],

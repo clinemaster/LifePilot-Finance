@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../core/l10n/strings.dart';
 import '../../../../core/design_system/design_system.dart';
 import '../../../onboarding/domain/country.dart';
 import '../../../onboarding/domain/profile_validator.dart';
@@ -49,8 +50,9 @@ class _ProfileEditScreenState extends ConsumerState<ProfileEditScreen> {
   }
 
   Future<void> _save() async {
-    final nameError = ProfileValidator.name(_name.text);
-    final phoneError = ProfileValidator.phone(_phone.text);
+    final strings = context.strings;
+    final nameError = ProfileValidator.name(strings, _name.text);
+    final phoneError = ProfileValidator.phone(strings, _phone.text);
 
     if (nameError != null || phoneError != null) {
       setState(() => _showErrors = true);
@@ -66,22 +68,27 @@ class _ProfileEditScreenState extends ConsumerState<ProfileEditScreen> {
       ..updateCountry(_country);
 
     if (!mounted) return;
-    AppSnackbar.success(context, 'Profile updated');
+    AppSnackbar.success(context, context.strings.profileUpdated);
     leaveSettings(context);
   }
 
   @override
   Widget build(BuildContext context) {
     final finance = context.finance;
+    final strings = context.strings;
     final profile = ref.watch(onboardingControllerProvider).draft;
     final config = ref.watch(authConfigProvider);
 
-    final nameError = _showErrors ? ProfileValidator.name(_name.text) : null;
-    final phoneError = _showErrors ? ProfileValidator.phone(_phone.text) : null;
+    final nameError = _showErrors
+        ? ProfileValidator.name(strings, _name.text)
+        : null;
+    final phoneError = _showErrors
+        ? ProfileValidator.phone(strings, _phone.text)
+        : null;
 
     return Scaffold(
       appBar: AppTopBar(
-        title: 'Your profile',
+        title: strings.profileTitle,
         showBack: true,
         onBack: () => leaveSettings(context),
       ),
@@ -108,7 +115,7 @@ class _ProfileEditScreenState extends ConsumerState<ProfileEditScreen> {
                         ),
                         const SizedBox(height: AppSpacing.sm),
                         Text(
-                          'Your initials, for now',
+                          strings.profileInitialsNote,
                           style: AppTypography.caption.copyWith(
                             color: finance.textTertiary,
                           ),
@@ -118,32 +125,27 @@ class _ProfileEditScreenState extends ConsumerState<ProfileEditScreen> {
                   ),
                   const SizedBox(height: AppSpacing.lg),
 
-                  const PlaceholderNote(
-                    message:
-                        'Uploading a photo arrives with the account service. '
-                        'Until then everyone gets their initials, which need '
-                        'no upload, no storage and no moderation.',
-                  ),
+                  PlaceholderNote(message: strings.profilePhotoNote),
                   const SizedBox(height: AppSpacing.xl),
 
                   AppTextField(
-                    label: 'Name',
+                    label: strings.profileName,
                     controller: _name,
-                    hint: 'Amina Hassan',
+                    hint: strings.profileNameHint,
                     error: nameError,
                     isRequired: true,
-                    helper: 'How the app greets you.',
+                    helper: strings.profileNameHelper,
                     onChanged: (_) => setState(() {}),
                   ),
                   const SizedBox(height: AppSpacing.xl),
 
                   AppTextField(
-                    label: 'Phone',
+                    label: strings.profilePhone,
                     controller: _phone,
                     hint: '${_country.dialCode} 712 345 678',
                     error: phoneError,
                     keyboardType: TextInputType.phone,
-                    helper: 'Optional. Nothing is sent to it in this phase.',
+                    helper: strings.profilePhoneHelper,
                     onChanged: (_) {
                       if (_showErrors) setState(() {});
                     },
@@ -151,7 +153,7 @@ class _ProfileEditScreenState extends ConsumerState<ProfileEditScreen> {
                   const SizedBox(height: AppSpacing.xl),
 
                   AppDropdown<Country>(
-                    label: 'Country',
+                    label: strings.prefCountry,
                     items: Country.supported,
                     value: _country,
                     itemLabel: (country) => country.name,
@@ -162,8 +164,7 @@ class _ProfileEditScreenState extends ConsumerState<ProfileEditScreen> {
                   ),
                   const SizedBox(height: AppSpacing.sm),
                   Text(
-                    'Sets the dialling code and suggests a currency. Change '
-                    'the currency itself under Preferences.',
+                    strings.profileCountryNote,
                     style: AppTypography.caption.copyWith(
                       color: finance.textTertiary,
                     ),
@@ -224,14 +225,14 @@ class _ProfileEditScreenState extends ConsumerState<ProfileEditScreen> {
                 children: [
                   Expanded(
                     child: AppButton.outlined(
-                      label: 'Cancel',
+                      label: strings.actionCancel,
                       onPressed: () => leaveSettings(context),
                     ),
                   ),
                   const SizedBox(width: AppSpacing.md),
                   Expanded(
                     child: AppButton.primary(
-                      label: 'Save',
+                      label: strings.actionSave,
                       isLoading: _isSaving,
                       onPressed: _isSaving ? null : _save,
                     ),

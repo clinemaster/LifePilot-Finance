@@ -1,6 +1,7 @@
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../core/l10n/strings.dart';
 import '../../../../core/design_system/design_system.dart';
 import '../../../../core/router/routes.dart';
 import '../../domain/subscription.dart';
@@ -232,6 +233,7 @@ class PlanCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final finance = context.finance;
+    final strings = context.strings;
     final isPremium = subscription.isPremium;
 
     return AppCard(
@@ -243,14 +245,14 @@ class PlanCard extends StatelessWidget {
             children: [
               Expanded(
                 child: Text(
-                  'Your plan',
+                  strings.settingsYourPlan,
                   style: AppTypography.label.copyWith(
                     color: finance.textSecondary,
                   ),
                 ),
               ),
               AppBadge(
-                label: subscription.plan.label,
+                label: subscription.plan.label(context.strings),
                 icon: isPremium ? AppIcons.success : AppIcons.info,
                 tone: isPremium ? BadgeTone.income : BadgeTone.neutral,
               ),
@@ -258,15 +260,14 @@ class PlanCard extends StatelessWidget {
           ),
           const SizedBox(height: AppSpacing.sm),
           Text(
-            subscription.statusLine,
+            subscription.statusLine(context.strings),
             style: AppTypography.titleCard.copyWith(color: finance.textPrimary),
           ),
           const SizedBox(height: AppSpacing.xs),
           Text(
             isPremium
-                ? 'Every limit lifted, and the deeper reports unlocked.'
-                : 'Everything you need to run your money. Premium adds '
-                      'higher limits and deeper reports.',
+                ? strings.planPremiumBody
+                : strings.planFreeBody,
             style: AppTypography.bodySmall.copyWith(
               color: finance.textSecondary,
             ),
@@ -287,6 +288,7 @@ class FeatureComparison extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final finance = context.finance;
+    final strings = context.strings;
 
     return AppCard(
       child: Column(
@@ -305,7 +307,7 @@ class FeatureComparison extends StatelessWidget {
               Expanded(
                 flex: 3,
                 child: Text(
-                  'Free',
+                  strings.planFree,
                   textAlign: TextAlign.right,
                   style: AppTypography.labelSmall.copyWith(
                     color: finance.textTertiary,
@@ -315,7 +317,7 @@ class FeatureComparison extends StatelessWidget {
               Expanded(
                 flex: 3,
                 child: Text(
-                  'Premium',
+                  strings.planPremium,
                   textAlign: TextAlign.right,
                   style: AppTypography.labelSmall.copyWith(
                     color: context.colors.primary,

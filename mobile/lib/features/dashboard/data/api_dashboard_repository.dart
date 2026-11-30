@@ -2,8 +2,9 @@ import '../../../core/api/api_client.dart';
 import '../../../core/money/money.dart';
 import '../../budgets/domain/budget_repository.dart';
 import '../../reports/domain/report_period.dart';
+import '../../savings/domain/goal_timing.dart';
 import '../../savings/domain/savings_repository.dart';
-import '../../transactions/domain/date_labels.dart';
+import '../../../core/l10n/date_labels.dart';
 import '../domain/dashboard_data.dart';
 import '../domain/dashboard_period.dart';
 import '../domain/dashboard_repository.dart';
@@ -37,10 +38,16 @@ class ApiDashboardRepository implements DashboardRepository {
     required this.now,
     required this.budgets,
     required this.savings,
-  });
+    DateLabels? labels,
+  }) : labels = labels ?? DateLabels.fallback;
 
   final ApiClient client;
   final DateTime Function() now;
+
+  /// How dates become words. Optional so a unit test can build the
+  /// repository without wiring up localisation; every provider in the
+  /// app passes the user's own language.
+  final DateLabels labels;
 
   /// Still on-device. See the class comment.
   final BudgetRepository budgets;
@@ -128,7 +135,7 @@ class ApiDashboardRepository implements DashboardRepository {
 
             if (month != null) return ReportPeriod.shortMonthName(month);
             if (from == to) {
-              return spansMonths ? DateLabels.short(from) : '${from.day}';
+              return spansMonths ? labels.short(from) : '${from.day}';
             }
             return '${from.day}–${to.day}'
                 '${spansMonths ? ' ${ReportPeriod.shortMonthName(to.month)}' : ''}';
@@ -158,7 +165,7 @@ class ApiDashboardRepository implements DashboardRepository {
             _int(row['amount_minor']),
             currency: _currencyFor('${row['currency']}'),
           ),
-          date: DateLabels.rowLabel(
+          date: labels.rowLabel(
             DateTime.parse('${row['date']}'),
             today,
           ),
@@ -194,7 +201,11 @@ class ApiDashboardRepository implements DashboardRepository {
 
   Future<SavingsOverview?> _savingsOverview() async {
     try {
-      return await previews.savingsOverview(savings: savings, today: now());
+      return await previews.savingsOverview(
+        savings: savings,
+        today: now(),
+        timing: GoalTiming(labels),
+      );
     } on Object {
       return null;
     }

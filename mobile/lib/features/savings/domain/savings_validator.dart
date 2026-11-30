@@ -1,3 +1,5 @@
+import '../../../core/l10n/strings.dart';
+
 /// Validation for the goal form and the movement forms.
 ///
 /// Pure functions returning a user-facing message, or `null` when the
@@ -13,11 +15,11 @@ abstract final class SavingsValidator {
   /// How far ahead a target date may be set.
   static const int maxYearsAhead = 20;
 
-  static String? name(String? value) {
+  static String? name(AppStrings strings, String? value) {
     final text = (value ?? '').trim();
-    if (text.isEmpty) return 'Give this goal a name';
+    if (text.isEmpty) return strings.validateGoalName;
     if (text.length > maxNameLength) {
-      return 'Keep the name under $maxNameLength characters';
+      return strings.validateGoalNameLong(maxNameLength);
     }
     return null;
   }
@@ -27,11 +29,11 @@ abstract final class SavingsValidator {
   /// Zero is refused rather than treated as "no target": a goal with
   /// nothing to reach has no progress to show, and the figure is almost
   /// always half-typed.
-  static String? target(int? minorUnits) {
-    if (minorUnits == null) return 'Enter a target amount';
-    if (minorUnits <= 0) return 'Enter an amount greater than zero';
+  static String? target(AppStrings strings, int? minorUnits) {
+    if (minorUnits == null) return strings.validateTargetRequired;
+    if (minorUnits <= 0) return strings.validateAmountPositive;
     if (minorUnits > maxMinorUnits) {
-      return 'That amount looks too large — check the figure';
+      return strings.validateAmountTooLarge;
     }
     return null;
   }
@@ -41,19 +43,23 @@ abstract final class SavingsValidator {
   /// Capped at the target so a goal cannot be created already finished —
   /// which would be a completion the app never saw happen, with no
   /// history behind it.
-  static String? initialAmount(int? minorUnits, int? targetMinorUnits) {
+  static String? initialAmount(
+    AppStrings strings,
+    int? minorUnits,
+    int? targetMinorUnits,
+  ) {
     if (minorUnits == null || minorUnits == 0) return null;
-    if (minorUnits < 0) return 'Enter an amount greater than zero';
+    if (minorUnits < 0) return strings.validateAmountPositive;
     if (targetMinorUnits != null && minorUnits > targetMinorUnits) {
-      return 'That is more than the target';
+      return strings.validateMoreThanTarget;
     }
     return null;
   }
 
-  static String? description(String? value) {
+  static String? description(AppStrings strings, String? value) {
     final text = (value ?? '').trim();
     if (text.length > maxDescriptionLength) {
-      return 'Keep it under $maxDescriptionLength characters';
+      return strings.validateTooLong(maxDescriptionLength);
     }
     return null;
   }
@@ -63,23 +69,27 @@ abstract final class SavingsValidator {
   /// Only applied to a date the user has just chosen. A goal whose date
   /// has quietly passed keeps it — the date was true when it was set, and
   /// erasing it would lose what the user planned.
-  static String? targetDate(DateTime? date, DateTime now) {
+  static String? targetDate(
+    AppStrings strings,
+    DateTime? date,
+    DateTime now,
+  ) {
     if (date == null) return null;
     final today = DateTime(now.year, now.month, now.day);
     final chosen = DateTime(date.year, date.month, date.day);
-    if (chosen.isBefore(today)) return 'Choose a date in the future';
+    if (chosen.isBefore(today)) return strings.validateDateFuture;
     if (chosen.year > now.year + maxYearsAhead) {
-      return 'That is further ahead than this app plans for';
+      return strings.validateDateTooFar;
     }
     return null;
   }
 
   /// Money going in.
-  static String? contribution(int? minorUnits) {
-    if (minorUnits == null) return 'Enter an amount';
-    if (minorUnits <= 0) return 'Enter an amount greater than zero';
+  static String? contribution(AppStrings strings, int? minorUnits) {
+    if (minorUnits == null) return strings.validateAmountRequired;
+    if (minorUnits <= 0) return strings.validateAmountPositive;
     if (minorUnits > maxMinorUnits) {
-      return 'That amount looks too large — check the figure';
+      return strings.validateAmountTooLarge;
     }
     return null;
   }
@@ -89,30 +99,39 @@ abstract final class SavingsValidator {
   /// [savedMinorUnits] is what the repository says is in the goal. A
   /// withdrawal larger than that would leave negative savings, which is
   /// not a state this product has: the money was never there to take.
-  static String? withdrawal(int? minorUnits, int savedMinorUnits) {
-    if (minorUnits == null) return 'Enter an amount';
-    if (minorUnits <= 0) return 'Enter an amount greater than zero';
+  static String? withdrawal(
+    AppStrings strings,
+    int? minorUnits,
+    int savedMinorUnits,
+  ) {
+    if (minorUnits == null) return strings.validateAmountRequired;
+    if (minorUnits <= 0) return strings.validateAmountPositive;
     if (savedMinorUnits <= 0) {
-      return 'There is nothing in this goal to take out';
+      return strings.validateGoalEmpty;
     }
     if (minorUnits > savedMinorUnits) {
-      return 'That is more than this goal holds';
+      return strings.validateMoreThanGoalHolds;
     }
     return null;
   }
 
   /// A movement cannot be dated in the future: the user is recording
   /// something that happened, not scheduling one.
-  static String? movementDate(DateTime? date, DateTime now) {
-    if (date == null) return 'Choose a date';
+  static String? movementDate(
+    AppStrings strings,
+    DateTime? date,
+    DateTime now,
+  ) {
+    if (date == null) return strings.validateDateRequired;
     final today = DateTime(now.year, now.month, now.day);
     final chosen = DateTime(date.year, date.month, date.day);
-    if (chosen.isAfter(today)) return 'Choose today or a past date';
+    if (chosen.isAfter(today)) return strings.validateDateTodayOrPast;
     return null;
   }
 
   /// Whether the goal form as a whole may be saved.
   static bool canSaveGoal({
+    required AppStrings strings,
     required String? name,
     required int? targetMinorUnits,
     required int? initialMinorUnits,
@@ -121,11 +140,12 @@ abstract final class SavingsValidator {
     required DateTime now,
     bool isEditing = false,
   }) =>
-      SavingsValidator.name(name) == null &&
-      target(targetMinorUnits) == null &&
-      SavingsValidator.description(description) == null &&
-      SavingsValidator.targetDate(targetDate, now) == null &&
+      SavingsValidator.name(strings, name) == null &&
+      target(strings, targetMinorUnits) == null &&
+      SavingsValidator.description(strings, description) == null &&
+      SavingsValidator.targetDate(strings, targetDate, now) == null &&
       // An existing goal's balance is already recorded, so the form does
       // not collect an opening amount at all.
-      (isEditing || initialAmount(initialMinorUnits, targetMinorUnits) == null);
+      (isEditing ||
+          initialAmount(strings, initialMinorUnits, targetMinorUnits) == null);
 }

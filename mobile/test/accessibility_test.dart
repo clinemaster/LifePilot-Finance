@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lifepilot_finance/l10n/generated/app_strings.dart';
 import 'package:lifepilot_finance/core/design_system/design_system.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -170,6 +171,8 @@ void main() {
     ) async {
       await tester.pumpWidget(
         MaterialApp(
+          localizationsDelegates: AppStrings.localizationsDelegates,
+          supportedLocales: AppStrings.supportedLocales,
           theme: AppTheme.light,
           home: Scaffold(
             body: AppIconButton(
@@ -196,6 +199,8 @@ void main() {
     testWidgets('primary buttons meet the minimum height', (tester) async {
       await tester.pumpWidget(
         MaterialApp(
+          localizationsDelegates: AppStrings.localizationsDelegates,
+          supportedLocales: AppStrings.supportedLocales,
           theme: AppTheme.light,
           home: Scaffold(
             body: AppButton.primary(label: 'Save', onPressed: () {}),
@@ -219,6 +224,8 @@ void main() {
     ) async {
       await tester.pumpWidget(
         MaterialApp(
+          localizationsDelegates: AppStrings.localizationsDelegates,
+          supportedLocales: AppStrings.supportedLocales,
           theme: AppTheme.light,
           home: const Scaffold(body: MoneyText(Money(-85400))),
         ),
@@ -235,6 +242,8 @@ void main() {
     ) async {
       await tester.pumpWidget(
         MaterialApp(
+          localizationsDelegates: AppStrings.localizationsDelegates,
+          supportedLocales: AppStrings.supportedLocales,
           theme: AppTheme.light,
           home: Scaffold(
             body: AppIconButton(
@@ -254,6 +263,8 @@ void main() {
     ) async {
       await tester.pumpWidget(
         MaterialApp(
+          localizationsDelegates: AppStrings.localizationsDelegates,
+          supportedLocales: AppStrings.supportedLocales,
           theme: AppTheme.light,
           home: const Scaffold(
             body: AppButton.primary(label: 'Disabled', onPressed: null),
@@ -278,6 +289,8 @@ void main() {
     ) async {
       await tester.pumpWidget(
         MaterialApp(
+          localizationsDelegates: AppStrings.localizationsDelegates,
+          supportedLocales: AppStrings.supportedLocales,
           theme: AppTheme.light,
           home: Scaffold(
             body: AppButton.primary(
@@ -298,6 +311,8 @@ void main() {
     testWidgets('a budget card reads as one coherent sentence', (tester) async {
       await tester.pumpWidget(
         MaterialApp(
+          localizationsDelegates: AppStrings.localizationsDelegates,
+          supportedLocales: AppStrings.supportedLocales,
           theme: AppTheme.light,
           home: const Scaffold(
             body: BudgetCard(
@@ -328,6 +343,8 @@ void main() {
       // so this passing means the row reflows or ellipsises.
       await tester.pumpWidget(
         MaterialApp(
+          localizationsDelegates: AppStrings.localizationsDelegates,
+          supportedLocales: AppStrings.supportedLocales,
           theme: AppTheme.light,
           home: MediaQuery(
             data: const MediaQueryData(
@@ -352,6 +369,8 @@ void main() {
     testWidgets('a full-width button survives 2x text', (tester) async {
       await tester.pumpWidget(
         MaterialApp(
+          localizationsDelegates: AppStrings.localizationsDelegates,
+          supportedLocales: AppStrings.supportedLocales,
           theme: AppTheme.light,
           home: MediaQuery(
             data: const MediaQueryData(

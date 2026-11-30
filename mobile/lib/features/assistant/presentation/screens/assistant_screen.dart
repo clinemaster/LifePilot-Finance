@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../core/l10n/strings.dart';
 import '../../../../core/design_system/design_system.dart';
 import '../../../../core/router/routes.dart';
 import '../../../../core/time/clock.dart';
@@ -71,7 +72,7 @@ class _AssistantScreenState extends ConsumerState<AssistantScreen> {
 
     return Scaffold(
       appBar: AppTopBar(
-        title: 'Assistant',
+        title: context.strings.asstTitle,
         actions: [
           usage.maybeWhen(
             data: (value) => Padding(
@@ -82,7 +83,7 @@ class _AssistantScreenState extends ConsumerState<AssistantScreen> {
           ),
           AppIconButton(
             icon: AppIcons.add,
-            tooltip: 'New conversation',
+            tooltip: context.strings.asstNewConversation,
             onPressed: state.isEmpty
                 ? null
                 : () {
@@ -92,7 +93,7 @@ class _AssistantScreenState extends ConsumerState<AssistantScreen> {
           ),
           AppIconButton(
             icon: AppIcons.transactions,
-            tooltip: 'Conversation history',
+            tooltip: context.strings.asstHistoryTooltip,
             onPressed: () => context.push(Routes.assistantHistory),
           ),
           const SizedBox(width: AppSpacing.xs),
@@ -123,6 +124,7 @@ class _Welcome extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final finance = context.finance;
+    final strings = context.strings;
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(
@@ -135,14 +137,13 @@ class _Welcome extends ConsumerWidget {
         const Center(child: AssistantAvatar(size: 64)),
         const SizedBox(height: AppSpacing.lg),
         Text(
-          "Hi! I'm your LifePilot assistant.",
+          strings.asstGreeting,
           textAlign: TextAlign.center,
           style: AppTypography.titleScreen.copyWith(color: finance.textPrimary),
         ),
         const SizedBox(height: AppSpacing.sm),
         Text(
-          'I can help you understand your spending, follow your budgets and '
-          'see how your savings are going — all from what you record here.',
+          strings.asstIntro,
           textAlign: TextAlign.center,
           style: AppTypography.bodyMedium.copyWith(
             color: finance.textSecondary,
@@ -151,7 +152,7 @@ class _Welcome extends ConsumerWidget {
         const SizedBox(height: AppSpacing.xl),
 
         Text(
-          'Try asking',
+          strings.asstTryAsking,
           style: AppTypography.label.copyWith(color: finance.textPrimary),
         ),
         const SizedBox(height: AppSpacing.md),
@@ -159,7 +160,7 @@ class _Welcome extends ConsumerWidget {
           spacing: AppSpacing.sm,
           runSpacing: AppSpacing.sm,
           children: [
-            for (final question in SuggestionGroup.opening)
+            for (final question in SuggestionGroup.opening(strings))
               SuggestionChip(question: question, onTap: () => onAsk(question)),
           ],
         ),
@@ -168,8 +169,8 @@ class _Welcome extends ConsumerWidget {
         // The quick picks above are drawn from these groups, so the
         // groups skip what is already offered — the same chip twice on
         // one screen reads as a mistake.
-        for (final group in SuggestionGroup.all) ...[
-          if (group.remaining.isNotEmpty) ...[
+        for (final group in SuggestionGroup.all(strings)) ...[
+          if (group.remaining(strings).isNotEmpty) ...[
             Text(
               group.title,
               style: AppTypography.label.copyWith(color: finance.textSecondary),
@@ -179,7 +180,7 @@ class _Welcome extends ConsumerWidget {
               spacing: AppSpacing.sm,
               runSpacing: AppSpacing.sm,
               children: [
-                for (final question in group.remaining)
+                for (final question in group.remaining(strings))
                   SuggestionChip(
                     question: question,
                     onTap: () => onAsk(question),
@@ -326,8 +327,8 @@ class _Composer extends ConsumerWidget {
               style: AppTypography.bodyMedium.copyWith(
                 color: finance.textPrimary,
               ),
-              decoration: const InputDecoration(
-                hintText: 'Ask about your money',
+              decoration: InputDecoration(
+                hintText: context.strings.asstComposerHint,
               ),
             ),
           ),
@@ -337,7 +338,7 @@ class _Composer extends ConsumerWidget {
           // as an answer to the first.
           AppIconButton(
             icon: AppIcons.forward,
-            tooltip: 'Send',
+            tooltip: context.strings.asstSend,
             color: context.colors.onPrimary,
             background: isThinking
                 ? finance.textDisabled
@@ -369,8 +370,7 @@ class _PrivacyNote extends StatelessWidget {
         const SizedBox(width: AppSpacing.sm),
         Expanded(
           child: Text(
-            'Answers come from what you record in LifePilot — nothing '
-            'else. This is general guidance, not financial advice.',
+            context.strings.asstPrivacyNote,
             style: AppTypography.caption.copyWith(color: finance.textTertiary),
           ),
         ),

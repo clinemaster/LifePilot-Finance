@@ -1,0 +1,1958 @@
+{
+  "@@locale": "en",
+  "appTitle": "LifePilot Finance",
+  "appTagline": "Your money, made simple",
+  "actionSave": "Save",
+  "actionCancel": "Cancel",
+  "actionDone": "Done",
+  "actionRetry": "Try again",
+  "actionClose": "Close",
+  "@appTagline": {
+    "description": "The product tagline, shown on the welcome screen."
+  },
+  "actionSaveChanges": "Save changes",
+  "actionConfirm": "Confirm",
+  "actionGotIt": "Got it",
+  "actionDelete": "Delete",
+  "actionEdit": "Edit",
+  "actionBack": "Back",
+  "actionContinue": "Continue",
+  "actionSkip": "Skip",
+  "actionAdd": "Add",
+  "actionRefresh": "Refresh",
+  "actionSeeAll": "See all",
+  "actionClear": "Clear",
+  "stateLoading": "Loading",
+  "@stateLoading": {
+    "description": "Announced to a screen reader while something is loading."
+  },
+  "stateErrorTitle": "Something went wrong",
+  "@stateErrorTitle": {
+    "description": "Heading above a failure the user can retry."
+  },
+  "stateWorking": "Working",
+  "@stateWorking": {
+    "description": "Screen-reader hint on a button that is mid-action."
+  },
+  "chartShowTable": "Table",
+  "@chartShowTable": {
+    "description": "Button that swaps a chart for the numbers behind it."
+  },
+  "chartShowChart": "Chart",
+  "@chartShowChart": {
+    "description": "Button that swaps the table back for the chart."
+  },
+  "chartShowTableHint": "Show values as a table",
+  "chartShowChartHint": "Show chart instead of table",
+  "searchHint": "Search",
+  "searchClear": "Clear search",
+  "datePickHint": "Select a date",
+  "currencyLabel": "Currency",
+  "currencyNameTZS": "Tanzanian Shilling",
+  "currencyNameKES": "Kenyan Shilling",
+  "currencyNameUSD": "US Dollar",
+  "currencyNameEUR": "Euro",
+  "currencyNameGBP": "British Pound",
+  "budgetStatusOnTrack": "On track",
+  "@budgetStatusOnTrack": {
+    "description": "A budget with room left in it."
+  },
+  "budgetStatusCloseToLimit": "Close to limit",
+  "@budgetStatusCloseToLimit": {
+    "description": "A budget most of the way used."
+  },
+  "budgetStatusOverBudget": "Over budget",
+  "@budgetStatusOverBudget": {
+    "description": "A budget that has been exceeded."
+  },
+  "navHome": "Home",
+  "navActivity": "Activity",
+  "navBudgets": "Budgets",
+  "navGoals": "Goals",
+  "navAssistant": "Assistant",
+  "a11yBudgetCard": "{category} budget. {spent} spent of {limit}. {percent} percent used. {status}.",
+  "@a11yBudgetCard": {
+    "description": "Screen-reader description of a budget card. The figures are already formatted by the money layer.",
+    "placeholders": {
+      "category": {
+        "type": "String"
+      },
+      "spent": {
+        "type": "String"
+      },
+      "limit": {
+        "type": "String"
+      },
+      "percent": {
+        "type": "int"
+      },
+      "status": {
+        "type": "String"
+      }
+    }
+  },
+  "a11yAmountRemaining": "{amount} remaining.",
+  "@a11yAmountRemaining": {
+    "description": "Tail of a screen-reader description when a budget still has room.",
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "a11yAmountOver": "{amount} over.",
+  "@a11yAmountOver": {
+    "description": "Tail of a screen-reader description when a budget has been exceeded.",
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "dateToday": "Today",
+  "@dateToday": {
+    "description": "Group heading or row label for a date that is today."
+  },
+  "dateYesterday": "Yesterday",
+  "dateAny": "Any date",
+  "@dateAny": {
+    "description": "Filter chip when no date range has been chosen."
+  },
+  "dateFrom": "From {date}",
+  "@dateFrom": {
+    "description": "Filter chip with an open end.",
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "dateUntil": "Until {date}",
+  "@dateUntil": {
+    "description": "Filter chip with an open start.",
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "greetingMorning": "Good morning",
+  "greetingAfternoon": "Good afternoon",
+  "greetingEvening": "Good evening",
+  "greetingNameFallback": "there",
+  "@greetingNameFallback": {
+    "description": "Stands in for a first name when the profile has none. English 'Good morning, there'; Kiswahili uses 'rafiki' (friend), which reads naturally where a bare pronoun would not."
+  },
+  "greetingLine": "{greeting}, {name}",
+  "@greetingLine": {
+    "description": "The dashboard greeting. A wave emoji is appended by the widget.",
+    "placeholders": {
+      "greeting": {
+        "type": "String"
+      },
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "dashboardSubtitle": "Here's your financial overview.",
+  "periodThisMonth": "This month",
+  "periodThisYear": "This year",
+  "periodCustom": "Custom",
+  "periodCustomRange": "Custom range",
+  "navReports": "Reports",
+  "navNotifications": "Notifications",
+  "navNotificationsUnread": "Notifications, {count} unread",
+  "@navNotificationsUnread": {
+    "description": "Tooltip on the bell when something is waiting.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "navProfileAndSettings": "Profile and settings",
+  "dashNetThisMonth": "Net this month",
+  "dashNetThisYear": "Net this year",
+  "dashNetThisPeriod": "Net this period",
+  "dashNetCaption": "Income minus expenses · not an account balance",
+  "@dashNetCaption": {
+    "description": "Keeps the headline honest: the app knows what was recorded, not what is in a bank account."
+  },
+  "dashMoneyIn": "Money in",
+  "dashMoneyOut": "Money out",
+  "dashSummaryPeriod": "Summary period",
+  "@dashSummaryPeriod": {
+    "description": "Screen-reader label for the period chips."
+  },
+  "dashPickPeriod": "Select a period",
+  "@dashPickPeriod": {
+    "description": "Title of the date-range picker."
+  },
+  "dashAddExpense": "Add expense",
+  "dashAddIncome": "Add income",
+  "dashByVoice": "By voice",
+  "dashEmptyTitle": "Your money journey starts here.",
+  "dashEmptyBody": "Record your first income or expense to see your financial overview.",
+  "dashEmptyPrimary": "Add your first expense",
+  "dashEmptySecondary": "Add income instead",
+  "dashRecentTitle": "Recent activity",
+  "dashViewAll": "View all",
+  "dashNothingRecorded": "Nothing recorded yet.",
+  "dashTrendTitle": "Income and spending",
+  "dashSeriesIncome": "Income",
+  "dashSeriesSpending": "Spending",
+  "dashTrendSemantics": "Income and spending for {period}. Income {income}, spending {spending}.",
+  "@dashTrendSemantics": {
+    "description": "Screen-reader description of the trend chart. The amounts arrive already formatted.",
+    "placeholders": {
+      "period": {
+        "type": "String"
+      },
+      "income": {
+        "type": "String"
+      },
+      "spending": {
+        "type": "String"
+      }
+    }
+  },
+  "dashTablePeriod": "Period",
+  "@dashTablePeriod": {
+    "description": "Column heading in the table behind the trend chart."
+  },
+  "dashTableIn": "In",
+  "dashTableOut": "Out",
+  "dashBudgetTitle": "Budget",
+  "dashNoBudgetTitle": "No budget set",
+  "dashNoBudgetBody": "Set a monthly limit and this card will show how much of it is left.",
+  "dashMonthlyBudget": "Monthly budget",
+  "dashOfAmount": "of {amount}",
+  "@dashOfAmount": {
+    "description": "Caption under a spent figure, naming the limit it counts against.",
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "dashAmountOver": "{amount} over",
+  "@dashAmountOver": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "dashAmountLeft": "{amount} left",
+  "@dashAmountLeft": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "dashAcrossCategories": "{count, plural, =1{Across 1 category} other{Across {count} categories}}",
+  "@dashAcrossCategories": {
+    "description": "How many category budgets roll into the dashboard figure.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "a11ySpentOf": "{spent} spent of {limit}",
+  "@a11ySpentOf": {
+    "placeholders": {
+      "spent": {
+        "type": "String"
+      },
+      "limit": {
+        "type": "String"
+      }
+    }
+  },
+  "dashSavingsTitle": "Savings goals",
+  "dashNoGoalsTitle": "No goals yet",
+  "dashNoGoalsBody": "Name something you are saving for and track it here.",
+  "dashSetAside": "Set aside",
+  "dashGoalCount": "{count, plural, =1{1 goal} other{{count} goals}}",
+  "@dashGoalCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "dashOfTarget": "of {amount} target",
+  "@dashOfTarget": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "a11yGoalProgress": "{name}: {saved} saved of {target}",
+  "@a11yGoalProgress": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "saved": {
+        "type": "String"
+      },
+      "target": {
+        "type": "String"
+      }
+    }
+  },
+  "dashSavedOf": "{saved} of {target}",
+  "@dashSavedOf": {
+    "placeholders": {
+      "saved": {
+        "type": "String"
+      },
+      "target": {
+        "type": "String"
+      }
+    }
+  },
+  "goalTimingDatePassed": "Date passed",
+  "goalTimingTomorrow": "Tomorrow",
+  "goalTimingDays": "{count, plural, =1{1 day to go} other{{count} days to go}}",
+  "@goalTimingDays": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "goalTimingAboutAMonth": "About a month to go",
+  "goalTimingMonths": "{count} months to go",
+  "@goalTimingMonths": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "goalTimingAboutAYear": "About a year to go",
+  "goalTimingYears": "{count} years to go",
+  "@goalTimingYears": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "goalTimingTarget": "Target: {month}",
+  "@goalTimingTarget": {
+    "description": "Month and year of a goal's target date, already formatted.",
+    "placeholders": {
+      "month": {
+        "type": "String"
+      }
+    }
+  },
+  "goalTimingStarted": "Started in {month}",
+  "@goalTimingStarted": {
+    "description": "The month a goal was created, already formatted.",
+    "placeholders": {
+      "month": {
+        "type": "String"
+      }
+    }
+  },
+  "categoryFood": "Food",
+  "@categoryFood": {
+    "description": "Spending category. Everyday words, not accounting ones."
+  },
+  "categoryTransport": "Transport",
+  "categoryShopping": "Shopping",
+  "categoryHousing": "Housing",
+  "categoryBills": "Bills",
+  "categoryHealth": "Health",
+  "categoryEducation": "Education",
+  "categoryEntertainment": "Entertainment",
+  "categorySalary": "Salary",
+  "categoryBusiness": "Business",
+  "categoryFreelance": "Freelance",
+  "categoryInvestment": "Investment",
+  "categoryGift": "Gift",
+  "categorySavings": "Savings",
+  "categoryOther": "Other",
+  "@categoryOther": {
+    "description": "Catches what the short category list does not cover."
+  },
+  "typeIncome": "Income",
+  "typeExpense": "Expense",
+  "txnTitle": "Transactions",
+  "txnOne": "Transaction",
+  "txnFilter": "Filter",
+  "txnFilterActive": "Filter ({count} active)",
+  "@txnFilterActive": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "txnAdd": "Add transaction",
+  "txnSearchHint": "Search description or category",
+  "txnIncomes": "Income",
+  "txnExpenses": "Expenses",
+  "txnEmptyTitle": "No transactions yet",
+  "txnEmptyBody": "Record what you spend and earn, and your history builds from here.",
+  "txnEmptyAction": "Add your first one",
+  "txnNoMatchTitle": "Nothing matches",
+  "txnNoMatchBody": "No transactions match what you are looking for. Try different words, or widen the filters.",
+  "txnClearSearch": "Clear search",
+  "txnClearFilters": "Clear filters",
+  "txnMixedCurrencies": "Totals cover {currency}. Also here: {others} — currencies are never added together.",
+  "@txnMixedCurrencies": {
+    "description": "Shown when the list holds more than one currency. Rule: never convert silently.",
+    "placeholders": {
+      "currency": {
+        "type": "String"
+      },
+      "others": {
+        "type": "String"
+      }
+    }
+  },
+  "txnDemoNotice": "Demo data: these records are invented and are kept on this phone. Nothing here is your money.",
+  "txnCategory": "Category",
+  "txnDescription": "Description",
+  "txnDate": "Date",
+  "txnReference": "Reference",
+  "txnNone": "None",
+  "txnDeleteTitle": "Delete this transaction?",
+  "txnDeleteBody": "This transaction will be removed from your transaction history. This cannot be undone.",
+  "txnDeleted": "Transaction deleted",
+  "txnSaved": "Transaction saved",
+  "txnUpdated": "Transaction updated",
+  "txnFilterSheetTitle": "Filter transactions",
+  "txnFilterType": "Type",
+  "txnFilterAll": "All",
+  "txnFilterCategories": "Categories",
+  "txnFilterDateRange": "Date range",
+  "txnFilterClearAll": "Clear all filters",
+  "txnFilterNote": "Filters change the list and the totals above it.",
+  "txnFilterByDate": "Filter by date",
+  "txnStripOut": "Out",
+  "txnStripNet": "Net",
+  "txnStripCount": "{count, plural, =1{1 transaction} other{{count} transactions}}",
+  "@txnStripCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "txnEditTitle": "Edit transaction",
+  "txnNewTitle": "New transaction",
+  "txnOpening": "Opening transaction",
+  "txnGoneTitle": "That transaction is gone",
+  "txnGoneBody": "It may have been deleted. Go back to see your current list.",
+  "txnGoneAction": "Back to transactions",
+  "txnAmount": "Amount",
+  "txnAmountHelperIn": "How much came in",
+  "txnAmountHelperOut": "How much went out",
+  "txnDescriptionHintIn": "Salary, sale, gift",
+  "txnDescriptionHintOut": "Lunch, bus fare, airtime",
+  "txnDescriptionHelper": "Optional. Helps you find it later.",
+  "txnSayItInstead": "Say it instead",
+  "txnDeviceOnlyNotice": "Saved on this device only. Nothing is sent anywhere in this phase.",
+  "txnSaveNew": "Save transaction",
+  "validateAmountRequired": "Enter an amount",
+  "validateAmountPositive": "Enter an amount greater than zero",
+  "validateAmountTooLarge": "That amount looks too large — check the figure",
+  "validateCategoryRequired": "Choose a category",
+  "validateDateRequired": "Choose a date",
+  "validateDateNotFuture": "Pick today or a day in the past",
+  "validateTooLong": "Keep it under {max} characters",
+  "@validateTooLong": {
+    "placeholders": {
+      "max": {
+        "type": "int"
+      }
+    }
+  },
+  "txnFiltersApplied": "{count, plural, =1{1 filter applied} other{{count} filters applied}}",
+  "@txnFiltersApplied": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "txnDeleteBodyNamed": "This transaction will be removed from your transaction history. {summary}",
+  "@txnDeleteBodyNamed": {
+    "description": "Names the transaction being deleted, so the buttons are not the only thing the user can read.",
+    "placeholders": {
+      "summary": {
+        "type": "String"
+      }
+    }
+  },
+  "budgetsTitle": "Budgets",
+  "budgetCreate": "Create budget",
+  "budgetNewTitle": "New budget",
+  "budgetEditTitle": "Edit budget",
+  "budgetOpening": "Opening budget",
+  "budgetGoneTitle": "That budget is gone",
+  "budgetGoneBody": "It may have been deleted. Go back to see your current list.",
+  "budgetGoneAction": "Back to budgets",
+  "budgetByCategory": "By category",
+  "budgetAttentionFirst": "The ones needing attention first",
+  "budgetNoCategoryTitle": "No category budgets yet",
+  "budgetNoCategoryBody": "Set a limit for the things you spend most on, and this list will show how each is going.",
+  "budgetAddCategory": "Add a category budget",
+  "budgetNoOverallTitle": "No overall budget",
+  "budgetNoOverallBody": "Set one limit for the whole month to see at a glance how much is left.",
+  "budgetSetMonthly": "Set a monthly budget",
+  "budgetEmptyTitle": "Start planning your spending.",
+  "budgetEmptyCurrent": "Create a budget to see how your money is being used.",
+  "budgetEmptyPast": "No budgets were set for this month. Step forward to this month to plan ahead.",
+  "budgetAmount": "Budget amount",
+  "budgetAmountHelperOverall": "The most you plan to spend all month",
+  "budgetAmountHelperCategory": "The most you plan to spend in this category",
+  "budgetNote": "Note",
+  "budgetNoteHint": "Rent and service charge",
+  "budgetNoteHelper": "Optional.",
+  "budgetCreated": "Budget created",
+  "budgetUpdated": "Budget updated",
+  "budgetCoversQuestion": "What does this cover?",
+  "budgetWholeMonth": "Whole month",
+  "budgetOneCategory": "One category",
+  "budgetPeriod": "Period",
+  "budgetMonthly": "Monthly",
+  "budgetOverBy": "Over by",
+  "budgetLeftToSpend": "Left to spend",
+  "budgetRemaining": "Remaining",
+  "budgetBudgeted": "Budgeted",
+  "budgetSpent": "Spent",
+  "budgetUsed": "Used",
+  "budgetType": "Type",
+  "budgetOverall": "Overall",
+  "budgetNoSpendingYet": "No spending yet",
+  "budgetSeeTransactions": "{count, plural, =1{See the 1 transaction} other{See the {count} transactions}}",
+  "@budgetSeeTransactions": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "budgetDeleteTitle": "Delete this budget?",
+  "budgetDeleteBody": "The {amount} budget for {name} in {month} will be removed. Your transactions are not affected.",
+  "@budgetDeleteBody": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      },
+      "name": {
+        "type": "String"
+      },
+      "month": {
+        "type": "String"
+      }
+    }
+  },
+  "budgetDeleted": "Budget deleted",
+  "budgetPreviousMonth": "Previous month",
+  "budgetNextMonth": "Next month",
+  "budgetKindOverallLabel": "Overall monthly budget",
+  "budgetKindCategoryLabel": "Category budget",
+  "budgetNameOverall": "Overall budget",
+  "budgetNameFallback": "Budget",
+  "budgetStatusApproaching": "Approaching limit",
+  "budgetStatusNearLimit": "Near limit",
+  "budgetStatusOnTrackWhy": "Spending is within the plan for this month.",
+  "budgetStatusApproachingWhy": "Most of this budget is still available, but it is going quickly.",
+  "budgetStatusNearLimitWhy": "Almost all of this budget is used. What is left will not go far.",
+  "budgetStatusOverWhy": "Spending has passed the limit set for this month.",
+  "budgetDuplicateOverall": "This month already has an overall budget. Edit that one instead.",
+  "budgetDuplicateCategory": "{category} already has a budget this month. Edit that one instead.",
+  "@budgetDuplicateCategory": {
+    "placeholders": {
+      "category": {
+        "type": "String"
+      }
+    }
+  },
+  "a11yBudgetRow": "{name}, {spent} of {limit}, {status}",
+  "@a11yBudgetRow": {
+    "description": "Screen-reader label for one category budget row.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "spent": {
+        "type": "String"
+      },
+      "limit": {
+        "type": "String"
+      },
+      "status": {
+        "type": "String"
+      }
+    }
+  },
+  "budgetThisMonth": "this month",
+  "@budgetThisMonth": {
+    "description": "Lowercase subtitle under the month stepper when it is the current month."
+  },
+  "budgetUnbudgeted": "{amount} went on things with no budget set.",
+  "@budgetUnbudgeted": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "voiceTitle": "Say it",
+  "voicePrompt": "What did you spend or earn?",
+  "voiceTapToStart": "Tap to start",
+  "voiceTapToStop": "Tap to stop when you are done",
+  "voiceEnterManually": "Enter transaction manually",
+  "voiceRecordingLabel": "Recording, {elapsed}",
+  "@voiceRecordingLabel": {
+    "description": "Screen-reader label while the microphone is open. The elapsed time is already formatted.",
+    "placeholders": {
+      "elapsed": {
+        "type": "String"
+      }
+    }
+  },
+  "voiceStopAndContinue": "Stop and continue",
+  "voicePreparingMic": "Getting the microphone ready…",
+  "voiceStartRecording": "Start recording",
+  "voiceStopRecording": "Stop recording",
+  "voiceNeedsMicTitle": "LifePilot needs the microphone",
+  "voiceNeedsMicBody": "To record a transaction by speaking, the app needs permission to use the microphone. Nothing is recorded until you tap the button, and the audio is not kept.",
+  "voiceMicBlockedTitle": "Microphone access is turned off",
+  "voiceMicBlockedBody": "Android is set to refuse this app the microphone. You can turn it back on in Settings — or just type the transaction instead.",
+  "voiceNoRecogniserTitle": "This phone cannot do speech",
+  "voiceNoRecogniserBody": "There is no speech recogniser installed, so LifePilot cannot listen on this device. Typing a transaction works exactly the same way.",
+  "voiceLanguageMissingTitle": "That language is not installed",
+  "voiceLanguageMissingNone": "This phone has no speech language LifePilot can use. You can type the transaction instead.",
+  "voiceLanguageMissingSome": "This phone cannot hear {wanted}. It can hear {available} — or you can type the transaction instead.",
+  "@voiceLanguageMissingSome": {
+    "placeholders": {
+      "wanted": {
+        "type": "String"
+      },
+      "available": {
+        "type": "String"
+      }
+    }
+  },
+  "voiceUnavailableTitle": "Speech is not available",
+  "voiceUnavailableBody": "You can type the transaction instead.",
+  "voiceAllowMic": "Allow microphone",
+  "voiceOpenSettings": "Open Settings",
+  "voiceSpeakInstead": "Speak {language} instead",
+  "@voiceSpeakInstead": {
+    "placeholders": {
+      "language": {
+        "type": "String"
+      }
+    }
+  },
+  "voiceUnderstanding": "Understanding your transaction…",
+  "voiceWhatYouSaid": "What you said",
+  "voiceEditHelper": "Fix a word we got wrong and we will read it again.",
+  "voiceDiscard": "Discard",
+  "voiceUseThis": "Use this",
+  "voiceEditText": "Edit text",
+  "voiceNothingSavedYet": "Nothing is saved yet. The next screen shows what we understood, for you to check.",
+  "voiceWhatWeHeard": "What we heard",
+  "voiceYourCorrection": "Your correction",
+  "voiceTrySaying": "Try saying",
+  "voiceNotHeard": "Not heard",
+  "voiceReviewNote": "Please review your transaction before saving. These are suggestions from what you said.",
+  "voiceMoney": "Money",
+  "voiceMoneyIn": "In",
+  "voiceMoneyOut": "Out",
+  "voiceBackToTranscript": "Back to what you said",
+  "voiceConfirmAndSave": "Confirm & save",
+  "voiceAddMissing": "Add the missing details",
+  "voiceEditDetails": "Edit details",
+  "voiceNotCaughtTitle": "We did not catch that",
+  "voiceNotCaughtBody": "Please try again, or enter the transaction yourself.",
+  "voiceFieldType": "Money in or out",
+  "voiceQuestionType": "We couldn't tell whether that was money in or money out. Please choose.",
+  "voiceQuestionAmount": "We couldn't confidently identify the amount. Please enter it.",
+  "voiceQuestionCategory": "We couldn't work out a category for this. Please choose one.",
+  "voiceQuestionDate": "We couldn't tell which day you meant. Please check the date.",
+  "voiceQuestionCurrency": "Please check which currency you meant.",
+  "voiceQuestionDescription": "Add a note if this needs one.",
+  "voiceLangAutomatic": "Automatic",
+  "voiceLangHintAutomatic": "We will work out which language you used. Mixing the two is fine.",
+  "voiceLangHintEnglish": "Say it in English, the way you would to a friend.",
+  "voiceListening": "Listening…",
+  "reportsTitle": "Reports",
+  "reportAnnualTitle": "Annual report",
+  "reportCompareYears": "Compare years",
+  "reportStillRunning": "still running",
+  "reportNothingInYear": "Nothing recorded in {year}",
+  "@reportNothingInYear": {
+    "placeholders": {
+      "year": {
+        "type": "int"
+      }
+    }
+  },
+  "reportNothingInYearBody": "Step back to a year with records, or add transactions for this one.",
+  "reportYearInProgress": "{year} is still running. Averages here are over the months so far, not twelve.",
+  "@reportYearInProgress": {
+    "placeholders": {
+      "year": {
+        "type": "int"
+      }
+    }
+  },
+  "reportPeriodInProgress": "{period} is still running, so these figures cover it only up to today.",
+  "@reportPeriodInProgress": {
+    "placeholders": {
+      "period": {
+        "type": "String"
+      }
+    }
+  },
+  "reportMonthByMonth": "Month by month",
+  "reportYearByMonth": "{year}, by month",
+  "@reportYearByMonth": {
+    "placeholders": {
+      "year": {
+        "type": "int"
+      }
+    }
+  },
+  "reportTableHint": "Open the table to see each month, and tap one for its own report.",
+  "reportWhereItWentInYear": "Where it went in {year}",
+  "@reportWhereItWentInYear": {
+    "placeholders": {
+      "year": {
+        "type": "int"
+      }
+    }
+  },
+  "reportCompareWithYear": "Compare with another year",
+  "reportPeriodPicker": "Report period",
+  "reportWhereItWent": "Where it went",
+  "reportWhereItWentHint": "Tap a category to see the transactions behind it",
+  "reportNothingInPeriod": "Nothing in {period}",
+  "@reportNothingInPeriod": {
+    "placeholders": {
+      "period": {
+        "type": "String"
+      }
+    }
+  },
+  "reportNothingInPeriodBody": "No transactions were recorded in this period. Step back to an earlier one, or pick a wider window.",
+  "reportBucketDay": "the day",
+  "reportBucketDayByDay": "day by day",
+  "reportBucketWeekByWeek": "week by week",
+  "reportBucketMonthByMonth": "month by month",
+  "reportBucketRange": "across the range",
+  "reportKindDay": "Day",
+  "reportKindWeek": "Week",
+  "reportKindMonth": "Month",
+  "reportKindYear": "Year",
+  "reportNetMovement": "Net movement",
+  "reportPreviousPeriod": "Previous period",
+  "reportNextPeriod": "Next period",
+  "reportNoSpending": "No spending in this period.",
+  "reportNoTrendForOneDay": "A single day has no trend to show. Pick a week or longer.",
+  "reportNothingRecordedHere": "Nothing recorded in this period.",
+  "reportTrendSemantics": "Income and spending across {buckets}.",
+  "@reportTrendSemantics": {
+    "placeholders": {
+      "buckets": {
+        "type": "String"
+      }
+    }
+  },
+  "a11yCategorySlice": "{name}, {amount}, {percent} percent of spending, rank {rank}",
+  "@a11yCategorySlice": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "amount": {
+        "type": "String"
+      },
+      "percent": {
+        "type": "int"
+      },
+      "rank": {
+        "type": "int"
+      }
+    }
+  },
+  "reportSliceMeta": "{percent}% · {count, plural, =1{1 entry} other{{count} entries}}",
+  "@reportSliceMeta": {
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "metricTransactions": "Transactions",
+  "metricInThisPeriod": "in this period",
+  "metricAverageMonth": "Average month",
+  "metricAverageDay": "Average day",
+  "metricSpending": "spending",
+  "metricIncome": "income",
+  "metricBiggestCategory": "Biggest category",
+  "metricBiggestMonth": "Biggest month",
+  "metricShareOfSpending": "{percent}% of spending",
+  "@metricShareOfSpending": {
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "compareNotEnoughTitle": "Not enough history yet",
+  "compareNotEnoughBody": "A comparison needs records in two different years. Come back once you have them.",
+  "compareLookingAtHistory": "Looking at your history",
+  "compareEarlier": "Earlier",
+  "compareLater": "Later",
+  "compareComparing": "Comparing",
+  "comparePickTwo": "Pick two different years to see a comparison.",
+  "compareUnequalNote": "One of these years is incomplete, so the percentages below compare unequal stretches of time. Read them as a direction, not a measurement.",
+  "compareByCategory": "By category",
+  "compareNoChange": "No change",
+  "compareNew": "New",
+  "compareSame": "Same",
+  "goalsTitle": "Goals",
+  "goalOne": "Goal",
+  "goalCreate": "Create goal",
+  "goalNewTitle": "New goal",
+  "goalEditTitle": "Edit goal",
+  "goalGoneTitle": "That goal is gone",
+  "goalGoneBody": "It may have been deleted. Go back to see your current list.",
+  "goalGoneAction": "Back to goals",
+  "goalOpening": "Opening goal",
+  "goalSaved": "Saved",
+  "goalSavedSoFar": "Saved so far",
+  "goalTarget": "Target",
+  "goalRemaining": "Remaining",
+  "goalPutIn": "Put in",
+  "goalTakenOut": "Taken out",
+  "goalTargetDate": "Target date",
+  "goalNoDateSet": "No date set",
+  "goalTimeLeft": "Time left",
+  "goalStarted": "Started",
+  "goalNote": "Note",
+  "goalHistory": "History",
+  "goalNoHistoryTitle": "Nothing recorded yet",
+  "goalNoHistoryBody": "Add what you put aside and it will appear here, newest first.",
+  "goalAddMoney": "Add money",
+  "goalTakeOut": "Take out",
+  "goalTakeMoneyOut": "Take money out",
+  "goalDeleteTitle": "Delete this goal?",
+  "goalDeleteBodyWithHistory": "{name} and its {count} recorded movements will be removed. The {amount} set aside is not a real account, so no money moves.",
+  "@goalDeleteBodyWithHistory": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      },
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "goalDeleteBody": "{name} will be removed from your goals.",
+  "@goalDeleteBody": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "goalDeleted": "Goal deleted",
+  "goalTargetReachedNote": "Target reached. You saved {amount} for this.",
+  "@goalTargetReachedNote": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "goalTargetReached": "Target reached",
+  "goalComplete": "Complete",
+  "goalCreated": "Goal created",
+  "goalUpdated": "Goal updated",
+  "goalName": "Goal name",
+  "goalNameHint": "Emergency fund",
+  "goalTargetAmount": "Target amount",
+  "goalTargetHelper": "How much you want to have put aside",
+  "goalAlreadySaved": "Already saved",
+  "goalAlreadySavedHelper": "Optional. What you have put aside for this already.",
+  "goalOptional": "Optional",
+  "goalClearDate": "Clear date",
+  "goalNoteHint": "Three months of essentials",
+  "goalCompletionWarning": "You have already saved this much. Saving this target will mark the goal complete. Your history is kept.",
+  "goalAddedTo": "Added to {name}",
+  "@goalAddedTo": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "goalTakenOutOf": "Taken out of {name}",
+  "@goalTakenOutOf": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "goalAmountToAdd": "Amount to add",
+  "goalAmountToTakeOut": "Amount to take out",
+  "goalAddHelper": "Money you have set aside for this goal",
+  "goalTakeOutHelper": "Cannot be more than this goal holds",
+  "goalAddNoteHint": "Payday",
+  "goalTakeOutNoteHint": "Emergency repair",
+  "goalWithdrawalNote": "Taking money out lowers what this goal holds. The movement stays in the history, so the goal still shows what happened.",
+  "goalAddToGoal": "Add to goal",
+  "goalsSavingToward": "Saving toward",
+  "goalsClosestFirst": "The closest to done first",
+  "goalsNoneInProgressTitle": "Nothing in progress",
+  "goalsAllDoneBody": "Every goal you set has been reached. Start another when you are ready.",
+  "goalsNoneBody": "Create a goal to start putting money aside.",
+  "goalsReached": "Reached",
+  "goalsFinishedCount": "{count, plural, =1{One goal you finished} other{{count} goals you finished}}",
+  "@goalsFinishedCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "goalsEmptyTitle": "No savings goals yet.",
+  "goalsEmptyBody": "Start saving toward something that matters to you. Set a target, put money aside when you can, and watch it add up.",
+  "goalsOfTargetAcross": "of {amount} across active goals",
+  "@goalsOfTargetAcross": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "goalPicture": "Picture",
+  "movementContribution": "Contribution",
+  "movementWithdrawal": "Withdrawal",
+  "goalIconSavings": "Savings",
+  "goalIconEducation": "Education",
+  "goalIconTravel": "Travel",
+  "goalIconHome": "Home",
+  "goalIconVehicle": "Vehicle",
+  "goalIconBusiness": "Business",
+  "goalIconDevice": "Device",
+  "validateGoalName": "Give this goal a name",
+  "validateGoalNameLong": "Keep the name under {max} characters",
+  "@validateGoalNameLong": {
+    "placeholders": {
+      "max": {
+        "type": "int"
+      }
+    }
+  },
+  "validateTargetRequired": "Enter a target amount",
+  "validateMoreThanTarget": "That is more than the target",
+  "validateDateFuture": "Choose a date in the future",
+  "validateDateTooFar": "That is further ahead than this app plans for",
+  "validateGoalEmpty": "There is nothing in this goal to take out",
+  "validateMoreThanGoalHolds": "That is more than this goal holds",
+  "validateDateTodayOrPast": "Choose today or a past date",
+  "noticeInboxEmptyTitle": "Nothing to read",
+  "noticeInboxEmptyBody": "When a budget gets close to its limit or a savings goal reaches a milestone, it will appear here.",
+  "noticeMarkAllRead": "Mark all read",
+  "noticeSettingsTooltip": "Notification settings",
+  "noticeDismiss": "Dismiss",
+  "noticeAllTitle": "All notifications",
+  "noticeAllSubtitle": "One switch for everything below.",
+  "noticeOnCount": "{on} of {total} on",
+  "@noticeOnCount": {
+    "placeholders": {
+      "on": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "noticeAllOff": "Off — nothing will be sent",
+  "noticeGroupMoney": "Your money",
+  "noticeGroupMoneySubtitle": "Things that need you to do something about them.",
+  "noticeGroupReminders": "Reminders",
+  "noticeGroupRemindersSubtitle": "Nudges you asked for, at a time you choose.",
+  "noticeGroupSummaries": "Summaries",
+  "noticeGroupSummariesSubtitle": "A look back, once the month is done.",
+  "noticeWhen": "When",
+  "noticeTime": "Time",
+  "noticeDays": "Days",
+  "noticeEveryDay": "Every day",
+  "noticeWhichDays": "Which days",
+  "noticeWhichDaysHint": "Choose none for every day.",
+  "noticePrivacy": "Privacy",
+  "noticePrivacySubtitle": "What a notification shows before you unlock.",
+  "noticeHideAmounts": "Hide amounts",
+  "noticeHideAmountsOn": "“Your budget update is ready.”",
+  "noticeHideAmountsOff": "“You have used 90% of your Food budget.”",
+  "noticeChannelBudgetAlerts": "Budget alerts",
+  "noticeChannelBudgetAlertsWhy": "When a budget is close to its limit, or past it.",
+  "noticeChannelSavingsMilestones": "Savings milestones",
+  "noticeChannelSavingsMilestonesWhy": "When a goal reaches a quarter, half, three quarters or the whole thing.",
+  "noticeChannelSavingsReminders": "Savings reminders",
+  "noticeChannelSavingsRemindersWhy": "A nudge to put something aside. Never a demand.",
+  "noticeChannelTransactionReminders": "Record your spending",
+  "noticeChannelTransactionRemindersWhy": "A daily prompt to record what you spent.",
+  "noticeChannelMonthlySummary": "Monthly summary",
+  "noticeChannelMonthlySummaryWhy": "What came in and what went out, once the month is over.",
+  "noticeBlockedDenied": "Your phone is not showing LifePilot notifications. Your choices here are saved either way.",
+  "noticeAllowAction": "Allow notifications",
+  "noticeBlockedPermanently": "Android is set to block LifePilot notifications. You can turn them back on in Settings.",
+  "noticeUnsupported": "This phone cannot show notifications. Everything else works as usual.",
+  "noticeLoadFailed": "We could not load your notifications just now.",
+  "noticeOfflineCatchUp": "We could not reach LifePilot. Your notifications will catch up when you are back online.",
+  "noticeSyncFailed": "We could not check for new notifications.",
+  "noticeSaveFailed": "We could not save that. Please try again.",
+  "sessionExpired": "Your session has expired. Sign in again.",
+  "noticeAndroidChannelAlerts": "Budgets and goals",
+  "@noticeAndroidChannelAlerts": {
+    "description": "Name of the Android notification channel, shown in system settings."
+  },
+  "noticeAndroidChannelAlertsWhy": "When a budget is close to its limit, or a savings goal reaches a milestone.",
+  "noticeAndroidChannelReminders": "Reminders",
+  "noticeAndroidChannelRemindersWhy": "Reminders you asked for, at the time you chose.",
+  "reminderTransactionTitle": "Today in a minute",
+  "reminderTransactionBody": "Have you recorded today's spending?",
+  "reminderSavingsTitle": "A little aside",
+  "reminderSavingsBody": "Anything you put toward a goal today counts.",
+  "settingsTitle": "Profile & settings",
+  "settingsPreferences": "Preferences",
+  "settingsRegionRow": "Language, currency and region",
+  "settingsAppearance": "Appearance",
+  "themeSystem": "Match system",
+  "themeLight": "Light",
+  "themeDark": "Dark",
+  "settingsAlertsRow": "Alerts and reminders",
+  "settingsSecurityPrivacy": "Security & privacy",
+  "settingsSecurity": "Security",
+  "settingsSecuritySubtitle": "How you sign in, and what protects this app.",
+  "settingsYourData": "Your data",
+  "settingsYourDataSubtitle": "What is kept, where it goes, and how to leave.",
+  "settingsSubscription": "Subscription",
+  "settingsYourPlan": "Your plan",
+  "settingsPlanPremium": "Premium, switched on for review",
+  "settingsPlanFree": "Free — see what Premium adds",
+  "settingsHelpSupport": "Help & support",
+  "settingsHelpRow": "Help, contact and legal",
+  "settingsReviewControls": "Review controls",
+  "settingsReviewControlsSubtitle": "Development aids. These go away with the mock data.",
+  "settingsEmptyDashboard": "Show the empty dashboard",
+  "settingsEmptyDashboardSubtitle": "Reports an account with nothing recorded yet.",
+  "settingsFailAssistant": "Make the assistant fail",
+  "settingsFailAssistantSubtitle": "The next question comes back as an error, so the retry path can be seen.",
+  "settingsShowcase": "Design system showcase",
+  "settingsAccount": "Account",
+  "settingsSignOut": "Sign out",
+  "settingsSignOutQuestion": "Sign out?",
+  "settingsSignOutBody": "Your transactions, budgets and goals stay on this device. You will set up again the next time you sign in.",
+  "settingsDeleteAccount": "Delete account",
+  "settingsDeleteAccountSubtitle": "Removes your account and everything in it.",
+  "prefLanguage": "Language",
+  "prefLanguageNote": "Every screen is written in both English and Kiswahili. Changing this changes the app straight away.",
+  "prefCountry": "Country",
+  "prefCountryNote": "Changing country suggests its currency. You can set the currency to anything you like below.",
+  "prefCurrencyNote": "Amounts already recorded keep the currency they were recorded in. Nothing is converted.",
+  "prefTimezone": "Timezone",
+  "prefTimezoneNote": "Decides when your day ends, which is what \"today\" and \"this month\" are measured against.",
+  "planFree": "Free",
+  "planPremium": "Premium",
+  "planFreeBody": "Everything you need to run your money. Premium adds higher limits and deeper reports.",
+  "planPremiumBody": "Every limit lifted, and the deeper reports unlocked.",
+  "secSigningIn": "Signing in",
+  "secSigningInMock": "LifePilot will use your Google account.",
+  "secSigningInReal": "LifePilot uses your Google account.",
+  "secSignedInAs": "Signed in as",
+  "secNotSignedIn": "Not signed in",
+  "secDemo": "Demo",
+  "secNoPasswordTitle": "No password to remember",
+  "secNoPasswordBody": "There is no LifePilot password — Google handles who you are, so there is nothing here to lose or reuse.",
+  "secKeystoreTitle": "Your sign-in is kept in the phone keystore",
+  "secKeystoreBody": "The proof that you signed in is encrypted by Android itself, not stored with your settings. It is deleted the moment you sign out.",
+  "secMockBuildNote": "This build signs in with a stand-in rather than Google: the name and email are invented and no account is contacted. A build with Google credentials compiled into it uses the real thing.",
+  "secLockingTitle": "Locking the app",
+  "secRequireUnlock": "Require unlock to open",
+  "secRequireUnlockBody": "A screen lock in front of your figures, for a shared phone.",
+  "secBiometrics": "Use fingerprint or face",
+  "secBiometricsBody": "Unlock with whatever this phone already uses.",
+  "secLockNote": "Both of these are switched off and cannot be turned on yet — the lock itself arrives with the account service. They are here so the setting is where it will be.",
+  "secDataSubtitle": "What LifePilot holds, and where it is.",
+  "secOnThisPhoneTitle": "Everything stays on this phone",
+  "secOnThisPhoneBody": "Transactions, budgets, goals and conversations are stored on this device. No server has them, because there is no server yet.",
+  "secExport": "Export your data",
+  "secExportSubtitle": "A copy of everything you have recorded.",
+  "secExportBody": "This will produce a file holding every transaction, budget, savings goal and assistant conversation on this device.",
+  "secExportNote": "The export itself is built with the account service. Nothing is written or sent today.",
+  "secPrivacyPolicy": "Privacy policy",
+  "secPrivacyPolicyBody": "The policy is written alongside the account service, and will open here when it exists.",
+  "secPrivacyTodayNote": "What is true today: everything you record stays on this phone, nothing is uploaded, and no third party receives any of it.",
+  "secLeaving": "Leaving",
+  "secDeleteSubtitle": "Removes your profile and everything recorded against it.",
+  "secDeleteNote": "Deleting is permanent once the account service is live. In this build nothing is removed — the screen is here so the wording and the confirmation can be reviewed first.",
+  "secDeleteQuestion": "Delete your account?",
+  "secDeleteBody": "This would remove your profile and every transaction, budget, goal and conversation recorded against it. It cannot be undone.",
+  "secNothingDeletedTitle": "Nothing was deleted",
+  "secNothingDeletedBody": "You confirmed, and on purpose nothing happened: this build has no account service to delete from, and faking it would leave your data here while telling you it had gone.",
+  "secNothingDeletedNote": "When deletion is real it will remove everything named in the confirmation, and sign you out on the spot.",
+  "helpGettingHelp": "Getting help",
+  "helpCentre": "Help centre",
+  "helpCentreSubtitle": "Guides for everything in the app.",
+  "helpCentreBody": "Written guides live on the web, and this opens them. They are written alongside the public release.",
+  "helpFaq": "Common questions",
+  "helpFaqSubtitle": "The things people ask first.",
+  "helpFaqBody": "A short list of answers — how budgets are measured, why the net is not a balance, what the assistant can see. It arrives with the help centre.",
+  "helpGettingInTouch": "Getting in touch",
+  "helpContact": "Contact support",
+  "helpContactSubtitle": "A person, for anything the guides do not cover.",
+  "helpContactBody": "This opens a message to the support team with your app version attached — and nothing else, unless you add it. There is no inbox behind it yet.",
+  "helpFeedback": "Send feedback",
+  "helpFeedbackSubtitle": "Tell us what is wrong, or what is missing.",
+  "helpFeedbackBody": "Somewhere to say what is not working without filing it as a support request. The route to the team is built with the backend.",
+  "helpLegal": "Legal",
+  "helpTerms": "Terms of service",
+  "helpTermsBody": "The terms are written before the public release, and will open here.",
+  "helpVersion": "Version {version}",
+  "@helpVersion": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "helpNotWiredUp": "Not wired up in this build.",
+  "subPlanTitle": "Your plan",
+  "subNoBillingNote": "Prices are not set and no payment can be taken: there is no billing in this build. Switching plans here only changes what this app shows you.",
+  "subYourSubscription": "Your subscription",
+  "subWouldRenew": "Would renew",
+  "subManage": "Manage subscription",
+  "subManageSubtitle": "Opens the store account that owns the purchase, once there is one.",
+  "subManageTitle": "Managing a subscription",
+  "subManageBody": "Changing or cancelling a plan happens in the app store that took the payment. There is no purchase to manage yet.",
+  "subWhatPremiumAdds": "What Premium adds",
+  "subOnEveryPlan": "On every plan",
+  "subSwitchBackToFree": "Switch back to Free",
+  "subTryPremium": "Try Premium (review only)",
+  "subRestore": "Restore purchases",
+  "subRestoreTitle": "Restoring purchases",
+  "subRestoreBody": "This asks the app store what you have already bought and puts it back. With no store and no purchases, there is nothing to restore.",
+  "subProposalNote": "The features listed are a proposal, not a commitment. Nothing in the app currently checks which plan you are on.",
+  "subSwitchQuestion": "Switch to Premium?",
+  "subSwitchBody": "No payment is taken and no account is charged. This changes a setting on this phone so the Premium screens can be reviewed.",
+  "subSwitch": "Switch",
+  "subSwitchedOn": "Premium switched on for review",
+  "subSwitchBackQuestion": "Switch back to Free?",
+  "subSwitchBackBody": "Nothing is refunded, because nothing was charged.",
+  "subSwitchBack": "Switch back",
+  "subBackOnFree": "Back on the free plan",
+  "subOnFree": "You are on the free plan.",
+  "subOnPremium": "You are on Premium.",
+  "subFeatureTransactions": "Recording transactions",
+  "subFeatureBudgetsGoals": "Budgets and savings goals",
+  "subFeatureReports": "Monthly and yearly reports",
+  "subFeatureVoice": "Speaking a transaction",
+  "subFeatureAssistant": "Assistant questions",
+  "subFeatureComparisons": "Year-on-year comparisons",
+  "subFeatureInsights": "Spending insights",
+  "subFeatureExport": "Exporting your data",
+  "subUnlimited": "Unlimited",
+  "subIncluded": "Included",
+  "subTenADay": "10 a day",
+  "subTwentyADay": "20 a day",
+  "subTwoHundredADay": "200 a day",
+  "subThisYearAndLast": "This year and last",
+  "subEveryYear": "Every year you have recorded",
+  "subCategoryBreakdown": "Category breakdown",
+  "subTrendsAndOutliers": "Trends, outliers and what changed",
+  "subCsv": "CSV",
+  "subCsvAndPdf": "CSV and PDF reports",
+  "profileTitle": "Your profile",
+  "profileUpdated": "Profile updated",
+  "profileInitialsNote": "Your initials, for now",
+  "profilePhotoNote": "Uploading a photo arrives with the account service. Until then everyone gets their initials, which need no upload, no storage and no moderation.",
+  "profileName": "Name",
+  "profileNameHint": "Amina Hassan",
+  "profileNameHelper": "How the app greets you.",
+  "profilePhone": "Phone",
+  "profilePhoneHelper": "Optional. Nothing is sent to it in this phase.",
+  "profileCountryNote": "Sets the dialling code and suggests a currency. Change the currency itself under Preferences.",
+  "onbTagline": "Your money, made simple.",
+  "onbWelcomeBody": "Take control of your money with a simple way to track spending, manage budgets and reach your savings goals.",
+  "onbContinueWithGoogle": "Continue with Google",
+  "onbSigningInWithGoogle": "Signing in with Google",
+  "onbSignInCancelled": "Sign-in cancelled. Tap below whenever you are ready.",
+  "onbDemoSignInNote": "Demo sign-in: no Google account is contacted and the details are invented.",
+  "onbMockOutcomeTitle": "Mock sign-in outcome",
+  "onbMockOutcomeBody": "Review only. Chooses what the mock provider returns next. No Google service is contacted in this phase.",
+  "onbMockSucceed": "Succeed",
+  "onbMockFail": "Fail",
+  "onbAgreePrefix": "By continuing you agree to our",
+  "onbTerms": "Terms of Service",
+  "onbTermsBody": "The full terms will be published before launch. LifePilot Finance is in development and this build stores nothing on a server.",
+  "onbPrivacy": "Privacy Policy",
+  "onbPrivacyMockBody": "The full policy will be published before launch. This build signs in with a mock provider, contacts no Google service, and keeps your answers on this device only.",
+  "onbPrivacyRealBody": "The full policy will be published before launch. Signing in asks Google who you are; your name and email come back to this phone and stay here. Everything you record — transactions, budgets, goals — is stored on this device only.",
+  "onbStepOf": "Step {step} of {total}",
+  "@onbStepOf": {
+    "placeholders": {
+      "step": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "onbAboutYou": "About you",
+  "onbAboutYouSubtitle": "We have filled in what Google told us. Change anything that is not right.",
+  "onbLeaveSetupTooltip": "Leave setup",
+  "onbLeaveSetupTitle": "Leave setup?",
+  "onbLeaveSetupBody": "You will be signed out and returned to the welcome screen. Nothing you have entered is saved yet.",
+  "onbLeave": "Leave",
+  "onbKeepSettingUp": "Keep setting up",
+  "onbYourName": "Your name",
+  "onbYourNameHint": "How should we greet you?",
+  "onbPhoneNumber": "Phone number",
+  "onbPhoneHelper": "Optional. For mobile money later.",
+  "onbEmail": "Email",
+  "onbEmailSemantics": "Email, {email}, from your Google account and not editable",
+  "@onbEmailSemantics": {
+    "placeholders": {
+      "email": {
+        "type": "String"
+      }
+    }
+  },
+  "onbFromGoogle": "From your Google account",
+  "onbPreferencesTitle": "Your preferences",
+  "onbPreferencesSubtitle": "These shape how amounts and dates appear. You can change them later in Settings.",
+  "onbCountryNote": "Sets your currency to match. Change it below if you budget in something else.",
+  "onbLanguageNote": "Every screen is written in both languages. Choose one now and the app follows it straight away.",
+  "onbAllSet": "You are all set, {name}",
+  "@onbAllSet": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "onbAllSetSubtitle": "Here is what we have. Change anything that is not right.",
+  "onbStartUsing": "Start using LifePilot",
+  "onbNotAdded": "Not added",
+  "onbEditField": "Edit {field}",
+  "@onbEditField": {
+    "placeholders": {
+      "field": {
+        "type": "String"
+      }
+    }
+  },
+  "validateNameRequired": "Enter your name so we know what to call you",
+  "validateNameShort": "That looks too short — use at least {min} characters",
+  "@validateNameShort": {
+    "placeholders": {
+      "min": {
+        "type": "int"
+      }
+    }
+  },
+  "validateNameLong": "Keep your name under {max} characters",
+  "@validateNameLong": {
+    "placeholders": {
+      "max": {
+        "type": "int"
+      }
+    }
+  },
+  "validateNameLetters": "A name needs at least one letter",
+  "validatePhoneDigits": "Use digits only, optionally starting with +",
+  "validatePhoneShort": "That number looks too short",
+  "validatePhoneLong": "That number looks too long",
+  "authGenericFailure": "Could not sign in with Google. Check your connection and try again.",
+  "authUnsupportedPlatform": "Google sign-in cannot open on this device. Please try the Android app on a phone with Google Play services.",
+  "authKeystoreFailure": "Signed in with Google, but this phone could not store the sign-in securely. Please try again.",
+  "authNoGoogleAccount": "There is no Google account on this phone yet. Add one in the phone settings, then try again.",
+  "authInterrupted": "Sign-in stopped before it finished. Please try again.",
+  "authUiUnavailable": "Google could not open its sign-in screen. Please try again.",
+  "authMisconfigured": "This build of LifePilot is missing its Google sign-in setup, so signing in cannot work yet. Nothing on this screen will fix it.",
+  "authPlayServices": "Google sign-in is unavailable on this device. It needs an up to date Google Play services.",
+  "authUserMismatch": "That is a different Google account from the one in use. Sign out first, then sign in with the account you want.",
+  "asstTitle": "Assistant",
+  "asstNewConversation": "New conversation",
+  "asstHistoryTooltip": "Conversation history",
+  "asstGreeting": "Hi! I'm your LifePilot assistant.",
+  "asstIntro": "I can help you understand your spending, follow your budgets and see how your savings are going — all from what you record here.",
+  "asstTryAsking": "Try asking",
+  "asstComposerHint": "Ask about your money",
+  "asstSend": "Send",
+  "asstPrivacyNote": "Answers come from what you record in LifePilot — nothing else. This is general guidance, not financial advice.",
+  "asstThinking": "Thinking",
+  "asstThinkingEllipsis": "Thinking…",
+  "asstNotSent": "Not sent",
+  "asstYouAsked": "You asked",
+  "asstAnswered": "Assistant answered",
+  "a11yChatTurn": "{who}: {text}",
+  "@a11yChatTurn": {
+    "description": "Screen-reader label for one chat bubble.",
+    "placeholders": {
+      "who": {
+        "type": "String"
+      },
+      "text": {
+        "type": "String"
+      }
+    }
+  },
+  "asstConversations": "Conversations",
+  "asstConversation": "Conversation",
+  "asstOpen": "Open",
+  "asstDeleteConversation": "Delete conversation",
+  "asstDeleteTitle": "Delete this conversation?",
+  "asstDeleteBody": "\"{title}\" and its {count} messages will be removed. Your transactions, budgets and goals are not affected.",
+  "@asstDeleteBody": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "asstDeleted": "Conversation deleted",
+  "asstNoHistoryTitle": "No conversations yet",
+  "asstNoHistoryBody": "Ask the assistant something and it will be kept here, so you can pick the thread back up later.",
+  "asstNothingAsked": "Nothing asked yet",
+  "asstUnreachable": "I could not reach LifePilot to look at your finances. Check your connection and try again.",
+  "asstSessionExpired": "Your session has expired. Sign in again and ask me once more.",
+  "asstGroupSpending": "Spending",
+  "asstGroupIncome": "Income",
+  "asstGroupBudgets": "Budgets",
+  "asstGroupSavings": "Savings",
+  "asstGroupOverview": "Overview",
+  "askSpendThisMonth": "How much did I spend this month?",
+  "askBiggestCategory": "What is my biggest spending category?",
+  "askReduceExpenses": "Where can I reduce my expenses?",
+  "askEarnThisMonth": "How much did I earn this month?",
+  "askCompareIncome": "Compare my income this year with last year.",
+  "askWithinBudget": "Am I within my budget?",
+  "askBudgetNearLimit": "Which budget is close to its limit?",
+  "askSavedThisYear": "How much have I saved this year?",
+  "askReachGoalFaster": "How can I reach my savings goal faster?",
+  "askSummary": "Give me a summary of my finances this month.",
+  "askWhatChanged": "What changed compared with last month?",
+  "txnStripFiltered": "{count, plural, =1{1 matching · not your whole history} other{{count} matching · not your whole history}}",
+  "@txnStripFiltered": {
+    "description": "Caption under the totals when a filter is narrowing the list.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "noticeBudgetOverallName": "Overall",
+  "@noticeBudgetOverallName": {
+    "description": "Stands in for the category name on a notice about the whole month's budget."
+  },
+  "noticeBudgetOverTitle": "{name} budget reached",
+  "@noticeBudgetOverTitle": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "noticeBudgetOverBody": "You have used all of your {name} budget for this month.",
+  "@noticeBudgetOverBody": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "noticeBudgetPastBody": "You have gone past your {name} budget for this month.",
+  "@noticeBudgetPastBody": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "noticeBudgetNearTitle": "{name} budget nearly used",
+  "@noticeBudgetNearTitle": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "noticeBudgetApproachingTitle": "{name} budget at {percent}%",
+  "@noticeBudgetApproachingTitle": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "noticeBudgetUsedBody": "You have used {percent}% of your {name} budget.",
+  "@noticeBudgetUsedBody": {
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      },
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "noticeSavingsCompleteTitle": "{goal} complete",
+  "@noticeSavingsCompleteTitle": {
+    "placeholders": {
+      "goal": {
+        "type": "String"
+      }
+    }
+  },
+  "noticeSavingsCompleteBody": "You have reached your {goal} goal. That is the whole thing saved.",
+  "@noticeSavingsCompleteBody": {
+    "placeholders": {
+      "goal": {
+        "type": "String"
+      }
+    }
+  },
+  "noticeSavingsProgressTitle": "{goal} is {percent}% there",
+  "@noticeSavingsProgressTitle": {
+    "placeholders": {
+      "goal": {
+        "type": "String"
+      },
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "noticeSavingsProgressBody": "Good progress — you have reached {percent}% of your {goal} goal.",
+  "@noticeSavingsProgressBody": {
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      },
+      "goal": {
+        "type": "String"
+      }
+    }
+  },
+  "noticeSummaryTitle": "Your {month} summary is ready",
+  "@noticeSummaryTitle": {
+    "description": "The month arrives already formatted in the reader's language.",
+    "placeholders": {
+      "month": {
+        "type": "String"
+      }
+    }
+  },
+  "noticeSummaryBody": "You received {income} and spent {expense}.",
+  "@noticeSummaryBody": {
+    "placeholders": {
+      "income": {
+        "type": "String"
+      },
+      "expense": {
+        "type": "String"
+      }
+    }
+  },
+  "noticeSummaryTopSuffix": " Most of it went on {category}.",
+  "@noticeSummaryTopSuffix": {
+    "description": "Appended to the summary body. Keeps the leading space.",
+    "placeholders": {
+      "category": {
+        "type": "String"
+      }
+    }
+  },
+  "noticePeriodBudgetsTitle": "Your {month} budgets are ready",
+  "@noticePeriodBudgetsTitle": {
+    "placeholders": {
+      "month": {
+        "type": "String"
+      }
+    }
+  },
+  "noticePeriodBudgetsBody": "{count, plural, =1{1 budget is set for this month. Spending counts from today.} other{{count} budgets are set for this month. Spending counts from today.}}",
+  "@noticePeriodBudgetsBody": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "noticeQuietBudgetTitle": "Budget update",
+  "noticeQuietBudgetBody": "Open LifePilot to see how your budgets are going.",
+  "noticeQuietSavingsTitle": "Savings update",
+  "noticeQuietSavingsBody": "Open LifePilot to see how your goals are going.",
+  "noticeQuietSummaryBody": "Open LifePilot to see how the month went.",
+  "noticeQuietPeriodBody": "Open LifePilot to start the month.",
+  "noticeQuietGenericTitle": "LifePilot update",
+  "noticeQuietGenericBody": "Open LifePilot to see what is new.",
+  "@noticeMarkAllRead": {
+    "description": "Top-bar action on the notification inbox. Kept short in both languages: it shares the bar with the title and a settings icon, and a long label overflows it on a narrow phone."
+  },
+  "@dashTableIn": {
+    "description": "Column heading for income in the table behind a chart. The Kiswahili is the full word: 'Ndani' means inside, which is not what a money column says."
+  },
+  "@dashTableOut": {
+    "description": "Column heading for spending in the table behind a chart."
+  },
+  "txnStripIn": "In",
+  "@txnStripIn": {
+    "description": "Label over the income total on the transactions summary strip. Parallel with txnStripOut."
+  },
+  "mockNothingRecorded": "You haven't recorded anything yet, so there is nothing for me to look at. Add a transaction — by typing or by voice — and ask me again.",
+  "mockNothingThisMonth": "Nothing has been recorded this month yet, so your spending is still at zero.",
+  "mockSpentThisMonth": "You have spent {amount} this month.",
+  "@mockSpentThisMonth": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "mockSpentThisMonthWithTop": "You have spent {amount} this month. {category} was your biggest category, about {percent}% of it.",
+  "@mockSpentThisMonthWithTop": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      },
+      "category": {
+        "type": "String"
+      },
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "mockSpendingThisMonth": "Spending this month",
+  "mockTransactionsRecorded": "{count, plural, =1{1 transaction recorded} other{{count} transactions recorded}}",
+  "@mockTransactionsRecorded": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "mockNoBiggestCategory": "Nothing has been recorded this month, so there is no biggest category yet.",
+  "mockBiggestCategory": "{category} is your biggest spending category this month at {amount} — about {percent}% of everything you spent, across {count} transactions.",
+  "@mockBiggestCategory": {
+    "placeholders": {
+      "category": {
+        "type": "String"
+      },
+      "amount": {
+        "type": "String"
+      },
+      "percent": {
+        "type": "int"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "mockWhereItWentThisMonth": "Where it went this month",
+  "mockNothingToLookThrough": "There is nothing recorded this month for me to look through yet.",
+  "mockThreeLargest": "Your three largest categories this month are {list}.",
+  "@mockThreeLargest": {
+    "placeholders": {
+      "list": {
+        "type": "String"
+      }
+    }
+  },
+  "mockEasiestChange": "The easiest change is usually the biggest one: {category} is {percent}% of your spending.",
+  "@mockEasiestChange": {
+    "placeholders": {
+      "category": {
+        "type": "String"
+      },
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "mockUnbudgetedAdvice": "{amount} went on categories with no budget set. Setting a limit for those makes overspending visible before it happens.",
+  "@mockUnbudgetedAdvice": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "mockLargestCategories": "Largest categories",
+  "mockIncomeThisMonth": "You have recorded {income} of income this month, against {expenses} of spending. That leaves {net} — income less spending, not a bank balance.",
+  "@mockIncomeThisMonth": {
+    "placeholders": {
+      "income": {
+        "type": "String"
+      },
+      "expenses": {
+        "type": "String"
+      },
+      "net": {
+        "type": "String"
+      }
+    }
+  },
+  "mockThisMonth": "This month",
+  "mockIncomeLessSpending": "Income less spending",
+  "mockIncomeNoLastYear": "You have recorded {amount} of income so far this year. There is nothing recorded for last year to compare it with.",
+  "@mockIncomeNoLastYear": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "mockIncomeThisYear": "Income this year",
+  "mockYearSoFar": "{year}, so far",
+  "@mockYearSoFar": {
+    "placeholders": {
+      "year": {
+        "type": "int"
+      }
+    }
+  },
+  "mockIncomeComparison": "So far in {year} you have recorded {amount} of income. In {previousYear} it was {previousAmount} — about {percent}% {direction}. The year is not over, so this is a part-year comparison.",
+  "@mockIncomeComparison": {
+    "placeholders": {
+      "year": {
+        "type": "int"
+      },
+      "amount": {
+        "type": "String"
+      },
+      "previousYear": {
+        "type": "int"
+      },
+      "previousAmount": {
+        "type": "String"
+      },
+      "percent": {
+        "type": "int"
+      },
+      "direction": {
+        "type": "String"
+      }
+    }
+  },
+  "mockMore": "more",
+  "@mockMore": {
+    "description": "Direction word inside a comparison sentence. Lowercase: it appears mid-sentence."
+  },
+  "mockLess": "less",
+  "mockIncomeByYear": "Income by year",
+  "mockNoOverallBudget": "You have not set an overall budget for this month, so there is no limit for me to measure against. You can set one on the Budgets screen.",
+  "mockOverBudgetVerdict": "You are over your budget for this month.",
+  "mockWithinBudgetVerdict": "Yes — you are within your budget.",
+  "mockBudgetUsedOver": "{verdict} You have used {percent}% of it: {spent} of {limit}, with {amount} over.",
+  "@mockBudgetUsedOver": {
+    "placeholders": {
+      "verdict": {
+        "type": "String"
+      },
+      "percent": {
+        "type": "int"
+      },
+      "spent": {
+        "type": "String"
+      },
+      "limit": {
+        "type": "String"
+      },
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "mockBudgetUsedLeft": "{verdict} You have used {percent}% of it: {spent} of {limit}, with {amount} remaining.",
+  "@mockBudgetUsedLeft": {
+    "placeholders": {
+      "verdict": {
+        "type": "String"
+      },
+      "percent": {
+        "type": "int"
+      },
+      "spent": {
+        "type": "String"
+      },
+      "limit": {
+        "type": "String"
+      },
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "mockOverTheLimit": "Over the limit",
+  "mockBudgetRow": "Budget",
+  "mockNoCategoryBudgets": "You have no category budgets set for this month, so there is nothing close to a limit. Setting one for your biggest category is usually the place to start.",
+  "mockNoBudgetNeedsAttention": "{count, plural, =1{Your one category budget does not need attention right now — it is comfortably within its limit.} other{None of your {count} category budgets need attention right now — they are all comfortably within their limits.}}",
+  "@mockNoBudgetNeedsAttention": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "mockCategoryBudgets": "Category budgets",
+  "mockPercentUsed": "{percent}% used",
+  "@mockPercentUsed": {
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "mockBudgetsNeedAttentionOver": "{count} of your budgets need attention. {name} is the most pressing at {percent}% — {amount} over its limit.",
+  "@mockBudgetsNeedAttentionOver": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "name": {
+        "type": "String"
+      },
+      "percent": {
+        "type": "int"
+      },
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "mockBudgetsNeedAttentionLeft": "{count} of your budgets need attention. {name} is the most pressing at {percent}% — only {amount} left.",
+  "@mockBudgetsNeedAttentionLeft": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "name": {
+        "type": "String"
+      },
+      "percent": {
+        "type": "int"
+      },
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "mockNeedsAttention": "Needs attention",
+  "mockNoGoals": "You have not set any savings goals yet. Creating one — even a small one — is what turns money left over into money set aside.",
+  "mockAllGoalsComplete": "All of your goals are complete. Nothing is in progress right now.",
+  "mockSavingsTotal": "{count, plural, =1{You have {saved} set aside across 1 active goal, out of {target}. {name} is furthest along at {percent}%, with {remaining} to go.} other{You have {saved} set aside across {count} active goals, out of {target}. {name} is furthest along at {percent}%, with {remaining} to go.}}",
+  "@mockSavingsTotal": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "saved": {
+        "type": "String"
+      },
+      "target": {
+        "type": "String"
+      },
+      "name": {
+        "type": "String"
+      },
+      "percent": {
+        "type": "int"
+      },
+      "remaining": {
+        "type": "String"
+      }
+    }
+  },
+  "mockAcrossActiveGoals": "Across active goals",
+  "mockNoGoalInProgress": "There is no goal in progress at the moment. Setting one gives the money somewhere to go.",
+  "mockGoalNeedsMore": "{name} needs {amount} more to reach {target}.",
+  "@mockGoalNeedsMore": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "amount": {
+        "type": "String"
+      },
+      "target": {
+        "type": "String"
+      }
+    }
+  },
+  "mockNoDateGuess": "I will not guess a date for you — that depends on what you put in. What I can see is where the money is going now:",
+  "mockUnbudgetedBullet": "• {amount} went on categories with no budget this month. A limit there is the most direct way to free something up.",
+  "@mockUnbudgetedBullet": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "mockTopCategoryBullet": "• {category} is your largest category at {amount}. Even a tenth of that each month adds up against this goal.",
+  "@mockTopCategoryBullet": {
+    "placeholders": {
+      "category": {
+        "type": "String"
+      },
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "mockStillToGo": "Still to go",
+  "mockSummaryOpening": "Here is this month so far.",
+  "mockSummaryFlow": "• In: {income}, out: {expenses}, leaving {net}.",
+  "@mockSummaryFlow": {
+    "placeholders": {
+      "income": {
+        "type": "String"
+      },
+      "expenses": {
+        "type": "String"
+      },
+      "net": {
+        "type": "String"
+      }
+    }
+  },
+  "mockSummaryTop": "• Biggest category: {category} at {amount} ({percent}%).",
+  "@mockSummaryTop": {
+    "placeholders": {
+      "category": {
+        "type": "String"
+      },
+      "amount": {
+        "type": "String"
+      },
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "mockSummaryBudgetOver": "• Budget: {percent}% used, {amount} over.",
+  "@mockSummaryBudgetOver": {
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      },
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "mockSummaryBudgetLeft": "• Budget: {percent}% used, {amount} left.",
+  "@mockSummaryBudgetLeft": {
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      },
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "mockSummarySavings": "{count, plural, =1{• Savings: {amount} set aside across 1 goal.} other{• Savings: {amount} set aside across {count} goals.}}",
+  "@mockSummarySavings": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "mockBudgetUsedRow": "Budget used",
+  "mockNoLastMonth": "There is nothing recorded for last month, so I have nothing to compare this month with. So far this month you have spent {amount}.",
+  "@mockNoLastMonth": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "mockMonthComparison": "You have spent {amount} this month against {previous} last month — {difference} {direction}, about {percent}%. Bear in mind this month is not finished yet.",
+  "@mockMonthComparison": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      },
+      "previous": {
+        "type": "String"
+      },
+      "difference": {
+        "type": "String"
+      },
+      "direction": {
+        "type": "String"
+      },
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "mockSpendingMonthOnMonth": "Spending, month on month",
+  "mockLastMonth": "Last month",
+  "mockHelp": "I can answer questions about the money you have recorded in LifePilot — what you spent, what came in, how your budgets are doing and how your savings goals are coming along.\n\nI do not give investment or tax advice, and I only see what is in this app.",
+  "mockWhatCanYouHelpWith": "What can you help me with?",
+  "mockSpentLastMonth": "How much did I spend last month?",
+  "apiUnreachable": "We could not reach LifePilot. Check your connection and try again.",
+  "apiNotFound": "That record no longer exists.",
+  "apiBroken": "Something went wrong on the server. Please try again.",
+  "apiUnknown": "Something went wrong. Please try again.",
+  "budgetLoadFailedTitle": "We could not load your budgets",
+  "budgetOpenFailedTitle": "We could not open that budget",
+  "budgetSaveFailedTitle": "We could not save that",
+  "dashLoadFailedTitle": "We could not load your overview",
+  "reportBuildFailedTitle": "We could not build that report",
+  "compareYearsFailedTitle": "We could not load your years",
+  "compareFailedTitle": "We could not compare those years",
+  "goalsLoadFailedTitle": "We could not load your goals",
+  "goalOpenFailedTitle": "We could not open that goal",
+  "goalHistoryFailedTitle": "We could not load this history",
+  "goalSaveFailedTitle": "We could not save that",
+  "goalRecordFailedTitle": "We could not record that",
+  "txnOpenFailedTitle": "We could not open that transaction",
+  "txnLoadFailedTitle": "We could not load your transactions"
+}

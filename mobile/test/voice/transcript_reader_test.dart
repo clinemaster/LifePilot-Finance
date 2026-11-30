@@ -140,7 +140,9 @@ void main() {
       // category already says.
       final extraction = read('Nimenunua groceries kwa elfu arobaini');
 
-      expect(extraction.draft.categoryLabel, 'Food');
+      // The key, not a name: the review screen writes the name in
+      // whichever language the user reads.
+      expect(extraction.draft.categoryId, 'food');
       expect(extraction.draft.description, 'Groceries');
     });
 

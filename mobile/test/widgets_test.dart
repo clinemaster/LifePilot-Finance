@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lifepilot_finance/l10n/generated/app_strings.dart';
 import 'package:lifepilot_finance/core/design_system/design_system.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -16,6 +17,8 @@ Future<void> pumpInApp(
 
   await tester.pumpWidget(
     MaterialApp(
+      localizationsDelegates: AppStrings.localizationsDelegates,
+      supportedLocales: AppStrings.supportedLocales,
       theme: theme ?? AppTheme.light,
       home: Scaffold(
         body: SingleChildScrollView(
@@ -511,6 +514,8 @@ void main() {
     ) async {
       await tester.pumpWidget(
         MaterialApp(
+          localizationsDelegates: AppStrings.localizationsDelegates,
+          supportedLocales: AppStrings.supportedLocales,
           theme: AppTheme.light,
           home: const MediaQuery(
             data: MediaQueryData(disableAnimations: true),
@@ -612,7 +617,10 @@ void main() {
       );
 
       expect(find.text('Shoprite Mlimani City'), findsOneWidget);
-      expect(find.text('groceries · Today'), findsOneWidget);
+      // The tile is handed the category's key and writes the name
+      // itself, capitalising a key it has no translation for rather
+      // than printing it lowercase mid-sentence.
+      expect(find.text('Groceries · Today'), findsOneWidget);
       // Direction survives in grayscale and for a colour-blind reader.
       expect(find.text('-TSh 85,400'), findsOneWidget);
     });
@@ -748,6 +756,8 @@ void main() {
 
       await tester.pumpWidget(
         MaterialApp(
+          localizationsDelegates: AppStrings.localizationsDelegates,
+          supportedLocales: AppStrings.supportedLocales,
           theme: AppTheme.light,
           home: Scaffold(
             bottomNavigationBar: AppBottomNav(
@@ -779,6 +789,8 @@ void main() {
     testWidgets('app bar renders title, subtitle and actions', (tester) async {
       await tester.pumpWidget(
         MaterialApp(
+          localizationsDelegates: AppStrings.localizationsDelegates,
+          supportedLocales: AppStrings.supportedLocales,
           theme: AppTheme.light,
           home: Scaffold(
             appBar: AppTopBar(
@@ -825,6 +837,8 @@ void main() {
 
       await tester.pumpWidget(
         MaterialApp(
+          localizationsDelegates: AppStrings.localizationsDelegates,
+          supportedLocales: AppStrings.supportedLocales,
           theme: AppTheme.light,
           home: Scaffold(
             body: Builder(
@@ -862,6 +876,8 @@ void main() {
 
       await tester.pumpWidget(
         MaterialApp(
+          localizationsDelegates: AppStrings.localizationsDelegates,
+          supportedLocales: AppStrings.supportedLocales,
           theme: AppTheme.light,
           home: Scaffold(
             body: Builder(
@@ -891,6 +907,8 @@ void main() {
     testWidgets('bottom sheet opens with a title and closes', (tester) async {
       await tester.pumpWidget(
         MaterialApp(
+          localizationsDelegates: AppStrings.localizationsDelegates,
+          supportedLocales: AppStrings.supportedLocales,
           theme: AppTheme.light,
           home: Scaffold(
             body: Builder(
@@ -920,6 +938,8 @@ void main() {
     testWidgets('snackbar shows one message at a time', (tester) async {
       await tester.pumpWidget(
         MaterialApp(
+          localizationsDelegates: AppStrings.localizationsDelegates,
+          supportedLocales: AppStrings.supportedLocales,
           theme: AppTheme.light,
           home: Scaffold(
             body: Builder(

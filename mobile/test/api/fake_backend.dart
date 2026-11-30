@@ -119,16 +119,19 @@ class FakeBackend {
     if (request.method == 'DELETE') return const _Reply(status: 204, body: '');
 
     if (request.method != 'GET') {
-      if (_writes.isEmpty) return const _Reply(status: 500, body: '{}');
-      return _writes.length > 1 ? _writes.removeAt(0) : _writes.first;
+      if (_writes.isNotEmpty) {
+        return _writes.length > 1 ? _writes.removeAt(0) : _writes.first;
+      }
+      // A POST or PATCH to a described endpoint answers from that
+      // description. Writing a transaction is a queued outcome — the
+      // test cares which save succeeded — but `POST /notifications/
+      // sync/` is a read dressed as a write, and a test that has said
+      // what the server holds should not also have to queue it.
+      return _keyed(path) ?? const _Reply(status: 500, body: '{}');
     }
 
-    // Longest match wins, so a test that describes both "budgets" and
-    // "budgets/summary" gets the specific one for the specific path
-    // rather than whichever it happened to register first.
-    final matches = _analytics.keys.where(path.contains).toList()
-      ..sort((a, b) => b.length.compareTo(a.length));
-    if (matches.isNotEmpty) return _analytics[matches.first]!;
+    final keyed = _keyed(path);
+    if (keyed != null) return keyed;
 
     if (!isCollection) {
       return _detail ?? const _Reply(status: 404, body: '{"detail":"Not found."}');
@@ -136,6 +139,17 @@ class FakeBackend {
 
     final offset = int.tryParse(request.url.queryParameters['offset'] ?? '0') ?? 0;
     return _pages[offset] ?? _Reply(body: jsonEncode(wirePage(results: const [])));
+  }
+
+  /// The answer described for this path, if any.
+  ///
+  /// Longest match wins, so a test that describes both "budgets" and
+  /// "budgets/summary" gets the specific one for the specific path
+  /// rather than whichever it happened to register first.
+  _Reply? _keyed(String path) {
+    final matches = _analytics.keys.where(path.contains).toList()
+      ..sort((a, b) => b.length.compareTo(a.length));
+    return matches.isEmpty ? null : _analytics[matches.first];
   }
 
   ApiClient apiClient({
@@ -160,6 +174,14 @@ class _Reply {
   final int status;
   final String body;
 }
+
+/// The decoded body of one recorded request.
+///
+/// [FakeBackend.lastWriteBody] answers for the most recent write, which
+/// is the usual question. This one is for a test that writes twice and
+/// cares about a particular one.
+Map<String, Object?> jsonBody(http.Request request) =>
+    jsonDecode(request.body) as Map<String, Object?>;
 
 /// Stands in for the socket errors `dart:io` raises, which a widget test
 /// cannot produce for real.
@@ -771,4 +793,103 @@ Map<String, Object?> wireAssistantUsage({
   'engine': engine,
   'data_left_server': false,
   'is_configured': isConfigured,
+};
+
+/// One notice, as `/notifications/` sends it.
+Map<String, Object?> wireNotice({
+  int id = 1,
+  String kind = 'budget',
+  String title = 'Food budget nearly used',
+  String body = 'You have used 90% of your TSh 150,000 Food budget.',
+  String? quietTitle,
+  String? quietBody,
+  String target = 'budgets',
+  String targetId = '1',
+  String template = 'budget_near',
+  Map<String, Object?>? params,
+  bool isRead = false,
+  String createdAt = '2026-11-26T09:00:00+00:00',
+}) => {
+  'id': id,
+  'kind': kind,
+  'title': title,
+  'body': body,
+  // The same message with the figures taken out. The server always
+  // sends both, so a test that forgets the quiet pair would be testing
+  // a server that does not exist.
+  'quiet_title': quietTitle ?? 'Budget update',
+  'quiet_body': quietBody ?? 'Open LifePilot to see where this budget stands.',
+  'target': target,
+  'target_id': targetId,
+  // What the sentence is about. The app writes the words from these, so
+  // a test that leaves them out would be testing a server that does not
+  // exist.
+  'template': template,
+  'params': params ?? const {'category': 'food', 'percent': 90},
+  'is_read': isRead,
+  'created_at': createdAt,
+};
+
+/// The inbox, as `GET /notifications/` sends it.
+Map<String, Object?> wireInbox({
+  List<Map<String, Object?>>? results,
+  int? unread,
+  int? count,
+  int? nextOffset,
+}) {
+  final rows = results ?? const <Map<String, Object?>>[];
+
+  return {
+    'count': count ?? rows.length,
+    // Counted by the server, not from the page: the badge must not
+    // under-report once the list is longer than one request.
+    'unread_count': unread ?? rows.where((r) => r['is_read'] != true).length,
+    'limit': 50,
+    'offset': 0,
+    'next_offset': nextOffset,
+    'results': rows,
+  };
+}
+
+/// What a sync answers: only what was newly written, plus the settings.
+///
+/// The `new` list is deliberately not the inbox. A week away from the
+/// app must not arrive as a week of buzzing, so the device raises what
+/// this call reports as new and nothing else.
+Map<String, Object?> wireSyncResult({
+  List<Map<String, Object?>>? fresh,
+  int? unread,
+  Map<String, Object?>? preferences,
+}) {
+  final rows = fresh ?? const <Map<String, Object?>>[];
+
+  return {
+    'new': rows,
+    'new_count': rows.length,
+    'unread_count': unread ?? rows.length,
+    'preferences': preferences ?? wireNoticeSettings(),
+  };
+}
+
+/// The notification preferences, as `/notifications/preferences/` sends
+/// them.
+Map<String, Object?> wireNoticeSettings({
+  bool enabled = true,
+  Map<String, bool>? channels,
+  bool quietContent = false,
+  int reminderMinute = 20 * 60,
+  List<int>? reminderDays,
+}) => {
+  'enabled': enabled,
+  'channels': {
+    'budget_alerts': true,
+    'savings_milestones': true,
+    'savings_reminders': false,
+    'transaction_reminders': false,
+    'monthly_summary': false,
+    ...?channels,
+  },
+  'quiet_content': quietContent,
+  'reminder_minute': reminderMinute,
+  'reminder_days': reminderDays ?? const <int>[],
 };

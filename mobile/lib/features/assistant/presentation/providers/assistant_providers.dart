@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../../core/l10n/locale_providers.dart';
 import '../../../../core/storage/key_value_store.dart';
 import '../../../../core/time/clock.dart';
 import '../../../budgets/presentation/providers/budget_providers.dart';
@@ -47,6 +48,7 @@ final assistantRepositoryProvider = Provider<AssistantRepository>((ref) {
   }
 
   return MockAssistantRepository(
+    strings: ref.watch(appStringsProvider),
     now: ref.watch(clockProvider),
     reports: ref.watch(reportRepositoryProvider),
     budgets: ref.watch(budgetRepositoryProvider),

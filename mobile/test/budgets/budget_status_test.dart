@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lifepilot_finance/core/l10n/date_labels.dart';
 import 'package:lifepilot_finance/features/budgets/domain/budget_status.dart';
 
 void main() {
@@ -59,8 +60,8 @@ void main() {
   group('what each level says', () {
     test('every level has a label and an explanation', () {
       for (final status in BudgetStatus.values) {
-        expect(status.label, isNotEmpty);
-        expect(status.explanation, isNotEmpty);
+        expect(status.label(DateLabels.fallback.strings), isNotEmpty);
+        expect(status.explanation(DateLabels.fallback.strings), isNotEmpty);
       }
     });
 
@@ -68,13 +69,13 @@ void main() {
       // A budget is a plan the user made. An app that shouts at them for
       // missing it is one they stop opening.
       for (final status in BudgetStatus.values) {
-        expect(status.label, isNot(contains('!')));
-        expect(status.label.toLowerCase(), isNot(contains('you')));
+        expect(status.label(DateLabels.fallback.strings), isNot(contains('!')));
+        expect(status.label(DateLabels.fallback.strings).toLowerCase(), isNot(contains('you')));
       }
     });
 
     test('labels are unique, so a chip never reads ambiguously', () {
-      final labels = BudgetStatus.values.map((s) => s.label).toSet();
+      final labels = BudgetStatus.values.map((s) => s.label(DateLabels.fallback.strings)).toSet();
       expect(labels, hasLength(BudgetStatus.values.length));
     });
 

@@ -5,6 +5,7 @@ import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lifepilot_finance/l10n/generated/app_strings.dart';
 import 'package:lifepilot_finance/core/design_system/design_system.dart';
 import 'package:lifepilot_finance/showcase/showcase_sections.dart';
 import 'package:material_ui/material_ui.dart';
@@ -91,6 +92,8 @@ Future<void> _capture(
 
   await tester.pumpWidget(
     MaterialApp(
+      localizationsDelegates: AppStrings.localizationsDelegates,
+      supportedLocales: AppStrings.supportedLocales,
       debugShowCheckedModeBanner: false,
       // Name the loaded face explicitly so chart painters, which cannot
       // resolve a null family, draw real tick labels instead of boxes.
@@ -159,6 +162,8 @@ void main() {
 
       await tester.pumpWidget(
         MaterialApp(
+          localizationsDelegates: AppStrings.localizationsDelegates,
+          supportedLocales: AppStrings.supportedLocales,
           debugShowCheckedModeBanner: false,
           theme: AppTheme.light,
           home: const MediaQuery(

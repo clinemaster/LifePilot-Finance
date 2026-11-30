@@ -5,7 +5,9 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../core/design_system/design_system.dart';
 import '../../../../core/router/routes.dart';
 import '../../../../core/time/clock.dart';
-import '../../../transactions/domain/date_labels.dart';
+import '../../../../core/l10n/date_labels.dart';
+import '../../../../core/api/failure_message.dart';
+import '../../../../core/l10n/strings.dart';
 import '../../domain/goal_progress.dart';
 import '../leaving.dart';
 import '../../domain/goal_timing.dart';
@@ -25,13 +27,14 @@ class GoalDetailScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final strings = context.strings;
     final progress = ref.watch(goalProgressProvider(id));
 
     return Scaffold(
       appBar: AppTopBar(
         title: switch (progress) {
           AsyncData(:final value) when value != null => value.goal.name,
-          _ => 'Goal',
+          _ => strings.goalOne,
         },
         showBack: true,
         onBack: () => leave(context),
@@ -46,20 +49,19 @@ class GoalDetailScreen extends ConsumerWidget {
             child: Center(
               child: EmptyState(
                 icon: AppIcons.error,
-                title: 'That goal is gone',
-                message:
-                    'It may have been deleted. Go back to see your current '
-                    'goals.',
-                actionLabel: 'Back to goals',
+                title: strings.goalGoneTitle,
+                message: strings.goalGoneBody,
+                actionLabel: strings.goalGoneAction,
                 onAction: () => leave(context),
               ),
             ),
           ),
           AsyncError(:final error) => ErrorState(
-            message: 'We could not open that goal. $error',
+            title: strings.goalOpenFailedTitle,
+            message: apiMessage(strings, error),
             onRetry: () => ref.invalidate(goalProgressProvider(id)),
           ),
-          _ => const LoadingState(message: 'Opening goal'),
+          _ => LoadingState(message: strings.goalOpening),
         },
       ),
     );
@@ -74,6 +76,7 @@ class _Detail extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final finance = context.finance;
+    final strings = context.strings;
     final goal = progress.goal;
     final today = ref.watch(clockProvider)();
     final movements = ref.watch(goalMovementsProvider(goal.id));
@@ -112,7 +115,9 @@ class _Detail extends ConsumerWidget {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                progress.isComplete ? 'Saved' : 'Saved so far',
+                                progress.isComplete
+                                    ? strings.goalSaved
+                                    : strings.goalSavedSoFar,
                                 style: AppTypography.caption.copyWith(
                                   color: finance.textSecondary,
                                 ),
@@ -125,7 +130,9 @@ class _Detail extends ConsumerWidget {
                               ),
                               const SizedBox(height: AppSpacing.xxs),
                               Text(
-                                'of ${goal.target.format()}',
+                                strings.dashOfAmount(
+                                  goal.target.format(),
+                                ),
                                 style: AppTypography.bodySmall.copyWith(
                                   color: finance.textSecondary,
                                 ),
@@ -175,46 +182,61 @@ class _Detail extends ConsumerWidget {
                 ),
                 child: Column(
                   children: [
-                    _Row(label: 'Target', value: goal.target.format()),
-                    const AppDivider(),
-                    _Row(label: 'Saved', value: progress.saved.format()),
+                    _Row(
+                      label: strings.goalTarget,
+                      value: goal.target.format(),
+                    ),
                     const AppDivider(),
                     _Row(
-                      label: 'Remaining',
+                      label: strings.goalSaved,
+                      value: progress.saved.format(),
+                    ),
+                    const AppDivider(),
+                    _Row(
+                      label: strings.goalRemaining,
                       value: progress.remaining.format(),
                     ),
                     const AppDivider(),
-                    _Row(label: 'Put in', value: progress.contributed.format()),
+                    _Row(
+                      label: strings.goalPutIn,
+                      value: progress.contributed.format(),
+                    ),
                     if (progress.withdrawn.minorUnits > 0) ...[
                       const AppDivider(),
                       _Row(
-                        label: 'Taken out',
+                        label: strings.goalTakenOut,
                         value: progress.withdrawn.format(),
                       ),
                     ],
                     const AppDivider(),
                     _Row(
-                      label: 'Target date',
+                      label: strings.goalTargetDate,
                       value: goal.targetDate == null
-                          ? 'No date set'
-                          : DateLabels.full(goal.targetDate!),
+                          ? strings.goalNoDateSet
+                          : DateLabels.of(context).full(goal.targetDate!),
                     ),
                     if (goal.targetDate != null && !progress.isComplete) ...[
                       const AppDivider(),
                       _Row(
-                        label: 'Time left',
+                        label: strings.goalTimeLeft,
                         value:
-                            GoalTiming.remaining(goal.targetDate, today) ?? '—',
+                            GoalTiming(
+                                  DateLabels.of(context),
+                                ).remaining(goal.targetDate, today) ??
+                                '—',
                       ),
                     ],
                     const AppDivider(),
                     _Row(
-                      label: 'Started',
-                      value: DateLabels.full(goal.createdAt),
+                      label: strings.goalStarted,
+                      value: DateLabels.of(context).full(goal.createdAt),
                     ),
                     if (goal.description.trim().isNotEmpty) ...[
                       const AppDivider(),
-                      _Row(label: 'Note', value: goal.description),
+                      _Row(
+                        label: strings.goalNote,
+                        value: goal.description,
+                      ),
                     ],
                   ],
                 ),
@@ -222,7 +244,7 @@ class _Detail extends ConsumerWidget {
               const SizedBox(height: AppSpacing.sectionGap),
 
               SectionHeader(
-                title: 'History',
+                title: strings.goalHistory,
                 subtitle: progress.hasMovements
                     ? '${progress.movementCount} '
                           '${progress.movementCount == 1 ? 'movement' : 'movements'}'
@@ -237,15 +259,14 @@ class _Detail extends ConsumerWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'Nothing recorded yet',
+                        strings.goalNoHistoryTitle,
                         style: AppTypography.titleCard.copyWith(
                           color: finance.textPrimary,
                         ),
                       ),
                       const SizedBox(height: AppSpacing.xs),
                       Text(
-                        'Add what you put aside and it will appear here, '
-                        'newest first.',
+                        strings.goalNoHistoryBody,
                         style: AppTypography.bodySmall.copyWith(
                           color: finance.textSecondary,
                         ),
@@ -268,7 +289,8 @@ class _Detail extends ConsumerWidget {
                   ),
                 ),
                 AsyncError(:final error) => ErrorState(
-                  message: 'We could not load this history. $error',
+                  title: strings.goalHistoryFailedTitle,
+                  message: apiMessage(strings, error),
                   onRetry: () => ref.invalidate(goalMovementsProvider(goal.id)),
                 ),
                 _ => const SkeletonList(itemCount: 3),
@@ -279,7 +301,7 @@ class _Detail extends ConsumerWidget {
                 children: [
                   Expanded(
                     child: AppButton.outlined(
-                      label: 'Edit',
+                      label: strings.actionEdit,
                       icon: AppIcons.edit,
                       onPressed: () => context.push(Routes.goalEdit(goal.id)),
                     ),
@@ -287,7 +309,7 @@ class _Detail extends ConsumerWidget {
                   const SizedBox(width: AppSpacing.md),
                   Expanded(
                     child: AppButton.destructive(
-                      label: 'Delete',
+                      label: strings.actionDelete,
                       icon: AppIcons.delete,
                       onPressed: () => _confirmDelete(context, ref),
                     ),
@@ -318,14 +340,14 @@ class _Detail extends ConsumerWidget {
               // action and taking it out is the rare one, which is what
               // the emphasis should say anyway.
               AppButton.primary(
-                label: 'Add money',
+                label: strings.goalAddMoney,
                 icon: AppIcons.add,
                 onPressed: () =>
                     context.push(Routes.goalContribute(progress.goal.id)),
               ),
               const SizedBox(height: AppSpacing.xs),
               AppButton.text(
-                label: 'Take out',
+                label: strings.goalTakeOut,
                 icon: AppIcons.expense,
                 // Nothing in the goal is nothing to take: the button is
                 // disabled rather than hidden, so the action stays where
@@ -342,20 +364,22 @@ class _Detail extends ConsumerWidget {
   }
 
   Future<void> _confirmDelete(BuildContext context, WidgetRef ref) async {
+    final strings = context.strings;
     final goal = progress.goal;
 
     final confirmed = await AppDialog.confirm(
       context,
-      title: 'Delete this goal?',
+      title: strings.goalDeleteTitle,
       // Names the goal and what it holds: a confirmation that just says
       // "this goal" is one people agree to without reading.
       message: progress.hasMovements
-          ? '${goal.name} and its ${progress.movementCount} recorded '
-                'movements will be removed. The '
-                '${progress.saved.format()} set aside is not a real '
-                'account, so no money moves.'
-          : '${goal.name} will be removed from your goals.',
-      confirmLabel: 'Delete',
+          ? strings.goalDeleteBodyWithHistory(
+              goal.name,
+              progress.movementCount,
+              progress.saved.format(),
+            )
+          : strings.goalDeleteBody(goal.name),
+      confirmLabel: strings.actionDelete,
       isDestructive: true,
       icon: AppIcons.delete,
     );
@@ -365,7 +389,7 @@ class _Detail extends ConsumerWidget {
 
     if (!context.mounted) return;
     leave(context);
-    AppSnackbar.success(context, 'Goal deleted');
+    AppSnackbar.success(context, strings.goalDeleted);
   }
 }
 
@@ -396,8 +420,9 @@ class _CompletionNote extends StatelessWidget {
           const SizedBox(width: AppSpacing.sm),
           Expanded(
             child: Text(
-              'Target reached. You saved '
-              '${progress.goal.target.format()} for this.',
+              context.strings.goalTargetReachedNote(
+                progress.goal.target.format(),
+              ),
               style: AppTypography.caption.copyWith(color: finance.successText),
             ),
           ),

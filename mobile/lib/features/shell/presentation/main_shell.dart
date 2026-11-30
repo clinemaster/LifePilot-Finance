@@ -2,6 +2,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/design_system/design_system.dart';
+import '../../../core/l10n/strings.dart';
 
 /// The app's permanent frame: five destinations and the bar that switches
 /// between them.
@@ -18,20 +19,27 @@ class MainShell extends StatelessWidget {
   /// The current branch and the means to switch branches.
   final StatefulNavigationShell navigationShell;
 
-  static const List<AppNavItem> destinations = [
-    AppNavItem(icon: AppIcons.home, label: 'Home'),
-    AppNavItem(icon: AppIcons.transactions, label: 'Activity'),
-    AppNavItem(icon: AppIcons.budgets, label: 'Budgets'),
-    AppNavItem(icon: AppIcons.goals, label: 'Goals'),
-    AppNavItem(icon: AppIcons.assistant, label: 'Assistant'),
-  ];
+  /// The five tabs, named in the reader's own language.
+  ///
+  /// A method rather than a constant because the labels are translated,
+  /// and a `const` list cannot read a locale.
+  static List<AppNavItem> destinations(BuildContext context) {
+    final strings = context.strings;
+    return [
+      AppNavItem(icon: AppIcons.home, label: strings.navHome),
+      AppNavItem(icon: AppIcons.transactions, label: strings.navActivity),
+      AppNavItem(icon: AppIcons.budgets, label: strings.navBudgets),
+      AppNavItem(icon: AppIcons.goals, label: strings.navGoals),
+      AppNavItem(icon: AppIcons.assistant, label: strings.navAssistant),
+    ];
+  }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       body: navigationShell,
       bottomNavigationBar: AppBottomNav(
-        items: destinations,
+        items: destinations(context),
         currentIndex: navigationShell.currentIndex,
         onChanged: (index) => navigationShell.goBranch(
           index,

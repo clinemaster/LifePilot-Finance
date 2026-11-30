@@ -1,7 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../core/l10n/strings.dart';
 import '../../../../core/design_system/design_system.dart';
-import '../../../transactions/domain/date_labels.dart';
+import '../../../../core/l10n/date_labels.dart';
 import '../../domain/assistant_insight.dart';
 import '../../domain/assistant_repository.dart';
 import '../../domain/chat_message.dart';
@@ -30,6 +31,7 @@ class ChatBubble extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final finance = context.finance;
+    final strings = context.strings;
     final colors = context.colors;
     final isUser = message.isUser;
 
@@ -59,7 +61,10 @@ class ChatBubble extends StatelessWidget {
     );
 
     return Semantics(
-      label: '${isUser ? 'You asked' : 'Assistant answered'}: ${message.text}',
+      label: strings.a11yChatTurn(
+        isUser ? strings.asstYouAsked : strings.asstAnswered,
+        message.text,
+      ),
       excludeSemantics: true,
       child: Padding(
         padding: const EdgeInsets.only(bottom: AppSpacing.md),
@@ -100,8 +105,8 @@ class ChatBubble extends StatelessWidget {
               ),
               child: Text(
                 message.status.isFailed
-                    ? 'Not sent'
-                    : DateLabels.timeLabel(message.sentAt, today),
+                    ? strings.asstNotSent
+                    : DateLabels.of(context).timeLabel(message.sentAt, today),
                 style: AppTypography.caption.copyWith(
                   color: message.status.isFailed
                       ? finance.expenseText
@@ -113,7 +118,7 @@ class ChatBubble extends StatelessWidget {
             if (message.status.isFailed && onRetry != null) ...[
               const SizedBox(height: AppSpacing.xs),
               AppButton.text(
-                label: 'Try again',
+                label: strings.actionRetry,
                 icon: AppIcons.refresh,
                 size: AppButtonSize.small,
                 onPressed: onRetry,
@@ -300,7 +305,7 @@ class _TypingIndicatorState extends State<TypingIndicator>
 
     return Semantics(
       liveRegion: true,
-      label: 'Thinking',
+      label: context.strings.asstThinking,
       excludeSemantics: true,
       child: Padding(
         padding: const EdgeInsets.only(bottom: AppSpacing.md),
@@ -348,7 +353,7 @@ class _TypingIndicatorState extends State<TypingIndicator>
             ),
             const SizedBox(width: AppSpacing.sm),
             Text(
-              'Thinking…',
+              context.strings.asstThinkingEllipsis,
               style: AppTypography.caption.copyWith(
                 color: finance.textTertiary,
               ),

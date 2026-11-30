@@ -1,3 +1,4 @@
+import '../../../core/l10n/strings.dart';
 import '../../../core/money/money.dart';
 
 /// Validation for the transaction form.
@@ -6,8 +7,12 @@ import '../../../core/money/money.dart';
 /// is acceptable — the same shape the design system's fields take for their
 /// `error` parameter, so a screen passes the result straight through.
 ///
-/// Frontend validation only: it catches mistakes before the user moves on.
-/// The server will validate again when there is one.
+/// Frontend validation only: it catches mistakes before the user moves
+/// on. The server will validate again when there is one.
+///
+/// Every message-producing function takes the string table. A validator
+/// that held its own English would be the one part of a form that did
+/// not change language with the rest of it.
 abstract final class TransactionValidator {
   /// A hard ceiling, so a mistyped amount is caught rather than stored.
   ///
@@ -22,41 +27,47 @@ abstract final class TransactionValidator {
   ///
   /// [minorUnits] is null when the field is empty or unparseable, which the
   /// amount field reports for us — so this does not re-parse text.
-  static String? amount(int? minorUnits, {Currency currency = Currency.tzs}) {
-    if (minorUnits == null) return 'Enter an amount';
-    if (minorUnits <= 0) return 'Enter an amount greater than zero';
-    if (minorUnits > maxMinorUnits) {
-      return 'That amount looks too large — check the figure';
-    }
+  static String? amount(
+    AppStrings strings,
+    int? minorUnits, {
+    Currency currency = Currency.tzs,
+  }) {
+    if (minorUnits == null) return strings.validateAmountRequired;
+    if (minorUnits <= 0) return strings.validateAmountPositive;
+    if (minorUnits > maxMinorUnits) return strings.validateAmountTooLarge;
     return null;
   }
 
   /// The category. Required, because an uncategorised transaction makes
   /// every later screen that groups by category quietly wrong.
-  static String? category(String? categoryId) =>
-      (categoryId ?? '').isEmpty ? 'Choose a category' : null;
+  static String? category(AppStrings strings, String? categoryId) =>
+      (categoryId ?? '').isEmpty ? strings.validateCategoryRequired : null;
 
   /// The date. Required, and not in the future.
   ///
   /// A future date is almost always a typo in the year, and allowing it
   /// would put entries above "Today" in a list sorted newest first, where
   /// they look like a rendering fault.
-  static String? date(DateTime? value, {required DateTime today}) {
-    if (value == null) return 'Choose a date';
+  static String? date(
+    AppStrings strings,
+    DateTime? value, {
+    required DateTime today,
+  }) {
+    if (value == null) return strings.validateDateRequired;
 
     final day = DateTime(value.year, value.month, value.day);
     final reference = DateTime(today.year, today.month, today.day);
-    if (day.isAfter(reference)) return 'Pick today or a day in the past';
+    if (day.isAfter(reference)) return strings.validateDateNotFuture;
 
     return null;
   }
 
   /// The note. Optional, but bounded so one long paste cannot break the
   /// row layout everywhere the description is shown.
-  static String? description(String? value) {
+  static String? description(AppStrings strings, String? value) {
     final text = (value ?? '').trim();
     if (text.length > maxDescriptionLength) {
-      return 'Keep it under $maxDescriptionLength characters';
+      return strings.validateTooLong(maxDescriptionLength);
     }
     return null;
   }
@@ -67,14 +78,20 @@ abstract final class TransactionValidator {
   /// rules, so the Save button cannot fall out of step with the errors
   /// shown under the fields.
   static bool canSave({
+    required AppStrings strings,
     required int? minorUnits,
     required String? categoryId,
     required DateTime? date,
     required String? description,
     required DateTime today,
   }) =>
-      TransactionValidator.amount(minorUnits) == null &&
-      TransactionValidator.category(categoryId) == null &&
-      TransactionValidator.date(date, today: today) == null &&
-      TransactionValidator.description(description) == null;
+      amount(strings, minorUnits) == null &&
+      category(strings, categoryId) == null &&
+      date_(strings, date, today) == null &&
+      TransactionValidator.description(strings, description) == null;
+
+  /// `date` is shadowed by the parameter above, so [canSave] reaches it
+  /// through this.
+  static String? date_(AppStrings strings, DateTime? value, DateTime today) =>
+      date(strings, value, today: today);
 }

@@ -1,0 +1,528 @@
+"""Telling someone something about their money, once.
+
+## The hard part is not sending; it is not sending again
+
+A budget crossing 75% is a fact about a month, not an event that
+happens whenever anyone looks. The same read runs on every sync, so the
+whole design is built around a **key** — one string naming the account's
+situation exactly — and a table that refuses a second row for a key it
+already holds.
+
+`budget:food:2026-11:approaching` is that key. Spending more food money
+does not produce a second notice; crossing the next threshold produces a
+different key, which is a different thing worth saying.
+
+## Nothing is invented and nothing is scolding
+
+A notice is only written when the figures behind it are real: a budget
+that exists, a goal that exists, a month with records in it. The wording
+says what happened and what is left, never what the user should have
+done. "You have used 90% of your Food budget" is a fact; "you are
+overspending again" is a judgement nobody asked this app for.
+
+## Privacy
+
+Every notice carries two forms of its own text: the plain one, and a
+quiet one that names no figures. Which is shown is the user's choice,
+and the quiet one is what a lock screen gets when they ask for it.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from datetime import date as Date
+
+from . import budgets as plans
+from . import categories as catalogue
+from .money import percent as _percent
+
+# --- what a notice can be about -------------------------------------------
+
+BUDGET = "budget"
+SAVINGS_MILESTONE = "savings_milestone"
+MONTHLY_SUMMARY = "monthly_summary"
+BUDGET_PERIOD = "budget_period"
+TRANSACTION_REMINDER = "transaction_reminder"
+SAVINGS_REMINDER = "savings_reminder"
+
+KINDS = (
+    BUDGET,
+    SAVINGS_MILESTONE,
+    MONTHLY_SUMMARY,
+    BUDGET_PERIOD,
+    TRANSACTION_REMINDER,
+    SAVINGS_REMINDER,
+)
+
+#: Which preference switch governs each kind. A notice whose channel is
+#: off is never written, not written-and-hidden: an inbox that fills up
+#: with things the user said they did not want is the same intrusion by
+#: a quieter route.
+CHANNELS = {
+    BUDGET: "budget_alerts",
+    SAVINGS_MILESTONE: "savings_milestones",
+    MONTHLY_SUMMARY: "monthly_summary",
+    BUDGET_PERIOD: "budget_alerts",
+    TRANSACTION_REMINDER: "transaction_reminders",
+    SAVINGS_REMINDER: "savings_reminders",
+}
+
+ALL_CHANNELS = (
+    "budget_alerts",
+    "savings_milestones",
+    "savings_reminders",
+    "transaction_reminders",
+    "monthly_summary",
+)
+
+#: What a fresh account starts with. The two that act on the user's own
+#: money are on; the rest are not. An app that arrives shouting is an
+#: app whose notifications get turned off wholesale in the first week.
+DEFAULT_CHANNELS = {
+    "budget_alerts": True,
+    "savings_milestones": True,
+    "savings_reminders": False,
+    "transaction_reminders": False,
+    "monthly_summary": False,
+}
+
+#: Where tapping a notice should land.
+TARGETS = {
+    BUDGET: "budgets",
+    BUDGET_PERIOD: "budgets",
+    SAVINGS_MILESTONE: "savings",
+    SAVINGS_REMINDER: "savings",
+    MONTHLY_SUMMARY: "reports",
+    TRANSACTION_REMINDER: "transactions",
+}
+
+
+class InvalidPreference(ValueError):
+    """A preference that cannot be stored, with the field to blame."""
+
+    def __init__(self, field_name: str, message: str) -> None:
+        super().__init__(message)
+        self.field = field_name
+        self.message = message
+
+
+# --- thresholds, in one place --------------------------------------------
+
+#: The budget levels worth saying something about.
+#:
+#: The same numbers `lifepilot.budgets` uses to colour a bar, because a
+#: notice that disagrees with the screen it links to is worse than no
+#: notice. Changing them here changes both.
+BUDGET_THRESHOLDS = (
+    (plans.APPROACHING, plans.STANDARD.approaching),
+    (plans.NEAR_LIMIT, plans.STANDARD.near_limit),
+    (plans.OVER, plans.STANDARD.over),
+)
+
+#: How far along a goal is worth remarking on. Quarters, because a
+#: milestone at every ten percent is ten interruptions for one goal.
+SAVINGS_MILESTONES = (0.25, 0.50, 0.75, 1.00)
+
+
+def budget_level(ratio: float) -> str | None:
+    """The highest threshold [ratio] has reached, or None below them all.
+
+    Above 100% returns `over` rather than a new level per overspend:
+    someone who has passed a limit is told once, and the amount by which
+    they passed it changes on the screen, not in their notifications.
+    """
+    reached = None
+    for name, at in BUDGET_THRESHOLDS:
+        if ratio >= at:
+            reached = name
+    return reached
+
+
+def milestone_reached(ratio: float) -> float | None:
+    """The highest savings milestone [ratio] has reached, or None."""
+    reached = None
+    for milestone in SAVINGS_MILESTONES:
+        if ratio >= milestone:
+            reached = milestone
+    return reached
+
+
+# --- a notice -------------------------------------------------------------
+
+
+@dataclass(frozen=True, slots=True)
+class Notice:
+    """One thing worth telling someone, once."""
+
+    #: What makes this notice the same notice. Two reads of the same
+    #: situation produce the same key, and the second is dropped.
+    key: str
+
+    kind: str
+    title: str
+    body: str
+
+    #: The same message with every figure taken out, for a lock screen
+    #: when the user has asked for that.
+    quiet_title: str
+    quiet_body: str
+
+    #: Where tapping it should land, and which row to open.
+    target: str = ""
+    target_id: str = ""
+
+    #: Which sentence this is, and what it is about.
+    #:
+    #: The app writes the words from these, in whichever language the
+    #: reader is in today — which is not necessarily the one in force
+    #: when the row was written. [title] and [body] stay as the English
+    #: form, for the CLI and the web dashboard, which have no
+    #: translation files.
+    template: str = ""
+    params: dict = field(default_factory=dict)
+
+    @property
+    def channel(self) -> str:
+        return CHANNELS[self.kind]
+
+
+# --- the shapes a sentence can take ---------------------------------------
+#
+# One id per sentence shape, paired with the parts it needs. The app has
+# a string for each, so adding a shape here means adding one there — and
+# an id the app does not know falls back to the English sentence rather
+# than to nothing.
+
+BUDGET_OVER = "budget_over"
+BUDGET_PAST = "budget_past"
+BUDGET_NEAR = "budget_near"
+BUDGET_APPROACHING = "budget_approaching"
+SAVINGS_COMPLETE = "savings_complete"
+SAVINGS_PROGRESS = "savings_progress"
+SUMMARY_PLAIN = "summary_plain"
+SUMMARY_WITH_TOP = "summary_with_top"
+PERIOD_BUDGETS = "period_budgets"
+
+TEMPLATES = (
+    BUDGET_OVER,
+    BUDGET_PAST,
+    BUDGET_NEAR,
+    BUDGET_APPROACHING,
+    SAVINGS_COMPLETE,
+    SAVINGS_PROGRESS,
+    SUMMARY_PLAIN,
+    SUMMARY_WITH_TOP,
+    PERIOD_BUDGETS,
+)
+
+
+# --- wording --------------------------------------------------------------
+#
+# English here; the app translates. Each notice carries a `template` id
+# and the `params` behind it, and the app writes the sentence from those
+# — so a notice written while the app was in English reads in Kiswahili
+# the moment the user switches, rather than staying in the language it
+# happened to be stored in.
+#
+# The English sentence is still produced and still stored: the CLI and
+# the web dashboard have no translation files, and a server with no app
+# attached must be able to say what happened.
+
+
+def budget_notice(progress, *, month: str) -> Notice | None:
+    """What to say about one budget, if anything."""
+    level = budget_level(progress.ratio)
+    if level is None:
+        return None
+
+    plan = progress.plan
+    name = (
+        "overall"
+        if plan.is_overall
+        else catalogue.label_for(plan.category, catalogue.EXPENSE)
+    )
+    key_part = plan.category or "overall"
+    # The same rounding the budgets endpoint uses. A notice saying
+    # 92% that links to a screen saying 93% is a notice nobody
+    # trusts twice.
+    percent = _percent(progress.ratio)
+
+    if level == plans.OVER:
+        title = f"{_titled(name)} budget reached"
+        if progress.overspend == 0:
+            template = BUDGET_OVER
+            body = f"You have used all of your {name} budget for this month."
+        else:
+            template = BUDGET_PAST
+            body = f"You have gone past your {name} budget for this month."
+    elif level == plans.NEAR_LIMIT:
+        template = BUDGET_NEAR
+        title = f"{_titled(name)} budget nearly used"
+        body = f"You have used {percent}% of your {name} budget."
+    else:
+        template = BUDGET_APPROACHING
+        title = f"{_titled(name)} budget at {percent}%"
+        body = f"You have used {percent}% of your {name} budget."
+
+    return Notice(
+        key=f"{BUDGET}:{key_part}:{month}:{level}",
+        kind=BUDGET,
+        title=title,
+        body=body,
+        quiet_title="Budget update",
+        quiet_body="Open LifePilot to see how your budgets are going.",
+        target=TARGETS[BUDGET],
+        target_id=str(plan.id),
+        template=template,
+        # The category's *id*, not its label: the app names a category
+        # in the reader's language, and a stored English label would be
+        # the one word on a Kiswahili card that is not Kiswahili.
+        params={"category": plan.category or "", "percent": percent},
+    )
+
+
+def savings_notice(progress) -> Notice | None:
+    """What to say about one goal, if anything."""
+    milestone = milestone_reached(progress.ratio)
+    if milestone is None:
+        return None
+
+    name = progress.goal.name
+    percent = _percent(milestone)
+
+    if milestone >= 1.0:
+        template = SAVINGS_COMPLETE
+        title = f"{name} complete"
+        body = f"You have reached your {name} goal. That is the whole thing saved."
+    else:
+        template = SAVINGS_PROGRESS
+        title = f"{name} is {percent}% there"
+        body = f"Good progress — you have reached {percent}% of your {name} goal."
+
+    return Notice(
+        # The milestone, not the balance: saving more does not produce a
+        # second notice, and reaching the next quarter produces a
+        # different one.
+        key=f"{SAVINGS_MILESTONE}:{progress.goal.id}:{percent}",
+        kind=SAVINGS_MILESTONE,
+        title=title,
+        body=body,
+        quiet_title="Savings update",
+        quiet_body="Open LifePilot to see how your goals are going.",
+        target=TARGETS[SAVINGS_MILESTONE],
+        target_id=str(progress.goal.id),
+        template=template,
+        # The goal's name is the user's own words, so it is carried as
+        # written — translating what somebody called their own savings
+        # goal would be presumptuous as well as wrong.
+        params={"goal": name, "percent": percent},
+    )
+
+
+def monthly_summary_notice(
+    *,
+    month: str,
+    month_name: str,
+    income: str,
+    expense: str,
+    top: str | None,
+    top_category: str | None = None,
+) -> Notice:
+    """The month in one message."""
+    body = f"You received {income} and spent {expense}."
+    if top:
+        body += f" Most of it went on {top}."
+
+    return Notice(
+        key=f"{MONTHLY_SUMMARY}:{month}",
+        kind=MONTHLY_SUMMARY,
+        title=f"Your {month_name} summary is ready",
+        body=body,
+        quiet_title=f"Your {month_name} summary is ready",
+        quiet_body="Open LifePilot to see how the month went.",
+        target=TARGETS[MONTHLY_SUMMARY],
+        template=SUMMARY_WITH_TOP if top else SUMMARY_PLAIN,
+        # `month` is the key, not the name: the app writes "Novemba"
+        # from it. The amounts arrive formatted, because formatting
+        # money is the engine's job and a shilling has no decimals.
+        params={
+            "month": month,
+            "income": income,
+            "expense": expense,
+            # The category's id, so the app can name it; the label in
+            # `body` above is the English form.
+            "top": top_category or "",
+        },
+    )
+
+
+def budget_period_notice(*, month: str, month_name: str, count: int) -> Notice:
+    """A new month, and the budgets that carry into it."""
+    return Notice(
+        key=f"{BUDGET_PERIOD}:{month}",
+        kind=BUDGET_PERIOD,
+        title=f"Your {month_name} budgets are ready",
+        body=(
+            f"{count} budget is set for this month. Spending counts from today."
+            if count == 1
+            else f"{count} budgets are set for this month. Spending counts from today."
+        ),
+        quiet_title=f"Your {month_name} budgets are ready",
+        quiet_body="Open LifePilot to start the month.",
+        target=TARGETS[BUDGET_PERIOD],
+        template=PERIOD_BUDGETS,
+        params={"month": month, "count": count},
+    )
+
+
+def _titled(name: str) -> str:
+    return name[0].upper() + name[1:] if name else name
+
+
+# --- preferences ----------------------------------------------------------
+
+
+@dataclass(frozen=True, slots=True)
+class Preferences:
+    """What the user wants to hear about, and how.
+
+    Stored on the server so the choice follows the account to a second
+    device. The *scheduling* of a device reminder stays on the device
+    that fires it — a phone cannot schedule an alarm on another phone.
+    """
+
+    channels: dict[str, bool]
+
+    #: True hides every figure from a notification's text. The inbox
+    #: still shows the real wording; it is the lock screen this is for.
+    quiet_content: bool = False
+
+    #: When a daily reminder should fire, as minutes past midnight in
+    #: the user's own time. The device turns this into an alarm.
+    reminder_minute: int = 20 * 60
+
+    #: Which days a reminder fires, Monday = 0. Empty means every day.
+    reminder_days: tuple[int, ...] = ()
+
+    #: Master switch. Off means nothing is written and nothing is
+    #: scheduled, whatever the individual channels say.
+    enabled: bool = True
+
+    def wants(self, kind: str) -> bool:
+        if not self.enabled:
+            return False
+        return self.channels.get(CHANNELS[kind], False)
+
+    @property
+    def on_count(self) -> int:
+        return sum(1 for on in self.channels.values() if on)
+
+
+def default_preferences() -> Preferences:
+    return Preferences(channels=dict(DEFAULT_CHANNELS))
+
+
+def validate_preferences(
+    *,
+    channels: dict | None,
+    quiet_content: object = None,
+    reminder_minute: object = None,
+    reminder_days: object = None,
+    enabled: object = None,
+    current: Preferences,
+) -> Preferences:
+    """Check a change and return the whole preference set.
+
+    Partial: anything not sent keeps its current value, so a client
+    toggling one switch does not have to restate the rest and cannot
+    silently reset it.
+    """
+    merged = dict(current.channels)
+
+    if channels is not None:
+        if not isinstance(channels, dict):
+            raise InvalidPreference("channels", "Channels must be an object.")
+        for name, value in channels.items():
+            if name not in ALL_CHANNELS:
+                raise InvalidPreference("channels", f"Unknown setting: {name}.")
+            if not isinstance(value, bool):
+                raise InvalidPreference(
+                    "channels", f"{name} is either on or off."
+                )
+            merged[name] = value
+
+    minute = current.reminder_minute
+    if reminder_minute is not None:
+        if (
+            isinstance(reminder_minute, bool)
+            or not isinstance(reminder_minute, int)
+            or not 0 <= reminder_minute < 24 * 60
+        ):
+            raise InvalidPreference(
+                "reminder_minute", "A reminder time is a minute of the day."
+            )
+        minute = reminder_minute
+
+    days = current.reminder_days
+    if reminder_days is not None:
+        if not isinstance(reminder_days, (list, tuple)):
+            raise InvalidPreference("reminder_days", "Days are a list.")
+        seen = []
+        for day in reminder_days:
+            if isinstance(day, bool) or not isinstance(day, int) or not 0 <= day <= 6:
+                raise InvalidPreference(
+                    "reminder_days", "A day is a number from 0 to 6."
+                )
+            if day not in seen:
+                seen.append(day)
+        days = tuple(sorted(seen))
+
+    return Preferences(
+        channels=merged,
+        quiet_content=_flag(quiet_content, current.quiet_content, "quiet_content"),
+        reminder_minute=minute,
+        reminder_days=days,
+        enabled=_flag(enabled, current.enabled, "enabled"),
+    )
+
+
+def _flag(value: object, fallback: bool, field: str) -> bool:
+    if value is None:
+        return fallback
+    if not isinstance(value, bool):
+        raise InvalidPreference(field, f"{field} is either on or off.")
+    return value
+
+
+# --- when a month is worth summarising ------------------------------------
+
+
+def previous_month(today: Date) -> tuple[int, int]:
+    """The month before [today]'s, as (year, month)."""
+    if today.month == 1:
+        return today.year - 1, 12
+    return today.year, today.month - 1
+
+
+def month_key(year: int, month: int) -> str:
+    return f"{year:04d}-{month:02d}"
+
+
+MONTH_NAMES = (
+    "January",
+    "February",
+    "March",
+    "April",
+    "May",
+    "June",
+    "July",
+    "August",
+    "September",
+    "October",
+    "November",
+    "December",
+)
+
+
+def month_name(month: int) -> str:
+    return MONTH_NAMES[month - 1]
