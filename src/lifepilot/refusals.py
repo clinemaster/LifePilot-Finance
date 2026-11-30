@@ -24,16 +24,12 @@ sit, what counts as a spending category — and the moment it did, there
 would be two copies of each rule and one of them would be wrong. That
 is Architecture Rule 1 in the shape it actually bites.
 
-Keeping both languages beside the rule is not new: `assistant.py`
-already holds `OPENING_QUESTIONS` and its reply wording in English and
-Kiswahili, for the same reason.
+The mechanism — the two language codes, the part tables, and `render`
+— is `wording.py`, shared with `phrases.py`, which does the same job
+for the CLI and the web dashboard. This module is the catalogue and the
+exception, and nothing else.
 
-## What this is not
-
-It is not a translation framework. There is no gettext, no `.po` file,
-no compilation step, and no locale machinery — a dict of two strings
-and `str.format` is the whole mechanism, which keeps this module
-importable by the CLI, the web dashboard and the API alike.
+## What this does not do
 
 It does not touch money. An amount reaching a message is already a
 formatted figure or a raw integer the user sent back to them, and
@@ -42,75 +38,35 @@ nothing here converts, rounds or re-scales anything.
 
 from __future__ import annotations
 
-ENGLISH = "en"
-SWAHILI = "sw"
+from .wording import (
+    CATEGORY_NAMES,
+    ENGLISH,
+    LANGUAGES,
+    SIDES,
+    SWAHILI,
+    WHENS,
+    WORDED_PARTS,
+    render,
+    spoken,
+)
 
-#: The languages a refusal can be written in.
-LANGUAGES = (ENGLISH, SWAHILI)
+#: Re-exported so `from lifepilot import refusals` keeps reading as one
+#: place. The tables themselves live in `wording.py`, because the CLI
+#: and the dashboard word the same categories and the same two sides.
+__all__ = [
+    "CATALOGUE",
+    "CATEGORY_NAMES",
+    "ENGLISH",
+    "LANGUAGES",
+    "Refused",
+    "SIDES",
+    "SWAHILI",
+    "WHENS",
+    "WORDED_PARTS",
+    "spoken",
+    "written",
+]
 
-#: The side of the ledger, as a word rather than as a wire value.
-#:
-#: A Kiswahili sentence with `expense` left in it reads like a stack
-#: trace. English maps each to itself, so English output is unchanged.
-SIDES = {
-    "income": {ENGLISH: "income", SWAHILI: "mapato"},
-    "expense": {ENGLISH: "expense", SWAHILI: "matumizi"},
-}
-
-#: When a recurring budget applies, as a phrase.
-#:
-#: The alternative value is a month key — "2026-11" — which is the same
-#: in both languages and passes through untouched.
-WHENS = {
-    "every month": {ENGLISH: "every month", SWAHILI: "kila mwezi"},
-}
-
-#: Category names, for the one sentence that says a category in prose.
-#:
-#: The English is exactly `categories.label_for`, so that sentence is
-#: unchanged. This is not a second copy of the catalogue — the ids, the
-#: sides and which are valid all still live in `categories.py`, and this
-#: knows only how to say one in Kiswahili.
-#:
-#: Everywhere *else* a refusal mentions a category it echoes the id the
-#: client sent, in both languages, untranslated: there, the id is the
-#: thing they have to correct, and naming it in prose would hide it.
-CATEGORY_NAMES = {
-    "food": {ENGLISH: "Food", SWAHILI: "Chakula"},
-    "transport": {ENGLISH: "Transport", SWAHILI: "Usafiri"},
-    "shopping": {ENGLISH: "Shopping", SWAHILI: "Manunuzi"},
-    "housing": {ENGLISH: "Housing", SWAHILI: "Nyumba"},
-    "bills": {ENGLISH: "Bills", SWAHILI: "Bili"},
-    "health": {ENGLISH: "Health", SWAHILI: "Afya"},
-    "education": {ENGLISH: "Education", SWAHILI: "Elimu"},
-    "entertainment": {ENGLISH: "Entertainment", SWAHILI: "Burudani"},
-    "salary": {ENGLISH: "Salary", SWAHILI: "Mshahara"},
-    "business": {ENGLISH: "Business", SWAHILI: "Biashara"},
-    "freelance": {ENGLISH: "Freelance", SWAHILI: "Kazi za ujira"},
-    "investment": {ENGLISH: "Investment", SWAHILI: "Uwekezaji"},
-    "gift": {ENGLISH: "Gift", SWAHILI: "Zawadi"},
-    "other": {ENGLISH: "Other", SWAHILI: "Nyingine"},
-}
-
-#: Which parts get worded, and from which table.
-#:
-#: Keyed by the *part's name* rather than by its value, so that a
-#: category whose id happened to be "expense" could not be silently
-#: reworded, and so that `{category}` — an id, echoed — and
-#: `{category_label}` — a name, in prose — stay distinguishable.
-WORDED_PARTS = {
-    "kind": SIDES,
-    "where": WHENS,
-    "category_label": CATEGORY_NAMES,
-}
-
-#: Every refusal, by code.
-#:
-#: The English is the wording that was already in the code before this
-#: module existed, to the byte — a refusal someone has read before
-#: should not change its mind about how it is phrased. The Kiswahili is
-#: written to match its register: calm, concrete, and about the input
-#: rather than about the person who sent it.
 CATALOGUE: dict[str, dict[str, str]] = {
     # -- shared ---------------------------------------------------------
     "currency.unsupported": {
@@ -160,6 +116,52 @@ CATALOGUE: dict[str, dict[str, str]] = {
     "server_error": {
         ENGLISH: "Something went wrong on the server.",
         SWAHILI: "Hitilafu imetokea kwenye seva.",
+    },
+    # -- reading a value that was typed ---------------------------------
+    #
+    # Raised by the most primitive modules - `money`, `models`,
+    # `reports`, `importers` - and surfaced by the CLI, which prints
+    # `str(exception)`. The API never shows these: it wraps them in a
+    # field-keyed refusal of its own first.
+    "parse.amount.empty": {
+        ENGLISH: "empty amount",
+        SWAHILI: "kiasi hakipo",
+    },
+    "parse.amount.invalid": {
+        ENGLISH: "not a valid amount: {value}",
+        SWAHILI: "hiki si kiasi sahihi: {value}",
+    },
+    "parse.date.invalid": {
+        ENGLISH: "unrecognized date: {value}",
+        SWAHILI: "tarehe hii haijulikani: {value}",
+    },
+    "parse.month.invalid": {
+        ENGLISH: "expected a month as YYYY-MM, got {value}",
+        SWAHILI: "ilitarajiwa mwezi kwa muundo YYYY-MM, ikapatikana {value}",
+    },
+    "parse.year.out_of_range": {
+        ENGLISH: "year out of range: {year}",
+        SWAHILI: "mwaka uko nje ya kipimo: {year}",
+    },
+    "parse.csv.missing_columns": {
+        ENGLISH: (
+            "could not find column(s) {columns} in {headers}. Pass "
+            "--date-column/--description-column/--amount-column to say "
+            "which to use."
+        ),
+        SWAHILI: (
+            "safu {columns} hazikupatikana katika {headers}. Tumia "
+            "--date-column/--description-column/--amount-column kueleza "
+            "zipi zitumike."
+        ),
+    },
+    "parse.csv.both_sides": {
+        ENGLISH: "row has both a debit and a credit amount",
+        SWAHILI: "safu hii ina kiasi cha debit na cha credit",
+    },
+    "parse.csv.no_amount": {
+        ENGLISH: "row has no amount",
+        SWAHILI: "safu hii haina kiasi",
     },
     # -- transactions ---------------------------------------------------
     "transaction.type.invalid": {
@@ -631,52 +633,14 @@ CATALOGUE: dict[str, dict[str, str]] = {
 }
 
 
-def spoken(language: str | None) -> str:
-    """The language to write in, defaulting rather than refusing.
-
-    A header the server does not recognise is not a reason to give
-    someone no answer — least of all on the path that is already
-    telling them something went wrong.
-    """
-    return language if language in CATALOGUE_LANGUAGES else ENGLISH
-
-
-#: Kept separate so `spoken` is a set membership test, not a tuple scan.
-CATALOGUE_LANGUAGES = frozenset(LANGUAGES)
-
-
 def written(code: str, language: str | None = ENGLISH, /, **params: object) -> str:
     """One refusal, in words.
 
-    `code` and `language` are positional-only so that `params` may carry
-    a field called `code` or `language` without colliding with them —
-    `currency.unsupported` does exactly that.
-
-    An unknown code returns itself rather than raising. A refusal is
-    already a failure path, and a `KeyError` inside the error handler
-    would turn a 400 somebody could act on into a 500 nobody can. The
-    guarantee that every raised code exists lives in
-    `tests/test_api_refusals.py`, which reads the source and checks it,
-    the same way the ARB files are checked against each other.
+    A thin wrapper over `wording.render` so that every caller — the
+    error handler, the serializers, the exception itself — names the
+    catalogue once, here, rather than passing it around.
     """
-    entry = CATALOGUE.get(code)
-    if entry is None:
-        return code
-
-    tongue = spoken(language)
-    worded = {}
-    for key, value in params.items():
-        table = WORDED_PARTS.get(key)
-        if table is not None and isinstance(value, str) and value in table:
-            value = table[value][tongue]
-        worded[key] = value
-
-    try:
-        return entry[tongue].format(**worded)
-    except (KeyError, IndexError):
-        # A missing part is a bug in the caller, not something to raise
-        # at a user who is already being told no.
-        return entry[tongue]
+    return render(CATALOGUE, code, language, **params)
 
 
 class Refused(ValueError):
@@ -687,9 +651,10 @@ class Refused(ValueError):
     words can be written in the reader's language at the edge; and the
     `params` those words need.
 
-    `message` is the English, rendered eagerly, because the CLI and the
-    web dashboard both show `str(exception)` and neither has a language
-    to ask about.
+    `message` is the English, rendered eagerly, so that `str(exception)`
+    and a log line always say something. Anything that *does* know the
+    reader's language asks for `worded` instead: `api/errors.py` from
+    `Accept-Language`, and `cli.py` from `--language`.
 
     `field_name` and `code` are positional-only for the same reason they
     are in `written`: `currency.unsupported` takes a part called `code`,

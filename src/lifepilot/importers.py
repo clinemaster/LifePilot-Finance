@@ -13,6 +13,7 @@ from dataclasses import dataclass, field
 
 from .models import UNCATEGORIZED, Transaction, parse_date
 from .money import parse_money
+from .refusals import Refused
 
 DATE_ALIASES = ("date", "transaction date", "posted date", "posting date", "trans date", "value date")
 DESC_ALIASES = ("description", "details", "payee", "name", "memo", "narrative", "merchant", "reference", "transaction")
@@ -78,9 +79,11 @@ def read_csv(
         if not amount_col and not (debit_col or credit_col):
             missing.append("amount (or debit/credit)")
         if missing:
-            raise ValueError(
-                f"could not find column(s) {', '.join(missing)} in {headers}. "
-                "Pass --date-column/--description-column/--amount-column to say which to use."
+            raise Refused(
+                "columns",
+                "parse.csv.missing_columns",
+                columns=", ".join(missing),
+                headers=headers,
             )
 
         for line_no, row in enumerate(reader, start=2):
@@ -125,10 +128,10 @@ def _row_amount(
         # Some exports put 0 in the unused column rather than leaving it blank.
         debit_cents, credit_cents = parse_money(debit), parse_money(credit)
         if debit_cents and credit_cents:
-            raise ValueError("row has both a debit and a credit amount")
+            raise Refused("amount", "parse.csv.both_sides")
         return -abs(debit_cents) if debit_cents else abs(credit_cents)
     if debit:
         return -abs(parse_money(debit))
     if credit:
         return abs(parse_money(credit))
-    raise ValueError("row has no amount")
+    raise Refused("amount", "parse.csv.no_amount")

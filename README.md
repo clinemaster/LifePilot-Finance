@@ -12,15 +12,16 @@ your phone, let rules categorize the transactions, and report on where the money
 - **Idempotent imports** — re-importing an overlapping export skips duplicates.
 - **One financial engine** — every total comes from `reports.py`. The app formats
   figures; it never computes them.
-- **Two languages** — English and Kiswahili, every screen and every refusal,
-  switching without a restart. A rule is enforced once and worded twice: the
-  engine raises a code, the edge writes the sentence. Amounts are never
+- **Two languages, all four interfaces** — English and Kiswahili in the app,
+  in every server refusal, in the CLI (`lifepilot -L sw report summary`) and in
+  the web dashboard. A rule is enforced once and worded twice: the engine
+  raises a code, the interface writes the sentence. Amounts are never
   converted, only ever relabelled ([LOCALIZATION.md](docs/LOCALIZATION.md)).
 
 | Interface | Where | Status |
 |---|---|---|
-| CLI | `src/lifepilot/cli.py` | Working |
-| Web dashboard | `src/lifepilot/web.py` | Working |
+| CLI | `src/lifepilot/cli.py` | Working, in English and Kiswahili (`-L sw`, or `$LIFEPILOT_LANGUAGE`) |
+| Web dashboard | `src/lifepilot/web.py` | Working, in English and Kiswahili (`?lang=sw`, or the browser's own) |
 | REST API | `backend/` — Django REST Framework | Transactions, dashboard, reports, budgets, savings goals, voice, the assistant and notifications ([API_REFERENCE.md](docs/API_REFERENCE.md), [REPORTING.md](docs/REPORTING.md), [BUDGETS.md](docs/BUDGETS.md), [SAVINGS.md](docs/SAVINGS.md), [VOICE.md](docs/VOICE.md), [ASSISTANT.md](docs/ASSISTANT.md), [NOTIFICATIONS.md](docs/NOTIFICATIONS.md), [BACKEND_SETUP.md](docs/BACKEND_SETUP.md)) |
 | Android app | `mobile/` — Flutter | Every feature is served, in English and Kiswahili: transactions, dashboard, reports, budgets, savings goals, voice entry, the assistant and notifications ([mobile/README.md](mobile/README.md), [LOCALIZATION.md](docs/LOCALIZATION.md)) |
 
@@ -216,7 +217,10 @@ src/lifepilot/
   web.py          read-only http.server app + JSON endpoint
   render.py       HTML/SVG rendering for the web UI
   static/         app.css, app.js (served by web.py)
-tests/            pytest suite (172 tests)
+  wording.py      two languages: the mechanism and the shared tables
+  refusals.py     every sentence the engine says no with, in both
+  phrases.py      the CLI's and the dashboard's own words, in both
+tests/            pytest suite (966 tests)
 sample_data/      an example CSV export
 data/             your database lives here (gitignored)
 ```
@@ -224,8 +228,14 @@ data/             your database lives here (gitignored)
 ## Tests
 
 ```bash
-pytest
+pytest                               # 966 tests
+LIFEPILOT_LANGUAGE=sw pytest         # the same, with the CLI's default flipped
 ```
+
+The suite pins `LIFEPILOT_LANGUAGE=en` per test, so the English
+assertions do not depend on the locale of the machine running them —
+and `tests/test_phrases.py` asks for Kiswahili explicitly where it
+wants it.
 
 ## Data location
 

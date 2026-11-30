@@ -23,6 +23,7 @@ The Flutter client for LifePilot Finance. Built in phases:
 | 18 | The assistant — questions answered from the ledger, never from a guess | done |
 | 19 | Notifications, Kiswahili, and a pass over the whole app | done |
 | 20 | Server refusals in both languages — a rule enforced once, worded twice | done |
+| 21 | The CLI and the web dashboard in both languages too | done |
 
 **Transactions are real, once a build has been given a server.** With `API_BASE_URL`
 compiled in, the Activity tab, the dashboard and the reports all read the same records
@@ -354,7 +355,7 @@ and no ordering of six hues clears the floor. A breakdown with more parts uses
 
 ```bash
 flutter analyze                      # 0 issues
-flutter test                         # 1286 tests
+flutter test                         # 1385 tests
 flutter test --update-goldens test/golden   # regenerate the review screenshots
 ```
 

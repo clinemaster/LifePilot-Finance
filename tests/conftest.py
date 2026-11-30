@@ -140,6 +140,19 @@ def settings_override():
 
 
 @pytest.fixture(autouse=True)
+def _english_by_default(monkeypatch):
+    """Every test starts in English unless it asks for otherwise.
+
+    The CLI reads `$LIFEPILOT_LANGUAGE` and then the machine's own
+    locale, which means a suite full of English assertions would fail on
+    a Tanzanian laptop and pass here — the worst kind of test. Pinning
+    it makes the default explicit and leaves the Kiswahili tests to say
+    `-L sw` for themselves.
+    """
+    monkeypatch.setenv("LIFEPILOT_LANGUAGE", "en")
+
+
+@pytest.fixture(autouse=True)
 def _fresh_throttles():
     """Each test starts with the rate limiter's memory empty.
 

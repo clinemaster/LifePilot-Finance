@@ -146,7 +146,11 @@
     var opening = table.hidden;
     table.hidden = !opening;
     button.setAttribute("aria-expanded", String(opening));
-    button.textContent = opening ? "Hide table" : "Table";
+    // Both labels come from the page, so this works in either language.
+    // The fallbacks are only for a page rendered by an older build.
+    button.textContent = opening
+      ? button.getAttribute("data-label-hide") || "Hide table"
+      : button.getAttribute("data-label-show") || "Table";
   });
 
   // --- filter row -------------------------------------------------------
@@ -185,6 +189,13 @@
 
   var toggle = document.getElementById("theme-toggle");
   if (toggle) {
+    // The button offers the theme you would switch *to*, named by the
+    // page in whichever language it was rendered in.
+    var label = function (isDark) {
+      return isDark
+        ? toggle.getAttribute("data-label-light") || "Light"
+        : toggle.getAttribute("data-label-dark") || "Dark";
+    };
     toggle.addEventListener("click", function () {
       var dark = getComputedStyle(root).colorScheme === "dark";
       var next = dark ? "light" : "dark";
@@ -194,9 +205,8 @@
       } catch (err) {
         /* private window: the choice just won't persist */
       }
-      toggle.textContent = next === "dark" ? "Light" : "Dark";
+      toggle.textContent = label(next === "dark");
     });
-    toggle.textContent =
-      getComputedStyle(root).colorScheme === "dark" ? "Light" : "Dark";
+    toggle.textContent = label(getComputedStyle(root).colorScheme === "dark");
   }
 })();

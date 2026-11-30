@@ -172,8 +172,7 @@ class Notice:
     #: The app writes the words from these, in whichever language the
     #: reader is in today — which is not necessarily the one in force
     #: when the row was written. [title] and [body] stay as the English
-    #: form, for the CLI and the web dashboard, which have no
-    #: translation files.
+    #: form, for a client with no translations of its own.
     template: str = ""
     params: dict = field(default_factory=dict)
 

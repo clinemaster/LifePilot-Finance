@@ -14,6 +14,7 @@ from datetime import date as Date
 
 from . import budgets as plans
 from .filters import CurrencyTotals, TransactionQuery
+from .refusals import Refused
 
 
 def month_bounds(month: str) -> tuple[str, str]:
@@ -24,7 +25,7 @@ def month_bounds(month: str) -> tuple[str, str]:
         if not 1 <= mon <= 12:
             raise ValueError
     except ValueError:
-        raise ValueError(f"expected a month as YYYY-MM, got {month!r}") from None
+        raise Refused("month", "parse.month.invalid", value=repr(month)) from None
     last_day = calendar.monthrange(year, mon)[1]
     return f"{year:04d}-{mon:02d}-01", f"{year:04d}-{mon:02d}-{last_day:02d}"
 
@@ -271,7 +272,7 @@ def year_bounds(year: int) -> tuple[str, str]:
     """Inclusive ISO date bounds for a calendar year."""
     year = int(year)
     if not 1 <= year <= 9999:
-        raise ValueError(f"year out of range: {year}")
+        raise Refused("year", "parse.year.out_of_range", year=year)
     return f"{year:04d}-01-01", f"{year:04d}-12-31"
 
 

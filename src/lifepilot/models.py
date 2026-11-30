@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 from dataclasses import dataclass
 from datetime import date as Date, datetime
+from .refusals import Refused
 
 UNCATEGORIZED = "uncategorized"
 
@@ -34,7 +35,7 @@ def parse_date(value: str) -> Date:
             return datetime.strptime(text, fmt).date()
         except ValueError:
             continue
-    raise ValueError(f"unrecognized date: {value!r}")
+    raise Refused("date", "parse.date.invalid", value=repr(value))
 
 
 @dataclass(slots=True)

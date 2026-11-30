@@ -1,12 +1,26 @@
 # Two languages, both complete
 
-English and Kiswahili, every screen, switching live. A language that
-covers half the app is worse than not offering it: a user who switches
-and then meets an English error message has been told the app speaks
-their language and found out it does not.
+English and Kiswahili, in all four interfaces: the Android app, the API
+that serves it, the command line, and the web dashboard. A language that
+covers half of something is worse than not offering it, because a user
+who switches and then meets an English error message has been told the
+app speaks their language and found out it does not.
 
 This is where the words live, how they get on screen, and what to do
 when adding one.
+
+| Interface | Words come from | Language comes from |
+|---|---|---|
+| The app | `mobile/lib/l10n/*.arb` | the profile, then the phone's locale |
+| Server refusals | `src/lifepilot/refusals.py` | `Accept-Language` |
+| The CLI | `src/lifepilot/phrases.py` | `--language`, `$LIFEPILOT_LANGUAGE`, the shell's locale |
+| The dashboard | `src/lifepilot/phrases.py` | `?lang=`, then `Accept-Language` |
+
+The last three share one mechanism, `src/lifepilot/wording.py`: a code,
+its parts, two strings, `str.format`. No gettext, no `.po`, no build
+step — which is what lets the same module serve a Django view, a
+`print()` and an HTML template without any of them growing a
+compilation stage.
 
 ---
 
@@ -16,9 +30,13 @@ when adding one.
 mobile/lib/l10n/app_en.arb     the English, and the template
 mobile/lib/l10n/app_sw.arb     the Kiswahili
 mobile/lib/l10n/generated/     written by `flutter gen-l10n`, committed
+
+src/lifepilot/wording.py       the mechanism, and the shared tables
+src/lifepilot/refusals.py      what the engine says no with
+src/lifepilot/phrases.py       the CLI and the dashboard
 ```
 
-Every user-facing string in the app is one key in both files. 877 of
+Every user-facing string in the app is one key in both ARB files. 864 of
 them at the time of writing. `flutter analyze` excludes the generated
 directory: reviewing it is reviewing the Flutter tool, and the files
 worth reading are the ARBs.
@@ -33,6 +51,22 @@ worth reading are the ARBs.
 one file and not the other, if a placeholder differs between them, if
 anything is blank, or if too much of the Kiswahili is a straight copy of
 the English.
+
+On the Python side the three catalogues are checked the same way, by
+`tests/test_api_refusals.py` and `tests/test_phrases.py`: both
+languages present, the same parts named in each, nothing blank, nothing
+identical, no code used that the catalogue has never heard of, and no
+entry nobody uses.
+
+**Adding a phrase to the CLI or the dashboard:**
+
+1. Put the code in `phrases.CATALOGUE`, with both languages.
+2. Use it: `_("your.code", language)`.
+
+Spell the code out in full at the call site. `render` returns an unknown
+code verbatim rather than raising — a typo must not crash a report — so
+the guarantee that it exists is a test that reads the source, and a code
+assembled from pieces at runtime is a code that test cannot see.
 
 ---
 
@@ -289,5 +323,90 @@ reading like a telegram:
 | Android channel ids | Android keys a channel on its id |
 | `ApiFailure.toString()` | that is what a log wants; `apiMessage()` is what a person wants |
 | A refusal's field key | a form attaches the message to a control by name |
-| The CLI and the web dashboard | English-only interfaces, for one developer on one machine |
+| Command and option names | `lifepilot add`, `--month`: an interface contract, see §9 |
+| Category ids, column keys, currency codes | the same — a *heading* is prose, a *key* is not |
 | SQL, log lines, Android channel ids | nobody reads these as prose |
+
+This table used to carry a row reading "The CLI and the web dashboard —
+English-only interfaces, for one developer on one machine". That was a
+decision about the developer rather than about the product: a Tanzanian
+running the CLI on their own laptop is the normal case, not the exotic
+one. §9 is what replaced it.
+
+---
+
+## 9. The CLI and the web dashboard
+
+### Where each gets its language
+
+**The CLI**, in order: `--language` (or `-L`), then
+`$LIFEPILOT_LANGUAGE`, then `LC_ALL` / `LC_MESSAGES` / `LANG` /
+`LANGUAGE`, then English. The environment variable is where a
+preference lives, because a shell already has somewhere to keep one —
+the alternative, a row in the database, would mean `lifepilot init`
+could not print its own output in the right language, since the setting
+would live inside the thing it was about to create.
+
+The locale is read because being asked your language by software that
+could have looked is a small insult. It is read *last* because a
+machine's locale is a weaker signal than a flag someone just typed.
+
+**The dashboard**, in order: `?lang=`, then `Accept-Language`, then
+English. The query parameter wins because it is a choice someone just
+made — the switch in the page header — while a browser setting was
+configured once, possibly years ago, in a different program. The header
+is parsed exactly as `api/language.py` parses it, `sw-TZ` and weighted
+lists included, because a browser and a phone are entitled to the same
+answer.
+
+The switch keeps your place: it carries the month or the year in its
+link, so changing language does not send you back to the newest month.
+
+### What stays English in both
+
+Everything you *type*. `lifepilot add`, `--month`, `--from`,
+`?month=2026-11`, `--category food`. A command name is an interface
+contract in the same way a JSON field name is: a script that worked
+yesterday has to work today, and a flag that changed with a locale
+would make every example in every README wrong for half its readers.
+
+The line runs between prose and keys, and it runs through the middle of
+a table: the *heading* `KUNDI` is translated, the *value* `groceries`
+is the stored id, because `--category groceries` has to keep finding it.
+
+### Where it stops
+
+`argparse` words its own grammar through `gettext`: `usage:`, the
+section titles, and what it writes when an argument is missing or
+unparseable. Translating those means shipping a compiled `.mo`, which
+is the one thing this design exists to avoid.
+
+What `cli.py` can reach, it does — the two section titles are plain
+attributes, and `Parser.error` words its own prefix:
+
+```
+usage: lifepilot [-h] [--db DB] [-L {en,sw}]
+                 {init,add,import,list,...} ...
+
+Fuatilia fedha zako binafsi kwa kutumia mstari wa amri.
+
+hoja za mpangilio:
+    init                tengeneza hifadhidata
+    add                 hifadhi muamala mmoja
+
+machaguo:
+  -h, --help            onyesha msaada huu na utoke
+```
+
+`usage:` is English, in both languages. That is the whole of what is
+left, and it is said here rather than left to be discovered.
+
+### The three labels JavaScript swaps in
+
+`app.js` changes a button's text after a click — "Table" to "Hide
+table", "Dark" to "Light". A script cannot import a Python catalogue,
+and a second copy of those strings in JavaScript is a second copy that
+drifts, so the page carries them as attributes on the buttons that use
+them (`data-label-hide`, `data-label-light`) and the script reads them
+back. The English fallbacks in `app.js` are only for a page rendered by
+an older build.

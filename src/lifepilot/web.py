@@ -24,7 +24,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-from . import db, render, reports
+from . import db, phrases, render, reports, wording
 from .money import format_money
 
 STATIC_DIR = Path(__file__).parent / "static"
@@ -77,7 +77,9 @@ def resolve_month(conn: sqlite3.Connection, requested: str | None) -> tuple[str,
     return month, months
 
 
-def dashboard_html(conn: sqlite3.Connection, requested: str | None) -> str:
+def dashboard_html(
+    conn: sqlite3.Connection, requested: str | None, language: str = wording.ENGLISH
+) -> str:
     month, months = resolve_month(conn, requested)
     start, end = reports.month_bounds(month)
 
@@ -94,11 +96,16 @@ def dashboard_html(conn: sqlite3.Connection, requested: str | None) -> str:
         trend=reports.monthly_trend(conn, months=TREND_MONTHS),
         budgets=reports.budget_report(conn, month),
         recent=db.list_transactions(conn, start=start, end=end, limit=RECENT_LIMIT),
+        language=language,
     )
 
 
 def transactions_html(
-    conn: sqlite3.Connection, requested: str | None, category: str, query: str
+    conn: sqlite3.Connection,
+    requested: str | None,
+    category: str,
+    query: str,
+    language: str = wording.ENGLISH,
 ) -> str:
     month, months = resolve_month(conn, requested)
     start, end = reports.month_bounds(month)
@@ -117,6 +124,7 @@ def transactions_html(
         categories=[row["category"] for row in rows],
         category=category,
         query=query,
+        language=language,
     )
 
 
@@ -138,7 +146,9 @@ def resolve_year(conn: sqlite3.Connection, requested: str | None) -> tuple[int, 
     return year, years
 
 
-def year_html(conn: sqlite3.Connection, requested: str | None) -> str:
+def year_html(
+    conn: sqlite3.Connection, requested: str | None, language: str = wording.ENGLISH
+) -> str:
     year, years = resolve_year(conn, requested)
     start, end = reports.year_bounds(year)
     series = reports.month_series(conn, year)
@@ -153,6 +163,7 @@ def year_html(conn: sqlite3.Connection, requested: str | None) -> str:
         previous_series=reports.month_series(conn, year - 1),
         average=reports.month_average(series),
         categories=reports.by_category(conn, start=start, end=end),
+        language=language,
         totals=totals,
     )
 
@@ -240,6 +251,40 @@ def report_json(conn: sqlite3.Connection, requested: str | None) -> dict:
     }
 
 
+# --- which language a request is asking for -------------------------------
+
+
+def requested_language(params: dict, headers) -> str:
+    """`?lang=sw` if the page asked for it, otherwise the browser's own.
+
+    The query parameter wins because it is a *choice someone just made* —
+    the switch in the page header — while `Accept-Language` is a setting
+    they configured once, possibly years ago, in a different program.
+
+    The header is read the same way `api/language.py` reads it, down to
+    accepting `sw-TZ` and a quality-weighted list, because a browser and
+    a phone are both entitled to the same answer.
+    """
+    asked = (params.get("lang") or params.get("language") or [""])[0].strip()
+    if asked:
+        tag = asked.lower().replace("_", "-").split("-")[0]
+        if tag in wording.LANGUAGES:
+            return tag
+
+    header = ""
+    try:
+        header = headers.get("Accept-Language") or ""
+    except AttributeError:
+        pass
+
+    for part in header.split(","):
+        tag = part.split(";")[0].strip().lower().replace("_", "-")
+        if tag and tag.split("-")[0] in wording.LANGUAGES:
+            return tag.split("-")[0]
+
+    return wording.ENGLISH
+
+
 # --- request handling -----------------------------------------------------
 
 
@@ -275,6 +320,8 @@ class Handler(BaseHTTPRequestHandler):
             values = params.get(name) or [""]
             return values[0].strip()
 
+        language = requested_language(params, self.headers)
+
         try:
             if route in STATIC_FILES:
                 self._serve_static(route, body_wanted=body_wanted)
@@ -285,20 +332,24 @@ class Handler(BaseHTTPRequestHandler):
 
             if route == "/":
                 with db.session(self.db_path) as conn:
-                    html = dashboard_html(conn, first("month") or None)
+                    html = dashboard_html(conn, first("month") or None, language)
                 self._respond_html(html, body_wanted=body_wanted)
                 return
 
             if route == "/year":
                 with db.session(self.db_path) as conn:
-                    html = year_html(conn, first("year") or None)
+                    html = year_html(conn, first("year") or None, language)
                 self._respond_html(html, body_wanted=body_wanted)
                 return
 
             if route == "/transactions":
                 with db.session(self.db_path) as conn:
                     html = transactions_html(
-                        conn, first("month") or None, first("category"), first("q")
+                        conn,
+                        first("month") or None,
+                        first("category"),
+                        first("q"),
+                        language,
                     )
                 self._respond_html(html, body_wanted=body_wanted)
                 return
@@ -324,14 +375,22 @@ class Handler(BaseHTTPRequestHandler):
                 return
 
             self._respond_html(
-                render.error_page(404, f"No page at {parsed.path}"),
+                render.error_page(
+                    404,
+                    phrases.written("serve.no_page", language, path=parsed.path),
+                    language=language,
+                ),
                 status=HTTPStatus.NOT_FOUND,
                 body_wanted=body_wanted,
             )
         except (sqlite3.Error, OSError, ValueError) as exc:
             self.log_message("error serving %s: %s", self.path, exc)
             self._respond_html(
-                render.error_page(500, f"Could not render this page: {exc}"),
+                render.error_page(
+                    500,
+                    phrases.written("serve.render_failed", language, message=exc),
+                    language=language,
+                ),
                 status=HTTPStatus.INTERNAL_SERVER_ERROR,
                 body_wanted=body_wanted,
             )
@@ -340,11 +399,16 @@ class Handler(BaseHTTPRequestHandler):
         # Routes are matched against a fixed dict, so the path never reaches
         # the filesystem untrusted.
         path = STATIC_DIR / Path(route).name
+        language = requested_language({}, self.headers)
         try:
             body = path.read_bytes()
         except OSError:
             self._respond_html(
-                render.error_page(404, "Missing static asset"),
+                render.error_page(
+                    404,
+                    phrases.written("serve.missing_asset", language),
+                    language=language,
+                ),
                 status=HTTPStatus.NOT_FOUND,
                 body_wanted=body_wanted,
             )
@@ -423,31 +487,38 @@ def serve(
     port: int = 8765,
     db_path: str | os.PathLike[str] | None = None,
     open_browser: bool = False,
+    language: str = wording.ENGLISH,
 ) -> int:
-    """Run the dashboard until interrupted."""
+    """Run the dashboard until interrupted.
+
+    `language` is what the *console* speaks, inherited from the command
+    that started the server. Each page it then serves picks its own,
+    from `?lang=` or the browser's `Accept-Language`, because the person
+    reading the dashboard need not be the person who typed the command.
+    """
+
+    def said(code: str, **parts) -> str:
+        return phrases.written(code, language, **parts)
+
     resolved = db.resolve_db_path(db_path)
     if not Path(resolved).exists():
-        print(f"No database at {resolved}. Run `lifepilot init` first.", file=sys.stderr)
+        print(said("serve.no_database", path=resolved), file=sys.stderr)
         return 2
 
     try:
         server = make_server(host=host, port=port, db_path=db_path)
     except OSError as exc:
-        print(f"Could not bind {host}:{port} ({exc}).", file=sys.stderr)
+        print(said("serve.cannot_bind", host=host, port=port, reason=exc), file=sys.stderr)
         return 2
 
     bound_host, bound_port = server.server_address[:2]
     display_host = "127.0.0.1" if bound_host in ("0.0.0.0", "::") else bound_host
     url = f"http://{display_host}:{bound_port}/"
 
-    print(f"Serving {resolved} at {url}")
+    print(said("serve.serving", path=resolved, url=url))
     if host not in LOOPBACK:
-        print(
-            f"warning: bound to {host}, so anyone who can reach this machine can read "
-            "your finances - there is no authentication.",
-            file=sys.stderr,
-        )
-    print("Press Ctrl+C to stop.")
+        print(said("serve.exposed", host=host), file=sys.stderr)
+    print(said("serve.stop"))
 
     if open_browser:
         threading.Timer(0.3, webbrowser.open, args=(url,)).start()
@@ -455,7 +526,7 @@ def serve(
     try:
         server.serve_forever()
     except KeyboardInterrupt:
-        print("\nStopped.")
+        print("\n" + said("serve.stopped"))
     finally:
         server.server_close()
     return 0

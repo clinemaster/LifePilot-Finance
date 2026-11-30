@@ -11,6 +11,7 @@ from __future__ import annotations
 import os
 import re
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
+from .refusals import Refused
 
 _CURRENCY_NOISE = re.compile(r"[$\u00a3\u20ac\u00a5,\s]")
 
@@ -28,7 +29,7 @@ def parse_money(value: str | int | float | Decimal) -> int:
 
     text = str(value).strip()
     if not text:
-        raise ValueError("empty amount")
+        raise Refused("amount", "parse.amount.empty")
 
     negative = False
     if text.startswith("(") and text.endswith(")"):
@@ -39,12 +40,12 @@ def parse_money(value: str | int | float | Decimal) -> int:
     if text.startswith("+"):
         text = text[1:]
     if not text:
-        raise ValueError("empty amount")
+        raise Refused("amount", "parse.amount.empty")
 
     try:
         amount = Decimal(text)
     except InvalidOperation:
-        raise ValueError(f"not a valid amount: {value!r}") from None
+        raise Refused("amount", "parse.amount.invalid", value=repr(value)) from None
 
     if negative:
         amount = -amount
