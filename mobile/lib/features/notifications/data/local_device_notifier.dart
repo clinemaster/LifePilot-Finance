@@ -210,7 +210,16 @@ class LocalDeviceNotifier implements DeviceNotifier {
       if (launch == null || !launch.didNotificationLaunchApp) return;
 
       final response = launch.notificationResponse;
-      if (response != null) _opened(response);
+      if (response == null) return;
+
+      // `initialize` above replays the launching tap to the callback on
+      // some platforms and not others, so this would otherwise deliver
+      // it a second time and the app would navigate twice. Checked by
+      // payload rather than suppressed by a flag, because the replay —
+      // when it happens at all — happens inside `initialize`, which is
+      // awaited before this line.
+      if (response.payload == _lastDelivered) return;
+      _opened(response);
     } on Object {
       // Asked at launch, so a platform that cannot answer — a test
       // binding, a desktop build, an OS that has no notifications —
@@ -301,11 +310,16 @@ class LocalDeviceNotifier implements DeviceNotifier {
     return _ready;
   }
 
+  /// The last payload handed to [onOpened], so the launching tap is not
+  /// delivered twice. See [deliverLaunchTap].
+  String? _lastDelivered;
+
   void _opened(NotificationResponse response) {
     final payload = response.payload ?? '';
     final split = payload.indexOf(':');
     if (split < 0) return;
 
+    _lastDelivered = payload;
     onOpened?.call(payload.substring(0, split), payload.substring(split + 1));
   }
 }
