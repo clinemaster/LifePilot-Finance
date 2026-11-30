@@ -94,6 +94,9 @@ CATEGORY_NAMES = {
     "investment": {ENGLISH: "Investment", SWAHILI: "Uwekezaji"},
     "gift": {ENGLISH: "Gift", SWAHILI: "Zawadi"},
     "other": {ENGLISH: "Other", SWAHILI: "Nyingine"},
+    #: Not in `categories.ALL`: the importer assigns it to a row no
+    #: rule matched, and it reaches a report like any other id.
+    "uncategorized": {ENGLISH: "Uncategorized", SWAHILI: "Bila kundi"},
 }
 
 #: Which parts get worded, and from which table.

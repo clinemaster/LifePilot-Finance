@@ -168,3 +168,47 @@ class TestTheAppAgrees:
 
         assert found, "could not read the Dart currency list"
         assert found == mine
+
+
+class TestTheSentinelIsNamedToo:
+    """`uncategorized` is not a category, and is still shown like one.
+
+    The CSV importer assigns it to every row no rule matched, so it
+    reaches a report, a chart and a transaction list exactly as a real
+    category id does — and `CATEGORY_NAMES` covered only the ids in
+    `categories.ALL`, so it fell through to the capitalised id and
+    appeared as the English word "Uncategorized" on a Kiswahili reports
+    screen. Found by running the app, not by a test.
+    """
+
+    def test_the_server_names_it_in_both_languages(self):
+        from lifepilot import wording
+        from lifepilot.models import UNCATEGORIZED
+
+        names = wording.CATEGORY_NAMES.get(UNCATEGORIZED)
+
+        assert names, f"{UNCATEGORIZED} is not named in wording.py"
+        assert names["en"] != names["sw"]
+
+    def test_and_so_does_the_app(self):
+        from lifepilot.models import UNCATEGORIZED
+
+        english = json.loads(ARB_EN.read_text(encoding="utf-8"))
+        swahili = json.loads(ARB_SW.read_text(encoding="utf-8"))
+        key = "category" + UNCATEGORIZED[0].upper() + UNCATEGORIZED[1:]
+
+        assert english.get(key), f"{key} has no English"
+        assert swahili.get(key), f"{key} has no Kiswahili"
+        assert english[key] != swahili[key]
+
+    def test_and_the_two_agree(self):
+        from lifepilot import wording
+        from lifepilot.models import UNCATEGORIZED
+
+        english = json.loads(ARB_EN.read_text(encoding="utf-8"))
+        swahili = json.loads(ARB_SW.read_text(encoding="utf-8"))
+        key = "category" + UNCATEGORIZED[0].upper() + UNCATEGORIZED[1:]
+        names = wording.CATEGORY_NAMES[UNCATEGORIZED]
+
+        assert english[key] == names["en"]
+        assert swahili[key] == names["sw"]

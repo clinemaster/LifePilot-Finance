@@ -3173,4 +3173,7 @@ class AppStringsSw extends AppStrings {
 
   @override
   String get profileBadgeGoogle => 'Kutoka Google';
+
+  @override
+  String get categoryUncategorized => 'Bila kundi';
 }

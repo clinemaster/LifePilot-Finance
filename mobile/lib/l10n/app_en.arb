@@ -2022,5 +2022,9 @@
   "profileBadgeGoogle": "From Google",
   "@profileBadgeGoogle": {
     "description": "Badge beside the email when Google supplied it."
+  },
+  "categoryUncategorized": "Uncategorized",
+  "@categoryUncategorized": {
+    "description": "The category the importer assigns to a row no rule matched."
   }
 }

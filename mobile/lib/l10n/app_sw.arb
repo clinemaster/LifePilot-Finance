@@ -874,5 +874,6 @@
   "voiceErrorNothingHeard": "Hatukupata kitu. Jaribu tena, karibu zaidi na kipaza sauti — au andika badala yake.",
   "voicePromptHint": "Sema kwa kawaida. Tutakusaidia kuiweka sawa.",
   "profileBadgeDemo": "Akaunti ya majaribio",
-  "profileBadgeGoogle": "Kutoka Google"
+  "profileBadgeGoogle": "Kutoka Google",
+  "categoryUncategorized": "Bila kundi"
 }

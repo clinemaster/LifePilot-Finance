@@ -3169,4 +3169,7 @@ class AppStringsEn extends AppStrings {
 
   @override
   String get profileBadgeGoogle => 'From Google';
+
+  @override
+  String get categoryUncategorized => 'Uncategorized';
 }

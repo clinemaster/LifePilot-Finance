@@ -5400,6 +5400,12 @@ abstract class AppStrings {
   /// In en, this message translates to:
   /// **'From Google'**
   String get profileBadgeGoogle;
+
+  /// The category the importer assigns to a row no rule matched.
+  ///
+  /// In en, this message translates to:
+  /// **'Uncategorized'**
+  String get categoryUncategorized;
 }
 
 class _AppStringsDelegate extends LocalizationsDelegate<AppStrings> {

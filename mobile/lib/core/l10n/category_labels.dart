@@ -56,6 +56,12 @@ abstract final class CategoryLabels {
     'investment' => strings.categoryInvestment,
     'gift' => strings.categoryGift,
     'savings' => strings.categorySavings,
+    // Not a category anybody picks: the importer assigns it to a
+    // row no rule matched. It reached a Kiswahili reports screen
+    // as the English word "Uncategorized", because the fallback
+    // below capitalises an id it does not know and this one is
+    // known to the engine but was never named here.
+    'uncategorized' => strings.categoryUncategorized,
     'other' => strings.categoryOther,
     _ => null,
   };
