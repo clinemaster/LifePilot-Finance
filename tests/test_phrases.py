@@ -202,14 +202,14 @@ class TestTheCliSpeaksKiswahili:
         sw(db_path, "init")
         capsys.readouterr()
 
-        assert sw(db_path, "add", "TESCO", "-82.35", "--date", "2026-11-02") == 0
+        assert sw(db_path, "add", "IMALASEKO", "-82.35", "--date", "2026-11-02") == 0
 
         assert "Umeongezwa #1" in capsys.readouterr().out
 
     def test_a_summary_reads_in_kiswahili(self, db_path, capsys):
         sw(db_path, "init")
         sw(db_path, "add", "ACME PAYROLL", "3200.00", "--date", "2026-11-01")
-        sw(db_path, "add", "TESCO", "-82.35", "--date", "2026-11-02")
+        sw(db_path, "add", "IMALASEKO", "-82.35", "--date", "2026-11-02")
         capsys.readouterr()
 
         assert sw(db_path, "report", "summary", "--month", "2026-11") == 0
@@ -223,7 +223,7 @@ class TestTheCliSpeaksKiswahili:
 
     def test_table_headings_are_translated(self, db_path, capsys):
         sw(db_path, "init")
-        sw(db_path, "add", "TESCO", "-82.35", "--date", "2026-11-02")
+        sw(db_path, "add", "IMALASEKO", "-82.35", "--date", "2026-11-02")
         capsys.readouterr()
 
         assert sw(db_path, "list") == 0
@@ -279,7 +279,7 @@ class TestTheCliSpeaksKiswahili:
 
     def test_month_names_are_translated(self, db_path, capsys):
         sw(db_path, "init")
-        sw(db_path, "add", "TESCO", "-82.35", "--date", "2026-03-02")
+        sw(db_path, "add", "IMALASEKO", "-82.35", "--date", "2026-03-02")
         capsys.readouterr()
 
         assert sw(db_path, "report", "year", "--year", "2026") == 0
@@ -291,7 +291,7 @@ class TestTheCliSpeaksKiswahili:
 
     def test_the_budget_report_reads_in_kiswahili(self, db_path, capsys):
         sw(db_path, "init")
-        sw(db_path, "budget", "set", "groceries", "400")
+        sw(db_path, "budget", "set", "food", "400")
         capsys.readouterr()
 
         assert sw(db_path, "report", "budget", "--month", "2026-11") == 0
@@ -315,19 +315,19 @@ class TestTheTypedInterfaceDidNotMove:
         assert sw(db_path, "init") == 0
         assert sw(db_path, "add", "Kahawa", "-5.40", "--date", "2026-11-02") == 0
         assert sw(db_path, "report", "summary", "--month", "2026-11") == 0
-        assert sw(db_path, "budget", "set", "groceries", "400") == 0
+        assert sw(db_path, "budget", "set", "food", "400") == 0
         assert sw(db_path, "rules", "list") == 0
 
     def test_a_category_is_still_its_id(self, db_path, capsys):
         sw(db_path, "init")
-        sw(db_path, "add", "TESCO", "-82.35", "--date", "2026-11-02")
+        sw(db_path, "add", "IMALASEKO", "-82.35", "--date", "2026-11-02")
         capsys.readouterr()
 
         sw(db_path, "list")
 
-        # The stored id, not a Kiswahili name: `--category groceries` has
-        # to keep finding it, and the app translates ids for display.
-        assert "groceries" in capsys.readouterr().out
+        # The stored id, not a Kiswahili name: `--category food` has to
+        # keep finding it, and the app translates ids for display.
+        assert "food" in capsys.readouterr().out
 
     def test_an_unknown_language_is_refused_rather_than_guessed(self, db_path):
         with pytest.raises(SystemExit) as exit_code:
@@ -410,7 +410,7 @@ def populated_db(tmp_path):
                 Transaction(date(2026, 10, 5), "Monthly Rent", -110000, category="housing"),
                 Transaction(date(2026, 11, 1), "ACME PAYROLL", 320000, category="income"),
                 Transaction(date(2026, 11, 3), "Monthly Rent", -115000, category="housing"),
-                Transaction(date(2026, 11, 5), "TESCO 441", -8000, category="food"),
+                Transaction(date(2026, 11, 5), "IMALASEKO 441", -8000, category="food"),
             ],
         )
         db.set_budget(conn, Budget("food", 10000))

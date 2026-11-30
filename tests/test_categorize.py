@@ -47,14 +47,18 @@ def test_apply_rules_fills_uncategorized(conn):
     db.add_transactions(
         conn,
         [
-            Transaction(date=date(2026, 11, 2), description="TESCO 441", amount_cents=-8235),
-            Transaction(date=date(2026, 11, 3), description="Mystery shop", amount_cents=-1000),
+            Transaction(
+                date=date(2026, 11, 2),
+                description="LUKU TOKEN 4417",
+                amount_cents=-8235,
+            ),
+            Transaction(date=date(2026, 11, 3), description="Mystery", amount_cents=-1000),
         ],
     )
     assert categorize.apply_rules(conn) == 1
     categories = {tx.description: tx.category for tx in db.list_transactions(conn)}
-    assert categories["TESCO 441"] == "groceries"
-    assert categories["Mystery shop"] == UNCATEGORIZED
+    assert categories["LUKU TOKEN 4417"] == "bills"
+    assert categories["Mystery"] == UNCATEGORIZED
 
 
 def test_apply_rules_leaves_manual_categories_alone(conn):
@@ -81,3 +85,90 @@ def test_apply_rules_without_rules_is_a_noop(conn):
         conn, Transaction(date=date(2026, 11, 2), description="TESCO", amount_cents=-100)
     )
     assert categorize.apply_rules(conn) == 0
+
+
+class TestTheStarterRulesFitTheCountry:
+    """The seeded ruleset is for Tanzania, and assigns real categories.
+
+    It used to do neither. It matched Tesco, Aldi, Lidl, council tax and
+    DoorDash — in an app whose market is Dar es Salaam — and assigned
+    `groceries`, `dining`, `utilities`, `subscriptions`, `insurance`,
+    `income` and `cash`, none of which `categories.ALL` has ever
+    contained. An imported statement therefore filled with categories
+    the app could not name, the budget screen could not measure, and
+    the reports screen showed as a raw id.
+    """
+
+    def test_every_category_it_assigns_exists(self):
+        from lifepilot import categories
+
+        # `transfers` is the one that is not a category: `reports.py`
+        # excludes it from every total, because money moved between your
+        # own holdings was never spent.
+        known = {category.id for category in categories.ALL} | {"transfers"}
+        assigned = {category for _, category in categorize.DEFAULT_RULES}
+
+        assert assigned - known == set()
+
+    def test_it_knows_what_people_here_actually_pay(self, conn):
+        categorize.seed_default_rules(conn)
+        rules = db.list_rules(conn)
+
+        for description, expected in (
+            ("LUKU TOKEN 1234567", "bills"),
+            ("Malipo ya DAWASA", "bills"),
+            ("VODACOM BUNDLE", "bills"),
+            ("NHIF contribution", "health"),
+            ("Mama Lishe lunch", "food"),
+            ("Daladala to Posta", "transport"),
+            ("BAJAJI mjini", "transport"),
+            ("Boda boda", "transport"),
+            ("Nauli ya mwendokasi", "transport"),
+            ("Ada ya shule - Term 2", "education"),
+            ("Muhimbili consultation", "health"),
+            ("Mshahara Novemba", "salary"),
+            ("Kariakoo", "shopping"),
+        ):
+            assert categorize.categorize(description, rules) == expected, description
+
+    def test_and_still_knows_what_everybody_pays(self, conn):
+        """A Tanzanian with a Netflix account is not an edge case."""
+        categorize.seed_default_rules(conn)
+        rules = db.list_rules(conn)
+
+        for description, expected in (
+            ("NETFLIX.COM", "entertainment"),
+            ("UBER TRIP 8821", "transport"),
+            ("Monthly rent", "housing"),
+            ("ATM WITHDRAWAL", "transfers"),
+        ):
+            assert categorize.categorize(description, rules) == expected, description
+
+    def test_a_specific_rule_beats_the_general_one_it_sits_inside(self, conn):
+        """Order is behaviour, and this is the part that breaks silently.
+
+        Seeded rules share a priority, so `match_rule` breaks the tie on
+        id — insertion order. Put "duka" above "duka la dawa" and every
+        pharmacy becomes a shop, with nothing to say so.
+        """
+        categorize.seed_default_rules(conn)
+        rules = db.list_rules(conn)
+
+        for description, expected in (
+            ("Duka la dawa Kariakoo", "health"),
+            ("Duka la vyakula", "food"),
+            ("Duka la nguo", "shopping"),
+            ("Azam Marine ferry", "transport"),
+            ("AZAM TV monthly", "bills"),
+            ("Bima ya afya", "health"),
+            ("Bima ya gari", "bills"),
+        ):
+            assert categorize.categorize(description, rules) == expected, description
+
+    def test_nothing_it_does_not_know_is_guessed_at(self, conn):
+        categorize.seed_default_rules(conn)
+        rules = db.list_rules(conn)
+
+        assert categorize.categorize("Something nobody wrote a rule for", rules) == (
+            UNCATEGORIZED
+        )

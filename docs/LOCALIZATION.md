@@ -398,8 +398,8 @@ yesterday has to work today, and a flag that changed with a locale
 would make every example in every README wrong for half its readers.
 
 The line runs between prose and keys, and it runs through the middle of
-a table: the *heading* `KUNDI` is translated, the *value* `groceries`
-is the stored id, because `--category groceries` has to keep finding it.
+a table: the *heading* `KUNDI` is translated, the *value* `food` is the
+stored id, because `--category food` has to keep finding it.
 
 ### Where it stops
 

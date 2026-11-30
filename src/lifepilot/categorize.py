@@ -15,50 +15,188 @@ from collections.abc import Iterable
 from . import db
 from .models import UNCATEGORIZED, Rule
 
-# Seed rules for a fresh database. Deliberately short on purpose: they are a
-# starting point the user edits, not an attempt at a complete taxonomy.
+#: Seed rules for a fresh database.
+#:
+#: ## Two things these have to get right
+#:
+#: **The category has to exist.** Every category below is one of
+#: `categories.ALL`, which is what the app, the API and the budget
+#: screen all key on. The first version of this list assigned
+#: `groceries`, `dining`, `utilities`, `subscriptions`, `insurance`,
+#: `income` and `cash` — none of which the catalogue has ever
+#: contained — so an imported statement filled up with categories
+#: nothing could name, nothing could budget against, and the reports
+#: screen showed as the raw id. `transfers` is the one exception, and
+#: not a category: `reports.py` excludes it from every total, because
+#: money moved between your own holdings was never spent.
+#:
+#: **The merchant has to be one somebody here actually pays.** This
+#: list used to match Tesco, Aldi, Lidl, council tax and DoorDash, in
+#: an app whose market is Tanzania. LUKU, daladala, bajaji, M-Pesa and
+#: mama lishe are what a statement from Dar es Salaam is full of.
+#:
+#: ## Order is behaviour
+#:
+#: Seeded rules all take the default priority, so `match_rule` breaks
+#: the tie on id — which is insertion order. A general pattern placed
+#: above a specific one swallows it: "duka" would eat "duka la dawa",
+#: and "azam" would eat "azam marine". Specific comes first, and the
+#: groupings below are ordered, not alphabetical.
+#:
+#: Still deliberately short. It is a starting point somebody edits with
+#: `lifepilot rules add`, not an attempt at a complete taxonomy.
 DEFAULT_RULES: tuple[tuple[str, str], ...] = (
-    ("salary", "income"),
-    ("payroll", "income"),
-    ("interest", "income"),
-    ("refund", "income"),
+    # --- money coming in ------------------------------------------------
+    ("mshahara", "salary"),
+    ("salary", "salary"),
+    ("payroll", "salary"),
+    ("gawio", "investment"),
+    ("dividend", "investment"),
+    ("riba", "investment"),
+    ("interest", "investment"),
+    ("mauzo", "business"),
+    ("biashara", "business"),
+    ("zawadi", "gift"),
+    ("marejesho", "other"),
+    ("refund", "other"),
+
+    # --- a roof ----------------------------------------------------------
+    # "kodi ya nyumba" before any bare "kodi": on its own the word is
+    # tax as often as it is rent.
+    ("kodi ya nyumba", "housing"),
+    ("pango", "housing"),
     ("rent", "housing"),
     ("mortgage", "housing"),
-    ("council tax", "housing"),
-    ("electric", "utilities"),
-    ("water", "utilities"),
-    ("internet", "utilities"),
-    ("broadband", "utilities"),
-    ("mobile", "utilities"),
-    ("supermarket", "groceries"),
-    ("grocery", "groceries"),
-    ("tesco", "groceries"),
-    ("aldi", "groceries"),
-    ("lidl", "groceries"),
-    ("whole foods", "groceries"),
-    ("restaurant", "dining"),
-    ("cafe", "dining"),
-    ("coffee", "dining"),
-    ("uber eats", "dining"),
-    ("doordash", "dining"),
+
+    # --- bills: power, water, airtime, television ------------------------
+    # LUKU is the prepaid electricity token, and is what the payment is
+    # called rather than the utility.
+    ("luku", "bills"),
+    ("tanesco", "bills"),
+    ("umeme", "bills"),
+    ("dawasa", "bills"),
+    ("maji", "bills"),
+    # Health cover before cover in general, so NHIF does not land in
+    # bills along with the car insurance.
+    ("bima ya afya", "health"),
+    ("nhif", "health"),
+    ("bima", "bills"),
+    ("insurance", "bills"),
+    # "azam tv" before "azam", which is also a bus line and a flour.
+    ("azam tv", "bills"),
+    ("startimes", "bills"),
+    ("dstv", "bills"),
+    ("zuku", "bills"),
+    ("vodacom", "bills"),
+    ("tigo", "bills"),
+    ("airtel", "bills"),
+    ("halotel", "bills"),
+    ("ttcl", "bills"),
+    ("vocha", "bills"),
+    ("airtime", "bills"),
+    ("bando", "bills"),
+    ("bundle", "bills"),
+    ("internet", "bills"),
+
+    # --- eating ----------------------------------------------------------
+    # "duka la vyakula" before the bare "duka" further down.
+    ("duka la vyakula", "food"),
+    ("mama lishe", "food"),
+    ("mgahawa", "food"),
+    # In Tanzania a "hoteli" is usually somewhere you eat rather than
+    # somewhere you sleep.
+    ("hoteli", "food"),
+    ("restaurant", "food"),
+    ("chakula", "food"),
+    ("kahawa", "food"),
+    ("coffee", "food"),
+    ("cafe", "food"),
+    ("shoprite", "food"),
+    ("imalaseko", "food"),
+    ("uchumi", "food"),
+    ("village supermarket", "food"),
+    ("shoppers plaza", "food"),
+    ("supermarket", "food"),
+    ("grocer", "food"),
+    ("soko", "food"),
+
+    # --- getting about ---------------------------------------------------
+    # "azam marine" before "azam": the ferry to Zanzibar.
+    ("azam marine", "transport"),
+    ("daladala", "transport"),
+    ("dala dala", "transport"),
+    ("bodaboda", "transport"),
+    ("boda boda", "transport"),
+    ("bajaji", "transport"),
+    ("pikipiki", "transport"),
+    ("mwendokasi", "transport"),
+    ("udart", "transport"),
+    ("nauli", "transport"),
+    ("taxi", "transport"),
     ("uber", "transport"),
-    ("lyft", "transport"),
-    ("fuel", "transport"),
+    ("bolt", "transport"),
+    ("sgr", "transport"),
+    ("ferry", "transport"),
+    # "mafuta" is fuel far more often than it is cooking oil on a
+    # statement, and a wrong guess here is one tap to correct.
+    ("mafuta", "transport"),
     ("petrol", "transport"),
-    ("gas station", "transport"),
-    ("railway", "transport"),
-    ("transit", "transport"),
+    ("fuel", "transport"),
+    ("oryx", "transport"),
+    ("engen", "transport"),
+    ("gapco", "transport"),
+    ("puma energy", "transport"),
+
+    # --- staying well -----------------------------------------------------
+    # "duka la dawa" before "dawa" and well before "duka".
+    ("duka la dawa", "health"),
     ("pharmacy", "health"),
+    ("dawa", "health"),
+    ("muhimbili", "health"),
+    ("aga khan", "health"),
+    ("hospitali", "health"),
+    ("hospital", "health"),
+    ("zahanati", "health"),
+    ("kliniki", "health"),
+    ("clinic", "health"),
+    ("daktari", "health"),
     ("doctor", "health"),
     ("dental", "health"),
     ("gym", "health"),
-    ("insurance", "insurance"),
-    ("netflix", "subscriptions"),
-    ("spotify", "subscriptions"),
-    ("amazon prime", "subscriptions"),
-    ("icloud", "subscriptions"),
+
+    # --- school ------------------------------------------------------------
+    ("ada ya shule", "education"),
+    ("school fees", "education"),
+    ("karo", "education"),
+    ("chuo", "education"),
+    ("shule", "education"),
+    ("udsm", "education"),
+    ("university", "education"),
+
+    # --- buying things ------------------------------------------------------
+    ("mlimani city", "shopping"),
+    ("kariakoo", "shopping"),
+    ("boutique", "shopping"),
+    ("nguo", "shopping"),
+    # Last of the "duka" family, so the two specific ones above win.
+    ("duka", "shopping"),
+
+    # --- time off -----------------------------------------------------------
+    ("netflix", "entertainment"),
+    ("showmax", "entertainment"),
+    ("spotify", "entertainment"),
+    ("sinema", "entertainment"),
+    ("cinema", "entertainment"),
+    ("burudani", "entertainment"),
+
+    # --- not spending at all -------------------------------------------------
+    # Excluded from every total by `reports.py`. Cash out of a machine
+    # has not been spent yet, and counting it as well as whatever it
+    # later buys would count it twice.
+    ("uhamisho", "transfers"),
     ("transfer", "transfers"),
-    ("atm", "cash"),
+    ("atm", "transfers"),
+    ("withdraw", "transfers"),
 )
 
 

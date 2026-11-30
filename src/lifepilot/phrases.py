@@ -264,10 +264,10 @@ CATALOGUE: dict[str, dict[str, str]] = {
         SWAHILI: "Bajeti ya '{category}' imeondolewa.",
     },
     "cli.budget.none_set": {
-        ENGLISH: "No budgets set yet. Try `lifepilot budget set groceries 400`.",
+        ENGLISH: "No budgets set yet. Try `lifepilot budget set food 400`.",
         SWAHILI: (
             "Hakuna bajeti iliyowekwa bado. Jaribu "
-            "`lifepilot budget set groceries 400`."
+            "`lifepilot budget set food 400`."
         ),
     },
     # --- report headings ------------------------------------------------
@@ -632,11 +632,11 @@ CATALOGUE: dict[str, dict[str, str]] = {
     "web.budget.none_set": {
         ENGLISH: (
             "No budgets set. Add one with "
-            "<code>lifepilot budget set groceries 180</code>."
+            "<code>lifepilot budget set food 180</code>."
         ),
         SWAHILI: (
             "Hakuna bajeti iliyowekwa. Ongeza moja kwa "
-            "<code>lifepilot budget set groceries 180</code>."
+            "<code>lifepilot budget set food 180</code>."
         ),
     },
     "web.budget.of": {
