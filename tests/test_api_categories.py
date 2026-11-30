@@ -103,6 +103,58 @@ class TestTheAppAgrees:
             assert english.get(key), f"{category.id} has no English label"
             assert swahili.get(key), f"{category.id} has no Kiswahili label"
 
+    def test_the_category_names_match_word_for_word(self):
+        """Both sides name a category, so both names have to be the same.
+
+        Phase 19 gave the app the wording, because a phone offline cannot
+        ask the server what a category is called. Phase 20 then needed a
+        name on the server too, for the one refusal that says a category
+        in prose rather than echoing an id — "There is already a Food
+        budget for 2026-11" — and Phase 21 reused it for the dashboard.
+
+        That is two copies of a label, and two copies drift. They had:
+        `freelance` was "Kazi za ujira" on the server and "Kazi za
+        kujitegemea" in the app, which is wage work against
+        self-employment, and the server's was simply wrong. This is what
+        makes the next one loud.
+
+        Only the ids the *server* defines are compared. The app may know
+        more than the catalogue does — it carries `savings` defensively,
+        against an id it might one day be sent — and being ready for a
+        category this list has not got is not a disagreement.
+        """
+        from lifepilot import wording
+
+        english = json.loads(ARB_EN.read_text(encoding="utf-8"))
+        swahili = json.loads(ARB_SW.read_text(encoding="utf-8"))
+
+        disagreeing = {}
+        for category in categories.ALL:
+            names = wording.CATEGORY_NAMES.get(category.id)
+            assert names, f"{category.id} is not named in wording.py"
+            key = "category" + category.id[0].upper() + category.id[1:]
+            app = {"en": english.get(key), "sw": swahili.get(key)}
+            if app != {"en": names["en"], "sw": names["sw"]}:
+                disagreeing[category.id] = {"server": names, "app": app}
+
+        assert disagreeing == {}
+
+    def test_and_the_english_is_the_catalogue_s_own_label(self):
+        """A third copy: `categories.label_for`, which the API serves.
+
+        A budget called "Food" in a list and "food" in the refusal about
+        it would be the same bug one level quieter.
+        """
+        from lifepilot import wording
+
+        disagreeing = {
+            category.id: (category.label, wording.CATEGORY_NAMES[category.id]["en"])
+            for category in categories.ALL
+            if wording.CATEGORY_NAMES[category.id]["en"] != category.label
+        }
+
+        assert disagreeing == {}
+
     def test_the_currency_lists_match(self):
         dart = DART_MONEY.read_text(encoding="utf-8")
 

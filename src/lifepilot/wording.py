@@ -72,6 +72,13 @@ WHENS = {
 #: Where a *refusal* mentions a category it echoes the id the client
 #: sent, untranslated, because there the id is the thing they have to
 #: correct and naming it in prose would hide it.
+#:
+#: The app has its own copy, in `app_sw.arb`, because a phone offline
+#: cannot ask the server what a category is called. Two copies of a
+#: label is two copies that drift — "Kazi za ujira" here against "Kazi
+#: za kujitegemea" there, which is wage work against self-employment —
+#: so `tests/test_phrases.py` reads the ARB files and fails when they
+#: disagree, the same way `test_budgets.py` reads the Dart thresholds.
 CATEGORY_NAMES = {
     "food": {ENGLISH: "Food", SWAHILI: "Chakula"},
     "transport": {ENGLISH: "Transport", SWAHILI: "Usafiri"},
@@ -83,7 +90,7 @@ CATEGORY_NAMES = {
     "entertainment": {ENGLISH: "Entertainment", SWAHILI: "Burudani"},
     "salary": {ENGLISH: "Salary", SWAHILI: "Mshahara"},
     "business": {ENGLISH: "Business", SWAHILI: "Biashara"},
-    "freelance": {ENGLISH: "Freelance", SWAHILI: "Kazi za ujira"},
+    "freelance": {ENGLISH: "Freelance", SWAHILI: "Kazi za kujitegemea"},
     "investment": {ENGLISH: "Investment", SWAHILI: "Uwekezaji"},
     "gift": {ENGLISH: "Gift", SWAHILI: "Zawadi"},
     "other": {ENGLISH: "Other", SWAHILI: "Nyingine"},

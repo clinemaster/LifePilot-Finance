@@ -435,33 +435,11 @@ class TestACategoryNamedInProse:
 
         assert "kila mwezi" in only_message(response)
 
-    def test_the_names_cover_every_category_the_server_knows(self):
-        """A category added to the catalogue and not here would read as an id."""
-        from lifepilot import categories
-
-        missing = sorted(
-            {
-                category.id
-                for category in categories.ALL
-                if category.id not in refusals.CATEGORY_NAMES
-            }
-        )
-        assert missing == []
-
-    def test_and_the_english_names_are_the_catalogue_s_own(self):
-        """Two tables, one answer: the English here is `label_for`'s.
-
-        If they ever disagree, the same budget would be called one thing
-        in a list and another in a refusal.
-        """
-        from lifepilot import categories
-
-        disagreeing = {
-            category.id: (category.label, refusals.CATEGORY_NAMES[category.id]["en"])
-            for category in categories.ALL
-            if refusals.CATEGORY_NAMES[category.id]["en"] != category.label
-        }
-        assert disagreeing == {}
+    # Whether the names cover every category, agree with
+    # `categories.label_for`, and agree with the app's own copy in
+    # `app_sw.arb` is checked in `test_api_categories.py`, beside the
+    # other cross-checks against the Dart source. One place for "the two
+    # sides agree" is easier to keep honest than three.
 
 
 class TestTheVoiceReviewScreen:

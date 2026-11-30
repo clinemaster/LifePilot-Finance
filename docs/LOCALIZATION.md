@@ -191,6 +191,25 @@ ids, and that every id has a name in both ARBs.
 
 ---
 
+### The server has a copy, and a test keeps them equal
+
+Phase 20 needed a category *name* on the server too, for the one
+refusal that says a category in prose rather than echoing an id —
+"There is already a Food budget for 2026-11" — and Phase 21 reused it
+for the dashboard. So `wording.CATEGORY_NAMES` is a second copy of this
+table, and two copies drift.
+
+They did. `freelance` was "Kazi za ujira" on the server against "Kazi
+za kujitegemea" in the app — wage work against self-employment — and
+the server's was simply wrong.
+
+`tests/test_api_categories.py` now reads `app_sw.arb` and fails when
+the two disagree, beside the tests that already read the Dart category
+list and the Dart currency table. Only the ids the *server* defines are
+compared: the app carries `savings` defensively, against an id it might
+one day be sent, and being ready for a category the catalogue has not
+got is not a disagreement.
+
 ## 6. What the server writes
 
 Some words come from the server, and the app sends `Accept-Language` on
