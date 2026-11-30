@@ -167,11 +167,20 @@ class AppBadge extends StatelessWidget {
             Icon(icon, size: 12, color: foreground),
             const SizedBox(width: AppSpacing.xs),
           ],
-          Text(
-            label,
-            style: AppTypography.caption.copyWith(
-              color: foreground,
-              fontWeight: AppTypography.medium,
+          // Flexible, so a label wider than the space it was given wraps
+          // inside the pill instead of overflowing it. Kiswahili runs
+          // about a third longer than its English original, and a badge
+          // sized for "Demo account" burst by 39px on "Akaunti ya
+          // majaribio" — in the shared widget, so on any badge. Wrapping
+          // rather than ellipsising because a badge is already only two
+          // or three words and every one of them is the message.
+          Flexible(
+            child: Text(
+              label,
+              style: AppTypography.caption.copyWith(
+                color: foreground,
+                fontWeight: AppTypography.medium,
+              ),
             ),
           ),
         ],

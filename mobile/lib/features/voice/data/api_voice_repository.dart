@@ -5,6 +5,9 @@ import '../domain/voice_extraction.dart';
 import '../domain/voice_language.dart';
 import '../domain/voice_repository.dart';
 
+import '../../../core/l10n/date_labels.dart';
+import '../../../core/l10n/strings.dart';
+
 /// Reading a transcript, on the server.
 ///
 /// ## Text goes out; audio never does
@@ -27,19 +30,27 @@ import '../domain/voice_repository.dart';
 /// comes back is a suggestion the user reviews, corrects and confirms;
 /// the save is a separate request they make from the review screen.
 class ApiVoiceRepository implements VoiceRepository {
-  ApiVoiceRepository({required this.client, required this.now});
+  ApiVoiceRepository({
+    required this.client,
+    required this.now,
+    AppStrings? strings,
+  }) : strings = strings ?? DateLabels.fallback.strings;
 
   final ApiClient client;
   final DateTime Function() now;
+
+  /// What to say when the server cannot be reached, or when there was
+  /// nothing to send it. A repository that threw an English sentence
+  /// into a Kiswahili screen is the half-translated state this project
+  /// treats as worse than no translation at all.
+  final AppStrings strings;
 
   static const String _path = '/voice/transactions/extract/';
 
   @override
   Future<VoiceExtraction> extract(VoiceTranscript transcript) async {
     if (transcript.isEmpty) {
-      throw const VoiceFailure(
-        "We didn't catch anything. Try again, or type it instead.",
-      );
+      throw VoiceFailure(strings.voiceErrorNothingHeard);
     }
 
     final Map<String, dynamic> body;
@@ -61,10 +72,7 @@ class ApiVoiceRepository implements VoiceRepository {
             rejection.message,
       );
     } on ApiUnreachable {
-      throw const VoiceFailure(
-        'We could not reach LifePilot to read that. Check your connection, '
-        'or type the transaction instead.',
-      );
+      throw VoiceFailure(strings.voiceErrorUnreachable);
     }
 
     return _extractionFrom(body, transcript);

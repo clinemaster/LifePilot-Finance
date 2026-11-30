@@ -956,11 +956,16 @@ key and the next sync would write it again.
     "transaction_reminders": false,
     "monthly_summary": false
   },
-  "quiet_content": false,
+  "quiet_content": true,
   "reminder_minute": 1200,
   "reminder_days": []
 }
 ```
+
+Those are the defaults a fresh account gets. `quiet_content` is on
+among them on purpose: a figure reaches a lock screen only once someone
+has asked for it to. `NOTIFICATIONS.md` §4 has the reasoning, and why
+the stored value is migrated rather than respected.
 
 `PATCH` is partial: a client toggling one switch does not restate the
 rest and so cannot silently reset something it never showed.

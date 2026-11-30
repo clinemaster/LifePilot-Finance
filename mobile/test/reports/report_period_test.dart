@@ -179,10 +179,10 @@ void main() {
       );
     });
 
-    test('every error carries a message a user could act on', () {
-      for (final error in CustomRangeError.values) {
-        expect(error.message, isNotEmpty);
-      }
-    });
+    // "Every reason carries a message a user could act on" used to live
+    // here, against `CustomRangeError.message`. The sentence moved to the
+    // translation files, so the assertion moved to
+    // `test/l10n/translations_test.dart`, which reads them — and now
+    // checks both languages rather than only the English.
   });
 }

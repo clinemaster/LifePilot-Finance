@@ -62,13 +62,35 @@ class _LifePilotAppState extends ConsumerState<LifePilotApp>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    // Built here rather than on first use: a notification tapped from
+    // the tray can be what launched the app, and the destination is
+    // waiting before this widget exists.
+    ref.read(deviceNotifierProvider);
+    pendingNotice.addListener(_openPendingNotice);
     _checkForNotices();
+    _openPendingNotice();
   }
 
   @override
   void dispose() {
+    pendingNotice.removeListener(_openPendingNotice);
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
+  }
+
+  /// Opens whatever a tapped notification was about.
+  ///
+  /// After the frame, because a tap that launched the app arrives while
+  /// the first build is still running and `go` needs a router that has
+  /// finished being built.
+  void _openPendingNotice() {
+    final route = pendingNotice.take();
+    if (route == null) return;
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      ref.read(routerProvider).go(route);
+    });
   }
 
   @override
@@ -77,7 +99,10 @@ class _LifePilotAppState extends ConsumerState<LifePilotApp>
     // happened while it was away. There is no push, so this is the
     // only moment there is — and it is a cheap request that usually
     // finds nothing.
-    if (state == AppLifecycleState.resumed) _checkForNotices();
+    if (state == AppLifecycleState.resumed) {
+      _checkForNotices();
+      _openPendingNotice();
+    }
   }
 
   /// Asks the server what is newly true, quietly.

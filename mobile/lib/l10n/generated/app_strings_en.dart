@@ -52,18 +52,6 @@ class AppStringsEn extends AppStrings {
   String get actionContinue => 'Continue';
 
   @override
-  String get actionSkip => 'Skip';
-
-  @override
-  String get actionAdd => 'Add';
-
-  @override
-  String get actionRefresh => 'Refresh';
-
-  @override
-  String get actionSeeAll => 'See all';
-
-  @override
   String get actionClear => 'Clear';
 
   @override
@@ -554,10 +542,6 @@ class AppStringsEn extends AppStrings {
 
   @override
   String get txnDeleteTitle => 'Delete this transaction?';
-
-  @override
-  String get txnDeleteBody =>
-      'This transaction will be removed from your transaction history. This cannot be undone.';
 
   @override
   String get txnDeleted => 'Transaction deleted';
@@ -3089,9 +3073,6 @@ class AppStringsEn extends AppStrings {
   String get budgetOpenFailedTitle => 'We could not open that budget';
 
   @override
-  String get budgetSaveFailedTitle => 'We could not save that';
-
-  @override
   String get dashLoadFailedTitle => 'We could not load your overview';
 
   @override
@@ -3113,14 +3094,79 @@ class AppStringsEn extends AppStrings {
   String get goalHistoryFailedTitle => 'We could not load this history';
 
   @override
-  String get goalSaveFailedTitle => 'We could not save that';
-
-  @override
-  String get goalRecordFailedTitle => 'We could not record that';
-
-  @override
   String get txnOpenFailedTitle => 'We could not open that transaction';
 
   @override
   String get txnLoadFailedTitle => 'We could not load your transactions';
+
+  @override
+  String get voiceErrorNotCaught =>
+      'We didn\'t catch that. Try again, a little closer to the microphone.';
+
+  @override
+  String get voiceErrorNetwork =>
+      'Speech needs a connection on this phone, and it could not reach one. You can type the transaction instead.';
+
+  @override
+  String get voiceErrorAudio =>
+      'The microphone had trouble. Try again, or type it instead.';
+
+  @override
+  String get voiceErrorBusy =>
+      'Something else is using the microphone. Close it and try again.';
+
+  @override
+  String get voiceErrorPermission =>
+      'LifePilot needs permission to use the microphone.';
+
+  @override
+  String get voiceErrorUnknown =>
+      'We couldn\'t hear that. Try again, or type it instead.';
+
+  @override
+  String get voiceErrorMicStart =>
+      'The microphone would not start. Try again, or type it instead.';
+
+  @override
+  String get voiceErrorTooShort =>
+      'That was too short for us to hear anything. Hold on a moment while you speak — or type it instead.';
+
+  @override
+  String get voiceErrorGeneric =>
+      'Something went wrong. Please try again, or type it instead.';
+
+  @override
+  String get voiceErrorUnreachable =>
+      'We could not reach LifePilot to read that. Check your connection, or type the transaction instead.';
+
+  @override
+  String get assistantFailedGeneric =>
+      'Something went wrong. Please try again.';
+
+  @override
+  String get reportsRangeStartAfterEnd =>
+      'The start date must come before the end date';
+
+  @override
+  String get reportsRangeEndInFuture => 'Pick an end date of today or earlier';
+
+  @override
+  String get reportsRangeTooLong => 'Ranges are limited to five years';
+
+  @override
+  String get noticeLoadFailedTitle => 'We could not load your notifications';
+
+  @override
+  String get voiceErrorNothingHeard =>
+      'We didn\'t catch anything. Try again, a little closer to the microphone — or type it instead.';
+
+  @override
+  String get voicePromptHint =>
+      'Just say it naturally. We\'ll help organise it.';
+
+  @override
+  String get profileBadgeDemo => 'Demo account';
+
+  @override
+  String get profileBadgeGoogle => 'From Google';
 }

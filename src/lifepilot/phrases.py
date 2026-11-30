@@ -112,7 +112,11 @@ CATALOGUE: dict[str, dict[str, str]] = {
     "spending": {ENGLISH: "Spending", SWAHILI: "Matumizi"},
     "spent": {ENGLISH: "Spent", SWAHILI: "Kilichotumika"},
     "net": {ENGLISH: "Net", SWAHILI: "Salio"},
-    "saved": {ENGLISH: "Saved", SWAHILI: "Kilichowekwa akiba"},
+    #: "Akiba" and not "Kilichowekwa akiba": the app calls savings
+    #: Akiba, and one concept wants one word across all four
+    #: interfaces. See `test_api_categories.py` for the same rule
+    #: applied to category names.
+    "saved": {ENGLISH: "Saved", SWAHILI: "Akiba"},
     "total": {ENGLISH: "Total", SWAHILI: "Jumla"},
     "share": {ENGLISH: "Share", SWAHILI: "Sehemu"},
     "category": {ENGLISH: "Category", SWAHILI: "Kundi"},

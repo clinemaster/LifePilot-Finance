@@ -219,17 +219,10 @@ class ReportPeriod {
 ///
 /// Returned rather than thrown: an invalid range is something the user is
 /// in the middle of choosing, not an exceptional condition.
-enum CustomRangeError {
-  startAfterEnd,
-  endInFuture,
-  tooLong;
-
-  String get message => switch (this) {
-    CustomRangeError.startAfterEnd => 'The start date must come before the end date',
-    CustomRangeError.endInFuture => 'Pick an end date of today or earlier',
-    CustomRangeError.tooLong => 'Ranges are limited to five years',
-  };
-}
+/// The *reason* only. The sentence lives in the translation files and
+/// is chosen by whoever is about to show it — a rule is the same in both
+/// languages and has no business knowing which one is in force.
+enum CustomRangeError { startAfterEnd, endInFuture, tooLong }
 
 /// Checks a user-chosen range before it becomes a [ReportPeriod].
 CustomRangeError? validateCustomRange({

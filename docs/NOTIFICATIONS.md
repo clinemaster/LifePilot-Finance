@@ -92,9 +92,27 @@ figure removed.
 | Quiet | "Open LifePilot to see how your budgets are going." |
 
 The inbox always shows the plain one — the phone is unlocked and in the
-user's hand. The quiet one is what a lock screen gets when the user has
-asked for that, because what someone spent on food is nobody else's
-business.
+user's hand. The quiet one is what Android is handed, because what
+someone spent on food is nobody else's business.
+
+**Quiet is the default**, and that is the whole point of it. A
+notification is read by whoever is holding the phone, and that is not
+always its owner. Someone who wants the figure on their lock screen
+turns *Hide amounts* off in one tap; someone who did not want it there
+cannot un-see it.
+
+It shipped the other way round. The switch defaulted to off, the
+completion report said it defaulted to on, and nothing asserted either —
+so the figures went to the lock screen of anybody who had never visited
+the settings screen. Schema v8 flips the stored row as well as the
+default, deliberately overriding anyone who turned it off by hand,
+because that is the direction that can be undone in one tap.
+
+The protection is in the *content*, not in Android's
+`NotificationVisibility`. With quiet on, no figure is handed to the
+platform at all, so no setting of the platform's can leak one. Setting
+`visibility: private` instead would hide the quiet wording too, which is
+written to be safe to show.
 
 ---
 
@@ -210,7 +228,43 @@ thrown away.
 
 ---
 
-## 10. What is logged
+## 10. Tapping one
+
+Every notification carries a `target:targetId` payload, and a tap on it
+opens what it was about: a budget alert lands on Budgets, a savings
+milestone on that goal, a summary on Reports, a reminder on
+Transactions. A target this build does not recognise opens nothing
+rather than something unrelated — landing somewhere else is worse than
+not moving, because the user cannot tell the tap worked.
+
+The mapping is `NoticeDestination.of`, and it is shared with the inbox:
+a notification and its inbox row are the same notice and must not lead
+to different places.
+
+A tap that *launches* the app arrives before there is a router to
+navigate with, so it waits in `PendingNotice` until the app shell can
+take it — which is also why the device notifier is built in
+`initState` rather than on first use.
+
+This did not work until Phase 19's audit. The payload was written into
+every notification from the start and the callback that reads it was
+never supplied, so a tap opened the dashboard whatever it was about.
+
+---
+
+## 11. What is served but not yet used
+
+`DELETE /api/v1/notifications/` clears the inbox and nothing calls it.
+The inbox offers *mark all read* and no *clear*, so the endpoint, its
+`dismissAll()` provider method, and the soft-delete behind them are all
+reachable only from a client somebody writes later.
+
+Said here because the endpoint's docstring used to read "the app asks
+first", which described a confirmation dialog that was never written.
+
+---
+
+## 12. What is logged
 
 Counts, never content.
 

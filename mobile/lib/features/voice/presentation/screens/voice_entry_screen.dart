@@ -147,7 +147,7 @@ class _Idle extends ConsumerWidget {
         ),
         const SizedBox(height: AppSpacing.sm),
         Text(
-          "Just say it naturally. We'll help organise it.",
+          context.strings.voicePromptHint,
           textAlign: TextAlign.center,
           style: AppTypography.bodyMedium.copyWith(
             color: finance.textSecondary,
@@ -651,7 +651,7 @@ class _Review extends ConsumerWidget {
                       label: strings.voiceMoney,
                       value: switch (draft.type) {
                         TransactionType.expense => strings.voiceMoneyOut,
-                        TransactionType.income => 'In',
+                        TransactionType.income => strings.voiceMoneyIn,
                         null => null,
                       },
                       isUncertain: extraction.isUncertainAbout(VoiceField.type),

@@ -10,6 +10,7 @@ import '../../../../core/l10n/date_labels.dart';
 import '../../domain/app_notification.dart';
 import '../../domain/notice_wording.dart';
 import '../providers/notification_providers.dart';
+import '../../domain/notice_destination.dart';
 
 /// Everything the app has told you, in one list.
 ///
@@ -87,7 +88,11 @@ class _NotificationInboxScreenState
       return ListView(
         children: [
           const SizedBox(height: AppSpacing.xxl),
-          ErrorState(message: state.error!, onRetry: controller.load),
+          ErrorState(
+            title: context.strings.noticeLoadFailedTitle,
+            message: state.error!,
+            onRetry: controller.load,
+          ),
         ],
       );
     }
@@ -137,17 +142,11 @@ class _NotificationInboxScreenState
   ///
   /// A notice nobody can act on is a notice that should not have been
   /// sent, so every kind has a destination and tapping one goes there.
+  /// The mapping is shared with the system tray — see
+  /// `NoticeDestination` — because a notification and its inbox row are
+  /// the same notice and must not lead to different places.
   void _openTarget(BuildContext context, AppNotification notice) {
-    final destination = switch (notice.target) {
-      'budgets' => Routes.budgets,
-      'savings' => notice.targetId.isEmpty
-          ? Routes.goals
-          : Routes.goalDetail(notice.targetId),
-      'reports' => Routes.reports,
-      'transactions' => Routes.transactions,
-      _ => null,
-    };
-
+    final destination = NoticeDestination.of(notice.target, notice.targetId);
     if (destination != null) context.go(destination);
   }
 

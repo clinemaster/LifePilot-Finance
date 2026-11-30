@@ -10,12 +10,26 @@ import '../../data/api_notification_repository.dart';
 import '../../data/local_device_notifier.dart';
 import '../../domain/app_notification.dart';
 import '../../domain/device_notifier.dart';
+import '../../domain/notice_destination.dart';
 import '../../domain/notification_repository.dart';
 import '../../domain/notification_settings.dart';
 
+/// One tapped notification, waiting for a router to open it.
+///
+/// Outside Riverpod on purpose — see `PendingNotice`. Kept alive for the
+/// process because a tap that launches the app arrives before anything
+/// has been built.
+final pendingNotice = PendingNotice();
+
 /// The phone's own notification machinery.
 final deviceNotifierProvider = Provider<DeviceNotifier>(
-  (ref) => LocalDeviceNotifier(strings: ref.watch(appStringsProvider)),
+  (ref) => LocalDeviceNotifier(
+    strings: ref.watch(appStringsProvider),
+    // Without this, every notification this app has ever shown opened
+    // the dashboard: the payload was written and the callback was never
+    // supplied.
+    onOpened: pendingNotice.opened,
+  ),
 );
 
 /// Where notices come from.

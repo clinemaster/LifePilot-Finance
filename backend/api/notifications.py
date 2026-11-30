@@ -134,7 +134,13 @@ class NotificationList(APIView):
             )
 
     def delete(self, request):
-        """Clears the inbox. The app asks first."""
+        """Clears the inbox.
+
+        Served but not yet called: the app offers "mark all read" and no
+        "clear", so nothing reaches this. The docstring used to say "the
+        app asks first", which described a confirmation dialog that was
+        never written — see `docs/NOTIFICATIONS.md` §11.
+        """
         with ledger() as conn:
             removed = db.clear_notifications(conn)
         return Response({"deleted": removed})

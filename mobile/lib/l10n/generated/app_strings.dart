@@ -182,30 +182,6 @@ abstract class AppStrings {
   /// **'Continue'**
   String get actionContinue;
 
-  /// No description provided for @actionSkip.
-  ///
-  /// In en, this message translates to:
-  /// **'Skip'**
-  String get actionSkip;
-
-  /// No description provided for @actionAdd.
-  ///
-  /// In en, this message translates to:
-  /// **'Add'**
-  String get actionAdd;
-
-  /// No description provided for @actionRefresh.
-  ///
-  /// In en, this message translates to:
-  /// **'Refresh'**
-  String get actionRefresh;
-
-  /// No description provided for @actionSeeAll.
-  ///
-  /// In en, this message translates to:
-  /// **'See all'**
-  String get actionSeeAll;
-
   /// No description provided for @actionClear.
   ///
   /// In en, this message translates to:
@@ -1039,12 +1015,6 @@ abstract class AppStrings {
   /// In en, this message translates to:
   /// **'Delete this transaction?'**
   String get txnDeleteTitle;
-
-  /// No description provided for @txnDeleteBody.
-  ///
-  /// In en, this message translates to:
-  /// **'This transaction will be removed from your transaction history. This cannot be undone.'**
-  String get txnDeleteBody;
 
   /// No description provided for @txnDeleted.
   ///
@@ -5263,12 +5233,6 @@ abstract class AppStrings {
   /// **'We could not open that budget'**
   String get budgetOpenFailedTitle;
 
-  /// No description provided for @budgetSaveFailedTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'We could not save that'**
-  String get budgetSaveFailedTitle;
-
   /// No description provided for @dashLoadFailedTitle.
   ///
   /// In en, this message translates to:
@@ -5311,18 +5275,6 @@ abstract class AppStrings {
   /// **'We could not load this history'**
   String get goalHistoryFailedTitle;
 
-  /// No description provided for @goalSaveFailedTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'We could not save that'**
-  String get goalSaveFailedTitle;
-
-  /// No description provided for @goalRecordFailedTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'We could not record that'**
-  String get goalRecordFailedTitle;
-
   /// No description provided for @txnOpenFailedTitle.
   ///
   /// In en, this message translates to:
@@ -5334,6 +5286,120 @@ abstract class AppStrings {
   /// In en, this message translates to:
   /// **'We could not load your transactions'**
   String get txnLoadFailedTitle;
+
+  /// Shown when speech recognition heard nothing usable.
+  ///
+  /// In en, this message translates to:
+  /// **'We didn\'t catch that. Try again, a little closer to the microphone.'**
+  String get voiceErrorNotCaught;
+
+  /// Shown when on-device speech needs a network and has none.
+  ///
+  /// In en, this message translates to:
+  /// **'Speech needs a connection on this phone, and it could not reach one. You can type the transaction instead.'**
+  String get voiceErrorNetwork;
+
+  /// Shown when the microphone itself failed.
+  ///
+  /// In en, this message translates to:
+  /// **'The microphone had trouble. Try again, or type it instead.'**
+  String get voiceErrorAudio;
+
+  /// Shown when another app holds the microphone.
+  ///
+  /// In en, this message translates to:
+  /// **'Something else is using the microphone. Close it and try again.'**
+  String get voiceErrorBusy;
+
+  /// Shown when the microphone permission is missing.
+  ///
+  /// In en, this message translates to:
+  /// **'LifePilot needs permission to use the microphone.'**
+  String get voiceErrorPermission;
+
+  /// Shown for a speech error with no specific wording.
+  ///
+  /// In en, this message translates to:
+  /// **'We couldn\'t hear that. Try again, or type it instead.'**
+  String get voiceErrorUnknown;
+
+  /// Shown when the microphone would not open at all.
+  ///
+  /// In en, this message translates to:
+  /// **'The microphone would not start. Try again, or type it instead.'**
+  String get voiceErrorMicStart;
+
+  /// Shown when the recording was too brief to read.
+  ///
+  /// In en, this message translates to:
+  /// **'That was too short for us to hear anything. Hold on a moment while you speak — or type it instead.'**
+  String get voiceErrorTooShort;
+
+  /// Shown when reading a transcript failed unexpectedly.
+  ///
+  /// In en, this message translates to:
+  /// **'Something went wrong. Please try again, or type it instead.'**
+  String get voiceErrorGeneric;
+
+  /// Shown when the server cannot be reached to read a transcript.
+  ///
+  /// In en, this message translates to:
+  /// **'We could not reach LifePilot to read that. Check your connection, or type the transaction instead.'**
+  String get voiceErrorUnreachable;
+
+  /// Shown when a question fails for no reason worth naming.
+  ///
+  /// In en, this message translates to:
+  /// **'Something went wrong. Please try again.'**
+  String get assistantFailedGeneric;
+
+  /// Shown when a custom report range runs backwards.
+  ///
+  /// In en, this message translates to:
+  /// **'The start date must come before the end date'**
+  String get reportsRangeStartAfterEnd;
+
+  /// Shown when a custom report range ends after today.
+  ///
+  /// In en, this message translates to:
+  /// **'Pick an end date of today or earlier'**
+  String get reportsRangeEndInFuture;
+
+  /// Shown when a custom report range is longer than five years.
+  ///
+  /// In en, this message translates to:
+  /// **'Ranges are limited to five years'**
+  String get reportsRangeTooLong;
+
+  /// Title of the notification inbox's error state.
+  ///
+  /// In en, this message translates to:
+  /// **'We could not load your notifications'**
+  String get noticeLoadFailedTitle;
+
+  /// Shown when the microphone picked nothing up at all.
+  ///
+  /// In en, this message translates to:
+  /// **'We didn\'t catch anything. Try again, a little closer to the microphone — or type it instead.'**
+  String get voiceErrorNothingHeard;
+
+  /// Sits under the voice screen's prompt, before recording.
+  ///
+  /// In en, this message translates to:
+  /// **'Just say it naturally. We\'ll help organise it.'**
+  String get voicePromptHint;
+
+  /// Badge beside the email on a build with no Google account.
+  ///
+  /// In en, this message translates to:
+  /// **'Demo account'**
+  String get profileBadgeDemo;
+
+  /// Badge beside the email when Google supplied it.
+  ///
+  /// In en, this message translates to:
+  /// **'From Google'**
+  String get profileBadgeGoogle;
 }
 
 class _AppStringsDelegate extends LocalizationsDelegate<AppStrings> {

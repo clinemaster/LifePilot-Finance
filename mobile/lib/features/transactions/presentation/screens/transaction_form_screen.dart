@@ -9,6 +9,7 @@ import '../../../../core/time/clock.dart';
 import '../../../onboarding/presentation/providers/onboarding_providers.dart';
 import '../../../../core/l10n/date_labels.dart';
 import '../../../../core/l10n/strings.dart';
+import '../../../../core/api/failure_message.dart';
 import '../../domain/transaction.dart';
 import '../../domain/transaction_category.dart';
 import '../../domain/transaction_draft.dart';
@@ -184,7 +185,7 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
         // it because a request failed is the second insult.
         _serverErrors = error is ApiRejected ? error.errors : const {};
       });
-      AppSnackbar.error(context, messageFor(error));
+      AppSnackbar.error(context, apiMessageIn(context, error));
       return;
     }
 

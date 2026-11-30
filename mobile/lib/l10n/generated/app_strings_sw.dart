@@ -52,18 +52,6 @@ class AppStringsSw extends AppStrings {
   String get actionContinue => 'Endelea';
 
   @override
-  String get actionSkip => 'Ruka';
-
-  @override
-  String get actionAdd => 'Ongeza';
-
-  @override
-  String get actionRefresh => 'Pakua upya';
-
-  @override
-  String get actionSeeAll => 'Ona zote';
-
-  @override
   String get actionClear => 'Ondoa';
 
   @override
@@ -554,10 +542,6 @@ class AppStringsSw extends AppStrings {
 
   @override
   String get txnDeleteTitle => 'Futa muamala huu?';
-
-  @override
-  String get txnDeleteBody =>
-      'Muamala huu utaondolewa katika historia yako ya miamala. Hatua hii haiwezi kurudishwa.';
 
   @override
   String get txnDeleted => 'Muamala umefutwa';
@@ -3093,9 +3077,6 @@ class AppStringsSw extends AppStrings {
   String get budgetOpenFailedTitle => 'Hatukuweza kufungua bajeti hiyo';
 
   @override
-  String get budgetSaveFailedTitle => 'Hatukuweza kuhifadhi';
-
-  @override
   String get dashLoadFailedTitle => 'Hatukuweza kupakua muhtasari wako';
 
   @override
@@ -3117,14 +3098,79 @@ class AppStringsSw extends AppStrings {
   String get goalHistoryFailedTitle => 'Hatukuweza kupakua historia hii';
 
   @override
-  String get goalSaveFailedTitle => 'Hatukuweza kuhifadhi';
-
-  @override
-  String get goalRecordFailedTitle => 'Hatukuweza kurekodi';
-
-  @override
   String get txnOpenFailedTitle => 'Hatukuweza kufungua muamala huo';
 
   @override
   String get txnLoadFailedTitle => 'Hatukuweza kupakua miamala yako';
+
+  @override
+  String get voiceErrorNotCaught =>
+      'Hatukusikia vizuri. Jaribu tena, karibu zaidi na kipaza sauti.';
+
+  @override
+  String get voiceErrorNetwork =>
+      'Usomaji wa sauti unahitaji mtandao kwenye simu hii, na haukuupata. Unaweza kuandika muamala badala yake.';
+
+  @override
+  String get voiceErrorAudio =>
+      'Kipaza sauti kimepata tatizo. Jaribu tena, au andika badala yake.';
+
+  @override
+  String get voiceErrorBusy =>
+      'Kitu kingine kinatumia kipaza sauti. Kifunge kisha jaribu tena.';
+
+  @override
+  String get voiceErrorPermission =>
+      'LifePilot inahitaji ruhusa ya kutumia kipaza sauti.';
+
+  @override
+  String get voiceErrorUnknown =>
+      'Hatukuweza kusikia hilo. Jaribu tena, au andika badala yake.';
+
+  @override
+  String get voiceErrorMicStart =>
+      'Kipaza sauti hakikuanza. Jaribu tena, au andika badala yake.';
+
+  @override
+  String get voiceErrorTooShort =>
+      'Hiyo ilikuwa fupi mno kusikia kitu. Shikilia kitufe unapozungumza — au andika badala yake.';
+
+  @override
+  String get voiceErrorGeneric =>
+      'Kitu hakikwenda sawa. Tafadhali jaribu tena, au andika badala yake.';
+
+  @override
+  String get voiceErrorUnreachable =>
+      'Hatukuweza kufikia LifePilot kusoma hilo. Angalia mtandao wako, au andika muamala badala yake.';
+
+  @override
+  String get assistantFailedGeneric =>
+      'Kitu hakikwenda sawa. Tafadhali jaribu tena.';
+
+  @override
+  String get reportsRangeStartAfterEnd =>
+      'Tarehe ya kuanzia ni lazima iwe kabla ya tarehe ya kumalizia';
+
+  @override
+  String get reportsRangeEndInFuture =>
+      'Chagua tarehe ya kumalizia ya leo au iliyopita';
+
+  @override
+  String get reportsRangeTooLong => 'Kipindi hakiwezi kuzidi miaka mitano';
+
+  @override
+  String get noticeLoadFailedTitle => 'Hatukuweza kupakia taarifa zako';
+
+  @override
+  String get voiceErrorNothingHeard =>
+      'Hatukupata kitu. Jaribu tena, karibu zaidi na kipaza sauti — au andika badala yake.';
+
+  @override
+  String get voicePromptHint => 'Sema kwa kawaida. Tutakusaidia kuiweka sawa.';
+
+  @override
+  String get profileBadgeDemo => 'Akaunti ya majaribio';
+
+  @override
+  String get profileBadgeGoogle => 'Kutoka Google';
 }

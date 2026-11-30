@@ -15,6 +15,7 @@ import '../../data/mock_assistant_repository.dart';
 import '../../domain/assistant_repository.dart';
 import '../../domain/chat_message.dart';
 import '../../domain/conversation.dart';
+import '../../../../core/l10n/strings.dart';
 
 /// Whether the assistant should fail on the next question.
 ///
@@ -124,6 +125,10 @@ class AssistantState {
 
 /// The conversation, and what asking a question does to it.
 class AssistantController extends Notifier<AssistantState> {
+  /// Read, not watched: a language change should not discard a
+  /// conversation in progress.
+  AppStrings get _strings => ref.read(appStringsProvider);
+
   late final ConversationStore _store;
 
   int _sequence = 0;
@@ -267,7 +272,7 @@ class AssistantController extends Notifier<AssistantState> {
     } on AssistantUnavailable catch (failure) {
       _markFailed(asked.id, failure.message);
     } catch (error) {
-      _markFailed(asked.id, 'Something went wrong. Please try again.');
+      _markFailed(asked.id, _strings.assistantFailedGeneric);
     }
   }
 

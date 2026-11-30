@@ -187,7 +187,7 @@ class _TrendTable extends StatelessWidget {
                 header: true,
                 align: Alignment.centerLeft,
               ),
-              cell('In', header: true),
+              cell(context.strings.dashTableIn, header: true),
               cell(context.strings.dashTableOut, header: true),
             ],
           ),

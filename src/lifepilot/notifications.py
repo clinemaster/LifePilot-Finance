@@ -390,7 +390,13 @@ class Preferences:
 
     #: True hides every figure from a notification's text. The inbox
     #: still shows the real wording; it is the lock screen this is for.
-    quiet_content: bool = False
+    #:
+    #: On by default, which is the direction that needs no explanation:
+    #: a notification is read by whoever is holding the phone, and that
+    #: is not always its owner. Someone who wants the figure on the
+    #: lock screen can say so in one tap; someone who did not want it
+    #: there cannot un-see it.
+    quiet_content: bool = True
 
     #: When a daily reminder should fire, as minutes past midnight in
     #: the user's own time. The device turns this into an alarm.

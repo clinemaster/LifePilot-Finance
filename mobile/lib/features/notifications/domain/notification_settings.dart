@@ -62,7 +62,7 @@ class NotificationSettings {
   const NotificationSettings({
     required this.channels,
     this.enabled = true,
-    this.quietContent = false,
+    this.quietContent = true,
     this.reminderMinute = 20 * 60,
     this.reminderDays = const [],
   });

@@ -17,10 +17,6 @@
   "actionEdit": "Edit",
   "actionBack": "Back",
   "actionContinue": "Continue",
-  "actionSkip": "Skip",
-  "actionAdd": "Add",
-  "actionRefresh": "Refresh",
-  "actionSeeAll": "See all",
   "actionClear": "Clear",
   "stateLoading": "Loading",
   "@stateLoading": {
@@ -427,7 +423,6 @@
   "txnReference": "Reference",
   "txnNone": "None",
   "txnDeleteTitle": "Delete this transaction?",
-  "txnDeleteBody": "This transaction will be removed from your transaction history. This cannot be undone.",
   "txnDeleted": "Transaction deleted",
   "txnSaved": "Transaction saved",
   "txnUpdated": "Transaction updated",
@@ -1943,7 +1938,6 @@
   "apiUnknown": "Something went wrong. Please try again.",
   "budgetLoadFailedTitle": "We could not load your budgets",
   "budgetOpenFailedTitle": "We could not open that budget",
-  "budgetSaveFailedTitle": "We could not save that",
   "dashLoadFailedTitle": "We could not load your overview",
   "reportBuildFailedTitle": "We could not build that report",
   "compareYearsFailedTitle": "We could not load your years",
@@ -1951,8 +1945,82 @@
   "goalsLoadFailedTitle": "We could not load your goals",
   "goalOpenFailedTitle": "We could not open that goal",
   "goalHistoryFailedTitle": "We could not load this history",
-  "goalSaveFailedTitle": "We could not save that",
-  "goalRecordFailedTitle": "We could not record that",
   "txnOpenFailedTitle": "We could not open that transaction",
-  "txnLoadFailedTitle": "We could not load your transactions"
+  "txnLoadFailedTitle": "We could not load your transactions",
+  "voiceErrorNotCaught": "We didn't catch that. Try again, a little closer to the microphone.",
+  "@voiceErrorNotCaught": {
+    "description": "Shown when speech recognition heard nothing usable."
+  },
+  "voiceErrorNetwork": "Speech needs a connection on this phone, and it could not reach one. You can type the transaction instead.",
+  "@voiceErrorNetwork": {
+    "description": "Shown when on-device speech needs a network and has none."
+  },
+  "voiceErrorAudio": "The microphone had trouble. Try again, or type it instead.",
+  "@voiceErrorAudio": {
+    "description": "Shown when the microphone itself failed."
+  },
+  "voiceErrorBusy": "Something else is using the microphone. Close it and try again.",
+  "@voiceErrorBusy": {
+    "description": "Shown when another app holds the microphone."
+  },
+  "voiceErrorPermission": "LifePilot needs permission to use the microphone.",
+  "@voiceErrorPermission": {
+    "description": "Shown when the microphone permission is missing."
+  },
+  "voiceErrorUnknown": "We couldn't hear that. Try again, or type it instead.",
+  "@voiceErrorUnknown": {
+    "description": "Shown for a speech error with no specific wording."
+  },
+  "voiceErrorMicStart": "The microphone would not start. Try again, or type it instead.",
+  "@voiceErrorMicStart": {
+    "description": "Shown when the microphone would not open at all."
+  },
+  "voiceErrorTooShort": "That was too short for us to hear anything. Hold on a moment while you speak — or type it instead.",
+  "@voiceErrorTooShort": {
+    "description": "Shown when the recording was too brief to read."
+  },
+  "voiceErrorGeneric": "Something went wrong. Please try again, or type it instead.",
+  "@voiceErrorGeneric": {
+    "description": "Shown when reading a transcript failed unexpectedly."
+  },
+  "voiceErrorUnreachable": "We could not reach LifePilot to read that. Check your connection, or type the transaction instead.",
+  "@voiceErrorUnreachable": {
+    "description": "Shown when the server cannot be reached to read a transcript."
+  },
+  "assistantFailedGeneric": "Something went wrong. Please try again.",
+  "@assistantFailedGeneric": {
+    "description": "Shown when a question fails for no reason worth naming."
+  },
+  "reportsRangeStartAfterEnd": "The start date must come before the end date",
+  "@reportsRangeStartAfterEnd": {
+    "description": "Shown when a custom report range runs backwards."
+  },
+  "reportsRangeEndInFuture": "Pick an end date of today or earlier",
+  "@reportsRangeEndInFuture": {
+    "description": "Shown when a custom report range ends after today."
+  },
+  "reportsRangeTooLong": "Ranges are limited to five years",
+  "@reportsRangeTooLong": {
+    "description": "Shown when a custom report range is longer than five years."
+  },
+  "noticeLoadFailedTitle": "We could not load your notifications",
+  "@noticeLoadFailedTitle": {
+    "description": "Title of the notification inbox's error state."
+  },
+  "voiceErrorNothingHeard": "We didn't catch anything. Try again, a little closer to the microphone — or type it instead.",
+  "@voiceErrorNothingHeard": {
+    "description": "Shown when the microphone picked nothing up at all."
+  },
+  "voicePromptHint": "Just say it naturally. We'll help organise it.",
+  "@voicePromptHint": {
+    "description": "Sits under the voice screen's prompt, before recording."
+  },
+  "profileBadgeDemo": "Demo account",
+  "@profileBadgeDemo": {
+    "description": "Badge beside the email on a build with no Google account."
+  },
+  "profileBadgeGoogle": "From Google",
+  "@profileBadgeGoogle": {
+    "description": "Badge beside the email when Google supplied it."
+  }
 }

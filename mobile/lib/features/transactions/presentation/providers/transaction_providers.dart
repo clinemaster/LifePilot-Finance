@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/l10n/locale_providers.dart';
 import '../../../../core/api/api_client.dart';
+import '../../../../core/api/failure_message.dart';
 import '../../../../core/storage/key_value_store.dart';
 import '../../../../core/time/clock.dart';
 import '../../data/api_transaction_repository.dart';
@@ -171,7 +172,7 @@ class TransactionListController extends AsyncNotifier<TransactionListView> {
       state = AsyncData(latest.followedBy(next));
       loadMore.finished();
     } on Object catch (error) {
-      loadMore.failed(messageFor(error));
+      loadMore.failed(apiMessage(ref.read(appStringsProvider), error));
     }
   }
 }
@@ -180,16 +181,6 @@ final transactionListProvider =
     AsyncNotifierProvider<TransactionListController, TransactionListView>(
       TransactionListController.new,
     );
-
-/// One sentence a screen can show for any failure.
-///
-/// The API client already turns a status code into a message written for
-/// the person holding the phone; anything else is unforeseen, and the one
-/// thing worth saying about an unforeseen failure is that it is not the
-/// user's fault and trying again sometimes works.
-String messageFor(Object error) => error is ApiFailure
-    ? error.message
-    : 'Something went wrong. Please try again.';
 
 /// One transaction, for the detail sheet and the edit form.
 final transactionByIdProvider = FutureProvider.family<Transaction?, String>((

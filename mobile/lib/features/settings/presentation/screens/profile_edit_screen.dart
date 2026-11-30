@@ -172,7 +172,15 @@ class _ProfileEditScreenState extends ConsumerState<ProfileEditScreen> {
                   const SizedBox(height: AppSpacing.xl),
 
                   AppCard(
+                    // The badge sits under the address rather than beside
+                    // it. "Akaunti ya majaribio" is half again the width
+                    // of "Demo account", and a Row holding both
+                    // overflowed by 39px on a 320px phone; nothing now
+                    // competes for the same horizontal space, in either
+                    // language. The fix is the layout's, not the
+                    // translation's - see LOCALIZATION.md §7.
                     child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Icon(
                           AppIcons.profile,
@@ -185,7 +193,11 @@ class _ProfileEditScreenState extends ConsumerState<ProfileEditScreen> {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                'Email',
+                                // The same word as onboarding's, and the
+                                // same key: two keys for one label is two
+                                // places to translate it and one of them
+                                // eventually drifts.
+                                context.strings.onbEmail,
                                 style: AppTypography.caption.copyWith(
                                   color: finance.textSecondary,
                                 ),
@@ -199,14 +211,18 @@ class _ProfileEditScreenState extends ConsumerState<ProfileEditScreen> {
                                   color: finance.textPrimary,
                                 ),
                               ),
+                              const SizedBox(height: AppSpacing.sm),
+                              // Says where the address came from, and
+                              // does not claim Google on a build that
+                              // never asked it.
+                              AppBadge(
+                                label: config.isMock
+                                    ? context.strings.profileBadgeDemo
+                                    : context.strings.profileBadgeGoogle,
+                                tone: BadgeTone.neutral,
+                              ),
                             ],
                           ),
-                        ),
-                        // Says where the address came from, and does not
-                        // claim Google on a build that never asked it.
-                        AppBadge(
-                          label: config.isMock ? 'Demo account' : 'From Google',
-                          tone: BadgeTone.neutral,
                         ),
                       ],
                     ),

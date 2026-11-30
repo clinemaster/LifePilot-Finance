@@ -6,6 +6,9 @@ import 'package:speech_to_text/speech_to_text.dart' as stt;
 import '../domain/speech_service.dart';
 import '../domain/voice_language.dart';
 
+import '../../../core/l10n/date_labels.dart';
+import '../../../core/l10n/strings.dart';
+
 /// The phone's own speech recogniser.
 ///
 /// ## Why the device and not a cloud service
@@ -31,10 +34,19 @@ import '../domain/voice_language.dart';
 /// actually got in [SpeechAvailability.isOnDevice] rather than claiming
 /// privacy we cannot verify.
 class DeviceSpeechService implements SpeechService {
-  DeviceSpeechService({stt.SpeechToText? speech})
-    : _speech = speech ?? stt.SpeechToText();
+  DeviceSpeechService({stt.SpeechToText? speech, AppStrings? strings})
+    : _speech = speech ?? stt.SpeechToText(),
+      strings = strings ?? DateLabels.fallback.strings;
 
   final stt.SpeechToText _speech;
+
+  /// What to say when the microphone will not cooperate.
+  ///
+  /// A platform error code is not a sentence, and the sentence has to be
+  /// in the reader's language — so the service holds the words rather
+  /// than handing an error code up and hoping something above it knows
+  /// what `error_busy` means.
+  final AppStrings strings;
 
   /// How long the microphone stays open with nobody speaking before the
   /// platform gives up. One sentence about money is a few seconds; a
@@ -120,7 +132,7 @@ class DeviceSpeechService implements SpeechService {
     );
 
     _speech.errorListener = (SpeechRecognitionError error) =>
-        onError(_sentenceFor(error));
+        onError(_sentenceFor(strings, error));
   }
 
   @override
@@ -212,20 +224,15 @@ class DeviceSpeechService implements SpeechService {
   ///
   /// Never the code itself: "error_speech_timeout" tells the user
   /// nothing, and the thing they need is what to do next.
-  static String _sentenceFor(SpeechRecognitionError error) =>
-      switch (error.errorMsg) {
-        'error_no_match' || 'error_speech_timeout' =>
-          "We didn't catch that. Try again, a little closer to the "
-              'microphone.',
-        'error_network' || 'error_network_timeout' =>
-          'Speech needs a connection on this phone, and it could not reach '
-              'one. You can type the transaction instead.',
-        'error_audio' || 'error_client' =>
-          'The microphone had trouble. Try again, or type it instead.',
-        'error_busy' =>
-          'Something else is using the microphone. Close it and try again.',
-        'error_permission' =>
-          'LifePilot needs permission to use the microphone.',
-        _ => "We couldn't hear that. Try again, or type it instead.",
-      };
+  static String _sentenceFor(
+    AppStrings strings,
+    SpeechRecognitionError error,
+  ) => switch (error.errorMsg) {
+    'error_no_match' || 'error_speech_timeout' => strings.voiceErrorNotCaught,
+    'error_network' || 'error_network_timeout' => strings.voiceErrorNetwork,
+    'error_audio' || 'error_client' => strings.voiceErrorAudio,
+    'error_busy' => strings.voiceErrorBusy,
+    'error_permission' => strings.voiceErrorPermission,
+    _ => strings.voiceErrorUnknown,
+  };
 }

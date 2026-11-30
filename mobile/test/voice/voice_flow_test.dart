@@ -15,7 +15,7 @@ void main() {
 
       expect(find.text('What did you spend or earn?'), findsOneWidget);
       expect(
-        find.text("Just say it naturally. We'll help organise it."),
+        find.text('Just say it naturally. We\'ll help organise it.'),
         findsOneWidget,
       );
       expect(find.byType(MicButton), findsOneWidget);

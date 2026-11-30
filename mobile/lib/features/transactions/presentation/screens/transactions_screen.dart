@@ -7,6 +7,7 @@ import '../../../../core/router/routes.dart';
 import '../../../../core/time/clock.dart';
 import '../../../../core/l10n/strings.dart';
 import '../../../../core/l10n/date_labels.dart';
+import '../../../../core/api/failure_message.dart';
 import '../../domain/transaction.dart';
 import '../../domain/transaction_filter.dart';
 import '../../domain/transaction_view.dart';
@@ -117,11 +118,14 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                   },
                   onClearFilters: filterController.clearFilters,
                 ),
-                // messageFor, not the exception: the API client has
-                // already written a sentence for each failure, and an
-                // interpolated Dart exception is not one.
+                // apiMessage, not the exception: every failure has a
+                // sentence written for the person holding the phone, in
+                // their language, and an interpolated Dart exception is
+                // not one. The title says what failed; the message says
+                // why.
                 AsyncError(:final error) => ErrorState(
-                  message: messageFor(error),
+                  title: strings.txnLoadFailedTitle,
+                  message: apiMessage(strings, error),
                   onRetry: () => ref.invalidate(transactionListProvider),
                 ),
                 // Scrollable, because the placeholder stands in for a list

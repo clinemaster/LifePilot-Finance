@@ -605,3 +605,82 @@ def test_syncing_changes_no_financial_record(api, money):
         == budgets
     )
     assert api.get("/api/v1/savings-goals/summary/").json()["goal_count"] == goals
+
+
+class TestTheLockScreenIsPrivateByDefault:
+    """Nobody has to opt in to not showing their balance to a stranger.
+
+    This shipped the other way round in Phase 19 — the switch defaulted
+    to off — and the completion report said it defaulted to on, which is
+    how it survived review. The requirement is that a figure reaches a
+    lock screen only when the user has explicitly permitted it, so the
+    default has to be the quiet one, and these are the assertions that
+    were missing.
+    """
+
+    def test_a_fresh_account_hides_amounts(self, api):
+        body = api.get(PREFERENCES).json()
+
+        assert body["quiet_content"] is True
+
+    def test_the_engine_agrees_without_a_stored_row(self, ledger):
+        from lifepilot import services
+
+        assert services.notification_preferences(ledger).quiet_content is True
+
+    def test_a_notice_still_carries_both_wordings(self, api, money):
+        """The quiet default must not cost the inbox its real sentence.
+
+        Quiet is about what Android is handed, not about what the app
+        shows once it is open: an inbox that said "Budget update" for
+        every row would be useless.
+        """
+        api.post(SYNC, {"today": TODAY}, format="json")
+        notices = api.get(INBOX).json()["results"]
+
+        assert notices
+        for notice in notices:
+            assert notice["title"]
+            assert notice["quiet_title"]
+            assert notice["title"] != notice["quiet_title"]
+            # The figure-free one has no figure in it.
+            assert not any(ch.isdigit() for ch in notice["quiet_body"])
+
+    def test_a_user_can_still_permit_the_detail(self, api):
+        prefer(api, quiet_content=False)
+
+        assert api.get(PREFERENCES).json()["quiet_content"] is False
+
+    def test_an_upgraded_database_is_made_private(self, tmp_path):
+        """A stored 0 was the old default, not a choice. It is flipped.
+
+        See `db._to_v8`: this overrides somebody who turned it off
+        deliberately, which is the lesser harm of the two directions.
+        """
+        import sqlite3
+
+        from lifepilot import db
+
+        path = tmp_path / "upgraded.db"
+        conn = db.connect(path)
+        db.write_preferences(
+            conn,
+            channels={"budget_alerts": True},
+            quiet_content=False,
+            reminder_minute=1200,
+            reminder_days=(),
+            enabled=True,
+        )
+        # Back to the version before the default changed.
+        conn.execute("UPDATE notification_prefs SET quiet_content = 0")
+        conn.execute("PRAGMA user_version = 7")
+        conn.commit()
+        conn.close()
+
+        again = db.connect(path)
+        try:
+            stored = db.read_preferences(again)
+            assert stored["quiet_content"] is True
+            assert again.execute("PRAGMA user_version").fetchone()[0] == 8
+        finally:
+            again.close()

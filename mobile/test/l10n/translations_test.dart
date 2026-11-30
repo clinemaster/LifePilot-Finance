@@ -152,6 +152,72 @@ void main() {
       expect(AppLanguage.english.label, 'English');
     });
   });
+
+  test('nothing is translated that nothing reads', () {
+    // A dead key is worse than a missing one: it looks translated, and
+    // the next person who wants that word writes a second copy of it.
+    // Phase 19's audit found ten — four generic action labels nothing
+    // was ever built with, three error titles for failures that turned
+    // out to be snackbars, a `txnDeleteBody` superseded by a named
+    // version, and two that mattered: `voiceMoneyIn` and `dashTableIn`,
+    // each the untranslated half of a pair whose "Out" was wired up.
+    String readAll(String folder) => Directory('$root/$folder')
+        .listSync(recursive: true)
+        .whereType<File>()
+        .where((file) => file.path.endsWith('.dart'))
+        .where((file) => !file.path.contains('generated'))
+        .map((file) => file.readAsStringSync())
+        .join('\n');
+
+    final everything = readAll('lib') + readAll('test');
+    final unused = en.keys
+        .where((key) => !RegExp(r'\b' + key + r'\b').hasMatch(everything))
+        .toList()
+      ..sort();
+
+    expect(unused, isEmpty, reason: 'these keys are read by nothing');
+  });
+
+  group('the sentences a rule needs', () {
+    // These used to be asserted against the Dart that held them —
+    // `CustomRangeError.message`, and a switch in the speech service.
+    // Both now take their words from here, so the assertion does too,
+    // and checks Kiswahili as well as English rather than only that
+    // *a* string existed.
+
+    test('a refusable report range has words in both languages', () {
+      for (final key in const [
+        'reportsRangeStartAfterEnd',
+        'reportsRangeEndInFuture',
+        'reportsRangeTooLong',
+      ]) {
+        expect(en[key], isNotNull, reason: '$key has no English');
+        expect(sw[key], isNotNull, reason: '$key has no Kiswahili');
+        expect(en[key], isNotEmpty);
+        expect(sw[key], isNotEmpty);
+      }
+    });
+
+    test('and so does every way the microphone can fail', () {
+      for (final key in const [
+        'voiceErrorNotCaught',
+        'voiceErrorNetwork',
+        'voiceErrorAudio',
+        'voiceErrorBusy',
+        'voiceErrorPermission',
+        'voiceErrorUnknown',
+        'voiceErrorMicStart',
+        'voiceErrorTooShort',
+        'voiceErrorGeneric',
+        'voiceErrorNothingHeard',
+        'voiceErrorUnreachable',
+      ]) {
+        expect(en[key], isNotNull, reason: '$key has no English');
+        expect(sw[key], isNotNull, reason: '$key has no Kiswahili');
+        expect(en[key] == sw[key], isFalse, reason: '$key is untranslated');
+      }
+    });
+  });
 }
 
 /// The ARB's strings, without its `@`-prefixed metadata.

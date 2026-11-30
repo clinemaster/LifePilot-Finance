@@ -16,7 +16,7 @@ from . import savings as goals
 from .filters import TransactionQuery
 from .models import Budget, Rule, Transaction
 
-SCHEMA_VERSION = 7
+SCHEMA_VERSION = 8
 
 DEFAULT_DB_PATH = Path("data") / "finance.db"
 
@@ -362,7 +362,7 @@ def _to_v6(conn: sqlite3.Connection) -> None:
                savings_reminders     INTEGER NOT NULL DEFAULT 0,
                transaction_reminders INTEGER NOT NULL DEFAULT 0,
                monthly_summary       INTEGER NOT NULL DEFAULT 0,
-               quiet_content         INTEGER NOT NULL DEFAULT 0,
+               quiet_content         INTEGER NOT NULL DEFAULT 1,
                reminder_minute       INTEGER NOT NULL DEFAULT 1200,
                reminder_days         TEXT    NOT NULL DEFAULT '',
                enabled               INTEGER NOT NULL DEFAULT 1,
@@ -393,6 +393,24 @@ def _to_v7(conn: sqlite3.Connection) -> None:
     )
 
 
+def _to_v8(conn: sqlite3.Connection) -> None:
+    """Hiding figures on the lock screen becomes the default.
+
+    It shipped the other way round, which read as a choice the user had
+    made and was not: the switch defaulted to off, so nobody had opted
+    into showing their balance to whoever picked up the phone.
+
+    A stored 0 is therefore flipped rather than respected. That does
+    override somebody who turned it off deliberately, and the trade is
+    taken knowingly: this is the direction that can be undone in one tap
+    from the notification settings screen, and the other direction
+    cannot be undone at all.
+    """
+    conn.execute(
+        "UPDATE notification_prefs SET quiet_content = 1 WHERE quiet_content = 0"
+    )
+
+
 MIGRATIONS = {
     2: _to_v2,
     3: _to_v3,
@@ -400,6 +418,7 @@ MIGRATIONS = {
     5: _to_v5,
     6: _to_v6,
     7: _to_v7,
+    8: _to_v8,
 }
 
 

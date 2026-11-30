@@ -36,8 +36,16 @@ src/lifepilot/refusals.py      what the engine says no with
 src/lifepilot/phrases.py       the CLI and the dashboard
 ```
 
-Every user-facing string in the app is one key in both ARB files. 864 of
-them at the time of writing. `flutter analyze` excludes the generated
+Every user-facing string in the app is one key in both ARB files. 875 of
+them at the time of writing.
+
+`test/l10n/translations_test.dart` also fails on a key nothing reads. A
+dead key is worse than a missing one — it looks translated, and the next
+person who wants that word writes a second copy — and two of the ten it
+first caught were the untranslated half of a pair: `voiceMoneyIn` and
+`dashTableIn` sat unused while their "Out" counterparts were wired up, so
+the voice review screen and the reports table each showed one column
+heading in Kiswahili and the other in English. `flutter analyze` excludes the generated
 directory: reviewing it is reviewing the Flutter tool, and the files
 worth reading are the ARBs.
 

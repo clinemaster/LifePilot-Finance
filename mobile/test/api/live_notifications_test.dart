@@ -1,9 +1,12 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lifepilot_finance/features/onboarding/presentation/providers/onboarding_providers.dart';
 import 'package:lifepilot_finance/core/l10n/app_language.dart';
 import 'package:lifepilot_finance/core/design_system/design_system.dart';
 import 'package:lifepilot_finance/core/router/app_router.dart';
 import 'package:lifepilot_finance/core/router/routes.dart';
+import 'package:lifepilot_finance/features/notifications/data/local_device_notifier.dart';
+import 'package:lifepilot_finance/features/notifications/domain/notice_destination.dart';
 import 'package:lifepilot_finance/features/notifications/domain/app_notification.dart';
 import 'package:lifepilot_finance/features/notifications/domain/device_notifier.dart';
 import 'package:lifepilot_finance/features/notifications/domain/notification_settings.dart';
@@ -499,6 +502,76 @@ void main() {
 
       expect(find.text('Time'), findsOneWidget);
       expect(find.text('Days'), findsOneWidget);
+    });
+  });
+  group('tapping one in the tray', () {
+    // The payload was written into every notification from the start and
+    // the callback that consumes it was never supplied, so a tap opened
+    // the app and nothing else. These are the assertions that were
+    // missing, plus the mapping both ways in now share.
+
+    test('a budget notice leads to budgets', () {
+      expect(
+        NoticeDestination.of('budgets', '3'),
+        Routes.budgets,
+      );
+    });
+
+    test('a savings notice leads to the goal it is about', () {
+      expect(
+        NoticeDestination.of('savings', '7'),
+        Routes.goalDetail('7'),
+      );
+    });
+
+    test('and to the list when it names no goal', () {
+      expect(NoticeDestination.of('savings', ''), Routes.goals);
+    });
+
+    test('a summary leads to reports', () {
+      expect(NoticeDestination.of('reports', ''), Routes.reports);
+    });
+
+    test('a reminder leads to transactions', () {
+      expect(NoticeDestination.of('transactions', ''), Routes.transactions);
+    });
+
+    test('and an unknown target leads nowhere rather than somewhere', () {
+      // Null, not the dashboard: landing somewhere unrelated is worse
+      // than not moving, because the user cannot tell the tap worked.
+      expect(NoticeDestination.of('horoscope', ''), isNull);
+    });
+
+    test('a tap is held until something can open it', () {
+      // A tap can be what launched the app, arriving before there is a
+      // router to navigate with.
+      final pending = PendingNotice();
+
+      pending.opened('budgets', '3');
+
+      expect(pending.value, Routes.budgets);
+      expect(pending.take(), Routes.budgets);
+      expect(pending.take(), isNull, reason: 'opened twice');
+    });
+
+    test('and a tap with nowhere to go is not held at all', () {
+      final pending = PendingNotice();
+
+      pending.opened('horoscope', '');
+
+      expect(pending.take(), isNull);
+    });
+
+    test('the notifier is given somewhere to send one', () {
+      // The regression this group exists for: a notifier built without
+      // `onOpened` writes a payload nobody reads.
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+
+      final notifier = container.read(deviceNotifierProvider);
+
+      expect(notifier, isA<LocalDeviceNotifier>());
+      expect((notifier as LocalDeviceNotifier).onOpened, isNotNull);
     });
   });
 }

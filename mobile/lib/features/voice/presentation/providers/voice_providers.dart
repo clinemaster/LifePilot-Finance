@@ -14,6 +14,8 @@ import '../../domain/voice_extraction.dart';
 import '../../domain/voice_language.dart';
 import '../../domain/voice_repository.dart';
 import '../../domain/voice_session.dart';
+import '../../../../core/l10n/locale_providers.dart';
+import '../../../../core/l10n/strings.dart';
 
 /// Whether this build drives a real microphone.
 ///
@@ -38,7 +40,7 @@ const String kSpeechProvider = String.fromEnvironment('SPEECH_PROVIDER');
 final speechServiceProvider = Provider<SpeechService>((ref) {
   final SpeechService service = kSpeechProvider == 'mock'
       ? FakeSpeechService()
-      : DeviceSpeechService();
+      : DeviceSpeechService(strings: ref.watch(appStringsProvider));
 
   // Leaving a screen disposes the controller, but a provider rebuild —
   // a language change, a hot reload — can too, and a microphone left
@@ -56,7 +58,11 @@ final voiceRepositoryProvider = Provider<VoiceRepository>((ref) {
   final client = ref.watch(apiClientProvider);
 
   if (client != null) {
-    return ApiVoiceRepository(client: client, now: ref.watch(clockProvider));
+    return ApiVoiceRepository(
+      client: client,
+      now: ref.watch(clockProvider),
+      strings: ref.watch(appStringsProvider),
+    );
   }
 
   return MockVoiceRepository(now: ref.watch(clockProvider));
@@ -96,6 +102,10 @@ class VoiceController extends Notifier<VoiceSession> {
   SpeechService get _speech => ref.read(speechServiceProvider);
 
   VoiceRepository get _repository => ref.read(voiceRepositoryProvider);
+
+  /// Read, not watched: a language change must not rebuild a
+  /// controller holding an open microphone.
+  AppStrings get _strings => ref.read(appStringsProvider);
 
   void setLanguage(VoiceLanguage language) {
     if (state.stage.isRecording) return;
@@ -163,8 +173,7 @@ class VoiceController extends Notifier<VoiceSession> {
     } on Object {
       state = state.copyWith(
         stage: VoiceStage.error,
-        errorMessage:
-            'The microphone would not start. Try again, or type it instead.',
+        errorMessage: _strings.voiceErrorMicStart,
       );
       return;
     }
@@ -220,9 +229,7 @@ class VoiceController extends Notifier<VoiceSession> {
       await _speech.cancel();
       state = state.copyWith(
         stage: VoiceStage.error,
-        errorMessage:
-            'That was too short for us to hear anything. Hold on a moment '
-            'while you speak — or type it instead.',
+        errorMessage: _strings.voiceErrorTooShort,
       );
       return;
     }
@@ -240,9 +247,7 @@ class VoiceController extends Notifier<VoiceSession> {
       // The microphone was open long enough, and picked nothing up.
       state = state.copyWith(
         stage: VoiceStage.error,
-        errorMessage:
-            "We didn't catch anything. Try again, a little closer to the "
-            'microphone — or type it instead.',
+        errorMessage: _strings.voiceErrorNothingHeard,
       );
       return;
     }
@@ -291,8 +296,7 @@ class VoiceController extends Notifier<VoiceSession> {
       if (state.stage != VoiceStage.processing) return;
       state = state.copyWith(
         stage: VoiceStage.error,
-        errorMessage: 'Something went wrong. Please try again, or type it '
-            'instead.',
+        errorMessage: _strings.voiceErrorGeneric,
       );
     }
   }

@@ -104,7 +104,14 @@ void main() {
       await LiveHarness.pump(tester, backend: backend);
 
       expect(find.byType(ErrorState), findsOneWidget);
-      expect(find.textContaining('Could not reach LifePilot'), findsOneWidget);
+      // The translated sentence, not the `ApiFailure` default: this
+      // asserted the default until Phase 19's audit found that the
+      // transactions list was the one screen still reading it, through
+      // a `messageFor` helper that had no language.
+      expect(
+        find.textContaining('We could not reach LifePilot'),
+        findsOneWidget,
+      );
     });
 
     testWidgets('retrying asks again and recovers', (tester) async {
@@ -127,7 +134,7 @@ void main() {
 
       await LiveHarness.pump(tester, backend: backend);
 
-      expect(find.textContaining('sign-in has expired'), findsOneWidget);
+      expect(find.textContaining('session has expired'), findsOneWidget);
     });
 
     testWidgets('a server error does not show the status code', (

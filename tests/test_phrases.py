@@ -448,7 +448,7 @@ class TestTheDashboardSpeaksKiswahili:
 
         assert "Salio &middot; Novemba 2026" in html
         assert ">Mapato<" in html
-        assert ">Kilichowekwa akiba<" in html
+        assert ">Akiba<" in html
         assert "Uhamisho kati ya akaunti zako" in html
 
     def test_every_card_title_is_translated(self, populated_db):

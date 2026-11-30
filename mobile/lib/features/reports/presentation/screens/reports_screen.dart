@@ -133,7 +133,7 @@ class ReportsScreen extends ConsumerWidget {
       now: now,
     );
     if (error != null) {
-      AppSnackbar.error(context, error.message);
+      AppSnackbar.error(context, _rangeMessage(context.strings, error));
       return;
     }
 
@@ -287,3 +287,16 @@ class _LoadingReport extends StatelessWidget {
     );
   }
 }
+
+
+/// Why a custom range was refused, in the reader's language.
+///
+/// The rule itself is in `report_period.dart` and says only *which*
+/// rule failed: a date range is wrong in the same way in both
+/// languages, and only the sentence about it differs.
+String _rangeMessage(AppStrings strings, CustomRangeError error) =>
+    switch (error) {
+      CustomRangeError.startAfterEnd => strings.reportsRangeStartAfterEnd,
+      CustomRangeError.endInFuture => strings.reportsRangeEndInFuture,
+      CustomRangeError.tooLong => strings.reportsRangeTooLong,
+    };
