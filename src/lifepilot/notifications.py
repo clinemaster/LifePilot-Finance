@@ -283,22 +283,41 @@ def savings_notice(progress) -> Notice | None:
         return None
 
     name = progress.goal.name
-    percent = _percent(milestone)
+
+    # Two different numbers, on purpose.
+    #
+    # [at] is the quarter just crossed, and it keys the notice: that is
+    # what makes this one notice per milestone rather than one per
+    # contribution, which would be ten interruptions for one goal.
+    #
+    # [reached] is where the goal actually stands, and it words the
+    # notice. They used to be the same number, so a goal at 60% was
+    # announced as "50% there" — true about the milestone, and wrong
+    # about the only thing the reader can check it against, which is
+    # the figure on the goal's own screen.
+    at = _percent(milestone)
+    reached = _percent(progress.ratio)
 
     if milestone >= 1.0:
         template = SAVINGS_COMPLETE
         title = f"{name} complete"
         body = f"You have reached your {name} goal. That is the whole thing saved."
     else:
+        # 999,999 of 1,000,000 rounds to 100, and a goal that is not
+        # finished must not say it is. Below this branch the goal is
+        # never complete — `milestone_reached` returns 1.0 the moment
+        # the ratio does — so the ceiling applies unconditionally.
+        reached = min(reached, 99)
+
         template = SAVINGS_PROGRESS
-        title = f"{name} is {percent}% there"
-        body = f"Good progress — you have reached {percent}% of your {name} goal."
+        title = f"{name} is {reached}% there"
+        body = f"Good progress — you have reached {reached}% of your {name} goal."
 
     return Notice(
-        # The milestone, not the balance: saving more does not produce a
-        # second notice, and reaching the next quarter produces a
-        # different one.
-        key=f"{SAVINGS_MILESTONE}:{progress.goal.id}:{percent}",
+        # Keyed on the milestone, not on the balance: saving more does
+        # not produce a second notice, and reaching the next quarter
+        # produces a different one.
+        key=f"{SAVINGS_MILESTONE}:{progress.goal.id}:{at}",
         kind=SAVINGS_MILESTONE,
         title=title,
         body=body,
@@ -310,7 +329,7 @@ def savings_notice(progress) -> Notice | None:
         # The goal's name is the user's own words, so it is carried as
         # written — translating what somebody called their own savings
         # goal would be presumptuous as well as wrong.
-        params={"goal": name, "percent": percent},
+        params={"goal": name, "percent": reached},
     )
 
 

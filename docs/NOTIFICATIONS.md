@@ -174,8 +174,24 @@ bug, caught by a test that compares a notice's figure against the
 budgets endpoint's.
 
 Savings milestones are a quarter, a half, three quarters and the whole
-thing. The key carries the milestone, not the balance: saving more does
-not produce a second notice.
+thing — and the notice uses two different numbers on purpose.
+
+The **key** carries the milestone, so saving more does not produce a
+second notice and crossing the next quarter does. The **wording**
+carries the balance, so a goal at 60% reads "60% there".
+
+They used to be the same number, which made a goal at 60% announce
+itself as "50% there" — true about the milestone it had qualified on,
+and wrong about the only figure the reader could check it against,
+which is the one on the goal's own screen one tap away. Found by
+putting the two side by side on a device.
+
+Wording with the balance makes the balance's rounding this notice's
+problem: 999,999 of 1,000,000 rounds to 100%, and a goal one shilling
+short must not say it is finished. Progress wording is capped at 99%,
+and only `is_complete` produces the completion sentence — which
+carries no figure at all, so saving past the target reads as complete
+rather than "120% there".
 
 ---
 

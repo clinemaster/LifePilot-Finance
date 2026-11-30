@@ -162,9 +162,12 @@ class TestDuplicates:
             date="2026-11-10",
         )
 
-        assert any(
-            "75%" in row["title"] for row in synced(api)["new"]
-        )
+        # 1,550,000 of 2,000,000 is 77.5%, so the 75% quarter is newly
+        # crossed — and the notice says 78%, where the goal actually is,
+        # rather than 75%, which is only how it qualified to be sent.
+        titles = [row["title"] for row in synced(api)["new"]]
+
+        assert any("78%" in title for title in titles), titles
 
     def test_a_withdrawal_below_a_milestone_does_not_re_announce_it(
         self, api, money, ledger
@@ -261,8 +264,39 @@ class TestSavingsMilestones:
         )
 
         assert "Emergency fund" in notice["title"]
-        assert "50%" in notice["title"]
+        # Where the goal actually stands, not the quarter it crossed.
+        # The fixture sits at 55%, having passed 50%, and a notice
+        # saying "50% there" beside a screen saying 55% is a figure the
+        # reader can check and find wrong.
+        assert "55%" in notice["title"]
+        assert notice["params"]["percent"] == 55
         assert notice["target"] == "savings"
+
+    def test_but_it_is_still_keyed_on_the_milestone(self, api, money, ledger):
+        """Which is what keeps it one notice per quarter.
+
+        Wording it with the balance and keying it with the balance are
+        different things: the second would turn every contribution into
+        a notification.
+        """
+        assert synced(api)["new_count"] >= 1
+
+        db.add_goal_movement(
+            ledger,
+            goal_id=1,
+            kind="contribution",
+            amount=10_000,
+            currency="TZS",
+            date="2026-11-09",
+        )
+
+        # Still inside the same quarter, so nothing new to say.
+        milestones = [
+            row
+            for row in synced(api)["new"]
+            if row["kind"] == "savings_milestone"
+        ]
+        assert milestones == []
 
     def test_a_goal_barely_started_says_nothing(self, api, ledger):
         goal = db.add_savings_goal(
@@ -684,3 +718,90 @@ class TestTheLockScreenIsPrivateByDefault:
             assert again.execute("PRAGMA user_version").fetchone()[0] == 8
         finally:
             again.close()
+
+
+class TestWhatTheMilestoneSays:
+    """Keyed on the quarter, worded with the balance.
+
+    They were the same number until Phase 22's end-to-end run put the
+    two side by side: the goals screen said 60% and the notice one tap
+    away said "50% there". Both were true about different things, and
+    only one of them was what the reader could check.
+    """
+
+    @staticmethod
+    def goal_at(ledger, saved, target=1_000_000):
+        goal = db.add_savings_goal(
+            ledger, name="Pikipiki", target=target, currency="TZS"
+        )
+        db.add_goal_movement(
+            ledger,
+            goal_id=goal,
+            kind="contribution",
+            amount=saved,
+            currency="TZS",
+            date="2026-11-05",
+        )
+        return goal
+
+    def milestone(self, api):
+        return next(
+            (
+                row
+                for row in synced(api)["new"]
+                if row["kind"] == "savings_milestone"
+            ),
+            None,
+        )
+
+    def test_it_says_where_the_goal_is(self, api, ledger):
+        self.goal_at(ledger, 600_000)
+
+        notice = self.milestone(api)
+
+        assert notice is not None
+        assert "60%" in notice["title"]
+        assert notice["params"]["percent"] == 60
+
+    def test_a_goal_exactly_on_a_quarter_says_the_quarter(self, api, ledger):
+        self.goal_at(ledger, 250_000)
+
+        notice = self.milestone(api)
+
+        assert "25%" in notice["title"]
+
+    def test_an_all_but_finished_goal_never_says_it_is_finished(
+        self, api, ledger
+    ):
+        """999,999 of 1,000,000 rounds to 100, and is not complete.
+
+        This is the edge the change introduced: wording with the balance
+        means the balance's rounding is now the app's problem. A goal
+        one shilling short that announces itself complete is the kind of
+        claim this project exists not to make.
+        """
+        self.goal_at(ledger, 999_999)
+
+        notice = self.milestone(api)
+
+        assert "99%" in notice["title"]
+        assert notice["params"]["percent"] == 99
+        assert "100%" not in notice["title"]
+        assert "complete" not in notice["title"].lower()
+
+    def test_and_a_finished_one_says_so_without_a_figure(self, api, ledger):
+        self.goal_at(ledger, 1_000_000)
+
+        notice = self.milestone(api)
+
+        assert "complete" in notice["title"].lower()
+        # Past the target is still complete, not "120% there".
+        assert "%" not in notice["title"]
+
+    def test_saving_past_the_target_is_still_just_complete(self, api, ledger):
+        self.goal_at(ledger, 1_200_000)
+
+        notice = self.milestone(api)
+
+        assert "complete" in notice["title"].lower()
+        assert "120" not in notice["title"]
