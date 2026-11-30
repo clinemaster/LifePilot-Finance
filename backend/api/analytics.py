@@ -23,13 +23,13 @@ from __future__ import annotations
 
 from datetime import date as Date
 
-from rest_framework import status
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from lifepilot import categories as category_catalogue
 from lifepilot import currencies, periods, reports, services
 
+from .errors import refused
 from .ledger import ledger
 from .serializers import TransactionSerializer
 from .views import BadRequest, _date_param
@@ -62,7 +62,10 @@ def _window(params, *, default_kind: str = periods.MONTH):
     kind = (params.get("period") or default_kind).strip().lower()
     if kind not in periods.KINDS:
         raise BadRequest(
-            "period", f"Unknown period: {kind}. Try one of: {', '.join(periods.KINDS)}."
+            "period",
+            "period.unknown_with_options",
+            kind=kind,
+            options=", ".join(periods.KINDS),
         )
 
     anchor_raw = _date_param(params, "anchor") or _date_param(params, "date")
@@ -78,26 +81,26 @@ def _window(params, *, default_kind: str = periods.MONTH):
             today=_today(params),
         )
     except periods.InvalidPeriod as error:
-        raise BadRequest(error.field, error.message) from None
+        raise BadRequest(error.field, error.code, **error.params) from None
 
 
 def _currency_param(params) -> str | None:
     code = (params.get("currency") or "").strip().upper() or None
     if code is not None and not currencies.is_supported(code):
-        raise BadRequest("currency", f"Unsupported currency: {code}.")
+        raise BadRequest("currency", "currency.unsupported", code=code)
     return code
 
 
 def _year_param(params, name: str) -> int:
     raw = (params.get(name) or "").strip()
     if not raw:
-        raise BadRequest(name, f"{name} is required.")
+        raise BadRequest(name, "query.required", name=name)
     try:
         year = int(raw[:4])
     except ValueError:
-        raise BadRequest(name, f"{name} must be a year, e.g. 2026.") from None
+        raise BadRequest(name, "query.year.format", name=name) from None
     if not 1900 <= year <= 2200:
-        raise BadRequest(name, f"{year} is not a year this holds records for.")
+        raise BadRequest(name, "query.year.unsupported", year=year)
     return year
 
 
@@ -195,9 +198,7 @@ class DashboardSummary(APIView):
             currency = _currency_param(request.query_params)
             today = _today(request.query_params)
         except BadRequest as error:
-            return Response(
-                {error.field: [error.message]}, status=status.HTTP_400_BAD_REQUEST
-            )
+            return refused(request, error)
 
         with ledger() as conn:
             answer = services.dashboard_summary(
@@ -223,9 +224,7 @@ class ReportSummary(APIView):
             currency = _currency_param(request.query_params)
             today = _today(request.query_params)
         except BadRequest as error:
-            return Response(
-                {error.field: [error.message]}, status=status.HTTP_400_BAD_REQUEST
-            )
+            return refused(request, error)
 
         with ledger() as conn:
             report = services.period_report(
@@ -246,9 +245,7 @@ class AnnualReport(APIView):
             currency = _currency_param(request.query_params)
             today = _today(request.query_params)
         except BadRequest as error:
-            return Response(
-                {error.field: [error.message]}, status=status.HTTP_400_BAD_REQUEST
-            )
+            return refused(request, error)
 
         with ledger() as conn:
             report = services.annual_report(
@@ -306,9 +303,7 @@ class ReportComparison(APIView):
                 earlier_on = _date_param(params, "earlier")
                 later_on = _date_param(params, "later")
                 if not earlier_on or not later_on:
-                    raise BadRequest(
-                        "earlier", "Comparing needs two dates, one in each window."
-                    )
+                    raise BadRequest("earlier", "period.compare.incomplete")
                 earlier = periods.resolve(
                     kind, anchor=Date.fromisoformat(earlier_on), today=today
                 )
@@ -316,15 +311,11 @@ class ReportComparison(APIView):
                     kind, anchor=Date.fromisoformat(later_on), today=today
                 )
             else:
-                raise BadRequest("period", f"Cannot compare by {kind}.")
+                raise BadRequest("period", "period.compare.unsupported", kind=kind)
         except BadRequest as error:
-            return Response(
-                {error.field: [error.message]}, status=status.HTTP_400_BAD_REQUEST
-            )
+            return refused(request, error)
         except periods.InvalidPeriod as error:
-            return Response(
-                {error.field: [error.message]}, status=status.HTTP_400_BAD_REQUEST
-            )
+            return refused(request, error)
 
         with ledger() as conn:
             comparison = services.compare(
@@ -383,9 +374,7 @@ class CategoryBreakdown(APIView):
             currency = _currency_param(request.query_params)
             today = _today(request.query_params)
         except BadRequest as error:
-            return Response(
-                {error.field: [error.message]}, status=status.HTTP_400_BAD_REQUEST
-            )
+            return refused(request, error)
 
         with ledger() as conn:
             report = services.period_report(
@@ -417,9 +406,7 @@ class ReportYears(APIView):
         try:
             currency = _currency_param(request.query_params)
         except BadRequest as error:
-            return Response(
-                {error.field: [error.message]}, status=status.HTTP_400_BAD_REQUEST
-            )
+            return refused(request, error)
 
         with ledger() as conn:
             return Response(

@@ -37,6 +37,10 @@ from dataclasses import dataclass
 from django.conf import settings
 from rest_framework import authentication, exceptions
 
+from lifepilot import refusals
+
+from . import language
+
 log = logging.getLogger(__name__)
 
 
@@ -109,6 +113,11 @@ class GoogleIDTokenAuthentication(authentication.BaseAuthentication):
         if token is None:
             return None
 
+        # The door answers in the language of the knock. There is no
+        # profile to consult yet — that is the point of the door — so
+        # the header is the only thing there is to go on.
+        tongue = language.requested(request)
+
         audience = settings.GOOGLE_SERVER_CLIENT_ID
         if not audience:
             # No audience configured means no token can be checked properly.
@@ -124,23 +133,31 @@ class GoogleIDTokenAuthentication(authentication.BaseAuthentication):
             # The token itself is never logged: it is a live credential for
             # the duration of its validity.
             log.info("Rejected a Google token: %s", type(error).__name__)
-            raise exceptions.AuthenticationFailed("Invalid or expired Google token.")
+            raise exceptions.AuthenticationFailed(
+                refusals.written("auth.token.invalid", tongue)
+            )
 
         email = str(claims.get("email", "")).strip().lower()
         if not email or not claims.get("email_verified"):
-            raise exceptions.AuthenticationFailed("The Google account has no verified email.")
+            raise exceptions.AuthenticationFailed(
+                refusals.written("auth.email.unverified", tongue)
+            )
 
         owner = settings.LIFEPILOT_OWNER_EMAIL
         if not owner:
             log.error("LIFEPILOT_OWNER_EMAIL is unset: refusing every request")
-            raise exceptions.AuthenticationFailed("This server has no account owner configured.")
+            raise exceptions.AuthenticationFailed(
+                refusals.written("auth.owner.unset", tongue)
+            )
 
         if email != owner:
             # Deliberately the same message as a bad token. Telling a
             # stranger "that account is valid, just not the right one"
             # confirms which address the server belongs to.
             log.info("Refused a verified token for a different account")
-            raise exceptions.AuthenticationFailed("This account is not authorised.")
+            raise exceptions.AuthenticationFailed(
+                refusals.written("auth.not_authorised", tongue)
+            )
 
         user = AccountOwner(
             email=email,

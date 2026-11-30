@@ -1,0 +1,711 @@
+"""Every sentence the server says no with, in both languages.
+
+## Why a refusal is a code and not a sentence
+
+A refusal is decided in one place and read in another. `savings.py`
+knows that a target date in the past cannot become a goal; it does not
+know who is reading, or in which language, and it must not have to —
+Architecture Rule 3 keeps this layer free of anything resembling a
+request.
+
+So a refusal carries a *code* and the *parts* of its reason, and the
+words are written here. It is the same move Phase 19 made for
+notifications (`docs/NOTIFICATIONS.md` §5): the engine states the
+shape, the reader's language decides the words. A notice is written
+once and read later; a refusal is decided deep and read at the edge.
+Neither can afford to have the sentence baked in at the point it is
+raised.
+
+## Why the Kiswahili lives here and not in the app
+
+The app cannot word these. It would have to know every rule the engine
+enforces — which currencies are supported, how far ahead a goal may
+sit, what counts as a spending category — and the moment it did, there
+would be two copies of each rule and one of them would be wrong. That
+is Architecture Rule 1 in the shape it actually bites.
+
+Keeping both languages beside the rule is not new: `assistant.py`
+already holds `OPENING_QUESTIONS` and its reply wording in English and
+Kiswahili, for the same reason.
+
+## What this is not
+
+It is not a translation framework. There is no gettext, no `.po` file,
+no compilation step, and no locale machinery — a dict of two strings
+and `str.format` is the whole mechanism, which keeps this module
+importable by the CLI, the web dashboard and the API alike.
+
+It does not touch money. An amount reaching a message is already a
+formatted figure or a raw integer the user sent back to them, and
+nothing here converts, rounds or re-scales anything.
+"""
+
+from __future__ import annotations
+
+ENGLISH = "en"
+SWAHILI = "sw"
+
+#: The languages a refusal can be written in.
+LANGUAGES = (ENGLISH, SWAHILI)
+
+#: The side of the ledger, as a word rather than as a wire value.
+#:
+#: A Kiswahili sentence with `expense` left in it reads like a stack
+#: trace. English maps each to itself, so English output is unchanged.
+SIDES = {
+    "income": {ENGLISH: "income", SWAHILI: "mapato"},
+    "expense": {ENGLISH: "expense", SWAHILI: "matumizi"},
+}
+
+#: When a recurring budget applies, as a phrase.
+#:
+#: The alternative value is a month key — "2026-11" — which is the same
+#: in both languages and passes through untouched.
+WHENS = {
+    "every month": {ENGLISH: "every month", SWAHILI: "kila mwezi"},
+}
+
+#: Category names, for the one sentence that says a category in prose.
+#:
+#: The English is exactly `categories.label_for`, so that sentence is
+#: unchanged. This is not a second copy of the catalogue — the ids, the
+#: sides and which are valid all still live in `categories.py`, and this
+#: knows only how to say one in Kiswahili.
+#:
+#: Everywhere *else* a refusal mentions a category it echoes the id the
+#: client sent, in both languages, untranslated: there, the id is the
+#: thing they have to correct, and naming it in prose would hide it.
+CATEGORY_NAMES = {
+    "food": {ENGLISH: "Food", SWAHILI: "Chakula"},
+    "transport": {ENGLISH: "Transport", SWAHILI: "Usafiri"},
+    "shopping": {ENGLISH: "Shopping", SWAHILI: "Manunuzi"},
+    "housing": {ENGLISH: "Housing", SWAHILI: "Nyumba"},
+    "bills": {ENGLISH: "Bills", SWAHILI: "Bili"},
+    "health": {ENGLISH: "Health", SWAHILI: "Afya"},
+    "education": {ENGLISH: "Education", SWAHILI: "Elimu"},
+    "entertainment": {ENGLISH: "Entertainment", SWAHILI: "Burudani"},
+    "salary": {ENGLISH: "Salary", SWAHILI: "Mshahara"},
+    "business": {ENGLISH: "Business", SWAHILI: "Biashara"},
+    "freelance": {ENGLISH: "Freelance", SWAHILI: "Kazi za ujira"},
+    "investment": {ENGLISH: "Investment", SWAHILI: "Uwekezaji"},
+    "gift": {ENGLISH: "Gift", SWAHILI: "Zawadi"},
+    "other": {ENGLISH: "Other", SWAHILI: "Nyingine"},
+}
+
+#: Which parts get worded, and from which table.
+#:
+#: Keyed by the *part's name* rather than by its value, so that a
+#: category whose id happened to be "expense" could not be silently
+#: reworded, and so that `{category}` — an id, echoed — and
+#: `{category_label}` — a name, in prose — stay distinguishable.
+WORDED_PARTS = {
+    "kind": SIDES,
+    "where": WHENS,
+    "category_label": CATEGORY_NAMES,
+}
+
+#: Every refusal, by code.
+#:
+#: The English is the wording that was already in the code before this
+#: module existed, to the byte — a refusal someone has read before
+#: should not change its mind about how it is phrased. The Kiswahili is
+#: written to match its register: calm, concrete, and about the input
+#: rather than about the person who sent it.
+CATALOGUE: dict[str, dict[str, str]] = {
+    # -- shared ---------------------------------------------------------
+    "currency.unsupported": {
+        ENGLISH: "Unsupported currency: {code}.",
+        SWAHILI: "Sarafu hii haitumiki: {code}.",
+    },
+    "date.format": {
+        ENGLISH: "A date looks like {example}.",
+        SWAHILI: "Tarehe inaonekana kama {example}.",
+    },
+    "month.format": {
+        ENGLISH: "A month looks like 2026-11.",
+        SWAHILI: "Mwezi unaonekana kama 2026-11.",
+    },
+    "amount.required": {
+        ENGLISH: "An amount is required.",
+        SWAHILI: "Kiasi kinahitajika.",
+    },
+    "amount.not_whole": {
+        ENGLISH: "An amount must be a whole number of minor units.",
+        SWAHILI: "Kiasi ni lazima liwe namba kamili ya vipimo vidogo.",
+    },
+    "amount.not_number": {
+        ENGLISH: "An amount must be a number.",
+        SWAHILI: "Kiasi ni lazima liwe namba.",
+    },
+    "amount.not_positive": {
+        ENGLISH: "Enter an amount greater than zero.",
+        SWAHILI: "Weka kiasi kinachozidi sifuri.",
+    },
+    "amount.too_large": {
+        ENGLISH: "That amount looks too large — check the figure.",
+        SWAHILI: "Kiasi hiki kinaonekana kikubwa mno — angalia tarakimu.",
+    },
+    "nothing_to_change": {
+        ENGLISH: "Nothing to change.",
+        SWAHILI: "Hakuna kinachobadilika.",
+    },
+    "status.unknown": {
+        ENGLISH: "Unknown status: {status}.",
+        SWAHILI: "Hali hii haijulikani: {status}.",
+    },
+    "not_found": {
+        ENGLISH: "Not found.",
+        SWAHILI: "Haijapatikana.",
+    },
+    "server_error": {
+        ENGLISH: "Something went wrong on the server.",
+        SWAHILI: "Hitilafu imetokea kwenye seva.",
+    },
+    # -- transactions ---------------------------------------------------
+    "transaction.type.invalid": {
+        ENGLISH: 'Type must be "income" or "expense".',
+        SWAHILI: 'Aina ni lazima iwe "income" au "expense".',
+    },
+    "transaction.amount.not_whole": {
+        ENGLISH: "Amount must be a whole number of minor units.",
+        SWAHILI: "Kiasi ni lazima kiwe namba kamili ya vipimo vidogo.",
+    },
+    "transaction.amount.not_positive": {
+        ENGLISH: "Amount must be greater than zero.",
+        SWAHILI: "Kiasi ni lazima kizidi sifuri.",
+    },
+    # One per side of the ledger rather than one with a `{kind}` part.
+    # The part would have to carry its own article — the old wording
+    # read "is not a expense category" — and a sentence that needs
+    # grammar assembled from pieces is a sentence that will be assembled
+    # wrongly in some language.
+    "transaction.category.not_expense": {
+        ENGLISH: "{category} is not an expense category.",
+        SWAHILI: "{category} si kundi la matumizi.",
+    },
+    "transaction.category.not_income": {
+        ENGLISH: "{category} is not an income category.",
+        SWAHILI: "{category} si kundi la mapato.",
+    },
+    "transaction.store_failed": {
+        ENGLISH: "The transaction could not be stored.",
+        SWAHILI: "Muamala huu haukuweza kuhifadhiwa.",
+    },
+    # -- budgets --------------------------------------------------------
+    "budget.type.invalid": {
+        ENGLISH: 'Type must be "overall" or "category".',
+        SWAHILI: 'Aina ni lazima iwe "overall" au "category".',
+    },
+    "budget.type.unknown": {
+        ENGLISH: "Unknown budget type: {kind}.",
+        SWAHILI: "Aina hii ya bajeti haijulikani: {kind}.",
+    },
+    "budget.amount.required": {
+        ENGLISH: "A budget amount is required.",
+        SWAHILI: "Kiasi cha bajeti kinahitajika.",
+    },
+    "budget.amount.not_positive": {
+        ENGLISH: "A budget has to be more than zero to mean anything.",
+        SWAHILI: "Bajeti inapaswa kuzidi sifuri ili iwe na maana.",
+    },
+    "budget.category.not_for_overall": {
+        ENGLISH: "An overall budget covers every category, so it takes none.",
+        SWAHILI: (
+            "Bajeti ya jumla inahusu makundi yote, kwa hiyo haichagui kundi."
+        ),
+    },
+    "budget.category.unknown": {
+        ENGLISH: "{category} is not a spending category.",
+        SWAHILI: "{category} si kundi la matumizi.",
+    },
+    "budget.month.unknown": {
+        ENGLISH: "{number} is not a month.",
+        SWAHILI: "{number} si mwezi.",
+    },
+    "budget.year.unsupported": {
+        ENGLISH: "{year} is not a year this holds budgets for.",
+        SWAHILI: "{year} si mwaka ambao bajeti zake zinatunzwa hapa.",
+    },
+    "budget.duplicate.overall": {
+        ENGLISH: (
+            "There is already an overall budget for {where}. Edit that one "
+            "instead."
+        ),
+        SWAHILI: (
+            "Tayari kuna bajeti ya jumla kwa {where}. Hariri ile badala ya "
+            "kuweka nyingine."
+        ),
+    },
+    "budget.duplicate.category": {
+        ENGLISH: (
+            "There is already a {category_label} budget for {where}. Edit "
+            "that one instead."
+        ),
+        SWAHILI: (
+            "Tayari kuna bajeti ya {category_label} kwa {where}. Hariri ile "
+            "badala ya kuweka nyingine."
+        ),
+    },
+    # -- savings goals --------------------------------------------------
+    "goal.name.required": {
+        ENGLISH: "Give this goal a name.",
+        SWAHILI: "Lipe lengo hili jina.",
+    },
+    "goal.name.too_long": {
+        ENGLISH: "Keep the name under {limit} characters.",
+        SWAHILI: "Weka jina chini ya herufi {limit}.",
+    },
+    "goal.name.taken": {
+        ENGLISH: (
+            'You already have a goal called "{name}". Open that one, or pick '
+            "another name."
+        ),
+        SWAHILI: (
+            'Una lengo linaloitwa "{name}" tayari. Fungua lile, au chagua jina '
+            "lingine."
+        ),
+    },
+    "goal.missing": {
+        ENGLISH: "That goal no longer exists.",
+        SWAHILI: "Lengo hilo halipo tena.",
+    },
+    "goal.opening.over_target": {
+        ENGLISH: "That is more than the target.",
+        SWAHILI: "Hicho ni zaidi ya lengo lenyewe.",
+    },
+    "goal.movement.nothing_held": {
+        ENGLISH: "There is nothing in this goal to take out.",
+        SWAHILI: "Hakuna kitu katika lengo hili cha kutoa.",
+    },
+    "goal.movement.over_held": {
+        ENGLISH: "That is more than this goal holds.",
+        SWAHILI: "Hicho ni zaidi ya kilichopo katika lengo hili.",
+    },
+    "goal.target.required": {
+        ENGLISH: "A target amount is required.",
+        SWAHILI: "Kiasi cha lengo kinahitajika.",
+    },
+    "goal.icon.unknown": {
+        ENGLISH: "{icon} is not one of the pictures on offer.",
+        SWAHILI: "{icon} si moja ya picha zinazopatikana.",
+    },
+    "goal.note.too_long": {
+        ENGLISH: "Keep it under {limit} characters.",
+        SWAHILI: "Weka chini ya herufi {limit}.",
+    },
+    "goal.target_date.past": {
+        ENGLISH: "Choose a date in the future.",
+        SWAHILI: "Chagua tarehe ya baadaye.",
+    },
+    "goal.target_date.too_far": {
+        ENGLISH: "That is further ahead than this app plans for.",
+        SWAHILI: "Hiyo ni mbali kuliko app hii inapanga.",
+    },
+    "goal.date.not_past": {
+        ENGLISH: "Choose today or a past date.",
+        SWAHILI: "Chagua leo au tarehe iliyopita.",
+    },
+    "goal.movement.invalid": {
+        ENGLISH: 'A movement is a "contribution" or a "withdrawal".',
+        SWAHILI: 'Muamala ni "contribution" au "withdrawal".',
+    },
+    "goal.movement.unknown": {
+        ENGLISH: "Unknown movement type: {kind}.",
+        SWAHILI: "Aina hii ya muamala haijulikani: {kind}.",
+    },
+    # -- periods and comparison -----------------------------------------
+    "period.unknown": {
+        ENGLISH: "Unknown period: {kind}.",
+        SWAHILI: "Kipindi hiki hakijulikani: {kind}.",
+    },
+    "period.unknown_with_options": {
+        ENGLISH: "Unknown period: {kind}. Try one of: {options}.",
+        SWAHILI: "Kipindi hiki hakijulikani: {kind}. Jaribu moja ya: {options}.",
+    },
+    "period.custom.incomplete": {
+        ENGLISH: "A custom period needs both a start and an end.",
+        SWAHILI: "Kipindi maalum kinahitaji mwanzo na mwisho.",
+    },
+    "period.range.backwards": {
+        ENGLISH: "The end of the range is before its start.",
+        SWAHILI: "Mwisho wa kipindi uko kabla ya mwanzo wake.",
+    },
+    "period.range.too_long": {
+        ENGLISH: "A range cannot be longer than {days} days.",
+        SWAHILI: "Kipindi hakiwezi kuzidi siku {days}.",
+    },
+    "period.compare.incomplete": {
+        ENGLISH: "Comparing needs two dates, one in each window.",
+        SWAHILI: "Kulinganisha kunahitaji tarehe mbili, moja kwa kila kipindi.",
+    },
+    "period.compare.unsupported": {
+        ENGLISH: "Cannot compare by {kind}.",
+        SWAHILI: "Haiwezi kulinganisha kwa {kind}.",
+    },
+    # -- the assistant --------------------------------------------------
+    "question.blank": {
+        ENGLISH: "Ask me something about your money.",
+        SWAHILI: "Niulize kitu kuhusu fedha zako.",
+    },
+    "question.too_long": {
+        ENGLISH: "That is longer than a question. Keep it under {limit} characters.",
+        SWAHILI: "Hilo ni refu kuliko swali. Weka chini ya herufi {limit}.",
+    },
+    "conversation.unknown": {
+        ENGLISH: "That is not a conversation.",
+        SWAHILI: "Hayo si mazungumzo.",
+    },
+    "assistant.unavailable": {
+        ENGLISH: (
+            "I couldn't analyse your finances just now. "
+            "Please try again in a moment."
+        ),
+        SWAHILI: (
+            "Sikuweza kuchambua fedha zako kwa sasa. "
+            "Tafadhali jaribu tena baada ya muda mfupi."
+        ),
+    },
+    # -- what a provider cannot do right now -----------------------------
+    #
+    # 503, not 500: nothing is broken, the server simply cannot do this
+    # one thing, and the screen should offer the form rather than a
+    # retry loop.
+    "assistant.unconfigured": {
+        ENGLISH: "The assistant is not configured on this server.",
+        SWAHILI: "Msaidizi hajawekwa kwenye seva hii.",
+    },
+    "assistant.unverified": {
+        ENGLISH: (
+            "I could not verify those figures, so I would rather not guess. "
+            "Please ask again."
+        ),
+        SWAHILI: (
+            "Sikuweza kuthibitisha tarakimu hizo, kwa hiyo sipendi kubahatisha. "
+            "Tafadhali uliza tena."
+        ),
+    },
+    "voice.unreadable": {
+        ENGLISH: (
+            "We couldn't read that just now. Please try again, or enter the "
+            "transaction yourself."
+        ),
+        SWAHILI: (
+            "Hatukuweza kusoma hilo kwa sasa. Tafadhali jaribu tena, au weka "
+            "muamala mwenyewe."
+        ),
+    },
+    "voice.unconfigured": {
+        ENGLISH: (
+            "Voice extraction is not configured on this server. You can "
+            "still enter the transaction yourself."
+        ),
+        SWAHILI: (
+            "Usomaji wa sauti haujawekwa kwenye seva hii. Bado unaweza kuweka "
+            "muamala mwenyewe."
+        ),
+    },
+    # -- voice ----------------------------------------------------------
+    "transcription.blank": {
+        ENGLISH: "There is nothing here to read.",
+        SWAHILI: "Hakuna kitu hapa cha kusoma.",
+    },
+    "transcription.required": {
+        ENGLISH: "Send the text that was spoken.",
+        SWAHILI: "Tuma maandishi ya kile kilichosemwa.",
+    },
+    "transcription.too_long": {
+        ENGLISH: (
+            "That is longer than one transaction. Keep it under {limit} characters."
+        ),
+        SWAHILI: (
+            "Hilo ni refu kuliko muamala mmoja. Weka chini ya herufi {limit}."
+        ),
+    },
+    "voice.language.unsupported": {
+        ENGLISH: "This reads English and Kiswahili. {raw} is not one of them.",
+        SWAHILI: "Hii inasoma Kiingereza na Kiswahili. {raw} si mojawapo.",
+    },
+    "voice.ask.type": {
+        ENGLISH: (
+            "We couldn't tell whether that was money in or money out. "
+            "Please choose."
+        ),
+        SWAHILI: (
+            "Hatukuweza kujua kama hizo zilikuwa fedha zilizoingia au "
+            "zilizotoka. Tafadhali chagua."
+        ),
+    },
+    "voice.ask.amount": {
+        ENGLISH: "We couldn't confidently identify the amount. Please enter it.",
+        SWAHILI: "Hatukuweza kubaini kiasi kwa uhakika. Tafadhali kiweke.",
+    },
+    "voice.ask.category": {
+        ENGLISH: "We couldn't work out a category for this. Please choose one.",
+        SWAHILI: "Hatukuweza kupata kundi la hili. Tafadhali chagua moja.",
+    },
+    "voice.ask.date": {
+        ENGLISH: "We couldn't tell which day you meant. Please check the date.",
+        SWAHILI: "Hatukuweza kujua siku uliyokusudia. Tafadhali angalia tarehe.",
+    },
+    "voice.ask.currency": {
+        ENGLISH: "Please check which currency you meant.",
+        SWAHILI: "Tafadhali angalia sarafu uliyokusudia.",
+    },
+    "voice.currency.ambiguous": {
+        ENGLISH: (
+            "More than one currency was mentioned. Please check which one "
+            "you meant."
+        ),
+        SWAHILI: (
+            "Sarafu zaidi ya moja zilitajwa. Tafadhali angalia uliyokusudia."
+        ),
+    },
+    "voice.amount.unclear": {
+        ENGLISH: "We couldn't make sense of that amount. Please enter it.",
+        SWAHILI: "Hatukuelewa kiasi hicho. Tafadhali kiweke mwenyewe.",
+    },
+    "assistant.daily_limit": {
+        ENGLISH: (
+            "You have reached today's limit for questions. It resets tomorrow."
+        ),
+        SWAHILI: (
+            "Umefikia kikomo cha maswali kwa leo. Kitaanza upya kesho."
+        ),
+    },
+    "auth.wrong_account": {
+        ENGLISH: "This server belongs to another account.",
+        SWAHILI: "Seva hii ni ya akaunti nyingine.",
+    },
+    # -- notification preferences ---------------------------------------
+    "preference.flag.invalid": {
+        ENGLISH: "{field} is either on or off.",
+        SWAHILI: "{field} ni washa au zima.",
+    },
+    "preference.channels.not_object": {
+        ENGLISH: "Channels must be an object.",
+        SWAHILI: "Channels ni lazima iwe object.",
+    },
+    "preference.channel.unknown": {
+        ENGLISH: "Unknown setting: {name}.",
+        SWAHILI: "Mpangilio huu haujulikani: {name}.",
+    },
+    "preference.reminder_minute.invalid": {
+        ENGLISH: "A reminder time is a minute of the day.",
+        SWAHILI: "Muda wa kumbusho ni dakika ya siku.",
+    },
+    "preference.reminder_days.not_list": {
+        ENGLISH: "Days are a list.",
+        SWAHILI: "Siku ni orodha.",
+    },
+    "preference.reminder_days.invalid": {
+        ENGLISH: "A day is a number from 0 to 6.",
+        SWAHILI: "Siku ni namba kutoka 0 hadi 6.",
+    },
+    "preference.is_read.invalid": {
+        ENGLISH: "Read is either true or false.",
+        SWAHILI: "Read ni true au false.",
+    },
+    # -- query parameters ------------------------------------------------
+    "query.required": {
+        ENGLISH: "{name} is required.",
+        SWAHILI: "{name} inahitajika.",
+    },
+    "query.not_whole": {
+        ENGLISH: "{name} must be a whole number.",
+        SWAHILI: "{name} ni lazima iwe namba kamili.",
+    },
+    "query.minimum": {
+        ENGLISH: "{name} must be at least {minimum}.",
+        SWAHILI: "{name} ni lazima iwe angalau {minimum}.",
+    },
+    "query.date.format": {
+        ENGLISH: "{name} must be an ISO date, e.g. 2026-11-20.",
+        SWAHILI: "{name} ni lazima iwe tarehe ya ISO, kwa mfano 2026-11-20.",
+    },
+    "query.year.format": {
+        ENGLISH: "{name} must be a year, e.g. 2026.",
+        SWAHILI: "{name} ni lazima iwe mwaka, kwa mfano 2026.",
+    },
+    "query.year.unsupported": {
+        ENGLISH: "{year} is not a year this holds records for.",
+        SWAHILI: "{year} si mwaka ambao kumbukumbu zake zinatunzwa hapa.",
+    },
+    "query.type.invalid": {
+        ENGLISH: 'type must be "income" or "expense".',
+        SWAHILI: 'type ni lazima iwe "income" au "expense".',
+    },
+    "query.ordering.unknown": {
+        ENGLISH: "Cannot order by {order}. Try one of: {options}.",
+        SWAHILI: "Haiwezi kupanga kwa {order}. Jaribu moja ya: {options}.",
+    },
+    # -- the door --------------------------------------------------------
+    #
+    # Deliberately indistinguishable from one another in both languages
+    # where the English was: telling a stranger "that account is valid,
+    # just not the right one" confirms whose server this is.
+    "auth.token.invalid": {
+        ENGLISH: "Invalid or expired Google token.",
+        SWAHILI: "Tokeni ya Google si sahihi au muda wake umeisha.",
+    },
+    "auth.email.unverified": {
+        ENGLISH: "The Google account has no verified email.",
+        SWAHILI: "Akaunti hii ya Google haina barua pepe iliyothibitishwa.",
+    },
+    "auth.owner.unset": {
+        ENGLISH: "This server has no account owner configured.",
+        SWAHILI: "Seva hii haina mmiliki wa akaunti aliyewekwa.",
+    },
+    "auth.not_authorised": {
+        ENGLISH: "This account is not authorised.",
+        SWAHILI: "Akaunti hii hairuhusiwi.",
+    },
+    # -- what the framework refuses on our behalf -------------------------
+    #
+    # DRF words these itself, by a code it attaches to each one. The
+    # English below is DRF's own wording, so nothing a client already
+    # parses changes; the Kiswahili is what `api/errors.py` swaps in.
+    "field.required": {
+        ENGLISH: "This field is required.",
+        SWAHILI: "Sehemu hii inahitajika.",
+    },
+    "field.null": {
+        ENGLISH: "This field may not be null.",
+        SWAHILI: "Sehemu hii haiwezi kuwa null.",
+    },
+    "field.blank": {
+        ENGLISH: "This field may not be blank.",
+        SWAHILI: "Sehemu hii haiwezi kuachwa tupu.",
+    },
+    "field.invalid": {
+        ENGLISH: "Enter a valid value.",
+        SWAHILI: "Weka thamani sahihi.",
+    },
+    "field.invalid_choice": {
+        ENGLISH: '"{input}" is not a valid choice.',
+        SWAHILI: '"{input}" si chaguo sahihi.',
+    },
+    "field.invalid_integer": {
+        ENGLISH: "A valid integer is required.",
+        SWAHILI: "Namba kamili sahihi inahitajika.",
+    },
+    "field.invalid_date": {
+        ENGLISH: "A date looks like 2026-11-20.",
+        SWAHILI: "Tarehe inaonekana kama 2026-11-20.",
+    },
+    "field.max_length": {
+        ENGLISH: "Ensure this field has no more than {limit} characters.",
+        SWAHILI: "Hakikisha sehemu hii haizidi herufi {limit}.",
+    },
+    "field.min_length": {
+        ENGLISH: "Ensure this field has at least {limit} characters.",
+        SWAHILI: "Hakikisha sehemu hii ina angalau herufi {limit}.",
+    },
+    "method.not_allowed": {
+        ENGLISH: 'Method "{method}" not allowed.',
+        SWAHILI: 'Njia "{method}" hairuhusiwi.',
+    },
+    "not_authenticated": {
+        ENGLISH: "Authentication credentials were not provided.",
+        SWAHILI: "Vitambulisho vya kuingia havikutumwa.",
+    },
+    "permission_denied": {
+        ENGLISH: "You do not have permission to perform this action.",
+        SWAHILI: "Hauna ruhusa ya kufanya hili.",
+    },
+    "throttled": {
+        ENGLISH: "Request was throttled.",
+        SWAHILI: "Ombi lilizuiliwa kwa muda.",
+    },
+    "throttled.wait": {
+        ENGLISH: "Request was throttled. Expected available in {seconds} seconds.",
+        SWAHILI: "Ombi lilizuiliwa kwa muda. Jaribu tena baada ya sekunde {seconds}.",
+    },
+    "unsupported_media_type": {
+        ENGLISH: "Unsupported media type in request.",
+        SWAHILI: "Aina ya maudhui ya ombi haitumiki.",
+    },
+    "parse_error": {
+        ENGLISH: "Malformed request.",
+        SWAHILI: "Ombi hili haliko katika muundo sahihi.",
+    },
+}
+
+
+def spoken(language: str | None) -> str:
+    """The language to write in, defaulting rather than refusing.
+
+    A header the server does not recognise is not a reason to give
+    someone no answer — least of all on the path that is already
+    telling them something went wrong.
+    """
+    return language if language in CATALOGUE_LANGUAGES else ENGLISH
+
+
+#: Kept separate so `spoken` is a set membership test, not a tuple scan.
+CATALOGUE_LANGUAGES = frozenset(LANGUAGES)
+
+
+def written(code: str, language: str | None = ENGLISH, /, **params: object) -> str:
+    """One refusal, in words.
+
+    `code` and `language` are positional-only so that `params` may carry
+    a field called `code` or `language` without colliding with them —
+    `currency.unsupported` does exactly that.
+
+    An unknown code returns itself rather than raising. A refusal is
+    already a failure path, and a `KeyError` inside the error handler
+    would turn a 400 somebody could act on into a 500 nobody can. The
+    guarantee that every raised code exists lives in
+    `tests/test_api_refusals.py`, which reads the source and checks it,
+    the same way the ARB files are checked against each other.
+    """
+    entry = CATALOGUE.get(code)
+    if entry is None:
+        return code
+
+    tongue = spoken(language)
+    worded = {}
+    for key, value in params.items():
+        table = WORDED_PARTS.get(key)
+        if table is not None and isinstance(value, str) and value in table:
+            value = table[value][tongue]
+        worded[key] = value
+
+    try:
+        return entry[tongue].format(**worded)
+    except (KeyError, IndexError):
+        # A missing part is a bug in the caller, not something to raise
+        # at a user who is already being told no.
+        return entry[tongue]
+
+
+class Refused(ValueError):
+    """Input the engine will not act on, and why.
+
+    Carries three things: the `field` it is about, so a client can put
+    the message beside the input that caused it; the `code`, so the
+    words can be written in the reader's language at the edge; and the
+    `params` those words need.
+
+    `message` is the English, rendered eagerly, because the CLI and the
+    web dashboard both show `str(exception)` and neither has a language
+    to ask about.
+
+    `field_name` and `code` are positional-only for the same reason they
+    are in `written`: `currency.unsupported` takes a part called `code`,
+    and a refusal should not have to rename its own parts to avoid its
+    constructor.
+    """
+
+    __slots__ = ("field", "code", "params", "message")
+
+    def __init__(self, field_name: str, code: str, /, **params: object) -> None:
+        self.field = field_name
+        self.code = code
+        self.params = params
+        self.message = written(code, ENGLISH, **params)
+        super().__init__(self.message)
+
+    def worded(self, language: str | None) -> str:
+        """The same refusal, for a reader of `language`."""
+        return written(self.code, language, **self.params)

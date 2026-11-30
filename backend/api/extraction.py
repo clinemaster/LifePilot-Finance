@@ -45,6 +45,7 @@ from django.conf import settings
 
 from lifepilot import categories as catalogue
 from lifepilot import currencies, voice
+from lifepilot import refusals
 
 #: A ceiling on a single spoken amount. Not a business rule — the
 #: transaction API has its own — but a reader that produces nine
@@ -61,9 +62,15 @@ class ProviderUnavailable(Exception):
     because the user has no way to tell it apart from a real one.
     """
 
-    def __init__(self, message: str) -> None:
-        super().__init__(message)
-        self.message = message
+    def __init__(self, code: str, /, **params: object) -> None:
+        self.code = code
+        self.params = params
+        self.message = refusals.written(code, refusals.ENGLISH, **params)
+        super().__init__(self.message)
+
+    def worded(self, language: str | None) -> str:
+        """The same sentence, for a reader of `language`."""
+        return refusals.written(self.code, language, **self.params)
 
 
 class ExtractionProvider(Protocol):
@@ -132,10 +139,7 @@ def provider() -> ExtractionProvider:
 
     built = PROVIDERS.get(configured)
     if built is None:
-        raise ProviderUnavailable(
-            "Voice extraction is not configured on this server. You can "
-            "still enter the transaction yourself."
-        )
+        raise ProviderUnavailable("voice.unconfigured")
 
     return built()
 
@@ -167,7 +171,9 @@ def validate(extraction: voice.Extraction, *, today: Date) -> voice.Extraction:
     ):
         amount = None
         uncertain.add(voice.AMOUNT)
-        warnings.append("We couldn't make sense of that amount. Please enter it.")
+        warnings.append(
+            refusals.written("voice.amount.unclear", extraction.language)
+        )
 
     code = extraction.currency
     if not currencies.is_supported(code):

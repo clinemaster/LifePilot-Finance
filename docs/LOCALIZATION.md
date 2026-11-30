@@ -165,13 +165,78 @@ every request so they come back in the right one.
 | | How |
 |---|---|
 | Assistant answers | the server writes them, in both languages |
-| Server rejections | the server's own sentence, already localised |
+| Server refusals | a code and its parts; the **server** writes the words |
 | Notification wording | a template and its parts; the **app** writes the words |
 | Category labels | an id; the app names it |
 
-Notifications are the odd one out, and deliberately: a notice is written
-once and read later, possibly after the user has switched language.
-`NOTIFICATIONS.md` §5 has the detail.
+The middle two look contradictory and are not. Both store a *shape*
+rather than a sentence; they differ in who is better placed to word it.
+
+A **notice** is written once and read later, possibly after the user has
+switched language, so only the reader's app knows what language to use
+at the moment it is read. `NOTIFICATIONS.md` §5 has the detail.
+
+A **refusal** is the opposite. It is read immediately, by the request
+that caused it — and wording it in the app would mean the app knowing
+every rule the engine enforces: which currencies are supported, how far
+ahead a goal may sit, what counts as a spending category. That is two
+copies of each rule, and one of them eventually wrong. So the server
+words it.
+
+### How a refusal gets its words
+
+The rule stays where it lives and raises a code:
+
+```python
+# src/lifepilot/savings.py — no HTTP here, and no language
+raise InvalidGoal("currency", "currency.unsupported", code=currency)
+```
+
+`src/lifepilot/refusals.py` holds both sentences, and `api/errors.py`
+picks one using `Accept-Language`:
+
+```json
+400 {"currency": ["Sarafu hii haitumiki: XYZ."]}
+```
+
+Four things that matter about it:
+
+* **The field key is never translated.** A form attaches each message to
+  the control that produced it, by name. Translating `category` to
+  `kundi` would be a far worse bug than the English sentence this
+  replaced.
+* **The English did not change, to the byte.** A refusal someone has
+  read before should not change its mind about how it is phrased, and
+  the CLI and web dashboard still read `str(exception)`.
+* **A part is worded only when it is a word.** `{kind}` is `income` on
+  the wire and *mapato* in a sentence; `{category}` is an id the client
+  got wrong and is echoed untouched, because the id is the thing they
+  have to correct. `WORDED_PARTS` keys that decision on the part's
+  *name*, so a category whose id happened to be `expense` could not be
+  silently reworded.
+* **The framework's own refusals go through the same table.** A missing
+  field, an unparseable date, a wrong method, a throttle — DRF words
+  those, and attaches a code to each; `api/errors.py` maps the code
+  rather than the text, so a DRF upgrade that rewords a message cannot
+  quietly turn a Kiswahili sentence back into English.
+
+Where a message needs a number the code does not carry — "no more than
+500 characters" — the form words it, because `self.fields[name]` is the
+only thing that knows the limit. `serializers.Refusing` does that, and
+stamps its own code so the edge knows not to translate it twice.
+
+### What a static test guarantees
+
+`written()` returns an unknown code verbatim rather than raising, so a
+typo cannot turn a 400 into a 500. The cost is that a typo could ship as
+the sentence `budget.amont.required`.
+
+`tests/test_api_refusals.py` closes that: it parses every source file,
+collects each literal code handed to a refusal, and fails on one the
+catalogue has never heard of. It reads both `InvalidGoal(...)` and
+`savings.InvalidGoal(...)` — the first version read only the first, and
+ten sites in `db.py` and `services.py` kept their English sentences
+through a suite that claimed to be checking for exactly that.
 
 ### The assistant reads both languages
 
@@ -223,3 +288,6 @@ reading like a telegram:
 | `lib/showcase/` | a design-system gallery for developers, not a user screen |
 | Android channel ids | Android keys a channel on its id |
 | `ApiFailure.toString()` | that is what a log wants; `apiMessage()` is what a person wants |
+| A refusal's field key | a form attaches the message to a control by name |
+| The CLI and the web dashboard | English-only interfaces, for one developer on one machine |
+| SQL, log lines, Android channel ids | nobody reads these as prose |

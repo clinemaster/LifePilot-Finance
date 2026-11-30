@@ -21,7 +21,7 @@ from rest_framework.throttling import UserRateThrottle
 from rest_framework.views import APIView
 
 from lifepilot import assistant as brain
-from lifepilot import currencies, db
+from lifepilot import currencies, db, refusals
 
 from . import language
 from .assistant import (
@@ -31,6 +31,7 @@ from .assistant import (
     respond,
     usage,
 )
+from .errors import detail, refusal, refused
 from .ledger import ledger
 from .views import BadRequest, _date_param, _int_param
 
@@ -61,7 +62,7 @@ def _today(params, data) -> Date:
         try:
             return Date.fromisoformat(str(sent))
         except (ValueError, TypeError):
-            raise BadRequest("today", "A date looks like 2026-11-29.") from None
+            raise BadRequest("today", "date.format", example="2026-11-29") from None
 
     from django.utils import timezone as django_timezone
 
@@ -144,22 +145,16 @@ class AssistantChat(APIView):
             today = _today(request.query_params, data)
             question = brain.validate_question(data.get("message"))
         except BadRequest as error:
-            return Response(
-                {error.field: [error.message]}, status=http.HTTP_400_BAD_REQUEST
-            )
-        except brain.InvalidQuestion as refusal:
-            return Response(
-                {refusal.field: [refusal.message]},
-                status=http.HTTP_400_BAD_REQUEST,
-            )
+            return refused(request, error)
+        except brain.InvalidQuestion as error:
+            return refused(request, error)
 
         requested_currency = data.get("currency")
         if requested_currency is not None and not currencies.is_supported(
             str(requested_currency)
         ):
-            return Response(
-                {"currency": [f"Unsupported currency: {requested_currency}."]},
-                status=http.HTTP_400_BAD_REQUEST,
+            return refusal(
+                request, "currency", "currency.unsupported", code=requested_currency
             )
 
         conversation_id = data.get("conversation_id")
@@ -167,10 +162,7 @@ class AssistantChat(APIView):
             try:
                 conversation_id = int(conversation_id)
             except (TypeError, ValueError):
-                return Response(
-                    {"conversation_id": ["That is not a conversation."]},
-                    status=http.HTTP_400_BAD_REQUEST,
-                )
+                return refusal(request, "conversation_id", "conversation.unknown")
 
         now = datetime.now(timezone.utc)
 
@@ -179,8 +171,10 @@ class AssistantChat(APIView):
             if allowance["remaining"] <= 0:
                 return Response(
                     {
-                        "detail": "You have reached today's limit for "
-                        "questions. It resets tomorrow.",
+                        "detail": refusals.written(
+                            "assistant.daily_limit",
+                            language.requested(request),
+                        ),
                         "usage": allowance,
                     },
                     status=http.HTTP_429_TOO_MANY_REQUESTS,
@@ -188,9 +182,7 @@ class AssistantChat(APIView):
 
             if conversation_id is not None:
                 if db.get_conversation(conn, conversation_id) is None:
-                    return Response(
-                        {"detail": "Not found."}, status=http.HTTP_404_NOT_FOUND
-                    )
+                    return detail(request, "not_found", http.HTTP_404_NOT_FOUND)
             else:
                 conversation_id = db.add_conversation(
                     conn, title=brain.title_from(question)
@@ -212,7 +204,7 @@ class AssistantChat(APIView):
                 engine = provider()
             except ProviderUnavailable as unavailable:
                 return Response(
-                    {"detail": unavailable.message},
+                    {"detail": unavailable.worded(language.requested(request))},
                     status=http.HTTP_503_SERVICE_UNAVAILABLE,
                 )
             except Exception:
@@ -221,12 +213,10 @@ class AssistantChat(APIView):
                 from .assistant import log
 
                 log.warning("assistant failed while answering", exc_info=False)
-                return Response(
-                    {
-                        "detail": "I couldn't analyse your finances just now. "
-                        "Please try again in a moment."
-                    },
-                    status=http.HTTP_503_SERVICE_UNAVAILABLE,
+                return detail(
+                    request,
+                    "assistant.unavailable",
+                    http.HTTP_503_SERVICE_UNAVAILABLE,
                 )
 
             db.add_message(
@@ -272,9 +262,7 @@ class AssistantConversations(APIView):
                 request.query_params, "limit", 50, minimum=1, maximum=200
             )
         except BadRequest as error:
-            return Response(
-                {error.field: [error.message]}, status=http.HTTP_400_BAD_REQUEST
-            )
+            return refused(request, error)
 
         with ledger() as conn:
             rows = db.list_conversations(conn, limit=limit)
@@ -293,18 +281,14 @@ class AssistantConversationDetail(APIView):
         with ledger() as conn:
             row = db.get_conversation(conn, pk)
             if row is None:
-                return Response(
-                    {"detail": "Not found."}, status=http.HTTP_404_NOT_FOUND
-                )
+                return detail(request, "not_found", http.HTTP_404_NOT_FOUND)
             messages = db.list_messages(conn, pk)
             return Response(_conversation(row, messages=messages))
 
     def delete(self, request, pk: int):
         with ledger() as conn:
             if not db.delete_conversation(conn, pk):
-                return Response(
-                    {"detail": "Not found."}, status=http.HTTP_404_NOT_FOUND
-                )
+                return detail(request, "not_found", http.HTTP_404_NOT_FOUND)
         return Response(status=http.HTTP_204_NO_CONTENT)
 
 

@@ -36,6 +36,7 @@ from datetime import date as Date
 
 from . import categories as catalogue
 from . import currencies
+from . import refusals
 
 OVERALL = "overall"
 CATEGORY = "category"
@@ -49,13 +50,8 @@ NEAR_LIMIT = "near_limit"
 OVER = "over"
 
 
-class InvalidBudget(ValueError):
+class InvalidBudget(refusals.Refused):
     """Input that cannot become a budget, with the field that caused it."""
-
-    def __init__(self, field_name: str, message: str) -> None:
-        super().__init__(message)
-        self.field = field_name
-        self.message = message
 
 
 @dataclass(frozen=True, slots=True)
@@ -289,33 +285,31 @@ def validate(
     beside the control that produced it.
     """
     if kind not in KINDS:
-        raise InvalidBudget("budget_type", 'Type must be "overall" or "category".')
+        raise InvalidBudget("budget_type", "budget.type.invalid")
 
     if amount is None or isinstance(amount, bool) or not isinstance(amount, int):
-        raise InvalidBudget("amount_minor", "A budget amount is required.")
+        raise InvalidBudget("amount_minor", "budget.amount.required")
     if amount <= 0:
-        raise InvalidBudget(
-            "amount_minor", "A budget has to be more than zero to mean anything."
-        )
+        raise InvalidBudget("amount_minor", "budget.amount.not_positive")
 
     code = currencies.normalize(currency) if currency else currencies.DEFAULT_CURRENCY
     if not currencies.is_supported(code):
-        raise InvalidBudget("currency", f"Unsupported currency: {currency}.")
+        raise InvalidBudget("currency", "currency.unsupported", code=currency)
 
     if kind == OVERALL:
         if category:
             # Not silently dropped: a caller sending both has misunderstood
             # something, and the budget they get would not be the one they
             # meant.
-            raise InvalidBudget(
-                "category", "An overall budget covers every category, so it takes none."
-            )
+            raise InvalidBudget("category", "budget.category.not_for_overall")
         resolved_category = None
     else:
         found = catalogue.find(category, catalogue.EXPENSE)
         if found is None:
             raise InvalidBudget(
-                "category", f"{category or 'A category'} is not a spending category."
+                "category",
+                "budget.category.unknown",
+                category=category or "A category",
             )
         resolved_category = found.id
 
@@ -332,9 +326,9 @@ def _valid_month(month: str | None) -> str | None:
         year, number = int(year_text), int(month_text)
         Date(year, number, 1)
     except (ValueError, TypeError):
-        raise InvalidBudget("month", "A month looks like 2026-11.") from None
+        raise InvalidBudget("month", "month.format") from None
 
     if not 1900 <= year <= 2200:
-        raise InvalidBudget("month", f"{year} is not a year this holds budgets for.")
+        raise InvalidBudget("month", "budget.year.unsupported", year=year)
 
     return f"{year:04d}-{number:02d}"

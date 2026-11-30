@@ -43,6 +43,7 @@ from dataclasses import dataclass, field
 from datetime import date as Date
 
 from . import currencies
+from . import refusals
 
 CONTRIBUTION = "contribution"
 WITHDRAWAL = "withdrawal"
@@ -76,13 +77,8 @@ MAX_MINOR_UNITS = 10_000_000_000
 MAX_YEARS_AHEAD = 20
 
 
-class InvalidGoal(ValueError):
+class InvalidGoal(refusals.Refused):
     """Input that cannot become a goal or a movement, and the field to blame."""
-
-    def __init__(self, field_name: str, message: str) -> None:
-        super().__init__(message)
-        self.field = field_name
-        self.message = message
 
 
 @dataclass(frozen=True, slots=True)
@@ -346,31 +342,31 @@ def validate_goal(
     """
     clean_name = (name or "").strip()
     if not clean_name:
-        raise InvalidGoal("name", "Give this goal a name.")
+        raise InvalidGoal("name", "goal.name.required")
     if len(clean_name) > MAX_NAME:
-        raise InvalidGoal("name", f"Keep the name under {MAX_NAME} characters.")
+        raise InvalidGoal("name", "goal.name.too_long", limit=MAX_NAME)
 
     if target is None or isinstance(target, bool) or not isinstance(target, int):
-        raise InvalidGoal("target_minor", "A target amount is required.")
+        raise InvalidGoal("target_minor", "goal.target.required")
     if target <= 0:
         # Zero is refused rather than treated as "no target": a goal with
         # nothing to reach has no progress to show, and the figure is
         # almost always half-typed.
-        raise InvalidGoal("target_minor", "Enter an amount greater than zero.")
+        raise InvalidGoal("target_minor", "amount.not_positive")
     if target > MAX_MINOR_UNITS:
-        raise InvalidGoal("target_minor", "That amount looks too large — check the figure.")
+        raise InvalidGoal("target_minor", "amount.too_large")
 
     code = currencies.normalize(currency) if currency else currencies.DEFAULT_CURRENCY
     if not currencies.is_supported(code):
-        raise InvalidGoal("currency", f"Unsupported currency: {currency}.")
+        raise InvalidGoal("currency", "currency.unsupported", code=currency)
 
     chosen_icon = (icon or DEFAULT_ICON).strip().lower()
     if chosen_icon not in ICONS:
-        raise InvalidGoal("icon", f"{icon} is not one of the pictures on offer.")
+        raise InvalidGoal("icon", "goal.icon.unknown", icon=icon)
 
     clean_description = (description or "").strip()
     if len(clean_description) > MAX_NOTE:
-        raise InvalidGoal("description", f"Keep it under {MAX_NOTE} characters.")
+        raise InvalidGoal("description", "goal.note.too_long", limit=MAX_NOTE)
 
     return {
         "name": clean_name,
@@ -389,15 +385,15 @@ def _valid_target_date(value: str | None, today: Date, *, is_new: bool) -> str |
     try:
         chosen = Date.fromisoformat(str(value).strip())
     except (ValueError, TypeError):
-        raise InvalidGoal("target_date", "A date looks like 2026-12-31.") from None
+        raise InvalidGoal("target_date", "date.format", example="2026-12-31") from None
 
     # Only a newly chosen date has to be ahead. A goal whose date has
     # quietly passed keeps it: the date was true when it was set, and
     # erasing it would lose what the user planned.
     if is_new and chosen < today:
-        raise InvalidGoal("target_date", "Choose a date in the future.")
+        raise InvalidGoal("target_date", "goal.target_date.past")
     if chosen.year > today.year + MAX_YEARS_AHEAD:
-        raise InvalidGoal("target_date", "That is further ahead than this app plans for.")
+        raise InvalidGoal("target_date", "goal.target_date.too_far")
 
     return chosen.isoformat()
 
@@ -412,20 +408,18 @@ def validate_movement(
 ) -> dict:
     """Check one contribution or withdrawal and return it normalised."""
     if kind not in KINDS:
-        raise InvalidGoal(
-            "movement_type", 'A movement is a "contribution" or a "withdrawal".'
-        )
+        raise InvalidGoal("movement_type", "goal.movement.invalid")
 
     if amount is None or isinstance(amount, bool) or not isinstance(amount, int):
-        raise InvalidGoal("amount_minor", "An amount is required.")
+        raise InvalidGoal("amount_minor", "amount.required")
     if amount <= 0:
-        raise InvalidGoal("amount_minor", "Enter an amount greater than zero.")
+        raise InvalidGoal("amount_minor", "amount.not_positive")
     if amount > MAX_MINOR_UNITS:
-        raise InvalidGoal("amount_minor", "That amount looks too large — check the figure.")
+        raise InvalidGoal("amount_minor", "amount.too_large")
 
     clean_note = (note or "").strip()
     if len(clean_note) > MAX_NOTE:
-        raise InvalidGoal("note", f"Keep it under {MAX_NOTE} characters.")
+        raise InvalidGoal("note", "goal.note.too_long", limit=MAX_NOTE)
 
     return {
         "kind": kind,
@@ -442,10 +436,10 @@ def _valid_movement_date(value: str | None, today: Date) -> str:
     try:
         chosen = Date.fromisoformat(str(value).strip())
     except (ValueError, TypeError):
-        raise InvalidGoal("date", "A date looks like 2026-11-29.") from None
+        raise InvalidGoal("date", "date.format", example="2026-11-29") from None
 
     # The user is recording something that happened, not scheduling one.
     if chosen > today:
-        raise InvalidGoal("date", "Choose today or a past date.")
+        raise InvalidGoal("date", "goal.date.not_past")
 
     return chosen.isoformat()

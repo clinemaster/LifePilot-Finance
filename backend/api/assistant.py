@@ -49,6 +49,7 @@ from typing import Protocol
 from django.conf import settings
 
 from lifepilot import assistant as brain
+from lifepilot import refusals
 
 from . import replies, tools
 
@@ -58,9 +59,15 @@ log = logging.getLogger(__name__)
 class ProviderUnavailable(Exception):
     """The configured assistant cannot answer right now."""
 
-    def __init__(self, message: str) -> None:
-        super().__init__(message)
-        self.message = message
+    def __init__(self, code: str, /, **params: object) -> None:
+        self.code = code
+        self.params = params
+        self.message = refusals.written(code, refusals.ENGLISH, **params)
+        super().__init__(self.message)
+
+    def worded(self, language: str | None) -> str:
+        """The same sentence, for a reader of `language`."""
+        return refusals.written(self.code, language, **self.params)
 
 
 class AssistantProvider(Protocol):
@@ -125,9 +132,7 @@ def provider() -> AssistantProvider:
 
     built = PROVIDERS.get(configured)
     if built is None:
-        raise ProviderUnavailable(
-            "The assistant is not configured on this server."
-        )
+        raise ProviderUnavailable("assistant.unconfigured")
     return built()
 
 
@@ -246,10 +251,7 @@ def verify(answer: brain.Answer, *, allowed: frozenset[str], engine) -> brain.An
         engine.name,
         len(invented),
     )
-    raise ProviderUnavailable(
-        "I could not verify those figures, so I would rather not guess. "
-        "Please ask again."
-    )
+    raise ProviderUnavailable("assistant.unverified")
 
 
 # --- putting it together --------------------------------------------------

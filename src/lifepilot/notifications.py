@@ -34,6 +34,7 @@ from datetime import date as Date
 
 from . import budgets as plans
 from . import categories as catalogue
+from . import refusals
 from .money import percent as _percent
 
 # --- what a notice can be about -------------------------------------------
@@ -97,13 +98,8 @@ TARGETS = {
 }
 
 
-class InvalidPreference(ValueError):
+class InvalidPreference(refusals.Refused):
     """A preference that cannot be stored, with the field to blame."""
-
-    def __init__(self, field_name: str, message: str) -> None:
-        super().__init__(message)
-        self.field = field_name
-        self.message = message
 
 
 # --- thresholds, in one place --------------------------------------------
@@ -441,13 +437,13 @@ def validate_preferences(
 
     if channels is not None:
         if not isinstance(channels, dict):
-            raise InvalidPreference("channels", "Channels must be an object.")
+            raise InvalidPreference("channels", "preference.channels.not_object")
         for name, value in channels.items():
             if name not in ALL_CHANNELS:
-                raise InvalidPreference("channels", f"Unknown setting: {name}.")
+                raise InvalidPreference("channels", "preference.channel.unknown", name=name)
             if not isinstance(value, bool):
                 raise InvalidPreference(
-                    "channels", f"{name} is either on or off."
+                    "channels", "preference.flag.invalid", field=name
                 )
             merged[name] = value
 
@@ -459,19 +455,19 @@ def validate_preferences(
             or not 0 <= reminder_minute < 24 * 60
         ):
             raise InvalidPreference(
-                "reminder_minute", "A reminder time is a minute of the day."
+                "reminder_minute", "preference.reminder_minute.invalid"
             )
         minute = reminder_minute
 
     days = current.reminder_days
     if reminder_days is not None:
         if not isinstance(reminder_days, (list, tuple)):
-            raise InvalidPreference("reminder_days", "Days are a list.")
+            raise InvalidPreference("reminder_days", "preference.reminder_days.not_list")
         seen = []
         for day in reminder_days:
             if isinstance(day, bool) or not isinstance(day, int) or not 0 <= day <= 6:
                 raise InvalidPreference(
-                    "reminder_days", "A day is a number from 0 to 6."
+                    "reminder_days", "preference.reminder_days.invalid"
                 )
             if day not in seen:
                 seen.append(day)
@@ -490,7 +486,7 @@ def _flag(value: object, fallback: bool, field: str) -> bool:
     if value is None:
         return fallback
     if not isinstance(value, bool):
-        raise InvalidPreference(field, f"{field} is either on or off.")
+        raise InvalidPreference(field, "preference.flag.invalid", field=field)
     return value
 
 

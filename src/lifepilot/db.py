@@ -1108,7 +1108,7 @@ def add_goal_movement(
             "SELECT 1 FROM savings_goals WHERE id = ?", (goal_id,)
         ).fetchone()
         if exists is None:
-            raise goals.InvalidGoal("goal", "That goal no longer exists.")
+            raise goals.InvalidGoal("goal", "goal.missing")
 
         if kind == goals.WITHDRAWAL:
             held = conn.execute(
@@ -1121,12 +1121,10 @@ def add_goal_movement(
 
             if held <= 0:
                 raise goals.InvalidGoal(
-                    "amount_minor", "There is nothing in this goal to take out."
+                    "amount_minor", "goal.movement.nothing_held"
                 )
             if amount > held:
-                raise goals.InvalidGoal(
-                    "amount_minor", "That is more than this goal holds."
-                )
+                raise goals.InvalidGoal("amount_minor", "goal.movement.over_held")
 
         cur = conn.execute(
             """INSERT INTO goal_movements

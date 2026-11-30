@@ -20,23 +20,19 @@ import uuid
 from dataclasses import dataclass
 from datetime import date as Date
 
-from . import budgets, categories, currencies, db, money, notifications, periods, reports, savings
+from . import budgets, categories, currencies, db, money, notifications
+from . import periods, refusals, reports, savings
 from .filters import CurrencyTotals, TransactionQuery
 from .models import Transaction, parse_date
 
 
-class InvalidTransaction(ValueError):
+class InvalidTransaction(refusals.Refused):
     """Input that cannot become a transaction.
 
     Carries the offending field so the interface can attach the message to
     the control the user typed into, rather than showing a form-level error
     that leaves them hunting for which line is wrong.
     """
-
-    def __init__(self, field: str, message: str) -> None:
-        super().__init__(message)
-        self.field = field
-        self.message = message
 
 
 @dataclass(frozen=True, slots=True)
@@ -164,7 +160,7 @@ def create_transaction(
         existing = db.get_by_fingerprint(conn, fingerprint)
         if existing is not None:
             return existing, False
-        raise InvalidTransaction("non_field_errors", "The transaction could not be stored.")
+        raise InvalidTransaction("non_field_errors", "transaction.store_failed")
 
     stored = db.get_transaction(conn, new_id)
     assert stored is not None  # just inserted, inside the same connection
@@ -240,21 +236,19 @@ def delete_transaction(conn, tx_id: int) -> bool:
 def _valid_kind(kind: str | None) -> str:
     if kind in (categories.INCOME, categories.EXPENSE):
         return kind
-    raise InvalidTransaction("type", 'Type must be "income" or "expense".')
+    raise InvalidTransaction("type", "transaction.type.invalid")
 
 
 def _valid_amount(amount_minor: int | None) -> int:
     if amount_minor is None or isinstance(amount_minor, bool):
-        raise InvalidTransaction("amount_minor", "An amount is required.")
+        raise InvalidTransaction("amount_minor", "amount.required")
     if not isinstance(amount_minor, int):
         # Floats are refused rather than rounded. Money that arrives as
         # 0.1 + 0.2 has already lost its last digit, and accepting it here
         # would put that loss in the ledger.
-        raise InvalidTransaction(
-            "amount_minor", "Amount must be a whole number of minor units."
-        )
+        raise InvalidTransaction("amount_minor", "transaction.amount.not_whole")
     if amount_minor <= 0:
-        raise InvalidTransaction("amount_minor", "Amount must be greater than zero.")
+        raise InvalidTransaction("amount_minor", "transaction.amount.not_positive")
     return amount_minor
 
 
@@ -262,7 +256,7 @@ def _valid_currency(code: str | None) -> str:
     if code is None or code == "":
         return currencies.DEFAULT_CURRENCY
     if not currencies.is_supported(code):
-        raise InvalidTransaction("currency", f"Unsupported currency: {code}.")
+        raise InvalidTransaction("currency", "currency.unsupported", code=code)
     return currencies.normalize(code)
 
 
@@ -271,7 +265,10 @@ def _valid_category(category_id: str | None, kind: str) -> str:
     if found is None:
         raise InvalidTransaction(
             "category",
-            f"{category_id or 'A category'} is not a {kind} category.",
+            "transaction.category.not_income"
+            if kind == categories.INCOME
+            else "transaction.category.not_expense",
+            category=category_id or "A category",
         )
     return found.id
 
@@ -282,7 +279,7 @@ def _valid_date(value: Date | str) -> Date:
     try:
         return parse_date(value)
     except ValueError as error:
-        raise InvalidTransaction("date", str(error)) from None
+        raise InvalidTransaction("date", "date.format", example="2026-11-20") from None
 
 
 def _fingerprint_for(key: str) -> str:
@@ -906,9 +903,11 @@ def create_budget(
         conn, kind=kind, category=resolved, month=key, currency=code
     )
     if existing is not None:
+        code, parts = _already_exists(existing)
         raise budgets.InvalidBudget(
             "category" if kind == budgets.CATEGORY else "budget_type",
-            _already_exists(existing),
+            code,
+            **parts,
         )
 
     new_id = db.add_budget_plan(
@@ -926,14 +925,21 @@ def create_budget(
     return stored
 
 
-def _already_exists(plan: budgets.BudgetPlan) -> str:
+def _already_exists(plan: budgets.BudgetPlan) -> tuple[str, dict]:
+    """Which refusal a clashing plan is, and the parts of its sentence.
+
+    Returns the code rather than the sentence because the reader's
+    language is not known here and must not have to be: see
+    `refusals.py`. The category travels as its id and is named in prose
+    by `CATEGORY_NAMES`, which is the one message that does that.
+    """
     where = "every month" if plan.is_recurring else plan.month
-    what = (
-        "an overall budget"
-        if plan.is_overall
-        else f"a {categories.label_for(plan.category, categories.EXPENSE)} budget"
-    )
-    return f"There is already {what} for {where}. Edit that one instead."
+    if plan.is_overall:
+        return "budget.duplicate.overall", {"where": where}
+    return "budget.duplicate.category", {
+        "category_label": plan.category,
+        "where": where,
+    }
 
 
 def replace_budget(
@@ -978,9 +984,11 @@ def replace_budget(
         conn, kind=next_kind, category=resolved, month=key, currency=code
     )
     if clash is not None and clash.id != plan_id:
+        code, parts = _already_exists(clash)
         raise budgets.InvalidBudget(
             "category" if next_kind == budgets.CATEGORY else "budget_type",
-            _already_exists(clash),
+            code,
+            **parts,
         )
 
     db.update_budget_plan(
@@ -1157,11 +1165,7 @@ def create_goal(
 
     clash = db.find_savings_goal_named(conn, fields["name"])
     if clash is not None:
-        raise savings.InvalidGoal(
-            "name",
-            f'You already have a goal called "{clash.name}". '
-            "Open that one, or pick another name.",
-        )
+        raise savings.InvalidGoal("name", "goal.name.taken", name=clash.name)
 
     opening = _valid_opening(initial_minor, fields["target"])
 
@@ -1193,13 +1197,11 @@ def _valid_opening(amount: int | None, target: int) -> int:
     if amount is None or amount == 0:
         return 0
     if isinstance(amount, bool) or not isinstance(amount, int) or amount < 0:
-        raise savings.InvalidGoal(
-            "initial_minor", "Enter an amount greater than zero."
-        )
+        raise savings.InvalidGoal("initial_minor", "amount.not_positive")
     # Capped at the target so a goal cannot be created already finished,
     # which would be a completion the app never saw happen.
     if amount > target:
-        raise savings.InvalidGoal("initial_minor", "That is more than the target.")
+        raise savings.InvalidGoal("initial_minor", "goal.opening.over_target")
     return amount
 
 
@@ -1250,11 +1252,7 @@ def replace_goal(
 
     clash = db.find_savings_goal_named(conn, fields["name"], excluding=goal_id)
     if clash is not None:
-        raise savings.InvalidGoal(
-            "name",
-            f'You already have a goal called "{clash.name}". '
-            "Open that one, or pick another name.",
-        )
+        raise savings.InvalidGoal("name", "goal.name.taken", name=clash.name)
 
     db.update_savings_goal(
         conn,

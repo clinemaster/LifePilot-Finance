@@ -992,11 +992,43 @@ falls back to English.
 | What it changes | What it does not |
 |---|---|
 | Assistant answers | Amounts — never converted, never reformatted per language |
-| Validation and refusal messages | Currency codes and symbols |
+| Every refusal: validation, query parameters, 401s, 404s, 500s, throttles | Currency codes and symbols |
+| What the voice review screen asks about | Field names — `{"category": [...]}` is `category` in both |
 | — | Notification wording: the server sends a template, the app writes the words (`NOTIFICATIONS.md` §5) |
 
-The assistant also reads the *question's* own language, so a Kiswahili
-question gets a Kiswahili answer whatever the header says.
+Two things read a language of their own rather than the header, and both
+on purpose:
+
+* **The assistant** reads the *question's* language, so a Kiswahili
+  question gets a Kiswahili answer whatever the header says.
+* **Voice extraction** words its review questions in the language the
+  sentence was *spoken* in. Someone who said it in Kiswahili should be
+  asked about it in Kiswahili.
+
+### How a refusal gets its words
+
+A rule is enforced where it lives — `savings.py` knows a target date in
+the past cannot become a goal — and that code has no idea who is
+reading. So it raises a **code and the parts of its reason**, and the
+words are chosen at the edge from `lifepilot/refusals.py`:
+
+```python
+raise InvalidGoal("currency", "currency.unsupported", code="XYZ")
+```
+
+```json
+400 {"currency": ["Sarafu hii haitumiki: XYZ."]}      # Accept-Language: sw
+400 {"currency": ["Unsupported currency: XYZ."]}      # Accept-Language: en
+```
+
+The **field key never changes** — a form puts each message beside the
+control that produced it, by name — and neither does the status code.
+Only the sentence does.
+
+The code itself is not sent. An app that worded these for itself would
+have to know every rule the engine enforces, which is two copies of each
+rule and one of them eventually wrong. The server knows the rule, so the
+server writes the sentence.
 
 ---
 
@@ -1007,7 +1039,11 @@ question gets a Kiswahili answer whatever the header says.
 | 400 | Validation | `{"field": ["message"], ...}` — keyed by the field the client sent, so a form can put each message beside the control that produced it. |
 | 401 | Missing, invalid, expired or wrong-account credential | `{"detail": "..."}` |
 | 404 | No such record | `{"detail": "Not found."}` |
+| 429 | Over a rate limit | `{"detail": "..."}`, with the wait in seconds |
 | 500 | A bug | `{"detail": "Something went wrong on the server."}` — the detail goes to the server log, where it is useful and not public. |
+
+Every one of these is written in the language the request asked for; the
+bodies above are the English. See **Languages** for how.
 
 Messages are written for the person holding the phone. Provider jargon,
 client ids and stack traces stay in the log.

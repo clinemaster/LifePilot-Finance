@@ -32,6 +32,8 @@ are the same intent.
 from __future__ import annotations
 
 import re
+
+from . import refusals
 from dataclasses import dataclass, field
 
 #: What a question is asking about.
@@ -79,13 +81,8 @@ WARNING = "warning"
 MAX_QUESTION = 500
 
 
-class InvalidQuestion(ValueError):
+class InvalidQuestion(refusals.Refused):
     """Input that cannot be asked, with the field that caused it."""
-
-    def __init__(self, field_name: str, message: str) -> None:
-        super().__init__(message)
-        self.field = field_name
-        self.message = message
 
 
 @dataclass(frozen=True, slots=True)
@@ -269,13 +266,9 @@ def validate_question(question: str | None) -> str:
     """Check a question and return it trimmed."""
     text = (question or "").strip()
     if not text:
-        raise InvalidQuestion("message", "Ask me something about your money.")
+        raise InvalidQuestion("message", "question.blank")
     if len(text) > MAX_QUESTION:
-        raise InvalidQuestion(
-            "message",
-            f"That is longer than a question. Keep it under {MAX_QUESTION} "
-            "characters.",
-        )
+        raise InvalidQuestion("message", "question.too_long", limit=MAX_QUESTION)
     return text
 
 

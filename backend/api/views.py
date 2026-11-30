@@ -21,9 +21,11 @@ from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from lifepilot import categories, currencies, db, services
+from lifepilot import categories, currencies, db, refusals, services
 from lifepilot.filters import TransactionQuery
 
+from . import language
+from .errors import detail, refusal, refused
 from .ledger import ledger
 from .serializers import (
     CategorySerializer,
@@ -40,13 +42,13 @@ DEFAULT_LIMIT = 50
 MAX_LIMIT = 200
 
 
-class BadRequest(Exception):
-    """A query parameter the server will not guess at."""
+class BadRequest(refusals.Refused):
+    """A query parameter the server will not guess at.
 
-    def __init__(self, field: str, message: str) -> None:
-        super().__init__(message)
-        self.field = field
-        self.message = message
+    Carries a code rather than a sentence, like every other refusal in
+    the project, so that `errors.refused` can write it in whichever
+    language the request asked for.
+    """
 
 
 def _int_param(params, name: str, default: int, *, minimum: int, maximum: int) -> int:
@@ -56,9 +58,9 @@ def _int_param(params, name: str, default: int, *, minimum: int, maximum: int) -
     try:
         value = int(raw)
     except (TypeError, ValueError):
-        raise BadRequest(name, f"{name} must be a whole number.") from None
+        raise BadRequest(name, "query.not_whole", name=name) from None
     if value < minimum:
-        raise BadRequest(name, f"{name} must be at least {minimum}.")
+        raise BadRequest(name, "query.minimum", name=name, minimum=minimum)
     return min(value, maximum)
 
 
@@ -69,7 +71,7 @@ def _date_param(params, name: str) -> str | None:
     try:
         return Date.fromisoformat(raw).isoformat()
     except ValueError:
-        raise BadRequest(name, f"{name} must be an ISO date, e.g. 2026-11-20.") from None
+        raise BadRequest(name, "query.date.format", name=name) from None
 
 
 def _query_from(params) -> TransactionQuery:
@@ -81,11 +83,11 @@ def _query_from(params) -> TransactionQuery:
     """
     kind = (params.get("type") or "").strip().lower() or None
     if kind is not None and kind not in (categories.INCOME, categories.EXPENSE):
-        raise BadRequest("type", 'type must be "income" or "expense".')
+        raise BadRequest("type", "query.type.invalid")
 
     currency = (params.get("currency") or "").strip().upper() or None
     if currency is not None and not currencies.is_supported(currency):
-        raise BadRequest("currency", f"Unsupported currency: {currency}.")
+        raise BadRequest("currency", "currency.unsupported", code=currency)
 
     # Repeatable (?category=food&category=bills) or comma-separated
     # (?category=food,bills); both are in common use and neither is worth
@@ -97,7 +99,7 @@ def _query_from(params) -> TransactionQuery:
     start = _date_param(params, "from")
     end = _date_param(params, "to")
     if start and end and start > end:
-        raise BadRequest("to", "The end of the range is before its start.")
+        raise BadRequest("to", "period.range.backwards")
 
     return TransactionQuery(
         start=start,
@@ -146,14 +148,16 @@ class TransactionListCreate(APIView):
                 request.query_params, "offset", 0, minimum=0, maximum=10**9
             )
         except BadRequest as error:
-            return Response({error.field: [error.message]}, status=status.HTTP_400_BAD_REQUEST)
+            return refused(request, error)
 
         order = (request.query_params.get("ordering") or db.DEFAULT_ORDERING).strip()
         if order not in db.ORDERINGS:
-            return Response(
-                {"ordering": [f"Cannot order by {order}. Try one of: "
-                              f"{', '.join(sorted(db.ORDERINGS))}."]},
-                status=status.HTTP_400_BAD_REQUEST,
+            return refusal(
+                request,
+                "ordering",
+                "query.ordering.unknown",
+                order=order,
+                options=", ".join(sorted(db.ORDERINGS)),
             )
 
         with ledger() as conn:
@@ -174,7 +178,10 @@ class TransactionListCreate(APIView):
             )
 
     def post(self, request):
-        form = TransactionWriteSerializer(data=request.data)
+        form = TransactionWriteSerializer(
+            data=request.data,
+            context={"language": language.requested(request)},
+        )
         form.is_valid(raise_exception=True)
         data = form.validated_data
 
@@ -214,19 +221,20 @@ class TransactionDetail(APIView):
         with ledger() as conn:
             transaction = db.get_transaction(conn, pk)
             if transaction is None:
-                return Response({"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND)
+                return detail(request, "not_found", status.HTTP_404_NOT_FOUND)
             return Response(TransactionSerializer.represent(transaction))
 
     def patch(self, request, pk: int):
-        form = TransactionPatchSerializer(data=request.data, partial=True)
+        form = TransactionPatchSerializer(
+            data=request.data,
+            partial=True,
+            context={"language": language.requested(request)},
+        )
         form.is_valid(raise_exception=True)
         data = form.validated_data
 
         if not data:
-            return Response(
-                {"non_field_errors": ["Nothing to change."]},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
+            return refusal(request, "non_field_errors", "nothing_to_change")
 
         with ledger() as conn:
             updated = services.replace_transaction(
@@ -242,13 +250,13 @@ class TransactionDetail(APIView):
                 account=data.get("account") or None,
             )
             if updated is None:
-                return Response({"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND)
+                return detail(request, "not_found", status.HTTP_404_NOT_FOUND)
             return Response(TransactionSerializer.represent(updated))
 
     def delete(self, request, pk: int):
         with ledger() as conn:
             if not services.delete_transaction(conn, pk):
-                return Response({"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND)
+                return detail(request, "not_found", status.HTTP_404_NOT_FOUND)
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 

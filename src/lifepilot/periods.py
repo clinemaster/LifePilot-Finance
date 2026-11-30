@@ -36,6 +36,8 @@ the user is standing.
 from __future__ import annotations
 
 import calendar
+
+from . import refusals
 from dataclasses import dataclass
 from datetime import date as Date, timedelta
 
@@ -56,13 +58,8 @@ KINDS = (DAY, WEEK, MONTH, YEAR, CUSTOM)
 MAX_CUSTOM_DAYS = 366 * 5
 
 
-class InvalidPeriod(ValueError):
+class InvalidPeriod(refusals.Refused):
     """A window that cannot be resolved, with the field that caused it."""
-
-    def __init__(self, field: str, message: str) -> None:
-        super().__init__(message)
-        self.field = field
-        self.message = message
 
 
 @dataclass(frozen=True, slots=True)
@@ -113,7 +110,7 @@ def resolve(
     resolves to the whole of that month, and nobody has to send the 1st.
     """
     if kind not in KINDS:
-        raise InvalidPeriod("period", f"Unknown period: {kind}.")
+        raise InvalidPeriod("period", "period.unknown", kind=kind)
 
     today = today or Date.today()
 
@@ -138,15 +135,13 @@ def resolve(
 
 def _custom(start: Date | None, end: Date | None) -> Period:
     if start is None or end is None:
-        raise InvalidPeriod("from", "A custom period needs both a start and an end.")
+        raise InvalidPeriod("from", "period.custom.incomplete")
     if start > end:
-        raise InvalidPeriod("to", "The end of the range is before its start.")
+        raise InvalidPeriod("to", "period.range.backwards")
 
     span = (end - start).days + 1
     if span > MAX_CUSTOM_DAYS:
-        raise InvalidPeriod(
-            "to", f"A range cannot be longer than {MAX_CUSTOM_DAYS} days."
-        )
+        raise InvalidPeriod("to", "period.range.too_long", days=MAX_CUSTOM_DAYS)
 
     return Period(CUSTOM, start, end)
 

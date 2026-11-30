@@ -48,6 +48,7 @@ from datetime import timedelta
 
 from . import categories as catalogue
 from . import currencies
+from . import refusals
 
 ENGLISH = "en"
 SWAHILI = "sw"
@@ -70,13 +71,8 @@ LOW = "low"
 MAX_TRANSCRIPTION = 500
 
 
-class InvalidTranscription(ValueError):
+class InvalidTranscription(refusals.Refused):
     """Text that cannot be read at all, with the field that caused it."""
-
-    def __init__(self, field_name: str, message: str) -> None:
-        super().__init__(message)
-        self.field = field_name
-        self.message = message
 
 
 @dataclass(frozen=True, slots=True)
@@ -167,14 +163,10 @@ def extract(
     """
     text = (transcription or "").strip()
     if not text:
-        raise InvalidTranscription(
-            "transcription", "There is nothing here to read."
-        )
+        raise InvalidTranscription("transcription", "transcription.blank")
     if len(text) > MAX_TRANSCRIPTION:
         raise InvalidTranscription(
-            "transcription",
-            f"That is longer than one transaction. Keep it under "
-            f"{MAX_TRANSCRIPTION} characters.",
+            "transcription", "transcription.too_long", limit=MAX_TRANSCRIPTION
         )
 
     words = _tokenise(text)
@@ -186,9 +178,12 @@ def extract(
     code, currency_sure = _currency_in(words, currency)
     if not currency_sure:
         uncertain.add(CURRENCY)
+        # Worded in the language the sentence was spoken in, which is
+        # already known here and is a better guess than the app's
+        # setting: someone who said it in Kiswahili should be asked
+        # about it in Kiswahili.
         warnings.append(
-            "More than one currency was mentioned. Please check which one "
-            "you meant."
+            refusals.written("voice.currency.ambiguous", spoken_language)
         )
 
     kind = _kind_of(words)
@@ -777,15 +772,20 @@ def questions_for(extraction: Extraction) -> dict[str, str]:
 
     Never "low confidence" or "parse failure": the user did nothing
     wrong, and the app is the one that did not understand.
+
+    Asked in the language the sentence was *spoken* in, which the
+    extraction already knows. Someone who said it in Kiswahili should
+    be asked about it in Kiswahili, whatever the app's setting says.
     """
     asked = {
-        TYPE: "We couldn't tell whether that was money in or money out. "
-        "Please choose.",
-        AMOUNT: "We couldn't confidently identify the amount. Please enter "
-        "it.",
-        CATEGORY: "We couldn't work out a category for this. Please choose "
-        "one.",
-        DATE: "We couldn't tell which day you meant. Please check the date.",
-        CURRENCY: "Please check which currency you meant.",
+        TYPE: "voice.ask.type",
+        AMOUNT: "voice.ask.amount",
+        CATEGORY: "voice.ask.category",
+        DATE: "voice.ask.date",
+        CURRENCY: "voice.ask.currency",
     }
-    return {name: asked[name] for name in sorted(extraction.uncertain) if name in asked}
+    return {
+        name: refusals.written(asked[name], extraction.language)
+        for name in sorted(extraction.uncertain)
+        if name in asked
+    }

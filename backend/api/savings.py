@@ -35,6 +35,7 @@ from lifepilot import currencies, db, services
 from lifepilot import savings as goals
 from lifepilot.money import percent
 
+from .errors import detail, refusal, refused
 from .ledger import ledger
 from .views import DEFAULT_LIMIT, MAX_LIMIT, BadRequest, _date_param, _int_param
 
@@ -57,7 +58,7 @@ def _today(params) -> Date:
 def _currency_param(params) -> str | None:
     code = (params.get("currency") or "").strip().upper() or None
     if code is not None and not currencies.is_supported(code):
-        raise BadRequest("currency", f"Unsupported currency: {code}.")
+        raise BadRequest("currency", "currency.unsupported", code=code)
     return code
 
 
@@ -72,12 +73,12 @@ def _amount(data, key: str):
     if value is None:
         return None
     if isinstance(value, bool) or isinstance(value, float):
-        raise BadRequest(key, "An amount must be a whole number of minor units.")
+        raise BadRequest(key, "amount.not_whole")
     if isinstance(value, str):
         try:
             return int(value)
         except ValueError:
-            raise BadRequest(key, "An amount must be a number.") from None
+            raise BadRequest(key, "amount.not_number") from None
     return value
 
 
@@ -199,16 +200,11 @@ class GoalList(APIView):
         try:
             currency = _currency_param(params)
         except BadRequest as error:
-            return Response(
-                {error.field: [error.message]}, status=http.HTTP_400_BAD_REQUEST
-            )
+            return refused(request, error)
 
         wanted = (params.get("status") or "").strip().lower() or None
         if wanted is not None and wanted not in STATUSES:
-            return Response(
-                {"status": [f"Unknown status: {wanted}."]},
-                status=http.HTTP_400_BAD_REQUEST,
-            )
+            return refusal(request, "status", "status.unknown", status=wanted)
 
         due_before = _date_param(params, "due_before")
 
@@ -236,9 +232,7 @@ class GoalList(APIView):
         try:
             fields = _goal_fields(request)
         except BadRequest as error:
-            return Response(
-                {error.field: [error.message]}, status=http.HTTP_400_BAD_REQUEST
-            )
+            return refused(request, error)
 
         with ledger() as conn:
             # services raises InvalidGoal for anything it refuses; the
@@ -259,25 +253,18 @@ class GoalDetail(APIView):
         with ledger() as conn:
             progress = services.goal_progress(conn, pk)
             if progress is None:
-                return Response(
-                    {"detail": "Not found."}, status=http.HTTP_404_NOT_FOUND
-                )
+                return detail(request, "not_found", http.HTTP_404_NOT_FOUND)
             return Response(_progress(progress))
 
     def patch(self, request, pk: int):
         sent = request.data if isinstance(request.data, dict) else {}
         if not sent:
-            return Response(
-                {"non_field_errors": ["Nothing to change."]},
-                status=http.HTTP_400_BAD_REQUEST,
-            )
+            return refusal(request, "non_field_errors", "nothing_to_change")
 
         try:
             fields = _goal_fields(request)
         except BadRequest as error:
-            return Response(
-                {error.field: [error.message]}, status=http.HTTP_400_BAD_REQUEST
-            )
+            return refused(request, error)
 
         with ledger() as conn:
             progress = services.replace_goal(
@@ -296,17 +283,13 @@ class GoalDetail(APIView):
                 today=_today(request.query_params),
             )
             if progress is None:
-                return Response(
-                    {"detail": "Not found."}, status=http.HTTP_404_NOT_FOUND
-                )
+                return detail(request, "not_found", http.HTTP_404_NOT_FOUND)
             return Response(_progress(progress))
 
     def delete(self, request, pk: int):
         with ledger() as conn:
             if not services.remove_goal(conn, pk):
-                return Response(
-                    {"detail": "Not found."}, status=http.HTTP_404_NOT_FOUND
-                )
+                return detail(request, "not_found", http.HTTP_404_NOT_FOUND)
         return Response(status=http.HTTP_204_NO_CONTENT)
 
 
@@ -327,9 +310,7 @@ class _MovementWrite(APIView):
         try:
             amount = _amount(data, "amount_minor")
         except BadRequest as error:
-            return Response(
-                {error.field: [error.message]}, status=http.HTTP_400_BAD_REQUEST
-            )
+            return refused(request, error)
 
         with ledger() as conn:
             result = services.record_movement(
@@ -342,9 +323,7 @@ class _MovementWrite(APIView):
                 today=_today(request.query_params),
             )
             if result is None:
-                return Response(
-                    {"detail": "Not found."}, status=http.HTTP_404_NOT_FOUND
-                )
+                return detail(request, "not_found", http.HTTP_404_NOT_FOUND)
 
             movement, progress = result
             body = {"movement": _movement(movement), "goal": _progress(progress)}
@@ -390,22 +369,15 @@ class GoalMovements(APIView):
             )
             offset = _int_param(params, "offset", 0, minimum=0, maximum=10**9)
         except BadRequest as error:
-            return Response(
-                {error.field: [error.message]}, status=http.HTTP_400_BAD_REQUEST
-            )
+            return refused(request, error)
 
         kind = (params.get("movement_type") or "").strip().lower() or None
         if kind is not None and kind not in goals.KINDS:
-            return Response(
-                {"movement_type": [f"Unknown movement type: {kind}."]},
-                status=http.HTTP_400_BAD_REQUEST,
-            )
+            return refusal(request, "movement_type", "goal.movement.unknown", kind=kind)
 
         with ledger() as conn:
             if db.get_savings_goal(conn, pk) is None:
-                return Response(
-                    {"detail": "Not found."}, status=http.HTTP_404_NOT_FOUND
-                )
+                return detail(request, "not_found", http.HTTP_404_NOT_FOUND)
 
             total = db.count_goal_movements(conn, pk, kind=kind)
             rows = db.list_goal_movements(
@@ -433,9 +405,7 @@ class SavingsSummary(APIView):
         try:
             currency = _currency_param(request.query_params)
         except BadRequest as error:
-            return Response(
-                {error.field: [error.message]}, status=http.HTTP_400_BAD_REQUEST
-            )
+            return refused(request, error)
 
         with ledger() as conn:
             summary = services.savings_summary(conn, currency=currency)

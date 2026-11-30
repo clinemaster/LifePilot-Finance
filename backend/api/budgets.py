@@ -27,6 +27,7 @@ from lifepilot import categories as catalogue
 from lifepilot import currencies, periods, services
 from lifepilot.money import percent
 
+from .errors import detail, refusal, refused
 from .ledger import ledger
 from .views import BadRequest, _date_param
 
@@ -48,14 +49,14 @@ def _month_param(params, *, today: Date) -> tuple[int, int]:
             year_text, month_text = raw.split("-")
             return int(year_text), _valid_month_number(int(month_text))
         except (ValueError, TypeError):
-            raise BadRequest("month", "A month looks like 2026-11.") from None
+            raise BadRequest("month", "month.format") from None
 
     if raw or year_raw:
         try:
             year = int(year_raw) if year_raw else today.year
             number = _valid_month_number(int(raw)) if raw else today.month
         except (ValueError, TypeError):
-            raise BadRequest("month", "A month looks like 2026-11.") from None
+            raise BadRequest("month", "month.format") from None
         return year, number
 
     return today.year, today.month
@@ -63,7 +64,7 @@ def _month_param(params, *, today: Date) -> tuple[int, int]:
 
 def _valid_month_number(number: int) -> int:
     if not 1 <= number <= 12:
-        raise BadRequest("month", f"{number} is not a month.")
+        raise BadRequest("month", "budget.month.unknown", number=number)
     return number
 
 
@@ -80,7 +81,7 @@ def _today(params) -> Date:
 def _currency_param(params) -> str | None:
     code = (params.get("currency") or "").strip().upper() or None
     if code is not None and not currencies.is_supported(code):
-        raise BadRequest("currency", f"Unsupported currency: {code}.")
+        raise BadRequest("currency", "currency.unsupported", code=code)
     return code
 
 
@@ -190,14 +191,12 @@ def _write_fields(request) -> dict:
 
     amount = data.get("amount_minor")
     if isinstance(amount, bool) or isinstance(amount, float):
-        raise BadRequest(
-            "amount_minor", "An amount must be a whole number of minor units."
-        )
+        raise BadRequest("amount_minor", "amount.not_whole")
     if isinstance(amount, str):
         try:
             amount = int(amount)
         except ValueError:
-            raise BadRequest("amount_minor", "An amount must be a number.") from None
+            raise BadRequest("amount_minor", "amount.not_number") from None
 
     return {
         "kind": (data.get("budget_type") or "").strip().lower() or None,
@@ -220,23 +219,15 @@ class BudgetList(APIView):
             year, month = _month_param(params, today=today)
             currency = _currency_param(params)
         except BadRequest as error:
-            return Response(
-                {error.field: [error.message]}, status=http.HTTP_400_BAD_REQUEST
-            )
+            return refused(request, error)
 
         wanted_status = (params.get("status") or "").strip().lower() or None
         if wanted_status is not None and wanted_status not in STATUSES:
-            return Response(
-                {"status": [f"Unknown status: {wanted_status}."]},
-                status=http.HTTP_400_BAD_REQUEST,
-            )
+            return refusal(request, "status", "status.unknown", status=wanted_status)
 
         kind = (params.get("budget_type") or "").strip().lower() or None
         if kind is not None and kind not in plans.KINDS:
-            return Response(
-                {"budget_type": [f"Unknown budget type: {kind}."]},
-                status=http.HTTP_400_BAD_REQUEST,
-            )
+            return refusal(request, "budget_type", "budget.type.unknown", kind=kind)
 
         category = (params.get("category") or "").strip().lower() or None
 
@@ -268,9 +259,7 @@ class BudgetList(APIView):
         try:
             fields = _write_fields(request)
         except BadRequest as error:
-            return Response(
-                {error.field: [error.message]}, status=http.HTTP_400_BAD_REQUEST
-            )
+            return refused(request, error)
 
         with ledger() as conn:
             # services raises InvalidBudget for anything it refuses; the
@@ -332,9 +321,7 @@ class BudgetDetail(APIView):
 
             plan = db.get_budget_plan(conn, pk)
             if plan is None:
-                return Response(
-                    {"detail": "Not found."}, status=http.HTTP_404_NOT_FOUND
-                )
+                return detail(request, "not_found", http.HTTP_404_NOT_FOUND)
 
             year, month = _plan_month(plan, request)
             board = services.budget_board(
@@ -357,16 +344,11 @@ class BudgetDetail(APIView):
         try:
             fields = _write_fields(request)
         except BadRequest as error:
-            return Response(
-                {error.field: [error.message]}, status=http.HTTP_400_BAD_REQUEST
-            )
+            return refused(request, error)
 
         sent = request.data if isinstance(request.data, dict) else {}
         if not sent:
-            return Response(
-                {"non_field_errors": ["Nothing to change."]},
-                status=http.HTTP_400_BAD_REQUEST,
-            )
+            return refusal(request, "non_field_errors", "nothing_to_change")
 
         with ledger() as conn:
             updated = services.replace_budget(
@@ -380,9 +362,7 @@ class BudgetDetail(APIView):
                 note=fields["note"] if "note" in sent else None,
             )
             if updated is None:
-                return Response(
-                    {"detail": "Not found."}, status=http.HTTP_404_NOT_FOUND
-                )
+                return detail(request, "not_found", http.HTTP_404_NOT_FOUND)
 
             year, month = _plan_month(updated, request)
             board = services.budget_board(
@@ -395,9 +375,7 @@ class BudgetDetail(APIView):
     def delete(self, request, pk: int):
         with ledger() as conn:
             if not services.remove_budget(conn, pk):
-                return Response(
-                    {"detail": "Not found."}, status=http.HTTP_404_NOT_FOUND
-                )
+                return detail(request, "not_found", http.HTTP_404_NOT_FOUND)
         return Response(status=http.HTTP_204_NO_CONTENT)
 
 
@@ -417,9 +395,7 @@ class BudgetSummary(APIView):
             year, month = _month_param(params, today=today)
             currency = _currency_param(params)
         except BadRequest as error:
-            return Response(
-                {error.field: [error.message]}, status=http.HTTP_400_BAD_REQUEST
-            )
+            return refused(request, error)
 
         with ledger() as conn:
             summary = services.budget_summary(

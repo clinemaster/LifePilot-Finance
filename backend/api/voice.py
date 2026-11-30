@@ -33,6 +33,7 @@ from rest_framework.views import APIView
 
 from lifepilot import currencies, voice
 
+from .errors import detail, refusal, refused
 from .extraction import ProviderUnavailable, provider, validate
 from .views import BadRequest, _date_param
 
@@ -86,7 +87,7 @@ def _today(params, data) -> Date:
         try:
             return Date.fromisoformat(str(sent))
         except (ValueError, TypeError):
-            raise BadRequest("today", "A date looks like 2026-11-29.") from None
+            raise BadRequest("today", "date.format", example="2026-11-29") from None
 
     from django.utils import timezone
 
@@ -109,10 +110,7 @@ def _language(data) -> str | None:
     # before the dash is what this reads.
     base = raw.split("-")[0]
     if base not in voice.LANGUAGES:
-        raise BadRequest(
-            "language",
-            f"This reads English and Kiswahili. {raw} is not one of them.",
-        )
+        raise BadRequest("language", "voice.language.unsupported", raw=raw)
     return base
 
 
@@ -179,24 +177,18 @@ class VoiceExtract(APIView):
             today = _today(request.query_params, data)
             language = _language(data)
         except BadRequest as error:
-            return Response(
-                {error.field: [error.message]}, status=http.HTTP_400_BAD_REQUEST
-            )
+            return refused(request, error)
 
         transcription = data.get("transcription")
         if not isinstance(transcription, str):
-            return Response(
-                {"transcription": ["Send the text that was spoken."]},
-                status=http.HTTP_400_BAD_REQUEST,
-            )
+            return refusal(request, "transcription", "transcription.required")
 
         requested_currency = data.get("currency")
         if requested_currency is not None and not currencies.is_supported(
             str(requested_currency)
         ):
-            return Response(
-                {"currency": [f"Unsupported currency: {requested_currency}."]},
-                status=http.HTTP_400_BAD_REQUEST,
+            return refusal(
+                request, "currency", "currency.unsupported", code=requested_currency
             )
 
         try:
@@ -205,9 +197,11 @@ class VoiceExtract(APIView):
             # 503 rather than 500: nothing is broken, the server simply
             # cannot do this right now, and the client should offer the
             # form instead of a retry loop.
-            return Response(
-                {"detail": unavailable.message},
-                status=http.HTTP_503_SERVICE_UNAVAILABLE,
+            return detail(
+                request,
+                unavailable.code,
+                http.HTTP_503_SERVICE_UNAVAILABLE,
+                **unavailable.params,
             )
 
         try:
@@ -220,11 +214,8 @@ class VoiceExtract(APIView):
                 language=language,
                 currency=str(requested_currency) if requested_currency else None,
             )
-        except voice.InvalidTranscription as refusal:
-            return Response(
-                {refusal.field: [refusal.message]},
-                status=http.HTTP_400_BAD_REQUEST,
-            )
+        except voice.InvalidTranscription as error:
+            return refused(request, error)
         except Exception:
             # A provider's own failure must not become a stack trace in
             # someone's phone, and must not be mistaken for a refusal of
@@ -234,12 +225,8 @@ class VoiceExtract(APIView):
                 engine.name,
                 len(transcription),
             )
-            return Response(
-                {
-                    "detail": "We couldn't read that just now. Please try "
-                    "again, or enter the transaction yourself."
-                },
-                status=http.HTTP_503_SERVICE_UNAVAILABLE,
+            return detail(
+                request, "voice.unreadable", http.HTTP_503_SERVICE_UNAVAILABLE
             )
 
         checked = validate(read, today=today)

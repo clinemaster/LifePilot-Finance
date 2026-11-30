@@ -38,6 +38,7 @@ from rest_framework.views import APIView
 
 from lifepilot import currencies, db, notifications, services
 
+from .errors import detail, refusal, refused
 from .ledger import ledger
 from .views import DEFAULT_LIMIT, MAX_LIMIT, BadRequest, _date_param, _int_param
 
@@ -51,7 +52,7 @@ def _today(params, data) -> Date:
         try:
             return Date.fromisoformat(str(sent))
         except (ValueError, TypeError):
-            raise BadRequest("today", "A date looks like 2026-11-29.") from None
+            raise BadRequest("today", "date.format", example="2026-11-29") from None
 
     from django.utils import timezone
 
@@ -106,9 +107,7 @@ class NotificationList(APIView):
             )
             offset = _int_param(params, "offset", 0, minimum=0, maximum=10**9)
         except BadRequest as error:
-            return Response(
-                {error.field: [error.message]}, status=http.HTTP_400_BAD_REQUEST
-            )
+            return refused(request, error)
 
         unread_only = (params.get("unread") or "").strip().lower() in (
             "1",
@@ -149,24 +148,17 @@ class NotificationDetail(APIView):
         is_read = data.get("is_read", True)
 
         if not isinstance(is_read, bool):
-            return Response(
-                {"is_read": ["Read is either true or false."]},
-                status=http.HTTP_400_BAD_REQUEST,
-            )
+            return refusal(request, "is_read", "preference.is_read.invalid")
 
         with ledger() as conn:
             if not db.mark_notification_read(conn, pk, is_read=is_read):
-                return Response(
-                    {"detail": "Not found."}, status=http.HTTP_404_NOT_FOUND
-                )
+                return detail(request, "not_found", http.HTTP_404_NOT_FOUND)
             return Response(_notice(db.get_notification(conn, pk)))
 
     def delete(self, request, pk: int):
         with ledger() as conn:
             if not db.delete_notification(conn, pk):
-                return Response(
-                    {"detail": "Not found."}, status=http.HTTP_404_NOT_FOUND
-                )
+                return detail(request, "not_found", http.HTTP_404_NOT_FOUND)
         return Response(status=http.HTTP_204_NO_CONTENT)
 
 
@@ -195,17 +187,14 @@ class NotificationSync(APIView):
         try:
             today = _today(request.query_params, data)
         except BadRequest as error:
-            return Response(
-                {error.field: [error.message]}, status=http.HTTP_400_BAD_REQUEST
-            )
+            return refused(request, error)
 
         requested_currency = data.get("currency")
         if requested_currency is not None and not currencies.is_supported(
             str(requested_currency)
         ):
-            return Response(
-                {"currency": [f"Unsupported currency: {requested_currency}."]},
-                status=http.HTTP_400_BAD_REQUEST,
+            return refusal(
+                request, "currency", "currency.unsupported", code=requested_currency
             )
 
         with ledger() as conn:
@@ -247,10 +236,7 @@ class NotificationPreferences(APIView):
     def patch(self, request):
         data = request.data if isinstance(request.data, dict) else {}
         if not data:
-            return Response(
-                {"non_field_errors": ["Nothing to change."]},
-                status=http.HTTP_400_BAD_REQUEST,
-            )
+            return refusal(request, "non_field_errors", "nothing_to_change")
 
         with ledger() as conn:
             # services raises InvalidPreference for anything it refuses;

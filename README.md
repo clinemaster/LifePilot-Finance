@@ -12,9 +12,10 @@ your phone, let rules categorize the transactions, and report on where the money
 - **Idempotent imports** — re-importing an overlapping export skips duplicates.
 - **One financial engine** — every total comes from `reports.py`. The app formats
   figures; it never computes them.
-- **Two languages** — English and Kiswahili, every screen, switching without a
-  restart. Amounts are never converted, only ever relabelled
-  ([LOCALIZATION.md](docs/LOCALIZATION.md)).
+- **Two languages** — English and Kiswahili, every screen and every refusal,
+  switching without a restart. A rule is enforced once and worded twice: the
+  engine raises a code, the edge writes the sentence. Amounts are never
+  converted, only ever relabelled ([LOCALIZATION.md](docs/LOCALIZATION.md)).
 
 | Interface | Where | Status |
 |---|---|---|

@@ -22,6 +22,7 @@ The Flutter client for LifePilot Finance. Built in phases:
 | 17 | Voice entry — the phone hears, the server reads, the user confirms | done |
 | 18 | The assistant — questions answered from the ledger, never from a guess | done |
 | 19 | Notifications, Kiswahili, and a pass over the whole app | done |
+| 20 | Server refusals in both languages — a rule enforced once, worded twice | done |
 
 **Transactions are real, once a build has been given a server.** With `API_BASE_URL`
 compiled in, the Activity tab, the dashboard and the reports all read the same records
@@ -515,7 +516,10 @@ review rather than as a cross-platform CI gate.
   the choice is a profile edit, Riverpod rebuilds the locale, and the screen the user is
   standing on redraws. Before any choice is made the app reads the phone's own locale, so
   a Tanzanian phone opens in Kiswahili rather than greeting its owner in English and then
-  asking which language they read. See [LOCALIZATION.md](../docs/LOCALIZATION.md).
+  asking which language they read. The server answers in the same language too: a
+  rejected form, a closed door, a 404 and a rate limit all arrive already worded, so
+  there is no English sentence hiding behind a Kiswahili screen. See
+  [LOCALIZATION.md](../docs/LOCALIZATION.md).
 - **Every dashboard figure is mock.** `MockDashboardRepository` stands where the Python
   reporting API will stand. Its derived values — net, remaining, each ratio — are written
   out as literals rather than computed, because that layer is what computes them, and

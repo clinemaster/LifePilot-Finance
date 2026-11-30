@@ -27,9 +27,139 @@ expected thing rather than flipping the sign.
 from __future__ import annotations
 
 from rest_framework import serializers
+from rest_framework.exceptions import ErrorDetail
 
-from lifepilot import categories, currencies, services
+from lifepilot import categories, currencies, refusals, services
 
+
+class Refusing(serializers.Serializer):
+    """A serializer whose refusals are written in the reader's language.
+
+    DRF words its own field errors — a missing field, an unparseable
+    date, a string past its limit — in English, at the moment they are
+    raised. It does attach a `code` to each one, which is the hook this
+    uses: a code survives a rewording upstream, and it is enough to look
+    the sentence up in `lifepilot.refusals`.
+
+    Three of them need more than the code, which is why they are
+    reworded here rather than in `api.errors`:
+
+    - `max_length` knows 500 and the `ErrorDetail` does not. The field
+      does, and `self.fields[name]` is still in reach.
+    - `invalid` means something different on a date field than on an
+      integer one, and only the form knows which it was.
+    - `invalid_choice` quotes the value it rejected. The *submitted
+      data* has that value; the message has it only inside an English
+      sentence, and picking it back out of prose is the kind of thing
+      that works until someone rewords the prose.
+
+    English is passed through untouched, so a client that has been
+    parsing these sentences for a release sees exactly what it saw
+    before.
+    """
+
+    #: The part each of DRF's codes needs, and the field attribute it
+    #: comes from. A code absent here takes no part at all.
+    PARTS = {
+        "max_length": "max_length",
+        "min_length": "min_length",
+    }
+
+    #: DRF's code for the refusal, and this project's name for it.
+    CODES = {
+        "max_length": "field.max_length",
+        "min_length": "field.min_length",
+        "invalid_choice": "field.invalid_choice",
+    }
+
+    #: What `invalid` means, by the kind of field that raised it. A field
+    #: not listed gets the general wording.
+    INVALID = {
+        serializers.DateField: "field.invalid_date",
+        serializers.IntegerField: "field.invalid_integer",
+    }
+
+    #: The code this form stamps on a message it has already written.
+    #:
+    #: It exists so `api.errors` can tell the difference. DRF rewraps a
+    #: plain string as `ErrorDetail(code="invalid")` on its way out, so
+    #: "already translated" cannot be signalled by the type — the error
+    #: handler would see `invalid`, look it up, and replace a sentence
+    #: that was right with one that was general.
+    WORDED = "worded"
+
+    @property
+    def language(self) -> str:
+        """The language this form was asked in, English if not told."""
+        return self.context.get("language") or refusals.ENGLISH
+
+    def refuse(self, code: str, /, **params) -> ErrorDetail:
+        """One of this form's own refusals, worded and stamped.
+
+        The stamp matters: DRF rewraps a plain string as
+        `ErrorDetail(code="invalid")`, and `api.errors` would then look
+        `invalid` up and replace a sentence that named the problem with
+        one that does not.
+        """
+        return ErrorDetail(
+            refusals.written(code, self.language, **params), code=self.WORDED
+        )
+
+    def run_validation(self, data=serializers.empty):
+        tongue = self.language
+        try:
+            return super().run_validation(data)
+        except serializers.ValidationError as error:
+            if tongue == refusals.ENGLISH:
+                raise
+            raise serializers.ValidationError(
+                self._worded(error.detail, tongue, data=data)
+            ) from None
+
+    def _code_for(self, detail: ErrorDetail, field) -> str | None:
+        """This project's name for what DRF just refused."""
+        if detail.code == "invalid":
+            for kind, code in self.INVALID.items():
+                if isinstance(field, kind):
+                    return code
+            return None
+        return self.CODES.get(detail.code)
+
+    def _worded(self, payload, tongue: str, *, data=None, field_name=None):
+        """Rewrite the messages this form can word better than the edge."""
+        if isinstance(payload, dict):
+            return {
+                key: self._worded(value, tongue, data=data, field_name=key)
+                for key, value in payload.items()
+            }
+        if isinstance(payload, list):
+            return [
+                self._worded(item, tongue, data=data, field_name=field_name)
+                for item in payload
+            ]
+        if not isinstance(payload, ErrorDetail):
+            return payload
+
+        field = self.fields.get(field_name) if field_name else None
+        code = self._code_for(payload, field)
+        if code is None:
+            # Left as it came, for `api.errors` to translate by code.
+            return payload
+
+        parts = {}
+        part = self.PARTS.get(payload.code)
+        if part is not None:
+            limit = getattr(field, part, None)
+            if limit is None:
+                return payload
+            parts["limit"] = limit
+        if payload.code == "invalid_choice":
+            sent = data.get(field_name) if isinstance(data, dict) else None
+            parts["input"] = sent
+
+        return ErrorDetail(
+            refusals.written(code, tongue, **parts), code=self.WORDED
+        )
 
 class TransactionSerializer(serializers.Serializer):
     """One stored transaction, on the way out."""
@@ -83,7 +213,7 @@ class TransactionSerializer(serializers.Serializer):
         }
 
 
-class TransactionWriteSerializer(serializers.Serializer):
+class TransactionWriteSerializer(Refusing):
     """What a client may send when creating a transaction."""
 
     type = serializers.ChoiceField(choices=[categories.INCOME, categories.EXPENSE])
@@ -111,14 +241,18 @@ class TransactionWriteSerializer(serializers.Serializer):
         # the magnitude it describes rather than refused.
         magnitude = abs(value)
         if magnitude == 0:
-            raise serializers.ValidationError("Amount must be greater than zero.")
+            raise serializers.ValidationError(
+                self.refuse("transaction.amount.not_positive")
+            )
         return magnitude
 
     def validate_currency(self, value: str) -> str:
         if not value:
             return ""
         if not currencies.is_supported(value):
-            raise serializers.ValidationError(f"Unsupported currency: {value}.")
+            raise serializers.ValidationError(
+                self.refuse("currency.unsupported", code=value)
+            )
         return currencies.normalize(value)
 
     def validate(self, attrs: dict) -> dict:
@@ -127,7 +261,16 @@ class TransactionWriteSerializer(serializers.Serializer):
         kind = attrs["type"]
         if not categories.is_valid(attrs.get("category"), kind):
             raise serializers.ValidationError(
-                {"category": [f"{attrs.get('category')} is not a {kind} category."]}
+                {
+                    "category": [
+                        self.refuse(
+                            "transaction.category.not_income"
+                            if kind == categories.INCOME
+                            else "transaction.category.not_expense",
+                            category=attrs.get("category"),
+                        )
+                    ]
+                }
             )
         return attrs
 
