@@ -198,6 +198,28 @@ class LocalDeviceNotifier implements DeviceNotifier {
   }
 
   @override
+  Future<void> deliverLaunchTap() async {
+    // `initialize` has to have run before the platform will answer, and
+    // on a cold start nothing else has called it yet: `prepare` happens
+    // when the user turns notifications on and `show` when there is
+    // something to show.
+    try {
+      if (!await _initialise()) return;
+
+      final launch = await _plugin.getNotificationAppLaunchDetails();
+      if (launch == null || !launch.didNotificationLaunchApp) return;
+
+      final response = launch.notificationResponse;
+      if (response != null) _opened(response);
+    } on Object {
+      // Asked at launch, so a platform that cannot answer — a test
+      // binding, a desktop build, an OS that has no notifications —
+      // must not stop the app starting. There is nothing to deliver
+      // on a platform that cannot have been launched by a tap.
+    }
+  }
+
+  @override
   Future<void> openSystemSettings() => openAppSettings();
 
   // ------------------------------------------------------------- platform

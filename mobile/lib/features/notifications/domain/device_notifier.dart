@@ -65,6 +65,20 @@ abstract interface class DeviceNotifier {
   /// Removes every scheduled reminder.
   Future<void> cancelReminders();
 
+  /// Delivers the tap that *launched* the app, if one did.
+  ///
+  /// Separate from the ordinary tap callback because the platform
+  /// treats them separately. `flutter_local_notifications` says so
+  /// plainly: its tap callback fires "when the user selects a
+  /// notification ... application was running. To handle when a
+  /// notification launched an application, use
+  /// getNotificationAppLaunchDetails."
+  ///
+  /// Which is the common case, not the rare one — somebody taps a
+  /// notification *because* the app is not open. Without this, every
+  /// such tap opened whatever screen the app starts on.
+  Future<void> deliverLaunchTap();
+
   /// Opens the system settings page, for the one case the app cannot
   /// fix.
   Future<void> openSystemSettings();

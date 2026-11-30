@@ -34,6 +34,14 @@ class RecordingNotifier implements DeviceNotifier {
 
   int prepareCalls = 0;
 
+  /// How many times the app asked whether a notification launched it.
+  int launchTapCalls = 0;
+
+  @override
+  Future<void> deliverLaunchTap() async {
+    launchTapCalls++;
+  }
+
   @override
   Future<NotifierStatus> prepare() async {
     prepareCalls++;

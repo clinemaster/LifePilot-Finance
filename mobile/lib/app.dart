@@ -62,11 +62,11 @@ class _LifePilotAppState extends ConsumerState<LifePilotApp>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    // Built here rather than on first use: a notification tapped from
-    // the tray can be what launched the app, and the destination is
-    // waiting before this widget exists.
-    ref.read(deviceNotifierProvider);
     pendingNotice.addListener(_openPendingNotice);
+    // A notification tapped from the tray can be what launched the app,
+    // and the platform will only say so if it is asked. The listener
+    // above is what takes the answer somewhere.
+    unawaited(ref.read(deviceNotifierProvider).deliverLaunchTap());
     _checkForNotices();
     _openPendingNotice();
   }
