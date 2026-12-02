@@ -2304,11 +2304,11 @@ class AppStringsSw extends AppStrings {
 
   @override
   String get onbPrivacyMockBody =>
-      'Sera kamili itatolewa kabla ya kuanza. Toleo hili linaingia kwa kibadala, haliwasiliani na huduma ya Google, na linahifadhi majibu yako kwenye kifaa hiki tu.';
+      'Sera kamili itachapishwa kabla ya uzinduzi. Toleo hili linaingia kwa kibadala na haliwasiliani na huduma yoyote ya Google.';
 
   @override
   String get onbPrivacyRealBody =>
-      'Sera kamili itatolewa kabla ya kuanza. Kuingia huuliza Google wewe ni nani; jina na barua pepe yako hurudi kwenye simu hii na kubaki hapa. Kila unachoweka — miamala, bajeti, malengo — kinahifadhiwa kwenye kifaa hiki tu.';
+      'Sera kamili itachapishwa kabla ya uzinduzi. Kuingia humuuliza Google wewe ni nani; jina na barua pepe yako hurudi kwenye simu hii na kubaki hapa.';
 
   @override
   String onbStepOf(int step, int total) {
@@ -3303,4 +3303,26 @@ class AppStringsSw extends AppStrings {
   String appVersionDisplay(String version, String build) {
     return '$version ($build)';
   }
+
+  @override
+  String txnServerNotice(String host) {
+    return 'Imehifadhiwa kwenye seva yako ya LifePilot kwenye $host.';
+  }
+
+  @override
+  String secOnServerBody(String host) {
+    return 'Miamala, bajeti, malengo na mazungumzo hupelekwa kwenye seva yako ya LifePilot kwenye $host na kuhifadhiwa huko. Simu hii haina nakala ya pili.';
+  }
+
+  @override
+  String get settingsSignOutServerBody =>
+      'Miamala, bajeti na malengo yako yanabaki kwenye seva yako ya LifePilot. Utaweka tena mara utakapoingia tena.';
+
+  @override
+  String get onbPrivacyStorageDevice =>
+      'Kila unachorekodi — miamala, bajeti, malengo — huhifadhiwa kwenye kifaa hiki pekee.';
+
+  @override
+  String get onbPrivacyStorageServer =>
+      'Kila unachorekodi — miamala, bajeti, malengo — hupelekwa kwenye seva yako mwenyewe ya LifePilot na kuhifadhiwa huko.';
 }

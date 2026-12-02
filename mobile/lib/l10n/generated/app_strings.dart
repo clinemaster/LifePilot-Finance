@@ -4115,13 +4115,13 @@ abstract class AppStrings {
   /// No description provided for @onbPrivacyMockBody.
   ///
   /// In en, this message translates to:
-  /// **'The full policy will be published before launch. This build signs in with a mock provider, contacts no Google service, and keeps your answers on this device only.'**
+  /// **'The full policy will be published before launch. This build signs in with a mock provider and contacts no Google service.'**
   String get onbPrivacyMockBody;
 
   /// No description provided for @onbPrivacyRealBody.
   ///
   /// In en, this message translates to:
-  /// **'The full policy will be published before launch. Signing in asks Google who you are; your name and email come back to this phone and stay here. Everything you record — transactions, budgets, goals — is stored on this device only.'**
+  /// **'The full policy will be published before launch. Signing in asks Google who you are; your name and email come back to this phone and stay here.'**
   String get onbPrivacyRealBody;
 
   /// No description provided for @onbStepOf.
@@ -5578,6 +5578,36 @@ abstract class AppStrings {
   /// In en, this message translates to:
   /// **'{version} (build {build})'**
   String appVersionDisplay(String version, String build);
+
+  /// No description provided for @txnServerNotice.
+  ///
+  /// In en, this message translates to:
+  /// **'Saved to your LifePilot server at {host}.'**
+  String txnServerNotice(String host);
+
+  /// No description provided for @secOnServerBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Transactions, budgets, goals and conversations are sent to your LifePilot server at {host} and kept there. This phone does not hold a second copy.'**
+  String secOnServerBody(String host);
+
+  /// No description provided for @settingsSignOutServerBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Your transactions, budgets and goals stay on your LifePilot server. You will set up again the next time you sign in.'**
+  String get settingsSignOutServerBody;
+
+  /// No description provided for @onbPrivacyStorageDevice.
+  ///
+  /// In en, this message translates to:
+  /// **'Everything you record — transactions, budgets, goals — is stored on this device only.'**
+  String get onbPrivacyStorageDevice;
+
+  /// No description provided for @onbPrivacyStorageServer.
+  ///
+  /// In en, this message translates to:
+  /// **'Everything you record — transactions, budgets, goals — is sent to your own LifePilot server and kept there.'**
+  String get onbPrivacyStorageServer;
 }
 
 class _AppStringsDelegate extends LocalizationsDelegate<AppStrings> {

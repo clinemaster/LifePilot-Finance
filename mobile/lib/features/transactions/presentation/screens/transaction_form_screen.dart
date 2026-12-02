@@ -308,11 +308,25 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
                     ),
                   const SizedBox(height: AppSpacing.md),
 
-                  Text(
-                    strings.txnDeviceOnlyNotice,
-                    style: AppTypography.caption.copyWith(
-                      color: finance.textTertiary,
-                    ),
+                  // Where this transaction actually goes. The
+                  // device-only line was unconditional, so a build with
+                  // a server configured told the user nothing left the
+                  // phone while it was posting every transaction to a
+                  // server. A privacy claim is the last thing that
+                  // should be a leftover default.
+                  Builder(
+                    builder: (context) {
+                      final api = ref.watch(apiConfigProvider);
+
+                      return Text(
+                        api.isUsable
+                            ? strings.txnServerNotice(api.uri?.host ?? '')
+                            : strings.txnDeviceOnlyNotice,
+                        style: AppTypography.caption.copyWith(
+                          color: finance.textTertiary,
+                        ),
+                      );
+                    },
                   ),
                 ],
               ),

@@ -668,8 +668,8 @@
   "onbTerms": "Masharti ya Huduma",
   "onbTermsBody": "Masharti kamili yatatolewa kabla ya kuanza. LifePilot Finance inaendelezwa na toleo hili halihifadhi kitu kwenye seva.",
   "onbPrivacy": "Sera ya Faragha",
-  "onbPrivacyMockBody": "Sera kamili itatolewa kabla ya kuanza. Toleo hili linaingia kwa kibadala, haliwasiliani na huduma ya Google, na linahifadhi majibu yako kwenye kifaa hiki tu.",
-  "onbPrivacyRealBody": "Sera kamili itatolewa kabla ya kuanza. Kuingia huuliza Google wewe ni nani; jina na barua pepe yako hurudi kwenye simu hii na kubaki hapa. Kila unachoweka — miamala, bajeti, malengo — kinahifadhiwa kwenye kifaa hiki tu.",
+  "onbPrivacyMockBody": "Sera kamili itachapishwa kabla ya uzinduzi. Toleo hili linaingia kwa kibadala na haliwasiliani na huduma yoyote ya Google.",
+  "onbPrivacyRealBody": "Sera kamili itachapishwa kabla ya uzinduzi. Kuingia humuuliza Google wewe ni nani; jina na barua pepe yako hurudi kwenye simu hii na kubaki hapa.",
   "onbStepOf": "Hatua {step} ya {total}",
   "onbAboutYou": "Kuhusu wewe",
   "onbAboutYouSubtitle": "Tumeweka yale Google ilituambia. Badilisha chochote ambacho si sahihi.",
@@ -901,5 +901,10 @@
   "accentPurple": "Zambarau",
   "accentRed": "Nyekundu",
   "accentSelected": "{colour}, imechaguliwa",
-  "appVersionDisplay": "{version} ({build})"
+  "appVersionDisplay": "{version} ({build})",
+  "txnServerNotice": "Imehifadhiwa kwenye seva yako ya LifePilot kwenye {host}.",
+  "secOnServerBody": "Miamala, bajeti, malengo na mazungumzo hupelekwa kwenye seva yako ya LifePilot kwenye {host} na kuhifadhiwa huko. Simu hii haina nakala ya pili.",
+  "settingsSignOutServerBody": "Miamala, bajeti na malengo yako yanabaki kwenye seva yako ya LifePilot. Utaweka tena mara utakapoingia tena.",
+  "onbPrivacyStorageDevice": "Kila unachorekodi — miamala, bajeti, malengo — huhifadhiwa kwenye kifaa hiki pekee.",
+  "onbPrivacyStorageServer": "Kila unachorekodi — miamala, bajeti, malengo — hupelekwa kwenye seva yako mwenyewe ya LifePilot na kuhifadhiwa huko."
 }

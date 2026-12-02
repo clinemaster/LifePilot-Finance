@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../app.dart';
 import '../../../core/config/app_info.dart';
+import '../../../core/api/api_client.dart';
 import '../../../core/l10n/strings.dart';
 import '../../../core/l10n/app_language.dart';
 import '../../notifications/domain/notification_settings.dart';
@@ -330,7 +331,9 @@ class SettingsScreen extends ConsumerWidget {
     final confirmed = await AppDialog.confirm(
       context,
       title: strings.settingsSignOutQuestion,
-      message: strings.settingsSignOutBody,
+      message: ref.read(apiConfigProvider).isUsable
+          ? strings.settingsSignOutServerBody
+          : strings.settingsSignOutBody,
       confirmLabel: strings.settingsSignOut,
     );
     if (confirmed != true) return;

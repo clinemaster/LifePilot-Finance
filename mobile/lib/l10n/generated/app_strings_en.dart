@@ -2301,11 +2301,11 @@ class AppStringsEn extends AppStrings {
 
   @override
   String get onbPrivacyMockBody =>
-      'The full policy will be published before launch. This build signs in with a mock provider, contacts no Google service, and keeps your answers on this device only.';
+      'The full policy will be published before launch. This build signs in with a mock provider and contacts no Google service.';
 
   @override
   String get onbPrivacyRealBody =>
-      'The full policy will be published before launch. Signing in asks Google who you are; your name and email come back to this phone and stay here. Everything you record — transactions, budgets, goals — is stored on this device only.';
+      'The full policy will be published before launch. Signing in asks Google who you are; your name and email come back to this phone and stay here.';
 
   @override
   String onbStepOf(int step, int total) {
@@ -3299,4 +3299,26 @@ class AppStringsEn extends AppStrings {
   String appVersionDisplay(String version, String build) {
     return '$version (build $build)';
   }
+
+  @override
+  String txnServerNotice(String host) {
+    return 'Saved to your LifePilot server at $host.';
+  }
+
+  @override
+  String secOnServerBody(String host) {
+    return 'Transactions, budgets, goals and conversations are sent to your LifePilot server at $host and kept there. This phone does not hold a second copy.';
+  }
+
+  @override
+  String get settingsSignOutServerBody =>
+      'Your transactions, budgets and goals stay on your LifePilot server. You will set up again the next time you sign in.';
+
+  @override
+  String get onbPrivacyStorageDevice =>
+      'Everything you record — transactions, budgets, goals — is stored on this device only.';
+
+  @override
+  String get onbPrivacyStorageServer =>
+      'Everything you record — transactions, budgets, goals — is sent to your own LifePilot server and kept there.';
 }

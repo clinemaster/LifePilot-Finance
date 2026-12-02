@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../core/api/api_client.dart';
 import '../../../../core/l10n/strings.dart';
 import '../../../../core/design_system/design_system.dart';
 import '../../../onboarding/presentation/providers/auth_providers.dart';
@@ -21,6 +22,7 @@ class SecurityPrivacyScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final finance = context.finance;
     final strings = context.strings;
+    final api = ref.watch(apiConfigProvider);
     final profile = ref.watch(onboardingControllerProvider).draft;
     final config = ref.watch(authConfigProvider);
 
@@ -105,7 +107,14 @@ class SecurityPrivacyScreen extends ConsumerWidget {
               rows: [
                 SettingsRow(
                   title: strings.secOnThisPhoneTitle,
-                  subtitle: strings.secOnThisPhoneBody,
+                  // "No server has them, because there is no server
+                  // yet" was written when that was true. It is the
+                  // flattest statement in the app and the one a user is
+                  // most likely to rely on, so it has to follow the
+                  // build it is shown in.
+                  subtitle: api.isUsable
+                      ? strings.secOnServerBody(api.uri?.host ?? '')
+                      : strings.secOnThisPhoneBody,
                   icon: AppIcons.hidden,
                 ),
                 SettingsRow(

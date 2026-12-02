@@ -1211,8 +1211,8 @@
   "onbTerms": "Terms of Service",
   "onbTermsBody": "The full terms will be published before launch. LifePilot Finance is in development and this build stores nothing on a server.",
   "onbPrivacy": "Privacy Policy",
-  "onbPrivacyMockBody": "The full policy will be published before launch. This build signs in with a mock provider, contacts no Google service, and keeps your answers on this device only.",
-  "onbPrivacyRealBody": "The full policy will be published before launch. Signing in asks Google who you are; your name and email come back to this phone and stay here. Everything you record — transactions, budgets, goals — is stored on this device only.",
+  "onbPrivacyMockBody": "The full policy will be published before launch. This build signs in with a mock provider and contacts no Google service.",
+  "onbPrivacyRealBody": "The full policy will be published before launch. Signing in asks Google who you are; your name and email come back to this phone and stay here.",
   "onbStepOf": "Step {step} of {total}",
   "@onbStepOf": {
     "placeholders": {
@@ -2158,5 +2158,24 @@
         "type": "String"
       }
     }
-  }
+  },
+  "txnServerNotice": "Saved to your LifePilot server at {host}.",
+  "@txnServerNotice": {
+    "placeholders": {
+      "host": {
+        "type": "String"
+      }
+    }
+  },
+  "secOnServerBody": "Transactions, budgets, goals and conversations are sent to your LifePilot server at {host} and kept there. This phone does not hold a second copy.",
+  "@secOnServerBody": {
+    "placeholders": {
+      "host": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsSignOutServerBody": "Your transactions, budgets and goals stay on your LifePilot server. You will set up again the next time you sign in.",
+  "onbPrivacyStorageDevice": "Everything you record — transactions, budgets, goals — is stored on this device only.",
+  "onbPrivacyStorageServer": "Everything you record — transactions, budgets, goals — is sent to your own LifePilot server and kept there."
 }

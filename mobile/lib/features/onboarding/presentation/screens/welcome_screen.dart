@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../core/api/api_client.dart';
 import '../../../../core/l10n/strings.dart';
 import '../../../../core/design_system/design_system.dart';
 import '../../data/mock_auth_repository.dart';
@@ -100,7 +101,10 @@ class WelcomeScreen extends ConsumerWidget {
                         const _DemoProviderNote(),
                       ],
                       const SizedBox(height: AppSpacing.lg),
-                      _LegalLinks(isMock: config.isMock),
+                      _LegalLinks(
+                        isMock: config.isMock,
+                        hasServer: ref.watch(apiConfigProvider).isUsable,
+                      ),
                       const SizedBox(height: AppSpacing.sm),
                     ],
                   ),
@@ -339,12 +343,20 @@ class _DemoProviderNote extends StatelessWidget {
 /// policy to link to yet, and a link that opens a 404 is worse than one that
 /// says plainly where the document is in the schedule.
 class _LegalLinks extends StatelessWidget {
-  const _LegalLinks({required this.isMock});
+  const _LegalLinks({required this.isMock, required this.hasServer});
 
   /// Changes one sentence of the privacy note. The version that says no
   /// Google service is contacted is true of a mock build and a lie on a real
   /// one, and a privacy policy is the last place to leave a stale claim.
   final bool isMock;
+
+  /// Changes the other sentence, for the same reason and a worse case.
+  ///
+  /// "Stored on this device only" was said whatever the build, including
+  /// one posting every transaction to a server. Sign-in and storage are
+  /// independent — this build signs in with a stand-in *and* has a
+  /// server — so they are two sentences, picked separately.
+  final bool hasServer;
 
   @override
   Widget build(BuildContext context) {
@@ -379,8 +391,7 @@ class _LegalLinks extends StatelessWidget {
               onTap: () => AppDialog.info(
                 context,
                 title: context.strings.onbTerms,
-                message:
-                    context.strings.onbTermsBody,
+                message: context.strings.onbTermsBody,
               ),
             ),
             Text(
@@ -395,9 +406,9 @@ class _LegalLinks extends StatelessWidget {
               onTap: () => AppDialog.info(
                 context,
                 title: context.strings.onbPrivacy,
-                message: isMock
-                    ? context.strings.onbPrivacyMockBody
-                    : context.strings.onbPrivacyRealBody,
+                message:
+                    '${isMock ? context.strings.onbPrivacyMockBody : context.strings.onbPrivacyRealBody} '
+                    '${hasServer ? context.strings.onbPrivacyStorageServer : context.strings.onbPrivacyStorageDevice}',
               ),
             ),
           ],
