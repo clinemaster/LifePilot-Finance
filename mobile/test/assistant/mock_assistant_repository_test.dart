@@ -429,4 +429,207 @@ void main() {
       }
     });
   });
+
+  group('the period the question named', () {
+    // The demo matcher answered from this month whatever was asked, so
+    // "how much did I spend last month?" reported this month and
+    // labelled it this month. The figure was never wrong; it answered a
+    // different question.
+
+    test('last month is measured, not this month', () async {
+      final chain = build(
+        seed: [
+          spend(amount: 50000, id: 'now', month: 11, day: 10),
+          spend(amount: 20000, id: 'then', month: 10, day: 10),
+        ],
+      );
+
+      final answer = await chain.assistant.ask(
+        question: 'How much did I spend last month?',
+      );
+
+      expect(answer.text, contains('20,000'));
+      expect(answer.text, isNot(contains('50,000')));
+    });
+
+    test('and in Kiswahili it is the same window', () async {
+      final chain = build(
+        seed: [
+          spend(amount: 50000, id: 'now', month: 11, day: 10),
+          spend(amount: 20000, id: 'then', month: 10, day: 10),
+        ],
+      );
+
+      final answer = await chain.assistant.ask(
+        question: 'Nimetumia kiasi gani mwezi uliopita?',
+      );
+
+      expect(answer.text, contains('20,000'));
+      expect(answer.text, isNot(contains('50,000')));
+    });
+
+    test('this month still means this month', () async {
+      final chain = build(
+        seed: [
+          spend(amount: 50000, id: 'now', month: 11, day: 10),
+          spend(amount: 20000, id: 'then', month: 10, day: 10),
+        ],
+      );
+
+      final answer = await chain.assistant.ask(
+        question: 'How much did I spend this month?',
+      );
+
+      expect(answer.text, contains('50,000'));
+    });
+
+    test('naming no period still means this month', () async {
+      final chain = build(
+        seed: [spend(amount: 50000, month: 11, day: 10)],
+      );
+
+      final answer = await chain.assistant.ask(question: 'How much did I spend?');
+
+      expect(answer.text, contains('50,000'));
+    });
+
+    test('last week is a week, not a month', () async {
+      // today is Thursday 26 November, so last week is the 16th to the
+      // 22nd and this week starts on the 23rd.
+      final chain = build(
+        seed: [
+          spend(amount: 7000, id: 'lastweek', month: 11, day: 18),
+          spend(amount: 90000, id: 'thisweek', month: 11, day: 24),
+        ],
+      );
+
+      final answer = await chain.assistant.ask(question: 'What did I spend last week?');
+
+      expect(answer.text, contains('7,000'));
+      expect(answer.text, isNot(contains('90,000')));
+    });
+
+    test('yesterday is one day', () async {
+      final chain = build(
+        seed: [
+          spend(amount: 3000, id: 'yday', month: 11, day: 25),
+          spend(amount: 4000, id: 'juzi', month: 11, day: 24),
+        ],
+      );
+
+      final answer = await chain.assistant.ask(question: 'What did I spend yesterday?');
+
+      expect(answer.text, contains('3,000'));
+      expect(answer.text, isNot(contains('4,000')));
+    });
+
+    test('juzi is the day before yesterday', () async {
+      final chain = build(
+        seed: [
+          spend(amount: 3000, id: 'yday', month: 11, day: 25),
+          spend(amount: 4000, id: 'juzi', month: 11, day: 24),
+        ],
+      );
+
+      final answer = await chain.assistant.ask(
+        question: 'Nimetumia kiasi gani juzi?',
+      );
+
+      expect(answer.text, contains('4,000'));
+      expect(answer.text, isNot(contains('3,000')));
+    });
+
+    test('a finished period is named in the answer', () async {
+      final chain = build(
+        seed: [spend(amount: 20000, month: 10, day: 10)],
+      );
+
+      final answer = await chain.assistant.ask(
+        question: 'How much did I spend last month?',
+      );
+
+      expect(answer.text.toLowerCase(), contains('last month'));
+      // And not described as though it were still running.
+      expect(answer.text, isNot(contains('so far')));
+    });
+
+    test('an empty period is not a period of zero', () async {
+      final chain = build(
+        seed: [spend(amount: 50000, month: 11, day: 10)],
+      );
+
+      final answer = await chain.assistant.ask(
+        question: 'How much did I spend last month?',
+      );
+
+      // Nothing recorded is not a spend of nothing, and this month's
+      // figure must not stand in for it either.
+      expect(answer.text, isNot(contains('50,000')));
+      expect(answer.text.toLowerCase(), contains('nothing is recorded'));
+    });
+
+    test('a comparison is still about now', () async {
+      // "Compared with last month" names the baseline, not the subject.
+      final chain = build(
+        seed: [
+          spend(amount: 50000, id: 'now', month: 11, day: 10),
+          spend(amount: 20000, id: 'then', month: 10, day: 10),
+        ],
+      );
+
+      final answer = await chain.assistant.ask(
+        question: 'What changed compared with last month?',
+      );
+
+      expect(answer.text, contains('50,000'));
+      expect(answer.text, contains('20,000'));
+    });
+
+    test('the biggest category comes from the window asked about',
+        () async {
+      final chain = build(
+        seed: [
+          spend(
+            amount: 90000,
+            id: 'now',
+            categoryId: 'housing',
+            categoryLabel: 'Housing',
+            month: 11,
+            day: 10,
+          ),
+          spend(
+            amount: 20000,
+            id: 'then',
+            categoryId: 'food',
+            categoryLabel: 'Food',
+            month: 10,
+            day: 10,
+          ),
+        ],
+      );
+
+      final answer = await chain.assistant.ask(
+        question: 'What did I spend the most on last month?',
+      );
+
+      expect(answer.text, contains('Food'));
+      expect(answer.text, isNot(contains('Housing')));
+    });
+
+    test('income comes from the window asked about', () async {
+      final chain = build(
+        seed: [
+          earn(amount: 900000, id: 'now', month: 11, day: 1),
+          earn(amount: 400000, id: 'then', month: 10, day: 1),
+        ],
+      );
+
+      final answer = await chain.assistant.ask(
+        question: 'How much did I earn last month?',
+      );
+
+      expect(answer.text, contains('400,000'));
+      expect(answer.text, isNot(contains('900,000')));
+    });
+  });
 }

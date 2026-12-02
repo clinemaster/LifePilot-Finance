@@ -4823,7 +4823,7 @@ abstract class AppStrings {
   /// No description provided for @mockBiggestCategory.
   ///
   /// In en, this message translates to:
-  /// **'{category} is your biggest spending category this month at {amount} — about {percent}% of everything you spent, across {count} transactions.'**
+  /// **'{category} is your biggest spending category this month at {amount} — about {percent}% of everything you spent, across {count, plural, =1{1 transaction} other{{count} transactions}}.'**
   String mockBiggestCategory(
     String category,
     String amount,
@@ -5406,6 +5406,100 @@ abstract class AppStrings {
   /// In en, this message translates to:
   /// **'Uncategorized'**
   String get categoryUncategorized;
+
+  /// No description provided for @periodLastMonth.
+  ///
+  /// In en, this message translates to:
+  /// **'Last month'**
+  String get periodLastMonth;
+
+  /// No description provided for @periodLastYear.
+  ///
+  /// In en, this message translates to:
+  /// **'Last year'**
+  String get periodLastYear;
+
+  /// No description provided for @periodThisWeek.
+  ///
+  /// In en, this message translates to:
+  /// **'This week'**
+  String get periodThisWeek;
+
+  /// No description provided for @periodLastWeek.
+  ///
+  /// In en, this message translates to:
+  /// **'Last week'**
+  String get periodLastWeek;
+
+  /// No description provided for @periodDayBefore.
+  ///
+  /// In en, this message translates to:
+  /// **'The day before yesterday'**
+  String get periodDayBefore;
+
+  /// No description provided for @mockSpentInPeriod.
+  ///
+  /// In en, this message translates to:
+  /// **'Spending for {period}: {amount}.'**
+  String mockSpentInPeriod(String period, String amount);
+
+  /// No description provided for @mockSpentInPeriodWithTop.
+  ///
+  /// In en, this message translates to:
+  /// **'Spending for {period}: {amount}. {category} was the biggest category, about {percent}% of it.'**
+  String mockSpentInPeriodWithTop(
+    String period,
+    String amount,
+    String category,
+    int percent,
+  );
+
+  /// No description provided for @mockNothingInPeriod.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing is recorded for {period}.'**
+  String mockNothingInPeriod(String period);
+
+  /// No description provided for @mockSpendingInPeriod.
+  ///
+  /// In en, this message translates to:
+  /// **'Spending, {period}'**
+  String mockSpendingInPeriod(String period);
+
+  /// No description provided for @mockWhereItWentInPeriod.
+  ///
+  /// In en, this message translates to:
+  /// **'Where it went, {period}'**
+  String mockWhereItWentInPeriod(String period);
+
+  /// No description provided for @mockIncomeInPeriod.
+  ///
+  /// In en, this message translates to:
+  /// **'Income for {period}: {income}, against {expenses} of spending. That leaves {net} — income less spending, not a bank balance.'**
+  String mockIncomeInPeriod(
+    String period,
+    String income,
+    String expenses,
+    String net,
+  );
+
+  /// No description provided for @mockNoIncomeInPeriod.
+  ///
+  /// In en, this message translates to:
+  /// **'No income is recorded for {period}.'**
+  String mockNoIncomeInPeriod(String period);
+
+  /// No description provided for @mockBiggestCategoryInPeriod.
+  ///
+  /// In en, this message translates to:
+  /// **'{category} was the biggest spending category for {period} at {amount} — about {percent}% of everything you spent, across {count, plural, =1{1 transaction} other{{count} transactions}}.'**
+  String mockBiggestCategoryInPeriod(
+    String category,
+    String period,
+    String amount,
+    int percent,
+    int count,
+  );
 }
 
 class _AppStringsDelegate extends LocalizationsDelegate<AppStrings> {

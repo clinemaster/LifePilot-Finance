@@ -10,6 +10,7 @@ import '../domain/assistant_insight.dart';
 import '../domain/assistant_repository.dart';
 import '../domain/chat_message.dart';
 import '../domain/conversation.dart';
+import '../domain/question_period.dart';
 import 'financial_snapshot.dart';
 
 /// What a question is asking about.
@@ -124,16 +125,26 @@ class MockAssistantRepository implements AssistantRepository {
 
     _asked++;
 
+    final intent = _intentOf(question);
+
+    // The period the question named, or this month when it named none.
+    // A comparison names its baseline rather than its subject, so those
+    // intents keep the window they already mean.
+    final asked = _comparisons.contains(intent)
+        ? QuestionPeriod.thisMonth
+        : periodOf(question) ?? QuestionPeriod.thisMonth;
+
     final snapshot = await FinancialSnapshot.gather(
       now: now(),
       reports: reports,
       budgets: budgets,
       savings: savings,
+      period: asked,
     );
 
     if (snapshot.hasNothing) return _nothingRecorded();
 
-    return switch (_intentOf(question)) {
+    return switch (intent) {
       Intent.spendingTotal => _spendingTotal(snapshot),
       Intent.biggestCategory => _biggestCategory(snapshot),
       Intent.reduceSpending => _reduceSpending(snapshot),
@@ -152,6 +163,48 @@ class MockAssistantRepository implements AssistantRepository {
   // ------------------------------------------------------- reading the
   // question
 
+  /// What to call the window an answer measured.
+  ///
+  /// The month in progress keeps the conversational wording this screen
+  /// has always used; any other period is named in a form that does not
+  /// commit to a tense, because Kiswahili marks tense on the verb and
+  /// "wiki iliyopita umetumia" is the right figure in the wrong time.
+  String _periodLabel(QuestionPeriod period) => switch (period) {
+    QuestionPeriod.thisMonth => strings.periodThisMonth,
+    QuestionPeriod.lastMonth => strings.periodLastMonth,
+    QuestionPeriod.thisYear => strings.periodThisYear,
+    QuestionPeriod.lastYear => strings.periodLastYear,
+    QuestionPeriod.thisWeek => strings.periodThisWeek,
+    QuestionPeriod.lastWeek => strings.periodLastWeek,
+    QuestionPeriod.today => strings.dateToday,
+    QuestionPeriod.yesterday => strings.dateYesterday,
+    QuestionPeriod.dayBefore => strings.periodDayBefore,
+  };
+
+  /// The same label inside a sentence rather than as a heading.
+  ///
+  /// The ARB entries are titles — "Last month" — because the insight
+  /// cards use them as headings. Dropped into a sentence they read as
+  /// "Spending for Last month", so the first letter comes back down.
+  /// Safe for every period here: they are all common nouns in both
+  /// languages, and no month is ever named by name on this path.
+  String _inSentence(QuestionPeriod period) {
+    final label = _periodLabel(period);
+    return label.isEmpty
+        ? label
+        : label[0].toLowerCase() + label.substring(1);
+  }
+
+  /// Intents where a period named in the question is what is being
+  /// compared against, not what is being asked about.
+  ///
+  /// "What changed compared with last month?" names last month as the
+  /// baseline — the question is about now.
+  static const _comparisons = {
+    Intent.monthComparison,
+    Intent.incomeComparison,
+  };
+
   /// Which question this is, by the words in it.
   ///
   /// Order matters: "how much have I saved toward my goal" is about
@@ -167,26 +220,51 @@ class MockAssistantRepository implements AssistantRepository {
     // tense on the verb, so "spend" arrives as nimetumia, nilitumia or
     // plain tumia. All three are the same question. These mirror the
     // server's own reader, which this class stands in for.
-    final aboutSavings = has([
+    var aboutSavings = has([
       'saved',
       'saving',
       'savings',
       'goal',
+      'goals',
       'akiba',
       'lengo',
       'malengo',
+      'nimeokoa',
+      'nimeweka akiba',
     ]);
-    final aboutBudget = has(['budget', 'limit', 'bajeti', 'kikomo']);
+    // "Save more" is about saving; "save money on food" is about
+    // spending less and is read further down.
+    if (has(['save']) && !has(['save money', 'save on'])) {
+      aboutSavings = true;
+    }
+    final aboutBudget = has([
+      'budget',
+      'budgets',
+      'limit',
+      'bajeti',
+      'kikomo',
+    ]);
+    // "Ingiza" is to bring in, and "nimeingiza kiasi gani?" is how
+    // somebody asks what they earned. Its absence here sent that
+    // question — one of the plainest there is — to the help text.
     final aboutIncome = has([
       'earn',
+      'earned',
       'income',
       'salary',
-      'earned',
       'mapato',
+      'kipato',
       'nilipata',
       'nimepata',
       'mshahara',
+      'nimeingiza',
+      'niliingiza',
+      'nitaingiza',
+      'kuingiza',
+      'ingizo',
+      'pato',
     ]);
+    // Paying is spending, and so is buying.
     final aboutSpending = has([
       'spend',
       'spent',
@@ -194,21 +272,51 @@ class MockAssistantRepository implements AssistantRepository {
       'expense',
       'expenses',
       'cost',
+      'costs',
+      'paid',
+      'pay',
       'matumizi',
       'nimetumia',
       'nilitumia',
+      'nitatumia',
       'kutumia',
+      'nimelipa',
+      'nililipa',
+      'nitalipa',
+      'kulipa',
+      'malipo',
+      'nimenunua',
+      'kununua',
+      'gharama',
+      'gharimu',
     ]);
 
-    if (has(['summary', 'overview', 'how am i doing', 'muhtasari'])) {
+    if (has([
+      'summary',
+      'overview',
+      'how am i doing',
+      'muhtasari',
+      'summarise',
+      'summarize',
+      'my finances',
+      'habari za fedha',
+      'habari za pesa',
+      'hali ya fedha',
+    ])) {
       return Intent.summary;
     }
+    // "Mwezi uliopita" was listed here and is not a comparison: it is
+    // the period "nimetumia kiasi gani mwezi uliopita?" asks about, and
+    // reading it as a comparison answered a question nobody asked. A
+    // comparison says so — compare, versus, changed, linganisha.
     if (has([
           'changed',
-          'compared with last month',
-          'vs last month',
+          'compare',
+          'compared with',
+          'vs ',
+          'versus',
           'kilibadilika',
-          'mwezi uliopita',
+          'linganisha',
         ]) &&
         !aboutIncome) {
       return Intent.monthComparison;
@@ -217,12 +325,22 @@ class MockAssistantRepository implements AssistantRepository {
       if (has([
         'faster',
         'how can i',
+        'how should i',
+        'how do i',
         'reach',
         'sooner',
         'advice',
+        'plan',
+        'monthly',
+        'help me',
+        'more',
+        'jinsi',
         'haraka',
         'vipi',
         'nitafikia',
+        'nisaidie',
+        'ninawezaje',
+        'zaidi',
       ])) {
         return Intent.savingsAdvice;
       }
@@ -235,11 +353,14 @@ class MockAssistantRepository implements AssistantRepository {
         'close',
         'near',
         'over',
+        'exceed',
+        'exceeded',
         'which',
         'warning',
         'ipi',
         'lipi',
         'inakaribia',
+        'karibu',
       ])) {
         return Intent.budgetPressure;
       }
@@ -269,21 +390,34 @@ class MockAssistantRepository implements AssistantRepository {
       ])) {
         return Intent.reduceSpending;
       }
+      // "Kitu gani" is "what thing", which is how the category
+      // question actually gets asked.
       if (has([
         'biggest',
         'most',
         'largest',
         'top',
+        'highest',
         'category',
+        'categories',
+        'where',
+        'going',
+        'wapi',
         'kundi',
         'makundi',
         'kubwa',
+        'kitu gani',
+        'zaidi kwenye',
+        'kinagharimu',
       ])) {
         return Intent.biggestCategory;
       }
       return Intent.spendingTotal;
     }
-    if (has(['compare', 'last month', 'last year', 'linganisha'])) {
+    // Periods used to be listed here as comparison signals. They are
+    // not: "what about last month?" names a window, and the window is
+    // read separately now.
+    if (has(['compare', 'versus', 'linganisha'])) {
       return Intent.monthComparison;
     }
 
@@ -298,31 +432,52 @@ class MockAssistantRepository implements AssistantRepository {
   );
 
   AssistantReply _spendingTotal(FinancialSnapshot snapshot) {
-    final month = snapshot.thisMonth;
-    if (!snapshot.hasThisMonth) {
+    final window = snapshot.asked;
+    final running = snapshot.askedIsRunning;
+
+    if (!snapshot.hasAsked) {
       return AssistantReply(
-        text: strings.mockNothingThisMonth,
+        text: running
+            ? strings.mockNothingThisMonth
+            : strings.mockNothingInPeriod(_inSentence(snapshot.askedPeriod)),
         followUps: [strings.mockSpentLastMonth],
       );
     }
 
     final top = snapshot.topCategory;
-    final text = top == null
-        ? strings.mockSpentThisMonth(month.expenses.format())
-        : strings.mockSpentThisMonthWithTop(
-            month.expenses.format(),
-            _named(top.categoryId, top.label),
-            top.percent,
-          );
+    final String text;
+    if (running) {
+      text = top == null
+          ? strings.mockSpentThisMonth(window.expenses.format())
+          : strings.mockSpentThisMonthWithTop(
+              window.expenses.format(),
+              _named(top.categoryId, top.label),
+              top.percent,
+            );
+    } else {
+      text = top == null
+          ? strings.mockSpentInPeriod(
+              _inSentence(snapshot.askedPeriod),
+              window.expenses.format(),
+            )
+          : strings.mockSpentInPeriodWithTop(
+              _inSentence(snapshot.askedPeriod),
+              window.expenses.format(),
+              _named(top.categoryId, top.label),
+              top.percent,
+            );
+    }
 
     return AssistantReply(
       text: text,
       insights: [
         AssistantInsight(
-          title: strings.mockSpendingThisMonth,
-          amount: month.expenses,
-          caption: strings.mockTransactionsRecorded(month.transactionCount),
-          rows: _categoryRows(month, take: 3),
+          title: running
+              ? strings.mockSpendingThisMonth
+              : strings.mockSpendingInPeriod(_inSentence(snapshot.askedPeriod)),
+          amount: window.expenses,
+          caption: strings.mockTransactionsRecorded(window.transactionCount),
+          rows: _categoryRows(window, take: 3),
         ),
       ],
       followUps: [strings.askBiggestCategory, strings.askWithinBudget],
@@ -336,16 +491,30 @@ class MockAssistantRepository implements AssistantRepository {
     }
 
     return AssistantReply(
-      text: strings.mockBiggestCategory(
-        _named(top.categoryId, top.label),
-        top.amount.format(),
-        top.percent,
-        top.transactionCount,
-      ),
+      text: snapshot.askedIsRunning
+          ? strings.mockBiggestCategory(
+              _named(top.categoryId, top.label),
+              top.amount.format(),
+              top.percent,
+              top.transactionCount,
+            )
+          // The figure already came from the window asked about; this
+          // is the sentence catching up with it.
+          : strings.mockBiggestCategoryInPeriod(
+              _named(top.categoryId, top.label),
+              _inSentence(snapshot.askedPeriod),
+              top.amount.format(),
+              top.percent,
+              top.transactionCount,
+            ),
       insights: [
         AssistantInsight(
-          title: strings.mockWhereItWentThisMonth,
-          rows: _categoryRows(snapshot.thisMonth, take: 5),
+          title: snapshot.askedIsRunning
+              ? strings.mockWhereItWentThisMonth
+              : strings.mockWhereItWentInPeriod(
+                  _inSentence(snapshot.askedPeriod),
+                ),
+          rows: _categoryRows(snapshot.asked, take: 5),
         ),
       ],
       followUps: [strings.askReduceExpenses],
@@ -353,7 +522,7 @@ class MockAssistantRepository implements AssistantRepository {
   }
 
   AssistantReply _reduceSpending(FinancialSnapshot snapshot) {
-    final month = snapshot.thisMonth;
+    final month = snapshot.asked;
     if (month.categories.isEmpty) {
       return AssistantReply(text: strings.mockNothingToLookThrough);
     }
@@ -395,17 +564,36 @@ class MockAssistantRepository implements AssistantRepository {
   }
 
   AssistantReply _incomeTotal(FinancialSnapshot snapshot) {
-    final month = snapshot.thisMonth;
+    final month = snapshot.asked;
+    final label = _periodLabel(snapshot.askedPeriod);
+
+    if (!snapshot.hasAsked) {
+      // A zero is not a nothing: an empty October is not an October in
+      // which somebody earned nothing.
+      return AssistantReply(
+        text: snapshot.askedIsRunning
+            ? strings.mockNothingThisMonth
+            : strings.mockNoIncomeInPeriod(_inSentence(snapshot.askedPeriod)),
+        followUps: [strings.askWithinBudget],
+      );
+    }
 
     return AssistantReply(
-      text: strings.mockIncomeThisMonth(
-        month.income.format(),
-        month.expenses.format(),
-        month.net.format(),
-      ),
+      text: snapshot.askedIsRunning
+          ? strings.mockIncomeThisMonth(
+              month.income.format(),
+              month.expenses.format(),
+              month.net.format(),
+            )
+          : strings.mockIncomeInPeriod(
+              _inSentence(snapshot.askedPeriod),
+              month.income.format(),
+              month.expenses.format(),
+              month.net.format(),
+            ),
       insights: [
         AssistantInsight(
-          title: strings.mockThisMonth,
+          title: label,
           amount: month.net,
           caption: strings.mockIncomeLessSpending,
           rows: [

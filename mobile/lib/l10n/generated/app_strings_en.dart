@@ -2767,7 +2767,13 @@ class AppStringsEn extends AppStrings {
     int percent,
     int count,
   ) {
-    return '$category is your biggest spending category this month at $amount — about $percent% of everything you spent, across $count transactions.';
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count transactions',
+      one: '1 transaction',
+    );
+    return '$category is your biggest spending category this month at $amount — about $percent% of everything you spent, across $_temp0.';
   }
 
   @override
@@ -3172,4 +3178,81 @@ class AppStringsEn extends AppStrings {
 
   @override
   String get categoryUncategorized => 'Uncategorized';
+
+  @override
+  String get periodLastMonth => 'Last month';
+
+  @override
+  String get periodLastYear => 'Last year';
+
+  @override
+  String get periodThisWeek => 'This week';
+
+  @override
+  String get periodLastWeek => 'Last week';
+
+  @override
+  String get periodDayBefore => 'The day before yesterday';
+
+  @override
+  String mockSpentInPeriod(String period, String amount) {
+    return 'Spending for $period: $amount.';
+  }
+
+  @override
+  String mockSpentInPeriodWithTop(
+    String period,
+    String amount,
+    String category,
+    int percent,
+  ) {
+    return 'Spending for $period: $amount. $category was the biggest category, about $percent% of it.';
+  }
+
+  @override
+  String mockNothingInPeriod(String period) {
+    return 'Nothing is recorded for $period.';
+  }
+
+  @override
+  String mockSpendingInPeriod(String period) {
+    return 'Spending, $period';
+  }
+
+  @override
+  String mockWhereItWentInPeriod(String period) {
+    return 'Where it went, $period';
+  }
+
+  @override
+  String mockIncomeInPeriod(
+    String period,
+    String income,
+    String expenses,
+    String net,
+  ) {
+    return 'Income for $period: $income, against $expenses of spending. That leaves $net — income less spending, not a bank balance.';
+  }
+
+  @override
+  String mockNoIncomeInPeriod(String period) {
+    return 'No income is recorded for $period.';
+  }
+
+  @override
+  String mockBiggestCategoryInPeriod(
+    String category,
+    String period,
+    String amount,
+    int percent,
+    int count,
+  ) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count transactions',
+      one: '1 transaction',
+    );
+    return '$category was the biggest spending category for $period at $amount — about $percent% of everything you spent, across $_temp0.';
+  }
 }

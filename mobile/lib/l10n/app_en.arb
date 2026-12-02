@@ -1567,7 +1567,7 @@
     }
   },
   "mockNoBiggestCategory": "Nothing has been recorded this month, so there is no biggest category yet.",
-  "mockBiggestCategory": "{category} is your biggest spending category this month at {amount} — about {percent}% of everything you spent, across {count} transactions.",
+  "mockBiggestCategory": "{category} is your biggest spending category this month at {amount} — about {percent}% of everything you spent, across {count, plural, =1{1 transaction} other{{count} transactions}}.",
   "@mockBiggestCategory": {
     "placeholders": {
       "category": {
@@ -2026,5 +2026,107 @@
   "categoryUncategorized": "Uncategorized",
   "@categoryUncategorized": {
     "description": "The category the importer assigns to a row no rule matched."
+  },
+  "periodLastMonth": "Last month",
+  "periodLastYear": "Last year",
+  "periodThisWeek": "This week",
+  "periodLastWeek": "Last week",
+  "periodDayBefore": "The day before yesterday",
+  "mockSpentInPeriod": "Spending for {period}: {amount}.",
+  "@mockSpentInPeriod": {
+    "placeholders": {
+      "period": {
+        "type": "String"
+      },
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "mockSpentInPeriodWithTop": "Spending for {period}: {amount}. {category} was the biggest category, about {percent}% of it.",
+  "@mockSpentInPeriodWithTop": {
+    "placeholders": {
+      "period": {
+        "type": "String"
+      },
+      "amount": {
+        "type": "String"
+      },
+      "category": {
+        "type": "String"
+      },
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "mockNothingInPeriod": "Nothing is recorded for {period}.",
+  "@mockNothingInPeriod": {
+    "placeholders": {
+      "period": {
+        "type": "String"
+      }
+    }
+  },
+  "mockSpendingInPeriod": "Spending, {period}",
+  "@mockSpendingInPeriod": {
+    "placeholders": {
+      "period": {
+        "type": "String"
+      }
+    }
+  },
+  "mockWhereItWentInPeriod": "Where it went, {period}",
+  "@mockWhereItWentInPeriod": {
+    "placeholders": {
+      "period": {
+        "type": "String"
+      }
+    }
+  },
+  "mockIncomeInPeriod": "Income for {period}: {income}, against {expenses} of spending. That leaves {net} — income less spending, not a bank balance.",
+  "@mockIncomeInPeriod": {
+    "placeholders": {
+      "period": {
+        "type": "String"
+      },
+      "income": {
+        "type": "String"
+      },
+      "expenses": {
+        "type": "String"
+      },
+      "net": {
+        "type": "String"
+      }
+    }
+  },
+  "mockNoIncomeInPeriod": "No income is recorded for {period}.",
+  "@mockNoIncomeInPeriod": {
+    "placeholders": {
+      "period": {
+        "type": "String"
+      }
+    }
+  },
+  "mockBiggestCategoryInPeriod": "{category} was the biggest spending category for {period} at {amount} — about {percent}% of everything you spent, across {count, plural, =1{1 transaction} other{{count} transactions}}.",
+  "@mockBiggestCategoryInPeriod": {
+    "placeholders": {
+      "category": {
+        "type": "String"
+      },
+      "period": {
+        "type": "String"
+      },
+      "amount": {
+        "type": "String"
+      },
+      "percent": {
+        "type": "int"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
   }
 }

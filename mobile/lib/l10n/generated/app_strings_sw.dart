@@ -2772,7 +2772,13 @@ class AppStringsSw extends AppStrings {
     int percent,
     int count,
   ) {
-    return '$category ni kundi lako kubwa la matumizi mwezi huu kwa $amount — takriban asilimia $percent ya yote uliyotumia, katika miamala $count.';
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'miamala $count',
+      one: 'muamala 1',
+    );
+    return '$category ni kundi lako kubwa la matumizi mwezi huu kwa $amount — takriban asilimia $percent ya yote uliyotumia, katika $_temp0.';
   }
 
   @override
@@ -3176,4 +3182,81 @@ class AppStringsSw extends AppStrings {
 
   @override
   String get categoryUncategorized => 'Bila kundi';
+
+  @override
+  String get periodLastMonth => 'Mwezi uliopita';
+
+  @override
+  String get periodLastYear => 'Mwaka jana';
+
+  @override
+  String get periodThisWeek => 'Wiki hii';
+
+  @override
+  String get periodLastWeek => 'Wiki iliyopita';
+
+  @override
+  String get periodDayBefore => 'Juzi';
+
+  @override
+  String mockSpentInPeriod(String period, String amount) {
+    return 'Matumizi ya $period: $amount.';
+  }
+
+  @override
+  String mockSpentInPeriodWithTop(
+    String period,
+    String amount,
+    String category,
+    int percent,
+  ) {
+    return 'Matumizi ya $period: $amount. $category lilikuwa kundi kubwa, takriban asilimia $percent ya hiyo.';
+  }
+
+  @override
+  String mockNothingInPeriod(String period) {
+    return 'Hakuna kilichowekwa kwa $period.';
+  }
+
+  @override
+  String mockSpendingInPeriod(String period) {
+    return 'Matumizi, $period';
+  }
+
+  @override
+  String mockWhereItWentInPeriod(String period) {
+    return 'Zilienda wapi, $period';
+  }
+
+  @override
+  String mockIncomeInPeriod(
+    String period,
+    String income,
+    String expenses,
+    String net,
+  ) {
+    return 'Mapato ya $period: $income, dhidi ya matumizi ya $expenses. Hiyo inaacha $net — mapato kuondoa matumizi, si salio la benki.';
+  }
+
+  @override
+  String mockNoIncomeInPeriod(String period) {
+    return 'Hakuna mapato yaliyowekwa kwa $period.';
+  }
+
+  @override
+  String mockBiggestCategoryInPeriod(
+    String category,
+    String period,
+    String amount,
+    int percent,
+    int count,
+  ) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'miamala $count',
+      one: 'muamala 1',
+    );
+    return '$category lilikuwa kundi kubwa la matumizi kwa $period kwa $amount — takriban asilimia $percent ya yote uliyotumia, katika $_temp0.';
+  }
 }

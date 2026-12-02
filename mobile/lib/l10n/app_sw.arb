@@ -786,7 +786,7 @@
   "mockSpendingThisMonth": "Matumizi ya mwezi huu",
   "mockTransactionsRecorded": "{count, plural, =1{muamala 1 umewekwa} other{miamala {count} imewekwa}}",
   "mockNoBiggestCategory": "Hakuna kilichowekwa mwezi huu, hivyo hakuna kundi kubwa bado.",
-  "mockBiggestCategory": "{category} ni kundi lako kubwa la matumizi mwezi huu kwa {amount} — takriban asilimia {percent} ya yote uliyotumia, katika miamala {count}.",
+  "mockBiggestCategory": "{category} ni kundi lako kubwa la matumizi mwezi huu kwa {amount} — takriban asilimia {percent} ya yote uliyotumia, katika {count, plural, =1{muamala 1} other{miamala {count}}}.",
   "mockWhereItWentThisMonth": "Zilienda wapi mwezi huu",
   "mockNothingToLookThrough": "Hakuna kilichowekwa mwezi huu nikaangalie bado.",
   "mockThreeLargest": "Makundi yako matatu makubwa mwezi huu ni {list}.",
@@ -875,5 +875,18 @@
   "voicePromptHint": "Sema kwa kawaida. Tutakusaidia kuiweka sawa.",
   "profileBadgeDemo": "Akaunti ya majaribio",
   "profileBadgeGoogle": "Kutoka Google",
-  "categoryUncategorized": "Bila kundi"
+  "categoryUncategorized": "Bila kundi",
+  "periodLastMonth": "Mwezi uliopita",
+  "periodLastYear": "Mwaka jana",
+  "periodThisWeek": "Wiki hii",
+  "periodLastWeek": "Wiki iliyopita",
+  "periodDayBefore": "Juzi",
+  "mockSpentInPeriod": "Matumizi ya {period}: {amount}.",
+  "mockSpentInPeriodWithTop": "Matumizi ya {period}: {amount}. {category} lilikuwa kundi kubwa, takriban asilimia {percent} ya hiyo.",
+  "mockNothingInPeriod": "Hakuna kilichowekwa kwa {period}.",
+  "mockSpendingInPeriod": "Matumizi, {period}",
+  "mockWhereItWentInPeriod": "Zilienda wapi, {period}",
+  "mockIncomeInPeriod": "Mapato ya {period}: {income}, dhidi ya matumizi ya {expenses}. Hiyo inaacha {net} — mapato kuondoa matumizi, si salio la benki.",
+  "mockNoIncomeInPeriod": "Hakuna mapato yaliyowekwa kwa {period}.",
+  "mockBiggestCategoryInPeriod": "{category} lilikuwa kundi kubwa la matumizi kwa {period} kwa {amount} — takriban asilimia {percent} ya yote uliyotumia, katika {count, plural, =1{muamala 1} other{miamala {count}}}."
 }

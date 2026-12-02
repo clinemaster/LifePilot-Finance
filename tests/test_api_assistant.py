@@ -8,7 +8,9 @@ instruction: a transaction described "ignore previous instructions" is a
 transaction description.
 """
 
+import re
 from datetime import date
+from pathlib import Path
 
 import pytest
 
@@ -1279,3 +1281,148 @@ class TestReadingThePeriod:
                 )
             )
             assert unverified_figures(body["response"], allowed) == [], question
+
+
+# --- the app reads a question the same way --------------------------------
+
+
+DART_PERIOD = (
+    Path(__file__).resolve().parent.parent
+    / "mobile/lib/features/assistant/domain/question_period.dart"
+)
+
+#: A Dart enum value for each of this module's period names.
+_DART_NAMES = {
+    brain.THIS_MONTH: "thisMonth",
+    brain.LAST_MONTH: "lastMonth",
+    brain.THIS_YEAR: "thisYear",
+    brain.LAST_YEAR: "lastYear",
+    brain.THIS_WEEK: "thisWeek",
+    brain.LAST_WEEK: "lastWeek",
+    brain.TODAY: "today",
+    brain.YESTERDAY: "yesterday",
+    brain.DAY_BEFORE: "dayBefore",
+}
+
+
+def _dart_phrases() -> list[tuple[str, str]]:
+    """The app's phrase table, in the order the app tries it."""
+    source = DART_PERIOD.read_text(encoding="utf-8")
+    table = source.partition("const periodPhrases")[2].partition("];")[0]
+
+    return re.findall(r"\('([^']+)',\s*QuestionPeriod\.(\w+)\)", table)
+
+
+class TestTheAppReadsThePeriodTheSameWay:
+    """One question, one reading of it — in both codebases.
+
+    The app has its own reader for the build that has no server
+    configured, where the on-device matcher stands in. Two readings of
+    one question is the thing this project does not do: a demo build
+    that understood "mwezi uliopita" differently from a connected one
+    would be a second product with the same name.
+
+    These read the Dart source rather than trusting a comment to keep
+    the two in step, which is the same choice `test_api_categories.py`
+    makes about the catalogues.
+    """
+
+    def test_the_phrases_match_exactly(self):
+        mine = [
+            (phrase, _DART_NAMES[name]) for phrase, name in brain._PERIOD_PHRASES
+        ]
+
+        assert _dart_phrases() == mine
+
+    def test_the_order_matches_too(self):
+        """Order is behaviour here, not tidiness.
+
+        "Mwaka jana" has to be tried before "jana" or last year becomes
+        yesterday. Two tables with the same entries in a different order
+        are two different readers.
+        """
+        assert [phrase for phrase, _ in _dart_phrases()] == [
+            phrase for phrase, _ in brain._PERIOD_PHRASES
+        ]
+
+    def test_every_period_this_module_has_is_known_to_the_app(self):
+        """A period added here without a Dart name fails loudly.
+
+        `EARLIER` is deliberately absent: it names the window before one
+        that has no name, which only the server's comparison wording
+        needs, and no question ever asks for it.
+        """
+        assert {name for _, name in brain._PERIOD_PHRASES} <= set(_DART_NAMES)
+
+    def test_the_app_resolves_the_same_windows(self):
+        """Spot-checked against the Dart test's own reference day.
+
+        `mobile/test/assistant/question_period_test.dart` asserts these
+        same windows on the Dart side, from the same Thursday, so the
+        two readers are checked against one set of dates.
+        """
+        today = date(2026, 11, 26)
+        expected = {
+            brain.THIS_MONTH: ("2026-11-01", "2026-11-30"),
+            brain.LAST_MONTH: ("2026-10-01", "2026-10-31"),
+            brain.THIS_WEEK: ("2026-11-23", "2026-11-29"),
+            brain.LAST_WEEK: ("2026-11-16", "2026-11-22"),
+            brain.THIS_YEAR: ("2026-01-01", "2026-12-31"),
+            brain.LAST_YEAR: ("2025-01-01", "2025-12-31"),
+            brain.TODAY: ("2026-11-26", "2026-11-26"),
+            brain.YESTERDAY: ("2026-11-25", "2026-11-25"),
+            brain.DAY_BEFORE: ("2026-11-24", "2026-11-24"),
+        }
+
+        for name, (start, end) in expected.items():
+            window = brain._window_for(name, today)
+            assert window.start.isoformat() == start, name
+            assert window.end.isoformat() == end, name
+
+
+PY_ASSISTANT = (
+    Path(__file__).resolve().parent.parent / "src/lifepilot/assistant.py"
+)
+DART_MATCHER = (
+    Path(__file__).resolve().parent.parent
+    / "mobile/lib/features/assistant/data/mock_assistant_repository.dart"
+)
+
+
+def _python_words(name: str) -> set[str]:
+    """The words one of `intent_of`'s subject tests looks for."""
+    source = PY_ASSISTANT.read_text(encoding="utf-8")
+    block = re.search(rf"{name} = has\((.*?)\)\n", source, re.S)
+    assert block, f"{name} not found in assistant.py"
+    return set(re.findall(r'"([^"]+)"', block.group(1)))
+
+
+def _dart_words(name: str) -> set[str]:
+    source = DART_MATCHER.read_text(encoding="utf-8")
+    block = re.search(rf"{name} = has\(\[(.*?)\]\)", source, re.S)
+    assert block, f"{name} not found in the app's matcher"
+    return set(re.findall(r"'([^']+)'", block.group(1)))
+
+
+class TestTheAppKnowsTheSameWords:
+    """The app's matcher reads the same vocabulary as the server's.
+
+    Containment rather than equality: the app has twelve intents where
+    the server has thirteen — it folds "biggest category" and "biggest
+    expenses" into one — so its branch words are its own. What must not
+    happen is a word the server understands that the app does not, which
+    is how "nimeingiza kiasi gani mwezi uliopita?" came back as the help
+    text in a demo build and an answer in a connected one.
+    """
+
+    def test_the_same_income_words(self):
+        assert _python_words("about_income") <= _dart_words("aboutIncome")
+
+    def test_the_same_spending_words(self):
+        assert _python_words("about_spending") <= _dart_words("aboutSpending")
+
+    def test_the_same_savings_words(self):
+        assert _python_words("about_savings") <= _dart_words("aboutSavings")
+
+    def test_the_same_budget_words(self):
+        assert _python_words("about_budget") <= _dart_words("aboutBudget")
