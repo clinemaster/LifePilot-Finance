@@ -1,8 +1,30 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
 }
+
+// Where the release key lives, when there is one.
+//
+// `key.properties` is not in the repository and never will be: it holds
+// a password, and the keystore it points at is the one artefact an
+// Android project cannot replace. Lose it and no future build can
+// update an app signed with it; leak it and somebody else can sign as
+// you. `key.properties.example` shows the four lines it needs.
+//
+// A clone without it still builds. The release variant falls back to
+// the debug key, which installs on a phone and is refused by Play —
+// which is the honest behaviour for a build nobody has given a
+// signing identity to.
+val keyProperties = Properties().apply {
+    val file = rootProject.file("key.properties")
+    if (file.exists()) {
+        file.inputStream().use { load(it) }
+    }
+}
+val hasReleaseKey = keyProperties.getProperty("storeFile") != null
 
 android {
     namespace = "com.lifepilot.lifepilot_finance"
@@ -41,11 +63,27 @@ android {
         versionName = flutter.versionName
     }
 
+    signingConfigs {
+        if (hasReleaseKey) {
+            create("release") {
+                storeFile = file(keyProperties.getProperty("storeFile"))
+                storePassword = keyProperties.getProperty("storePassword")
+                keyAlias = keyProperties.getProperty("keyAlias")
+                keyPassword = keyProperties.getProperty("keyPassword")
+            }
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = if (hasReleaseKey) {
+                signingConfigs.getByName("release")
+            } else {
+                // No key configured: still buildable, still installable
+                // by hand, and still refused by Play. Better than a
+                // build that cannot be produced at all.
+                signingConfigs.getByName("debug")
+            }
         }
     }
 }

@@ -57,3 +57,12 @@ test/golden/failures/
 # other. Empty means the two files are in step, which is what
 # test/l10n/translations_test.dart asserts properly.
 l10n_missing.json
+
+# Signing. The keystore itself lives outside the repository entirely —
+# see android/key.properties.example — but these patterns are here so
+# that a copy put in the tree by mistake cannot be committed. Losing
+# the keystore means never being able to update an app signed with it;
+# leaking it means somebody else can sign as you.
+key.properties
+*.jks
+*.keystore
