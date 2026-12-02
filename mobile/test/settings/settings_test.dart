@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lifepilot_finance/app.dart';
 import 'package:lifepilot_finance/core/l10n/app_language.dart';
@@ -734,6 +735,57 @@ void main() {
         expect(size.width, greaterThanOrEqualTo(44));
         expect(size.height, greaterThanOrEqualTo(44));
       }
+    });
+  });
+
+  group('the icons on the hub', () {
+    /// Every `icon:` on the settings hub, in source order.
+    ///
+    /// Read from the source rather than the widget tree: the review-only
+    /// rows and the sections behind them are built conditionally, and
+    /// the property being protected is about what the file says, not
+    /// about what one configuration happens to render.
+    List<String> hubIcons() {
+      final source = File(
+        'lib/features/settings/presentation/settings_screen.dart',
+      ).readAsStringSync();
+
+      return RegExp(r'icon: (AppIcons\.\w+|Icons\.\w+)')
+          .allMatches(source)
+          .map((m) => m.group(1)!)
+          .toList();
+    }
+
+    test('no icon is used twice', () {
+      // A settings hub is a column of glyphs, and a repeated one tells
+      // somebody scanning it that two unrelated rows are the same kind
+      // of thing. Five section headings shared a glyph with the row
+      // directly beneath them.
+      final icons = hubIcons();
+      final counts = <String, int>{};
+      for (final icon in icons) {
+        counts[icon] = (counts[icon] ?? 0) + 1;
+      }
+
+      final repeated = counts.entries.where((e) => e.value > 1).toList();
+
+      expect(icons, isNotEmpty, reason: 'the regex found nothing to check');
+      expect(
+        repeated.map((e) => '${e.key} x${e.value}').toList(),
+        isEmpty,
+        reason: 'these icons appear more than once on the hub',
+      );
+    });
+
+    test('every icon comes from AppIcons', () {
+      // `app_icons.dart` exists to stop "add is Icons.add here and
+      // Icons.add_circle there". The hub was reaching straight for
+      // Icons.logout_rounded.
+      expect(
+        hubIcons().where((i) => i.startsWith('Icons.')).toList(),
+        isEmpty,
+        reason: 'name the icon in AppIcons instead of reaching for Icons.*',
+      );
     });
   });
 }

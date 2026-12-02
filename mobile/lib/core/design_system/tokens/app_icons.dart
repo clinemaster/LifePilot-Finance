@@ -75,6 +75,27 @@ abstract final class AppIcons {
   static const IconData visible = Icons.visibility_rounded;
   static const IconData hidden = Icons.visibility_off_rounded;
 
+  // ---------------------------------------------------------- settings
+  // A settings hub is a column of icons, and a repeated icon tells a
+  // reader scanning it that two unrelated rows are the same kind of
+  // thing. Five section headings shared a glyph with the row directly
+  // beneath them before these existed.
+  static const IconData palette = Icons.palette_rounded;
+  static const IconData language = Icons.language_rounded;
+  static const IconData lock = Icons.lock_rounded;
+  static const IconData help = Icons.help_rounded;
+
+  /// Getting in touch. The help row is "help, contact and legal", and
+  /// `info` had to go to About, which is the one place that glyph is
+  /// genuinely the right one.
+  static const IconData contact = Icons.mail_rounded;
+
+  /// Leaving the account. Named for what it does rather than reused from
+  /// `back`, and a token at all because the hub was reaching straight
+  /// for `Icons.logout_rounded` — the exact drift this file exists to
+  /// prevent.
+  static const IconData signOut = Icons.logout_rounded;
+
   // ---------------------------------------------------------------- status
   // Each status icon ships beside a text label. An icon alone — like a
   // colour alone — is not an accessible way to state a status.

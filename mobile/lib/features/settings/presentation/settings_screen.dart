@@ -129,11 +129,11 @@ class SettingsScreen extends ConsumerWidget {
 
             SettingsSection(
               title: strings.settingsPreferences,
-              icon: AppIcons.visible,
+              icon: AppIcons.settings,
               rows: [
                 SettingsRow(
                   title: strings.settingsRegionRow,
-                  icon: AppIcons.settings,
+                  icon: AppIcons.language,
                   value:
                       '${(profile?.language ?? AppLanguage.initial).label} · '
                       '${profile?.currency.code ?? 'TZS'}',
@@ -157,7 +157,7 @@ class SettingsScreen extends ConsumerWidget {
                 SettingsRow(
                   title: strings.settingsAccent,
                   subtitle: strings.settingsAccentSubtitle,
-                  icon: AppIcons.visible,
+                  icon: AppIcons.palette,
                 ),
                 const Padding(
                   padding: EdgeInsets.only(bottom: AppSpacing.sm),
@@ -173,7 +173,7 @@ class SettingsScreen extends ConsumerWidget {
               rows: [
                 SettingsRow(
                   title: strings.settingsAlertsRow,
-                  icon: AppIcons.notifications,
+                  icon: AppIcons.pending,
                   value: notices.enabled
                       ? strings.noticeOnCount(
                           notices.onCount,
@@ -193,7 +193,7 @@ class SettingsScreen extends ConsumerWidget {
                 SettingsRow(
                   title: strings.settingsSecurity,
                   subtitle: strings.settingsSecuritySubtitle,
-                  icon: AppIcons.insurance,
+                  icon: AppIcons.lock,
                   onTap: () => context.push(Routes.settingsPrivacy),
                 ),
                 SettingsRow(
@@ -208,7 +208,7 @@ class SettingsScreen extends ConsumerWidget {
 
             SettingsSection(
               title: strings.settingsSubscription,
-              icon: AppIcons.success,
+              icon: AppIcons.subscriptions,
               rows: [
                 SettingsRow(
                   title: strings.settingsYourPlan,
@@ -225,11 +225,11 @@ class SettingsScreen extends ConsumerWidget {
 
             SettingsSection(
               title: strings.settingsHelpSupport,
-              icon: AppIcons.info,
+              icon: AppIcons.help,
               rows: [
                 SettingsRow(
                   title: strings.settingsHelpRow,
-                  icon: AppIcons.info,
+                  icon: AppIcons.contact,
                   onTap: () => context.push(Routes.settingsHelp),
                 ),
               ],
@@ -305,7 +305,7 @@ class SettingsScreen extends ConsumerWidget {
               rows: [
                 SettingsRow(
                   title: strings.settingsSignOut,
-                  icon: Icons.logout_rounded,
+                  icon: AppIcons.signOut,
                   onTap: () => _signOut(context, ref),
                 ),
                 SettingsRow(
