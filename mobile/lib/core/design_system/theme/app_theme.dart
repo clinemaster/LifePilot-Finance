@@ -6,6 +6,7 @@ import '../tokens/app_motion.dart';
 import '../tokens/app_shape.dart';
 import '../tokens/app_spacing.dart';
 import '../tokens/app_typography.dart';
+import 'app_accent.dart';
 import 'finance_colors.dart';
 
 /// The single source of styling for LifePilot Finance.
@@ -17,14 +18,19 @@ import 'finance_colors.dart';
 abstract final class AppTheme {
   const AppTheme._();
 
-  static ThemeData get light => _build(
+  /// [accent] is the one colour the user gets to choose. Everything
+  /// accented reads it from the scheme, so a change here repaints every
+  /// button, link, focus ring and selected state in the app — which is
+  /// the point, and why it is one parameter rather than a theme per
+  /// screen.
+  static ThemeData light({AppAccent accent = AppAccent.initial}) => _build(
     brightness: Brightness.light,
     finance: FinanceColors.light,
-    scheme: const ColorScheme.light(
-      primary: AppColors.primary,
+    scheme: ColorScheme.light(
+      primary: accent.color,
       onPrimary: AppColors.onPrimary,
-      primaryContainer: AppColors.primaryLight,
-      onPrimaryContainer: AppColors.primaryDark,
+      primaryContainer: accent.tint,
+      onPrimaryContainer: accent.dark,
       secondary: AppColors.savings,
       onSecondary: AppColors.textOnDark,
       surface: AppColors.surface,
@@ -40,6 +46,7 @@ abstract final class AppTheme {
     ),
     canvas: AppColors.background,
     cardShadow: AppElevation.sm,
+    accent: accent,
   );
 
   /// Dark theme foundation.
@@ -48,13 +55,13 @@ abstract final class AppTheme {
   /// shipped mode: the light theme is the launch design. The values are
   /// chosen *for* the dark surface rather than inverted from light, so
   /// enabling dark mode later is a switch, not a redesign.
-  static ThemeData get dark => _build(
+  static ThemeData dark({AppAccent accent = AppAccent.initial}) => _build(
     brightness: Brightness.dark,
     finance: FinanceColors.dark,
-    scheme: const ColorScheme.dark(
-      primary: AppColors.darkPrimary,
+    scheme: ColorScheme.dark(
+      primary: accent.onDark,
       onPrimary: AppColors.darkBackground,
-      primaryContainer: AppColors.darkPrimaryLight,
+      primaryContainer: accent.darkTint,
       onPrimaryContainer: AppColors.darkTextPrimary,
       secondary: AppColors.darkSavings,
       onSecondary: AppColors.darkBackground,
@@ -71,6 +78,7 @@ abstract final class AppTheme {
     ),
     canvas: AppColors.darkBackground,
     cardShadow: AppElevation.darkSm,
+    accent: accent,
   );
 
   static ThemeData _build({
@@ -79,6 +87,7 @@ abstract final class AppTheme {
     required ColorScheme scheme,
     required Color canvas,
     required List<BoxShadow> cardShadow,
+    required AppAccent accent,
   }) {
     final text = AppTypography.textTheme(
       finance.textPrimary,
@@ -288,8 +297,8 @@ abstract final class AppTheme {
               : AppColors.darkBackground,
         ),
         actionTextColor: brightness == Brightness.light
-            ? AppColors.darkPrimary
-            : AppColors.primary,
+            ? accent.onDark
+            : accent.color,
         behavior: SnackBarBehavior.floating,
         elevation: 0,
         shape: const RoundedRectangleBorder(
@@ -318,9 +327,7 @@ abstract final class AppTheme {
       navigationBarTheme: NavigationBarThemeData(
         backgroundColor: scheme.surface,
         surfaceTintColor: Colors.transparent,
-        indicatorColor: brightness == Brightness.light
-            ? AppColors.primaryLight
-            : AppColors.darkPrimaryLight,
+        indicatorColor: scheme.primaryContainer,
         elevation: 0,
         height: 68,
         labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
@@ -345,9 +352,7 @@ abstract final class AppTheme {
       // -------------------------------------------------------------- chips
       chipTheme: ChipThemeData(
         backgroundColor: finance.surfaceMuted,
-        selectedColor: brightness == Brightness.light
-            ? AppColors.primaryLight
-            : AppColors.darkPrimaryLight,
+        selectedColor: scheme.primaryContainer,
         labelStyle: AppTypography.labelSmall.copyWith(
           color: finance.textSecondary,
         ),

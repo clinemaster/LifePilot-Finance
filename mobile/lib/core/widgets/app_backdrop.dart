@@ -21,6 +21,14 @@ import '../design_system/design_system.dart';
 /// moving a single contrast ratio — which is the only way a decorative
 /// background belongs in an app that audits its colours.
 ///
+/// ## It follows the accent
+///
+/// The steps in the theme are the neutral base; this tints them toward
+/// whichever accent is chosen. Without that, a teal app sat on a blue
+/// wash and the two argued. Nothing here carries text, so the blend
+/// amount is a free choice rather than a measured one — which is the
+/// only reason it can be computed instead of audited.
+///
 /// ## Bounded on purpose
 ///
 /// Two circles, positioned relative to the screen's own size so they
@@ -35,13 +43,33 @@ class AppBackdrop extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final finance = context.finance;
+    final colors = context.colors;
+    final accent = colors.primary;
+
+    // Hued from the accent's *tint*, not the accent. Three of the six
+    // accents are a step darker than a picker swatch usually is — the
+    // contrast bar put them there — so blending the canvas toward the
+    // accent itself drags it grey instead of colouring it.
+    final hue = colors.primaryContainer;
+    final top = Color.lerp(finance.canvasTintTop, hue, 0.75)!;
+    final bottom = Color.lerp(
+      finance.canvasTintBottom,
+      Color.lerp(hue, accent, 0.16),
+      0.75,
+    )!;
+
+    // Built rather than lerped: `Color.lerp` interpolates alpha too, so
+    // blending a 18%-opacity wash toward an opaque accent turns the
+    // circles into solid discs. The alpha is the one thing that must
+    // not move.
+    final bloom = accent.withValues(alpha: finance.canvasBloom.a);
 
     return DecoratedBox(
       decoration: BoxDecoration(
         gradient: LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: [finance.canvasTintTop, finance.canvasTintBottom],
+          colors: [top, bottom],
         ),
       ),
       child: LayoutBuilder(
@@ -57,12 +85,12 @@ class AppBackdrop extends StatelessWidget {
                 Positioned(
                   top: -big * 0.45,
                   right: -big * 0.28,
-                  child: _Bloom(size: big, color: finance.canvasBloom),
+                  child: _Bloom(size: big, color: bloom),
                 ),
                 Positioned(
                   bottom: -small * 0.35,
                   left: -small * 0.3,
-                  child: _Bloom(size: small, color: finance.canvasBloom),
+                  child: _Bloom(size: small, color: bloom),
                 ),
                 child,
               ],

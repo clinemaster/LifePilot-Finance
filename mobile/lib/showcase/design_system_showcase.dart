@@ -33,8 +33,8 @@ class _DesignSystemShowcaseState extends State<DesignSystemShowcase> {
     return MaterialApp(
       title: 'LifePilot Design System',
       debugShowCheckedModeBanner: false,
-      theme: AppTheme.light,
-      darkTheme: AppTheme.dark,
+      theme: AppTheme.light(),
+      darkTheme: AppTheme.dark(),
       themeMode: _mode,
       home: ShowcaseHome(onToggleTheme: _toggleTheme, mode: _mode),
     );

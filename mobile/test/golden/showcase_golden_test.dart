@@ -130,7 +130,7 @@ void main() {
         await _capture(
           tester,
           section: section,
-          theme: AppTheme.light,
+          theme: AppTheme.light(),
           file: 'light_$name',
         );
       });
@@ -145,7 +145,7 @@ void main() {
         await _capture(
           tester,
           section: section,
-          theme: AppTheme.dark,
+          theme: AppTheme.dark(),
           file: 'dark_$name',
         );
       });
@@ -165,7 +165,7 @@ void main() {
           localizationsDelegates: AppStrings.localizationsDelegates,
           supportedLocales: AppStrings.supportedLocales,
           debugShowCheckedModeBanner: false,
-          theme: AppTheme.light,
+          theme: AppTheme.light(),
           home: const MediaQuery(
             data: MediaQueryData(textScaler: TextScaler.linear(1.6)),
             child: Scaffold(body: FinanceSection()),

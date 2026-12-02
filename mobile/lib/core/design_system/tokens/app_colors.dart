@@ -144,6 +144,73 @@ abstract final class AppColors {
   static const Color infoText = Color(0xFF1D4ED8);
   static const Color infoSurface = Color(0xFFEFF6FF);
 
+  // ----------------------------------------------------------- accents
+  //
+  // The app's single accent, as a choice. Each family carries the same
+  // four slots the blue above does, and every one was measured rather
+  // than picked: the figures below are WCAG ratios, not estimates.
+  //
+  // ## Why some hues use a darker step than others
+  //
+  // `primary` is used as text as well as a fill, and the ratio is
+  // symmetric — the same measurement says "accent on white" and "white
+  // ink on accent". At the step the blue uses, green, orange and teal
+  // land at 3.30, 3.56 and 3.74 on white, all short of 4.5:1. They are
+  // one step darker here for that reason, which is why the green reads
+  // slightly deeper than a green picker swatch usually does. Correct
+  // beats expected.
+  //
+  // ## What is checked
+  //
+  // `accent_contrast_test.dart` recomputes every ratio in this block and
+  // fails the build on anything under 4.5:1, so none of this depends on
+  // the comments staying true.
+
+  /// Blue — the default, and the one the rest of the palette was built
+  /// around. 5.17:1 on white.
+  static const Color accentBlue = Color(0xFF2563EB);
+  static const Color accentBlueDark = Color(0xFF1D4ED8);
+  static const Color accentBlueTint = Color(0xFFEFF6FF);
+  static const Color accentBlueOnDark = Color(0xFF60A5FA);
+  static const Color accentBlueDarkTint = Color(0xFF1E3A8A);
+
+  /// Green. 5.02:1 on white at this step; 3.30:1 one step lighter.
+  static const Color accentGreen = Color(0xFF15803D);
+  static const Color accentGreenDark = Color(0xFF166534);
+  static const Color accentGreenTint = Color(0xFFF0FDF4);
+  static const Color accentGreenOnDark = Color(0xFF4ADE80);
+  static const Color accentGreenDarkTint = Color(0xFF14532D);
+
+  /// Orange. 5.18:1 on white at this step; 3.56:1 one step lighter.
+  static const Color accentOrange = Color(0xFFC2410C);
+  static const Color accentOrangeDark = Color(0xFF9A3412);
+  static const Color accentOrangeTint = Color(0xFFFFF7ED);
+  static const Color accentOrangeOnDark = Color(0xFFFB923C);
+  static const Color accentOrangeDarkTint = Color(0xFF7C2D12);
+
+  /// Teal. 5.47:1 on white at this step; 3.74:1 one step lighter.
+  static const Color accentTeal = Color(0xFF0F766E);
+  static const Color accentTealDark = Color(0xFF115E59);
+  static const Color accentTealTint = Color(0xFFF0FDFA);
+  static const Color accentTealOnDark = Color(0xFF2DD4BF);
+  static const Color accentTealDarkTint = Color(0xFF134E4A);
+
+  /// Purple. 5.38:1 on white.
+  static const Color accentPurple = Color(0xFF9333EA);
+  static const Color accentPurpleDark = Color(0xFF7E22CE);
+  static const Color accentPurpleTint = Color(0xFFFAF5FF);
+  static const Color accentPurpleOnDark = Color(0xFFC084FC);
+  static const Color accentPurpleDarkTint = Color(0xFF581C87);
+
+  /// Red. 4.83:1 on white — the slimmest margin of the six, and still
+  /// over the bar. Kept because a red accent is a real preference, and
+  /// because `expense` is a different red used for a different purpose.
+  static const Color accentRed = Color(0xFFDC2626);
+  static const Color accentRedDark = Color(0xFFB91C1C);
+  static const Color accentRedTint = Color(0xFFFEF2F2);
+  static const Color accentRedOnDark = Color(0xFFF87171);
+  static const Color accentRedDarkTint = Color(0xFF7F1D1D);
+
   // ------------------------------------------------------ tinted canvas
   //
   // A settings or profile screen reads as a quieter place than the

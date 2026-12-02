@@ -3264,4 +3264,34 @@ class AppStringsEn extends AppStrings {
 
   @override
   String get settingsVersionSubtitle => 'The build running on this phone';
+
+  @override
+  String get settingsAccent => 'Accent colour';
+
+  @override
+  String get settingsAccentSubtitle =>
+      'The colour of buttons, links and anything selected';
+
+  @override
+  String get accentBlue => 'Blue';
+
+  @override
+  String get accentGreen => 'Green';
+
+  @override
+  String get accentOrange => 'Orange';
+
+  @override
+  String get accentTeal => 'Teal';
+
+  @override
+  String get accentPurple => 'Purple';
+
+  @override
+  String get accentRed => 'Red';
+
+  @override
+  String accentSelected(String colour) {
+    return '$colour, selected';
+  }
 }

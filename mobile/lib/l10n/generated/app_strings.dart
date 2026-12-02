@@ -5518,6 +5518,60 @@ abstract class AppStrings {
   /// In en, this message translates to:
   /// **'The build running on this phone'**
   String get settingsVersionSubtitle;
+
+  /// No description provided for @settingsAccent.
+  ///
+  /// In en, this message translates to:
+  /// **'Accent colour'**
+  String get settingsAccent;
+
+  /// No description provided for @settingsAccentSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'The colour of buttons, links and anything selected'**
+  String get settingsAccentSubtitle;
+
+  /// No description provided for @accentBlue.
+  ///
+  /// In en, this message translates to:
+  /// **'Blue'**
+  String get accentBlue;
+
+  /// No description provided for @accentGreen.
+  ///
+  /// In en, this message translates to:
+  /// **'Green'**
+  String get accentGreen;
+
+  /// No description provided for @accentOrange.
+  ///
+  /// In en, this message translates to:
+  /// **'Orange'**
+  String get accentOrange;
+
+  /// No description provided for @accentTeal.
+  ///
+  /// In en, this message translates to:
+  /// **'Teal'**
+  String get accentTeal;
+
+  /// No description provided for @accentPurple.
+  ///
+  /// In en, this message translates to:
+  /// **'Purple'**
+  String get accentPurple;
+
+  /// No description provided for @accentRed.
+  ///
+  /// In en, this message translates to:
+  /// **'Red'**
+  String get accentRed;
+
+  /// No description provided for @accentSelected.
+  ///
+  /// In en, this message translates to:
+  /// **'{colour}, selected'**
+  String accentSelected(String colour);
 }
 
 class _AppStringsDelegate extends LocalizationsDelegate<AppStrings> {

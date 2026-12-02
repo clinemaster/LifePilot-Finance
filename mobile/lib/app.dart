@@ -44,6 +44,28 @@ final themeModeProvider = NotifierProvider<ThemeModeController, ThemeMode>(
   ThemeModeController.new,
 );
 
+/// Which colour the app's accent is.
+///
+/// Stored by name rather than by index, so reordering [AppAccent] cannot
+/// quietly change somebody's setting to the colour that moved into their
+/// old slot.
+class AccentController extends Notifier<AppAccent> {
+  static const String _key = 'settings.accent';
+
+  @override
+  AppAccent build() =>
+      AppAccent.fromId(ref.read(keyValueStoreProvider).getString(_key));
+
+  void set(AppAccent accent) {
+    state = accent;
+    ref.read(keyValueStoreProvider).setString(_key, accent.id);
+  }
+}
+
+final accentProvider = NotifierProvider<AccentController, AppAccent>(
+  AccentController.new,
+);
+
 /// The application root.
 ///
 /// Deliberately thin: themes come from [AppTheme], routing from
@@ -149,11 +171,13 @@ class _LifePilotAppState extends ConsumerState<LifePilotApp>
   }
 
   Widget _app(BuildContext context) {
+    final accent = ref.watch(accentProvider);
+
     return MaterialApp.router(
       onGenerateTitle: (context) => context.strings.appTitle,
       debugShowCheckedModeBanner: false,
-      theme: AppTheme.light,
-      darkTheme: AppTheme.dark,
+      theme: AppTheme.light(accent: accent),
+      darkTheme: AppTheme.dark(accent: accent),
       themeMode: ref.watch(themeModeProvider),
 
       // Null until the user has chosen, so a phone set to Kiswahili

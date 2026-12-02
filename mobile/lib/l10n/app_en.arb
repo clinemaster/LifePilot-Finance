@@ -2131,5 +2131,21 @@
   },
   "settingsAbout": "About",
   "settingsVersionRow": "Version",
-  "settingsVersionSubtitle": "The build running on this phone"
+  "settingsVersionSubtitle": "The build running on this phone",
+  "settingsAccent": "Accent colour",
+  "settingsAccentSubtitle": "The colour of buttons, links and anything selected",
+  "accentBlue": "Blue",
+  "accentGreen": "Green",
+  "accentOrange": "Orange",
+  "accentTeal": "Teal",
+  "accentPurple": "Purple",
+  "accentRed": "Red",
+  "accentSelected": "{colour}, selected",
+  "@accentSelected": {
+    "placeholders": {
+      "colour": {
+        "type": "String"
+      }
+    }
+  }
 }

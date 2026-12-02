@@ -16,6 +16,7 @@ import '../../dashboard/presentation/providers/dashboard_providers.dart';
 import '../../onboarding/presentation/providers/auth_providers.dart';
 import '../../onboarding/presentation/providers/onboarding_providers.dart';
 import 'providers/settings_providers.dart';
+import 'widgets/accent_picker.dart';
 import 'widgets/settings_widgets.dart';
 
 /// Everything about the account, in one place.
@@ -147,6 +148,20 @@ class SettingsScreen extends ConsumerWidget {
                     ThemeMode.dark => strings.themeDark,
                   },
                   onTap: () => context.push(Routes.settingsPreferences),
+                ),
+                // The one control that lives on the hub rather than
+                // behind a row. It belongs here because picking a
+                // colour is a glance-and-tap, and because the effect is
+                // visible on this very screen — the tiles and headings
+                // either side of it repaint as you choose.
+                SettingsRow(
+                  title: strings.settingsAccent,
+                  subtitle: strings.settingsAccentSubtitle,
+                  icon: AppIcons.visible,
+                ),
+                const Padding(
+                  padding: EdgeInsets.only(bottom: AppSpacing.sm),
+                  child: AccentPicker(),
                 ),
               ],
             ),

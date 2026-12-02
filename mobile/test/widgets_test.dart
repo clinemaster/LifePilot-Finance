@@ -19,7 +19,7 @@ Future<void> pumpInApp(
     MaterialApp(
       localizationsDelegates: AppStrings.localizationsDelegates,
       supportedLocales: AppStrings.supportedLocales,
-      theme: theme ?? AppTheme.light,
+      theme: theme ?? AppTheme.light(),
       home: Scaffold(
         body: SingleChildScrollView(
           padding: const EdgeInsets.all(AppSpacing.lg),
@@ -516,7 +516,7 @@ void main() {
         MaterialApp(
           localizationsDelegates: AppStrings.localizationsDelegates,
           supportedLocales: AppStrings.supportedLocales,
-          theme: AppTheme.light,
+          theme: AppTheme.light(),
           home: const MediaQuery(
             data: MediaQueryData(disableAnimations: true),
             child: Scaffold(body: Skeleton(width: 100)),
@@ -758,7 +758,7 @@ void main() {
         MaterialApp(
           localizationsDelegates: AppStrings.localizationsDelegates,
           supportedLocales: AppStrings.supportedLocales,
-          theme: AppTheme.light,
+          theme: AppTheme.light(),
           home: Scaffold(
             bottomNavigationBar: AppBottomNav(
               items: const [
@@ -791,7 +791,7 @@ void main() {
         MaterialApp(
           localizationsDelegates: AppStrings.localizationsDelegates,
           supportedLocales: AppStrings.supportedLocales,
-          theme: AppTheme.light,
+          theme: AppTheme.light(),
           home: Scaffold(
             appBar: AppTopBar(
               title: 'Transactions',
@@ -839,7 +839,7 @@ void main() {
         MaterialApp(
           localizationsDelegates: AppStrings.localizationsDelegates,
           supportedLocales: AppStrings.supportedLocales,
-          theme: AppTheme.light,
+          theme: AppTheme.light(),
           home: Scaffold(
             body: Builder(
               builder: (context) => AppButton.primary(
@@ -878,7 +878,7 @@ void main() {
         MaterialApp(
           localizationsDelegates: AppStrings.localizationsDelegates,
           supportedLocales: AppStrings.supportedLocales,
-          theme: AppTheme.light,
+          theme: AppTheme.light(),
           home: Scaffold(
             body: Builder(
               builder: (context) => AppButton.primary(
@@ -909,7 +909,7 @@ void main() {
         MaterialApp(
           localizationsDelegates: AppStrings.localizationsDelegates,
           supportedLocales: AppStrings.supportedLocales,
-          theme: AppTheme.light,
+          theme: AppTheme.light(),
           home: Scaffold(
             body: Builder(
               builder: (context) => AppButton.primary(
@@ -940,7 +940,7 @@ void main() {
         MaterialApp(
           localizationsDelegates: AppStrings.localizationsDelegates,
           supportedLocales: AppStrings.supportedLocales,
-          theme: AppTheme.light,
+          theme: AppTheme.light(),
           home: Scaffold(
             body: Builder(
               builder: (context) => Column(
@@ -1007,7 +1007,7 @@ void main() {
             AppProgressBar(value: 0.6),
           ],
         ),
-        theme: AppTheme.dark,
+        theme: AppTheme.dark(),
       );
 
       expect(tester.takeException(), isNull);
@@ -1017,7 +1017,7 @@ void main() {
       await pumpInApp(
         tester,
         const MoneyText(Money(1000)),
-        theme: AppTheme.dark,
+        theme: AppTheme.dark(),
       );
 
       final text = tester.widget<Text>(find.byType(Text));

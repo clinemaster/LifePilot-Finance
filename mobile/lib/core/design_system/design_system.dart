@@ -17,6 +17,7 @@ library;
 
 export '../money/money.dart';
 export '../widgets/widgets.dart';
+export 'theme/app_accent.dart';
 export 'theme/app_theme.dart';
 export 'theme/context_ext.dart';
 export 'theme/finance_colors.dart';

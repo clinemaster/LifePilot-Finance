@@ -1,10 +1,13 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lifepilot_finance/app.dart';
 import 'package:lifepilot_finance/core/l10n/app_language.dart';
 import 'package:lifepilot_finance/core/design_system/design_system.dart';
 import 'package:lifepilot_finance/core/router/routes.dart';
 import 'package:lifepilot_finance/features/onboarding/presentation/providers/onboarding_providers.dart';
 import 'package:lifepilot_finance/features/settings/domain/subscription.dart';
+import 'package:lifepilot_finance/core/storage/key_value_store.dart';
 import 'package:lifepilot_finance/features/settings/presentation/providers/settings_providers.dart';
+import 'package:lifepilot_finance/features/settings/presentation/widgets/accent_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'harness.dart';
@@ -627,5 +630,110 @@ void main() {
         });
       }
     }
+  });
+
+  group('the accent colour', () {
+    testWidgets('starts on blue', (tester) async {
+      final app = await SettingsHarness.pump(tester);
+
+      expect(app.container.read(accentProvider), AppAccent.blue);
+    });
+
+    testWidgets('every accent is offered', (tester) async {
+      await SettingsHarness.pump(tester);
+      await SettingsHarness.scrollTo(tester, find.text('Accent colour'));
+
+      for (final name in ['Blue', 'Green', 'Orange', 'Teal', 'Purple', 'Red']) {
+        // Spoken labels, because the colours convey nothing to a screen
+        // reader and nothing to somebody who cannot separate them.
+        expect(
+          find.bySemanticsLabel(RegExp('^$name')),
+          findsOneWidget,
+          reason: '$name is not reachable',
+        );
+      }
+    });
+
+    testWidgets('picking one changes the setting', (tester) async {
+      final app = await SettingsHarness.pump(tester);
+      await SettingsHarness.scrollTo(tester, find.text('Accent colour'));
+
+      await tester.tap(find.bySemanticsLabel('Green'));
+      await tester.pumpAndSettle();
+
+      expect(app.container.read(accentProvider), AppAccent.green);
+    });
+
+    testWidgets('and repaints the app', (tester) async {
+      await SettingsHarness.pump(tester);
+      await SettingsHarness.scrollTo(tester, find.text('Accent colour'));
+
+      final before = Theme.of(
+        tester.element(find.byType(AccentPicker)),
+      ).colorScheme.primary;
+
+      await tester.tap(find.bySemanticsLabel('Purple'));
+      await tester.pumpAndSettle();
+
+      final after = Theme.of(
+        tester.element(find.byType(AccentPicker)),
+      ).colorScheme.primary;
+
+      expect(before, AppAccent.blue.color);
+      expect(after, AppAccent.purple.color);
+    });
+
+    testWidgets('the chosen one is announced as chosen', (tester) async {
+      await SettingsHarness.pump(tester);
+      await SettingsHarness.scrollTo(tester, find.text('Accent colour'));
+
+      // Selection is conveyed by more than colour, which is the only
+      // reason a row of coloured circles is an acceptable control.
+      expect(find.bySemanticsLabel('Blue, selected'), findsOneWidget);
+
+      await tester.tap(find.bySemanticsLabel('Red'));
+      await tester.pumpAndSettle();
+
+      expect(find.bySemanticsLabel('Red, selected'), findsOneWidget);
+      expect(find.bySemanticsLabel('Blue, selected'), findsNothing);
+    });
+
+    testWidgets('survives a relaunch', (tester) async {
+      final store = InMemoryKeyValueStore();
+
+      final first = await SettingsHarness.pump(tester, store: store);
+      await SettingsHarness.scrollTo(tester, find.text('Accent colour'));
+      await tester.tap(find.bySemanticsLabel('Teal'));
+      await tester.pumpAndSettle();
+      expect(first.container.read(accentProvider), AppAccent.teal);
+
+      final second = await SettingsHarness.pump(tester, store: store);
+
+      expect(second.container.read(accentProvider), AppAccent.teal);
+    });
+
+    testWidgets('a stored value that is no longer a colour falls back', (
+      tester,
+    ) async {
+      final store = InMemoryKeyValueStore();
+      store.setString('settings.accent', 'chartreuse');
+
+      final app = await SettingsHarness.pump(tester, store: store);
+
+      // A renamed or removed accent must not leave the app with no
+      // colour at all.
+      expect(app.container.read(accentProvider), AppAccent.blue);
+    });
+
+    testWidgets('the swatches are big enough to hit', (tester) async {
+      await SettingsHarness.pump(tester);
+      await SettingsHarness.scrollTo(tester, find.text('Accent colour'));
+
+      for (final name in ['Blue', 'Green', 'Red']) {
+        final size = tester.getSize(find.bySemanticsLabel(RegExp('^$name')));
+        expect(size.width, greaterThanOrEqualTo(44));
+        expect(size.height, greaterThanOrEqualTo(44));
+      }
+    });
   });
 }

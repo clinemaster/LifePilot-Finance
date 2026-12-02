@@ -8,20 +8,20 @@ void main() {
     test('both themes carry the FinanceColors extension', () {
       // If this breaks, every `context.finance` call falls back silently and
       // the app renders with light colours in dark mode.
-      expect(AppTheme.light.extension<FinanceColors>(), isNotNull);
-      expect(AppTheme.dark.extension<FinanceColors>(), isNotNull);
+      expect(AppTheme.light().extension<FinanceColors>(), isNotNull);
+      expect(AppTheme.dark().extension<FinanceColors>(), isNotNull);
     });
 
     test('brightness and canvas match the mode', () {
-      expect(AppTheme.light.brightness, Brightness.light);
-      expect(AppTheme.light.scaffoldBackgroundColor, AppColors.background);
-      expect(AppTheme.dark.brightness, Brightness.dark);
-      expect(AppTheme.dark.scaffoldBackgroundColor, AppColors.darkBackground);
+      expect(AppTheme.light().brightness, Brightness.light);
+      expect(AppTheme.light().scaffoldBackgroundColor, AppColors.background);
+      expect(AppTheme.dark().brightness, Brightness.dark);
+      expect(AppTheme.dark().scaffoldBackgroundColor, AppColors.darkBackground);
     });
 
     test('dark colours are chosen for dark, not inverted from light', () {
-      final light = AppTheme.light.extension<FinanceColors>()!;
-      final dark = AppTheme.dark.extension<FinanceColors>()!;
+      final light = AppTheme.light().extension<FinanceColors>()!;
+      final dark = AppTheme.dark().extension<FinanceColors>()!;
 
       // A real re-step, not a flip: every semantic differs between modes.
       expect(dark.income, isNot(light.income));
@@ -38,7 +38,7 @@ void main() {
         MaterialApp(
           localizationsDelegates: AppStrings.localizationsDelegates,
           supportedLocales: AppStrings.supportedLocales,
-          theme: AppTheme.light,
+          theme: AppTheme.light(),
           home: Builder(
             builder: (context) {
               finance = context.finance;
@@ -60,8 +60,8 @@ void main() {
         MaterialApp(
           localizationsDelegates: AppStrings.localizationsDelegates,
           supportedLocales: AppStrings.supportedLocales,
-          theme: AppTheme.light,
-          darkTheme: AppTheme.dark,
+          theme: AppTheme.light(),
+          darkTheme: AppTheme.dark(),
           themeMode: ThemeMode.dark,
           home: Builder(
             builder: (context) {
@@ -266,27 +266,27 @@ void main() {
 
   group('Component themes are configured centrally', () {
     test('cards are flat with a hairline border', () {
-      final card = AppTheme.light.cardTheme;
+      final card = AppTheme.light().cardTheme;
       expect(card.elevation, 0);
       expect(card.color, AppColors.surface);
     });
 
     test('app bars are flat and do not tint on scroll', () {
-      final appBar = AppTheme.light.appBarTheme;
+      final appBar = AppTheme.light().appBarTheme;
       expect(appBar.elevation, 0);
       expect(appBar.scrolledUnderElevation, 0);
       expect(appBar.centerTitle, isFalse);
     });
 
     test('inputs are filled and rounded to the shared radius', () {
-      final input = AppTheme.light.inputDecorationTheme;
+      final input = AppTheme.light().inputDecorationTheme;
       expect(input.filled, isTrue);
       expect(input.errorMaxLines, greaterThanOrEqualTo(2));
     });
 
     test('bottom navigation always shows labels', () {
       expect(
-        AppTheme.light.navigationBarTheme.labelBehavior,
+        AppTheme.light().navigationBarTheme.labelBehavior,
         NavigationDestinationLabelBehavior.alwaysShow,
       );
     });

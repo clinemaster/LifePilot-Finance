@@ -139,8 +139,10 @@ class SettingsRow extends StatelessWidget {
 /// the text before it can find the row. The tile gives each one a shape
 /// and a colour, which is what makes a long list scannable.
 ///
-/// The tint is `infoSurface` under `info` ink, both already audited as a
-/// pair, rather than a new colour invented for this.
+/// The tile is the accent's container under the accent's ink — read from
+/// the colour scheme, so it follows whichever accent the user picked.
+/// `info` would have been wrong here: that is the semantic for an
+/// informational message, and these rows are not messages.
 class _IconTile extends StatelessWidget {
   const _IconTile({required this.icon, required this.isDestructive});
 
@@ -150,19 +152,24 @@ class _IconTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final finance = context.finance;
+    final colors = context.colors;
 
     return Container(
       width: AppIconSize.xl + AppSpacing.sm,
       height: AppIconSize.xl + AppSpacing.sm,
       alignment: Alignment.center,
       decoration: BoxDecoration(
-        color: isDestructive ? finance.expenseSurface : finance.infoSurface,
+        color: isDestructive
+            ? finance.expenseSurface
+            : colors.primaryContainer,
         borderRadius: AppRadius.inputAll,
       ),
       child: Icon(
         icon,
         size: AppIconSize.md,
-        color: isDestructive ? finance.expenseText : finance.infoText,
+        color: isDestructive
+            ? finance.expenseText
+            : colors.onPrimaryContainer,
       ),
     );
   }
@@ -240,13 +247,14 @@ class _SectionHeading extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final finance = context.finance;
+    final accent = context.colors.onPrimaryContainer;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Row(
           children: [
-            Icon(icon, size: AppIconSize.md, color: finance.infoText),
+            Icon(icon, size: AppIconSize.md, color: accent),
             const SizedBox(width: AppSpacing.sm),
             // header: true so heading navigation can reach it, which is
             // the whole reason a screen reader user can skim a settings
@@ -262,9 +270,7 @@ class _SectionHeading extends StatelessWidget {
                   title,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: AppTypography.titleCard.copyWith(
-                    color: finance.infoText,
-                  ),
+                  style: AppTypography.titleCard.copyWith(color: accent),
                 ),
               ),
             ),

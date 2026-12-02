@@ -173,7 +173,7 @@ void main() {
         MaterialApp(
           localizationsDelegates: AppStrings.localizationsDelegates,
           supportedLocales: AppStrings.supportedLocales,
-          theme: AppTheme.light,
+          theme: AppTheme.light(),
           home: Scaffold(
             body: AppIconButton(
               icon: AppIcons.more,
@@ -201,7 +201,7 @@ void main() {
         MaterialApp(
           localizationsDelegates: AppStrings.localizationsDelegates,
           supportedLocales: AppStrings.supportedLocales,
-          theme: AppTheme.light,
+          theme: AppTheme.light(),
           home: Scaffold(
             body: AppButton.primary(label: 'Save', onPressed: () {}),
           ),
@@ -226,7 +226,7 @@ void main() {
         MaterialApp(
           localizationsDelegates: AppStrings.localizationsDelegates,
           supportedLocales: AppStrings.supportedLocales,
-          theme: AppTheme.light,
+          theme: AppTheme.light(),
           home: const Scaffold(body: MoneyText(Money(-85400))),
         ),
       );
@@ -244,7 +244,7 @@ void main() {
         MaterialApp(
           localizationsDelegates: AppStrings.localizationsDelegates,
           supportedLocales: AppStrings.supportedLocales,
-          theme: AppTheme.light,
+          theme: AppTheme.light(),
           home: Scaffold(
             body: AppIconButton(
               icon: AppIcons.delete,
@@ -265,7 +265,7 @@ void main() {
         MaterialApp(
           localizationsDelegates: AppStrings.localizationsDelegates,
           supportedLocales: AppStrings.supportedLocales,
-          theme: AppTheme.light,
+          theme: AppTheme.light(),
           home: const Scaffold(
             body: AppButton.primary(label: 'Disabled', onPressed: null),
           ),
@@ -291,7 +291,7 @@ void main() {
         MaterialApp(
           localizationsDelegates: AppStrings.localizationsDelegates,
           supportedLocales: AppStrings.supportedLocales,
-          theme: AppTheme.light,
+          theme: AppTheme.light(),
           home: Scaffold(
             body: AppButton.primary(
               label: 'Saving',
@@ -313,7 +313,7 @@ void main() {
         MaterialApp(
           localizationsDelegates: AppStrings.localizationsDelegates,
           supportedLocales: AppStrings.supportedLocales,
-          theme: AppTheme.light,
+          theme: AppTheme.light(),
           home: const Scaffold(
             body: BudgetCard(
               category: 'groceries',
@@ -345,7 +345,7 @@ void main() {
         MaterialApp(
           localizationsDelegates: AppStrings.localizationsDelegates,
           supportedLocales: AppStrings.supportedLocales,
-          theme: AppTheme.light,
+          theme: AppTheme.light(),
           home: MediaQuery(
             data: const MediaQueryData(
               textScaler: TextScaler.linear(2),
@@ -371,7 +371,7 @@ void main() {
         MaterialApp(
           localizationsDelegates: AppStrings.localizationsDelegates,
           supportedLocales: AppStrings.supportedLocales,
-          theme: AppTheme.light,
+          theme: AppTheme.light(),
           home: MediaQuery(
             data: const MediaQueryData(
               textScaler: TextScaler.linear(2),
