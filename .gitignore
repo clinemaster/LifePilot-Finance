@@ -24,3 +24,17 @@ data/*.db-wal
 data/*.db-shm
 data/*.csv
 *.local.csv
+
+# Secrets - never commit
+#
+# The repository has always said not to commit credentials; it had no
+# pattern that would stop it. `LIFEPILOT_API_TOKEN`, a Google client id
+# and the signing passwords are all things somebody reaches for a .env
+# to hold, and a .env was not ignored until now.
+.env
+.env.*
+!.env.example
+*.env
+backend/.env
+api_token*
+*token.txt
