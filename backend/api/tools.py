@@ -65,10 +65,65 @@ def _this_month(today: Date):
     return periods.resolve(periods.MONTH, anchor=today)
 
 
-def financial_summary(conn, *, today: Date, currency: str | None = None) -> dict:
-    """Income, expenses and net for this month, against last month."""
+#: What the window before this one is called.
+#:
+#: None where it has no name anybody says: the week before last week,
+#: and the day before the day before yesterday. A reply that cannot name
+#: a period leaves the comparison out rather than inventing a phrase for
+#: it.
+_PREVIOUS_NAME = {
+    brain.THIS_MONTH: brain.LAST_MONTH,
+    brain.THIS_YEAR: brain.LAST_YEAR,
+    brain.THIS_WEEK: brain.LAST_WEEK,
+    brain.TODAY: brain.YESTERDAY,
+    brain.YESTERDAY: brain.DAY_BEFORE,
+    # The month before a named month is another named month.
+    brain.LAST_MONTH: brain.NAMED_MONTH,
+    brain.NAMED_MONTH: brain.NAMED_MONTH,
+    brain.LAST_YEAR: None,
+    brain.LAST_WEEK: None,
+    brain.DAY_BEFORE: None,
+}
+
+
+def _previous_window(period, today: Date, name: str) -> dict | None:
+    """The window before [period], named, or None when it has no name."""
+    before = _PREVIOUS_NAME.get(name)
+    if before is None:
+        return None
+    return _window(periods.previous(period), today, before)
+
+
+def _window(period, today: Date, name: str = brain.THIS_MONTH) -> dict:
+    """The window a tool measured, for the answer to name back.
+
+    Every tool used to report `"period": "this month"` as a constant,
+    which was true of the query and not of the question. A reply that
+    names the period it was given cannot quietly answer about a
+    different one.
+    """
+    return {
+        "name": name,
+        **period.as_dict(),
+        "is_in_progress": period.is_in_progress(today),
+        # Carried so a reply can tell "October" from "October 2025"
+        # without a clock of its own.
+        "today": today.isoformat(),
+    }
+
+
+def financial_summary(
+    conn,
+    *,
+    today: Date,
+    currency: str | None = None,
+    period=None,
+    period_name: str = brain.THIS_MONTH,
+) -> dict:
+    """Income, expenses and net for [period], against the one before."""
+    period = period or _this_month(today)
     report = services.period_report(
-        conn, _this_month(today), currency=currency, today=today
+        conn, period, currency=currency, today=today
     )
     code = report.currency
     totals = report.totals
@@ -76,7 +131,7 @@ def financial_summary(conn, *, today: Date, currency: str | None = None) -> dict
 
     result = {
         "tool": "financial_summary",
-        "period": "this month",
+        "period": _window(period, today, period_name),
         "currency": code,
         "currency_digits": _digits(code),
         "income": _amount(totals.income, code),
@@ -92,6 +147,7 @@ def financial_summary(conn, *, today: Date, currency: str | None = None) -> dict
 
     if previous is not None:
         result["previous"] = {
+            "period": _previous_window(period, today, period_name),
             "income": _amount(previous.income, code),
             "expense": _amount(previous.expense, code),
             "net": _amount(previous.net, code),
@@ -101,16 +157,24 @@ def financial_summary(conn, *, today: Date, currency: str | None = None) -> dict
     return result
 
 
-def expense_breakdown(conn, *, today: Date, currency: str | None = None) -> dict:
-    """Where this month's money went, biggest first."""
+def expense_breakdown(
+    conn,
+    *,
+    today: Date,
+    currency: str | None = None,
+    period=None,
+    period_name: str = brain.THIS_MONTH,
+) -> dict:
+    """Where [period]'s money went, biggest first."""
+    period = period or _this_month(today)
     report = services.period_report(
-        conn, _this_month(today), currency=currency, today=today
+        conn, period, currency=currency, today=today
     )
     code = report.currency
 
     return {
         "tool": "expense_breakdown",
-        "period": "this month",
+        "period": _window(period, today, period_name),
         "currency": code,
         "currency_digits": _digits(code),
         "total": _amount(report.totals.expense, code),
@@ -129,8 +193,15 @@ def expense_breakdown(conn, *, today: Date, currency: str | None = None) -> dict
     }
 
 
-def top_expenses(conn, *, today: Date, currency: str | None = None) -> dict:
-    """The largest single expenses this month.
+def top_expenses(
+    conn,
+    *,
+    today: Date,
+    currency: str | None = None,
+    period=None,
+    period_name: str = brain.THIS_MONTH,
+) -> dict:
+    """The largest single expenses in [period].
 
     Named, because "your biggest expense was rent" is the answer to a
     question people really ask — and capped at [TOP_N], because a list
@@ -138,7 +209,7 @@ def top_expenses(conn, *, today: Date, currency: str | None = None) -> dict:
     """
     from lifepilot import db
 
-    window = _this_month(today)
+    window = period or _this_month(today)
     code, _ = services.working_currency(conn, window, currency)
 
     rows = db.list_transactions(
@@ -164,7 +235,7 @@ def top_expenses(conn, *, today: Date, currency: str | None = None) -> dict:
 
     return {
         "tool": "top_expenses",
-        "period": "this month",
+        "period": _window(window, today, period_name),
         "currency": code,
         "currency_digits": _digits(code),
         "expenses": [
@@ -181,9 +252,16 @@ def top_expenses(conn, *, today: Date, currency: str | None = None) -> dict:
     }
 
 
-def compare_periods(conn, *, today: Date, currency: str | None = None) -> dict:
-    """This month against last month, line by line."""
-    window = _this_month(today)
+def compare_periods(
+    conn,
+    *,
+    today: Date,
+    currency: str | None = None,
+    period=None,
+    period_name: str = brain.THIS_MONTH,
+) -> dict:
+    """[period] against the one before it, line by line."""
+    window = period or _this_month(today)
     comparison = services.compare(
         conn, periods.previous(window), window, currency=currency, today=today
     )
@@ -191,6 +269,13 @@ def compare_periods(conn, *, today: Date, currency: str | None = None) -> dict:
 
     return {
         "tool": "compare_periods",
+        "period": _window(window, today, period_name),
+        # Both sides, because this reply names both. Falls back to the
+        # vague name where the earlier window has no real one.
+        "earlier_period": (
+            _previous_window(window, today, period_name)
+            or _window(periods.previous(window), today, brain.EARLIER)
+        ),
         "currency": code,
         "currency_digits": _digits(code),
         "earlier": {
@@ -237,40 +322,81 @@ def compare_periods(conn, *, today: Date, currency: str | None = None) -> dict:
     }
 
 
-def income_summary(conn, *, today: Date, currency: str | None = None) -> dict:
-    """Income this month and this year, against the periods before."""
-    month = services.period_report(
-        conn, _this_month(today), currency=currency, today=today
+def income_summary(
+    conn,
+    *,
+    today: Date,
+    currency: str | None = None,
+    period=None,
+    period_name: str = brain.THIS_MONTH,
+) -> dict:
+    """Income in [period], and in the year holding it.
+
+    The year is reported alongside because "and so far this year" is
+    worth knowing when somebody asks about a month — but it is the year
+    the period sits in, not whatever year it is now. Asked about last
+    December, the year is 2025.
+    """
+    period = period or _this_month(today)
+    window = services.period_report(
+        conn, period, currency=currency, today=today
     )
+    year_window = periods.resolve(periods.YEAR, anchor=period.start)
     year = services.period_report(
-        conn,
-        periods.resolve(periods.YEAR, anchor=today),
-        currency=currency,
-        today=today,
+        conn, year_window, currency=currency, today=today
     )
-    code = month.currency
+    code = window.currency
 
     result = {
         "tool": "income_summary",
+        "period": _window(period, today, period_name),
+        "year": _window(year_window, today, brain.THIS_YEAR),
         "currency": code,
         "currency_digits": _digits(code),
-        "this_month": _amount(month.totals.income, code),
-        "this_year": _amount(year.totals.income, code),
-        "has_records": month.totals.count > 0 or year.totals.count > 0,
+        "in_period": _amount(window.totals.income, code),
+        "in_year": _amount(year.totals.income, code),
+        # The year is the same window when the question was about a
+        # year, and repeating the figure as though it were a second fact
+        # reads as a mistake.
+        "year_is_the_period": year_window == period,
+        # Separately, because "you received TSh 0 last month" is a claim
+        # about somebody's life and `has_records` is true whenever the
+        # year holds anything at all.
+        "period_has_records": window.totals.count > 0,
+        "has_records": window.totals.count > 0 or year.totals.count > 0,
     }
 
-    if month.previous is not None:
-        result["last_month"] = _amount(month.previous.income, code)
+    if window.previous is not None:
+        result["before_period"] = _amount(window.previous.income, code)
+        result["before_period_window"] = _previous_window(
+            period, today, period_name
+        )
     if year.previous is not None:
-        result["last_year"] = _amount(year.previous.income, code)
+        result["before_year"] = _amount(year.previous.income, code)
 
     return result
 
 
-def budget_status(conn, *, today: Date, currency: str | None = None) -> dict:
-    """Every budget for this month, measured."""
+def budget_status(
+    conn,
+    *,
+    today: Date,
+    currency: str | None = None,
+    period=None,
+    period_name: str = brain.THIS_MONTH,
+) -> dict:
+    """Every budget for [period]'s month, measured.
+
+    A budget is set per calendar month and there is no such thing as a
+    weekly or yearly one, so a period that is not a month is answered
+    with the month its start falls in. That is reported in `period` so
+    the reply names the month it actually measured rather than implying
+    it measured the window asked for.
+    """
+    period = period or _this_month(today)
+    month = periods.resolve(periods.MONTH, anchor=period.start)
     summary = services.budget_summary(
-        conn, year=today.year, month=today.month, currency=currency
+        conn, year=month.start.year, month=month.start.month, currency=currency
     )
     board = summary["board"]
     code = board.currency
@@ -295,7 +421,11 @@ def budget_status(conn, *, today: Date, currency: str | None = None) -> dict:
 
     return {
         "tool": "budget_status",
-        "period": "this month",
+        "period": _window(
+            month,
+            today,
+            period_name if month == period else brain.NAMED_MONTH,
+        ),
         "currency": code,
         "currency_digits": _digits(code),
         "overall": one(board.overall) if board.overall else None,
@@ -417,12 +547,53 @@ BY_INTENT: dict[str, tuple] = {
 }
 
 
-def gather(conn, intent: str, *, today: Date, currency: str | None = None) -> dict:
-    """Run the tools that answer [intent], keyed by tool name."""
-    return {
-        tool.__name__: tool(conn, today=today, currency=currency)
-        for tool in BY_INTENT.get(intent, ())
+#: The tools that measure a window, and so need to be told which one.
+#: The rest — the savings board, the savings projection — are balances
+#: and forecasts that no period applies to.
+TAKES_A_PERIOD = frozenset(
+    {
+        "financial_summary",
+        "expense_breakdown",
+        "top_expenses",
+        "compare_periods",
+        "income_summary",
+        "budget_status",
     }
+)
+
+
+def gather(
+    conn,
+    intent: str,
+    *,
+    today: Date,
+    currency: str | None = None,
+    period=None,
+    period_name: str = brain.THIS_MONTH,
+) -> dict:
+    """Run the tools that answer [intent], keyed by tool name.
+
+    [period] is the window the question named, or None for this month —
+    which is what somebody who names none means.
+    """
+    window = period or _this_month(today)
+    results = {}
+
+    for tool in BY_INTENT.get(intent, ()):
+        if tool.__name__ in TAKES_A_PERIOD:
+            results[tool.__name__] = tool(
+                conn,
+                today=today,
+                currency=currency,
+                period=window,
+                period_name=period_name,
+            )
+        else:
+            results[tool.__name__] = tool(
+                conn, today=today, currency=currency
+            )
+
+    return results
 
 
 def figures_in(results: dict) -> frozenset[str]:

@@ -257,6 +257,16 @@ def verify(answer: brain.Answer, *, allowed: frozenset[str], engine) -> brain.An
 # --- putting it together --------------------------------------------------
 
 
+#: Intents where a period named in the question is the thing being
+#: compared against, not the thing being asked about.
+#:
+#: "What changed compared with last month?" names last month as the
+#: baseline — the question is about now. These intents already mean
+#: "this window against the one before it", so reading the period out
+#: of the question would answer about the baseline and drop the point.
+_COMPARISONS = frozenset({brain.PERIOD_COMPARISON, brain.INCOME_COMPARISON})
+
+
 def respond(
     conn,
     question: str,
@@ -283,8 +293,22 @@ def respond(
         else language
     )
 
+    # The period the question named, or this month when it named none.
+    # Read from the question for the same reason the intent is: there is
+    # one question, and both languages have to get the same reading of
+    # it.
+    read = brain.period_of(question, today) if intent not in _COMPARISONS else None
+    period_name, period = read if read else (brain.THIS_MONTH, None)
+
     engine = provider()
-    results = tools.gather(conn, intent, today=today, currency=currency)
+    results = tools.gather(
+        conn,
+        intent,
+        today=today,
+        currency=currency,
+        period=period,
+        period_name=period_name,
+    )
     allowed = tools.figures_in(results)
 
     answer = engine.answer(

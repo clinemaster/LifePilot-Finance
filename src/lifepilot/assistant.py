@@ -33,7 +33,9 @@ from __future__ import annotations
 
 import re
 
-from . import refusals
+from datetime import date as Date, timedelta
+
+from . import periods, phrases, refusals
 from dataclasses import dataclass, field
 
 #: What a question is asking about.
@@ -387,6 +389,166 @@ def intent_of(question: str) -> str:
         return TOP_CATEGORY
 
     return HELP
+
+
+# --- which period the question is about -----------------------------------
+#
+# Every answer used to be about this month, whatever was asked. "How much
+# did I spend last month?" returned this month's total — correctly
+# calculated, correctly labelled "this month", and not the answer to the
+# question. The figure was never invented, which is why nothing caught
+# it: the ledger really did say that, about a month nobody asked about.
+#
+# Read here rather than in the tools so that there is one reading of a
+# question shared by both languages, next to the intent reader that is
+# already here.
+
+THIS_MONTH = "this_month"
+LAST_MONTH = "last_month"
+THIS_YEAR = "this_year"
+LAST_YEAR = "last_year"
+THIS_WEEK = "this_week"
+LAST_WEEK = "last_week"
+TODAY = "today"
+YESTERDAY = "yesterday"
+DAY_BEFORE = "day_before_yesterday"
+NAMED_MONTH = "named_month"
+#: The window before one that has no name anybody says — the week
+#: before last week. Only ever used where a comparison needs to name
+#: both sides, and deliberately vague rather than wrong.
+EARLIER = "earlier"
+
+#: What a question names, longest phrase first.
+#:
+#: Order is behaviour, and the Kiswahili is why: "mwaka jana" is last
+#: year and contains "jana", which on its own is yesterday. A shorter
+#: phrase matched first would turn a question about last year into a
+#: question about one day. The same trap sits in "wiki iliyopita"
+#: against "iliyopita", and in "mwezi jana" against "jana".
+_PERIOD_PHRASES: tuple[tuple[str, str], ...] = (
+    # Year
+    ("mwaka uliopita", LAST_YEAR),
+    ("mwaka jana", LAST_YEAR),
+    ("last year", LAST_YEAR),
+    ("mwaka huu", THIS_YEAR),
+    ("this year", THIS_YEAR),
+    # Month
+    ("mwezi uliopita", LAST_MONTH),
+    ("mwezi jana", LAST_MONTH),
+    ("last month", LAST_MONTH),
+    ("mwezi huu", THIS_MONTH),
+    ("this month", THIS_MONTH),
+    # Week
+    ("wiki iliyopita", LAST_WEEK),
+    ("wiki jana", LAST_WEEK),
+    ("last week", LAST_WEEK),
+    ("wiki hii", THIS_WEEK),
+    ("this week", THIS_WEEK),
+    # Day. "Juzi" is the day before yesterday, not yesterday — the same
+    # distinction `voice` already makes when it reads a date.
+    ("day before yesterday", DAY_BEFORE),
+    ("juzi", DAY_BEFORE),
+    ("yesterday", YESTERDAY),
+    ("jana", YESTERDAY),
+    ("today", TODAY),
+    ("leo", TODAY),
+)
+
+#: Matched on whole words, because the short ones are inside longer
+#: ones: "leo" sits in Galileo and Napoleon, and "jana" in Ljubljana.
+_PERIOD_PATTERNS: tuple[tuple[object, str], ...] = tuple(
+    (re.compile(rf"\b{re.escape(phrase)}\b"), name)
+    for phrase, name in _PERIOD_PHRASES
+)
+
+
+def period_of(question: str, today: Date) -> tuple[str, periods.Period] | None:
+    """The window the question asks about, or None when it names none.
+
+    None is not an error and not a default — it means the question said
+    nothing about when, and it is the caller's business what to do with
+    that. `respond` treats it as this month, which is what someone who
+    asks "how much have I spent?" means.
+    """
+    text = question.lower()
+    found: list[str] = []
+
+    # Longest first, blanking what matched so a shorter phrase inside it
+    # cannot match the same words again: "mwaka jana" is last year and
+    # must not also register the "jana" in it as yesterday.
+    for pattern, name in _PERIOD_PATTERNS:
+        blanked, hits = pattern.subn(" ", text)
+        if hits:
+            text = blanked
+            if name not in found:
+                found.append(name)
+
+    if len(found) == 1:
+        return found[0], _window_for(found[0], today)
+
+    if found:
+        # More than one period named — "compare this year with last
+        # year", which is a comparison and not a question about either
+        # one. Reading the first would answer about half of it.
+        return None
+
+    month = _month_named_in(text)
+    if month is not None:
+        return NAMED_MONTH, _named_month_window(month, today)
+
+    return None
+
+
+def _window_for(name: str, today: Date) -> periods.Period:
+    if name == THIS_MONTH:
+        return periods.resolve(periods.MONTH, anchor=today)
+    if name == LAST_MONTH:
+        return periods.previous(periods.resolve(periods.MONTH, anchor=today))
+    if name == THIS_YEAR:
+        return periods.resolve(periods.YEAR, anchor=today)
+    if name == LAST_YEAR:
+        return periods.previous(periods.resolve(periods.YEAR, anchor=today))
+    if name == THIS_WEEK:
+        return periods.resolve(periods.WEEK, anchor=today)
+    if name == LAST_WEEK:
+        return periods.previous(periods.resolve(periods.WEEK, anchor=today))
+    if name == YESTERDAY:
+        return periods.resolve(periods.DAY, anchor=today - timedelta(days=1))
+    if name == DAY_BEFORE:
+        return periods.resolve(periods.DAY, anchor=today - timedelta(days=2))
+    return periods.resolve(periods.DAY, anchor=today)
+
+
+def _month_named_in(text: str) -> int | None:
+    """The month a question names by name, if exactly one does.
+
+    Both languages and both lengths, so "Oktoba", "October", "Okt" and
+    "Oct" all land on the tenth month. Two different months named means
+    the question is a comparison this does not read, and returning
+    neither is better than picking one.
+    """
+    found: set[int] = set()
+
+    for table in (phrases.MONTH_NAMES, phrases.MONTH_ABBR):
+        for language in (ENGLISH, SWAHILI):
+            for index, name in enumerate(table[language], start=1):
+                if re.search(rf"\b{re.escape(name.lower())}\b", text):
+                    found.add(index)
+
+    if len(found) != 1:
+        return None
+    return found.pop()
+
+
+def _named_month_window(month: int, today: Date) -> periods.Period:
+    """That month, most recently — never a month that has not happened.
+
+    Somebody asking in March about October means last October. Reading
+    it as this year's would answer about a month with nothing in it and
+    call the emptiness an answer.
+    """
+    year = today.year if month <= today.month else today.year - 1
+    return periods.resolve(periods.MONTH, anchor=Date(year, month, 1))
 
 
 def validate_question(question: str | None) -> str:

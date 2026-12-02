@@ -233,8 +233,11 @@ class TestLanguageOfTheAnswer:
     def test_a_kiswahili_budget_question_works(self, api, money):
         answer = reply(api, "Je, nipo ndani ya bajeti yangu?")
 
-        assert "Umetumia" in answer
+        assert "umetumia" in answer
         assert "TSh 800,000" in answer
+        # The period leads the sentence now that it is read rather than
+        # assumed, so the verb is no longer the first word.
+        assert answer.startswith("Mwezi huu")
 
     def test_the_figures_are_the_same_in_both_languages(self, api, money):
         """A translation must not change an amount."""
@@ -1011,15 +1014,6 @@ class TestBothLanguagesComeFromOneEngine:
             "TSh 508,000"
         ) == reply(api, "Nimetumia kiasi gani mwezi uliopita?").count("TSh 508,000")
 
-    @pytest.mark.xfail(
-        reason="Known gap: the assistant reads no period from the question. "
-        "'Last month' and 'mwezi uliopita' both answer about this month — "
-        "identically in both languages, and labelled 'this month' in the "
-        "reply, so the figure is right for the period it names rather than "
-        "fabricated. Reading a period per intent is a change to the tools "
-        "layer, not to the wording.",
-        strict=True,
-    )
     def test_last_month_means_last_month(self, api, money):
         last_month = reply(api, "Nimetumia kiasi gani mwezi uliopita?")
 
@@ -1098,3 +1092,190 @@ class TestTheKiswahiliAnswerSaysAsMuch:
 
         assert "miamala 3" in answer
         assert "muamala" not in answer
+
+
+# --- the period the question named ----------------------------------------
+
+
+class TestReadingThePeriod:
+    """Every answer used to be about this month, whatever was asked.
+
+    "How much did I spend last month?" returned this month's total —
+    correctly calculated, correctly labelled "this month", and not the
+    answer to the question. Nothing caught it because no figure was ever
+    invented: the ledger really did say that, about a month nobody had
+    asked about.
+    """
+
+    @pytest.mark.parametrize(
+        "question,name,start,end",
+        [
+            ("How much did I spend last month?", "last_month", "2026-10-01", "2026-10-31"),
+            ("Nimetumia kiasi gani mwezi uliopita?", "last_month", "2026-10-01", "2026-10-31"),
+            ("Nimetumia kiasi gani mwezi jana?", "last_month", "2026-10-01", "2026-10-31"),
+            ("How much did I spend this month?", "this_month", "2026-11-01", "2026-11-30"),
+            ("Nimetumia kiasi gani mwezi huu?", "this_month", "2026-11-01", "2026-11-30"),
+            ("What did I earn last year?", "last_year", "2025-01-01", "2025-12-31"),
+            ("Nimeingiza kiasi gani mwaka jana?", "last_year", "2025-01-01", "2025-12-31"),
+            ("How much did I spend this year?", "this_year", "2026-01-01", "2026-12-31"),
+            ("What did I spend last week?", "last_week", "2026-11-16", "2026-11-22"),
+            ("Nimetumia kiasi gani wiki iliyopita?", "last_week", "2026-11-16", "2026-11-22"),
+            ("Nimetumia kiasi gani wiki hii?", "this_week", "2026-11-23", "2026-11-29"),
+            ("What did I spend yesterday?", "yesterday", "2026-11-28", "2026-11-28"),
+            ("Nimetumia kiasi gani jana?", "yesterday", "2026-11-28", "2026-11-28"),
+            # "Juzi" is the day before yesterday, not yesterday.
+            ("Nimetumia kiasi gani juzi?", "day_before_yesterday", "2026-11-27", "2026-11-27"),
+            ("Nimetumia kiasi gani leo?", "today", "2026-11-29", "2026-11-29"),
+            ("How much did I spend in October?", "named_month", "2026-10-01", "2026-10-31"),
+            ("Nimetumia kiasi gani Oktoba?", "named_month", "2026-10-01", "2026-10-31"),
+            # Asked in November, December means the one gone.
+            ("What did I spend in December?", "named_month", "2025-12-01", "2025-12-31"),
+        ],
+    )
+    def test_the_window_is_the_one_named(self, question, name, start, end):
+        read = brain.period_of(question, date(2026, 11, 29))
+
+        assert read is not None, question
+        got, window = read
+        assert got == name
+        assert window.start.isoformat() == start
+        assert window.end.isoformat() == end
+
+    @pytest.mark.parametrize(
+        "question",
+        [
+            # Nothing said about when.
+            "How much did I spend?",
+            "Nimetumia kiasi gani?",
+            "Habari za fedha zangu?",
+            # Two periods named is a comparison, not a question about
+            # either one of them.
+            "Compare my income this year with last year.",
+            "Linganisha mwezi huu na mwezi uliopita",
+            "Compare October with December",
+            # And a period word sitting inside an unrelated one is not a
+            # period.
+            "Tell me about Napoleon and Ljubljana",
+        ],
+    )
+    def test_no_period_named_reads_as_none(self, question):
+        assert brain.period_of(question, date(2026, 11, 29)) is None
+
+    def test_a_longer_phrase_wins_over_the_word_inside_it(self):
+        """Mwaka jana is last year; the jana in it is not yesterday."""
+        name, _ = brain.period_of(
+            "Nimeingiza kiasi gani mwaka jana?", date(2026, 11, 29)
+        )
+
+        assert name == "last_year"
+
+    # --- and the answer follows it ----------------------------------------
+
+    def test_last_months_figure_is_not_this_months(self, api, money):
+        this_month = reply(api, "How much did I spend this month?")
+        last_month = reply(api, "How much did I spend last month?")
+
+        assert "TSh 508,000" in this_month
+        assert "TSh 508,000" not in last_month
+
+    def test_the_answer_names_the_period_it_measured(self, api, money):
+        # Case-insensitive: the label leads the sentence, so it is
+        # capitalised there and lower-case mid-sentence.
+        assert "last week" in reply(api, "What did I spend last week?").lower()
+        assert (
+            "wiki iliyopita"
+            in reply(api, "Nimetumia kiasi gani wiki iliyopita?").lower()
+        )
+
+    def test_a_finished_period_is_not_said_to_be_still_running(self, api, money):
+        last_week = reply(api, "What did I spend last week?")
+
+        assert "still running" not in last_week
+
+    def test_a_running_period_still_says_so(self, api, money):
+        assert "still running" in reply(api, "How much did I spend this month?")
+
+    def test_kiswahili_uses_the_past_tense_for_a_finished_period(self, api, money):
+        """Mwezi uliopita umetumia is the right figure in the wrong time."""
+        last_week = reply(api, "Nimetumia kiasi gani wiki iliyopita?")
+
+        assert "ulitumia" in last_week
+        assert "umetumia" not in last_week
+
+    def test_kiswahili_keeps_the_present_perfect_while_it_runs(self, api, money):
+        assert "umetumia" in reply(api, "Nimetumia kiasi gani mwezi huu?")
+
+    def test_a_named_month_gets_a_preposition(self, api, ledger):
+        """October you spent is not English, nor is Oktoba ulitumia."""
+        for day in (3, 4):
+            db.add_transaction(
+                ledger,
+                Transaction(
+                    date=date(2026, 10, day),
+                    description="Lunch",
+                    amount_cents=-9_000,
+                    category="food",
+                    currency="TZS",
+                ),
+            )
+
+        assert "In October" in reply(api, "How much did I spend in October?")
+        assert "Mnamo Oktoba" in reply(api, "Nimetumia kiasi gani Oktoba?")
+
+    def test_an_empty_period_is_not_a_period_of_zero(self, api, money):
+        """The fixture's records are all in November."""
+        answer = reply(api, "How much did I earn last month?")
+
+        assert "TSh 0" not in answer
+        assert "no income recorded for last month" in answer
+
+    def test_an_empty_period_in_kiswahili_is_not_zero_either(self, api, money):
+        answer = reply(api, "Nimeingiza kiasi gani mwezi uliopita?")
+
+        assert "TSh 0" not in answer
+        assert "Sina kumbukumbu za mapato ya mwezi uliopita" in answer
+
+    def test_both_languages_measure_the_same_window(self, api, money):
+        """One reading of the question, not one reading per language."""
+        for english, swahili in (
+            ("What did I spend last week?", "Nimetumia kiasi gani wiki iliyopita?"),
+            ("How much did I spend last month?", "Nimetumia kiasi gani mwezi uliopita?"),
+            ("How much did I earn this year?", "Nimeingiza kiasi gani mwaka huu?"),
+        ):
+            assert figures(reply(api, english)) == figures(
+                reply(api, swahili)
+            ), english
+
+    def test_a_comparison_is_still_about_now(self, api, money):
+        """Compared with last month names the baseline, not the subject."""
+        answer = reply(api, "What changed compared with last month?")
+
+        assert "TSh 508,000" in answer
+
+    def test_the_budget_answer_names_the_month_it_measured(self, api, money):
+        assert "for this month" in reply(api, "Am I within my budget?")
+
+    def test_no_figure_is_invented_for_any_period(self, api, money):
+        from api.assistant import unverified_figures
+        from api.tools import figures_in, gather
+
+        for question in (
+            "How much did I spend last month?",
+            "What did I spend last week?",
+            "How much did I spend in October?",
+            "Nimetumia kiasi gani wiki iliyopita?",
+            "Nimeingiza kiasi gani mwaka jana?",
+            "Nimetumia kiasi gani jana?",
+        ):
+            body = answered(api, question)
+            name, window = brain.period_of(question, date(2026, 11, 29))
+            allowed = figures_in(
+                gather(
+                    money,
+                    brain.intent_of(question),
+                    today=date(2026, 11, 29),
+                    period=window,
+                    period_name=name,
+                )
+            )
+            assert unverified_figures(body["response"], allowed) == [], question
