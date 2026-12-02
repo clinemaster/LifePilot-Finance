@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../app.dart';
+import '../../../core/config/app_info.dart';
 import '../../../core/l10n/strings.dart';
 import '../../../core/l10n/app_language.dart';
 import '../../notifications/domain/notification_settings.dart';
@@ -40,13 +41,20 @@ class SettingsScreen extends ConsumerWidget {
     final dataMode = ref.watch(mockDataModeProvider);
 
     return Scaffold(
+      // Transparent so the canvas runs behind the bar and under the
+      // status bar, which is what makes it read as one surface rather
+      // than a coloured panel below a white strip.
+      backgroundColor: Colors.transparent,
+      extendBodyBehindAppBar: true,
       appBar: AppTopBar(
         title: strings.settingsTitle,
         showBack: true,
         onBack: () => leaveSettings(context, fallback: Routes.home),
+        backgroundColor: Colors.transparent,
       ),
-      body: SafeArea(
-        child: ListView(
+      body: AppBackdrop(
+        child: SafeArea(
+          child: ListView(
           padding: const EdgeInsets.fromLTRB(
             AppSpacing.screenH,
             AppSpacing.md,
@@ -120,6 +128,7 @@ class SettingsScreen extends ConsumerWidget {
 
             SettingsSection(
               title: strings.settingsPreferences,
+              icon: AppIcons.visible,
               rows: [
                 SettingsRow(
                   title: strings.settingsRegionRow,
@@ -145,6 +154,7 @@ class SettingsScreen extends ConsumerWidget {
 
             SettingsSection(
               title: strings.navNotifications,
+              icon: AppIcons.notifications,
               rows: [
                 SettingsRow(
                   title: strings.settingsAlertsRow,
@@ -163,6 +173,7 @@ class SettingsScreen extends ConsumerWidget {
 
             SettingsSection(
               title: strings.settingsSecurityPrivacy,
+              icon: AppIcons.insurance,
               rows: [
                 SettingsRow(
                   title: strings.settingsSecurity,
@@ -182,6 +193,7 @@ class SettingsScreen extends ConsumerWidget {
 
             SettingsSection(
               title: strings.settingsSubscription,
+              icon: AppIcons.success,
               rows: [
                 SettingsRow(
                   title: strings.settingsYourPlan,
@@ -198,11 +210,26 @@ class SettingsScreen extends ConsumerWidget {
 
             SettingsSection(
               title: strings.settingsHelpSupport,
+              icon: AppIcons.info,
               rows: [
                 SettingsRow(
                   title: strings.settingsHelpRow,
                   icon: AppIcons.info,
                   onTap: () => context.push(Routes.settingsHelp),
+                ),
+              ],
+            ),
+            const SizedBox(height: AppSpacing.sectionGap),
+
+            SettingsSection(
+              title: strings.settingsAbout,
+              icon: AppIcons.info,
+              rows: [
+                SettingsRow(
+                  title: strings.settingsVersionRow,
+                  subtitle: strings.settingsVersionSubtitle,
+                  icon: AppIcons.airtime,
+                  value: AppInfo.display,
                 ),
               ],
             ),
@@ -259,6 +286,7 @@ class SettingsScreen extends ConsumerWidget {
 
             SettingsSection(
               title: strings.settingsAccount,
+              icon: AppIcons.profile,
               rows: [
                 SettingsRow(
                   title: strings.settingsSignOut,
@@ -274,7 +302,8 @@ class SettingsScreen extends ConsumerWidget {
                 ),
               ],
             ),
-          ],
+            ],
+          ),
         ),
       ),
     );

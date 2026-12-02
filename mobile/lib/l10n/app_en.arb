@@ -2128,5 +2128,8 @@
         "type": "int"
       }
     }
-  }
+  },
+  "settingsAbout": "About",
+  "settingsVersionRow": "Version",
+  "settingsVersionSubtitle": "The build running on this phone"
 }

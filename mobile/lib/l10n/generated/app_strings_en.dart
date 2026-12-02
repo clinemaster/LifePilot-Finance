@@ -3255,4 +3255,13 @@ class AppStringsEn extends AppStrings {
     );
     return '$category was the biggest spending category for $period at $amount — about $percent% of everything you spent, across $_temp0.';
   }
+
+  @override
+  String get settingsAbout => 'About';
+
+  @override
+  String get settingsVersionRow => 'Version';
+
+  @override
+  String get settingsVersionSubtitle => 'The build running on this phone';
 }

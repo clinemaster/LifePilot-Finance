@@ -3259,4 +3259,14 @@ class AppStringsSw extends AppStrings {
     );
     return '$category lilikuwa kundi kubwa la matumizi kwa $period kwa $amount — takriban asilimia $percent ya yote uliyotumia, katika $_temp0.';
   }
+
+  @override
+  String get settingsAbout => 'Kuhusu';
+
+  @override
+  String get settingsVersionRow => 'Toleo';
+
+  @override
+  String get settingsVersionSubtitle =>
+      'Toleo linalofanya kazi kwenye simu hii';
 }

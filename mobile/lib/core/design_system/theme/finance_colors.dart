@@ -52,6 +52,9 @@ class FinanceColors extends ThemeExtension<FinanceColors> {
     required this.border,
     required this.borderStrong,
     required this.surfaceMuted,
+    required this.canvasTintTop,
+    required this.canvasTintBottom,
+    required this.canvasBloom,
     required this.chartSeries,
     required this.chartSeriesAllPairs,
     required this.chartSequential,
@@ -98,6 +101,16 @@ class FinanceColors extends ThemeExtension<FinanceColors> {
   final Color border;
   final Color borderStrong;
   final Color surfaceMuted;
+
+  /// The quieter screens' canvas: a wash of the brand hue, top to bottom,
+  /// with [canvasBloom] circles over it.
+  ///
+  /// Nothing that carries text is drawn in these — the cards keep their
+  /// full-strength surface — so they change the mood of a screen without
+  /// changing a single contrast ratio.
+  final Color canvasTintTop;
+  final Color canvasTintBottom;
+  final Color canvasBloom;
 
   /// Validated series palette for bars and lines. Assigned in order, never
   /// cycled: a seventh series folds into "Other" rather than reusing slot 1.
@@ -159,6 +172,9 @@ class FinanceColors extends ThemeExtension<FinanceColors> {
     border: AppColors.border,
     borderStrong: AppColors.borderStrong,
     surfaceMuted: AppColors.surfaceMuted,
+    canvasTintTop: AppColors.canvasTintTop,
+    canvasTintBottom: AppColors.canvasTintBottom,
+    canvasBloom: AppColors.canvasBloom,
     chartSeries: AppColors.chartSeries,
     chartSeriesAllPairs: AppColors.chartSeriesAllPairs,
     chartSequential: AppColors.chartSequential,
@@ -195,6 +211,9 @@ class FinanceColors extends ThemeExtension<FinanceColors> {
     border: AppColors.darkBorder,
     borderStrong: AppColors.darkBorderStrong,
     surfaceMuted: AppColors.darkSurfaceMuted,
+    canvasTintTop: AppColors.darkCanvasTintTop,
+    canvasTintBottom: AppColors.darkCanvasTintBottom,
+    canvasBloom: AppColors.darkCanvasBloom,
     chartSeries: AppColors.chartSeriesDark,
     chartSeriesAllPairs: AppColors.chartSeriesAllPairs,
     chartSequential: AppColors.chartSequential,
@@ -232,6 +251,9 @@ class FinanceColors extends ThemeExtension<FinanceColors> {
     Color? border,
     Color? borderStrong,
     Color? surfaceMuted,
+    Color? canvasTintTop,
+    Color? canvasTintBottom,
+    Color? canvasBloom,
     List<Color>? chartSeries,
     List<Color>? chartSeriesAllPairs,
     List<Color>? chartSequential,
@@ -267,6 +289,9 @@ class FinanceColors extends ThemeExtension<FinanceColors> {
       border: border ?? this.border,
       borderStrong: borderStrong ?? this.borderStrong,
       surfaceMuted: surfaceMuted ?? this.surfaceMuted,
+      canvasTintTop: canvasTintTop ?? this.canvasTintTop,
+      canvasTintBottom: canvasTintBottom ?? this.canvasTintBottom,
+      canvasBloom: canvasBloom ?? this.canvasBloom,
       chartSeries: chartSeries ?? this.chartSeries,
       chartSeriesAllPairs: chartSeriesAllPairs ?? this.chartSeriesAllPairs,
       chartSequential: chartSequential ?? this.chartSequential,
@@ -313,6 +338,9 @@ class FinanceColors extends ThemeExtension<FinanceColors> {
       border: c(border, other.border),
       borderStrong: c(borderStrong, other.borderStrong),
       surfaceMuted: c(surfaceMuted, other.surfaceMuted),
+      canvasTintTop: c(canvasTintTop, other.canvasTintTop),
+      canvasTintBottom: c(canvasTintBottom, other.canvasTintBottom),
+      canvasBloom: c(canvasBloom, other.canvasBloom),
       chartSeries: l(chartSeries, other.chartSeries),
       chartSeriesAllPairs: l(chartSeriesAllPairs, other.chartSeriesAllPairs),
       chartSequential: l(chartSequential, other.chartSequential),

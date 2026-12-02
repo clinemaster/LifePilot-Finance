@@ -4,6 +4,7 @@
 /// stay together so the set is reviewable, and a screen needs one import.
 library;
 
+export 'app_backdrop.dart';
 export 'app_button.dart';
 export 'app_card.dart';
 export 'app_display.dart';

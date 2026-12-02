@@ -67,16 +67,11 @@ class SettingsRow extends StatelessWidget {
       child: Row(
         children: [
           if (icon != null) ...[
-            Icon(
-              icon,
-              size: AppIconSize.md,
-              color: isDestructive
-                  ? finance.expenseText
-                  : finance.textSecondary,
-            ),
+            _IconTile(icon: icon!, isDestructive: isDestructive),
             const SizedBox(width: AppSpacing.md),
           ],
           Expanded(
+            flex: 2,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -98,8 +93,7 @@ class SettingsRow extends StatelessWidget {
           ),
           const SizedBox(width: AppSpacing.md),
           if (value != null)
-            ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 140),
+            Flexible(
               child: Text(
                 value!,
                 textAlign: TextAlign.right,
@@ -138,6 +132,43 @@ class SettingsRow extends StatelessWidget {
   }
 }
 
+/// A row's icon, on its own tinted square.
+///
+/// A bare glyph in a column of grey glyphs is the hardest thing on a
+/// settings screen to aim at — it has no edge, so the eye has to find
+/// the text before it can find the row. The tile gives each one a shape
+/// and a colour, which is what makes a long list scannable.
+///
+/// The tint is `infoSurface` under `info` ink, both already audited as a
+/// pair, rather than a new colour invented for this.
+class _IconTile extends StatelessWidget {
+  const _IconTile({required this.icon, required this.isDestructive});
+
+  final IconData icon;
+  final bool isDestructive;
+
+  @override
+  Widget build(BuildContext context) {
+    final finance = context.finance;
+
+    return Container(
+      width: AppIconSize.xl + AppSpacing.sm,
+      height: AppIconSize.xl + AppSpacing.sm,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: isDestructive ? finance.expenseSurface : finance.infoSurface,
+        borderRadius: AppRadius.inputAll,
+      ),
+      child: Icon(
+        icon,
+        size: AppIconSize.md,
+        color: isDestructive ? finance.expenseText : finance.infoText,
+      ),
+    );
+  }
+}
+
+
 /// A titled card of rows, with dividers between them.
 class SettingsSection extends StatelessWidget {
   const SettingsSection({
@@ -145,10 +176,16 @@ class SettingsSection extends StatelessWidget {
     required this.rows,
     super.key,
     this.subtitle,
+    this.icon,
   });
 
   final String title;
   final String? subtitle;
+
+  /// Shown beside the title. Optional, so the sections that already read
+  /// clearly without one are not forced to invent a glyph.
+  final IconData? icon;
+
   final List<Widget> rows;
 
   @override
@@ -156,11 +193,14 @@ class SettingsSection extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        SectionHeader(
-          title: title,
-          subtitle: subtitle,
-          padding: EdgeInsets.zero,
-        ),
+        if (icon == null)
+          SectionHeader(
+            title: title,
+            subtitle: subtitle,
+            padding: EdgeInsets.zero,
+          )
+        else
+          _SectionHeading(title: title, subtitle: subtitle, icon: icon!),
         const SizedBox(height: AppSpacing.md),
         AppCard(
           padding: const EdgeInsets.symmetric(
@@ -180,6 +220,70 @@ class SettingsSection extends StatelessWidget {
     );
   }
 }
+
+/// A section heading with its own icon, in the accent colour.
+///
+/// Separate from [SectionHeader] rather than an option on it: that one is
+/// used across the app with a trailing action, and a settings heading is
+/// a quieter thing — an icon, a label, no action.
+class _SectionHeading extends StatelessWidget {
+  const _SectionHeading({
+    required this.title,
+    required this.icon,
+    this.subtitle,
+  });
+
+  final String title;
+  final String? subtitle;
+  final IconData icon;
+
+  @override
+  Widget build(BuildContext context) {
+    final finance = context.finance;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Icon(icon, size: AppIconSize.md, color: finance.infoText),
+            const SizedBox(width: AppSpacing.sm),
+            // header: true so heading navigation can reach it, which is
+            // the whole reason a screen reader user can skim a settings
+            // screen instead of walking every row.
+            // Flexible, because an unbounded Text in a Row is the
+            // overflow this codebase keeps rediscovering — and a
+            // Kiswahili heading is routinely longer than its English
+            // original.
+            Flexible(
+              child: Semantics(
+                header: true,
+                child: Text(
+                  title,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppTypography.titleCard.copyWith(
+                    color: finance.infoText,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+        if (subtitle != null) ...[
+          const SizedBox(height: AppSpacing.xxs),
+          Text(
+            subtitle!,
+            style: AppTypography.caption.copyWith(
+              color: finance.textSecondary,
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
 
 /// A note that a control is not wired to anything yet.
 ///

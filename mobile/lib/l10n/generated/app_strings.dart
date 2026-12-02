@@ -5500,6 +5500,24 @@ abstract class AppStrings {
     int percent,
     int count,
   );
+
+  /// No description provided for @settingsAbout.
+  ///
+  /// In en, this message translates to:
+  /// **'About'**
+  String get settingsAbout;
+
+  /// No description provided for @settingsVersionRow.
+  ///
+  /// In en, this message translates to:
+  /// **'Version'**
+  String get settingsVersionRow;
+
+  /// No description provided for @settingsVersionSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'The build running on this phone'**
+  String get settingsVersionSubtitle;
 }
 
 class _AppStringsDelegate extends LocalizationsDelegate<AppStrings> {

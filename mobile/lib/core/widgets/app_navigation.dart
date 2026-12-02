@@ -21,6 +21,7 @@ class AppTopBar extends StatelessWidget implements PreferredSizeWidget {
     this.leading,
     this.showBack = false,
     this.onBack,
+    this.backgroundColor,
   });
 
   final String title;
@@ -29,6 +30,11 @@ class AppTopBar extends StatelessWidget implements PreferredSizeWidget {
   final Widget? leading;
   final bool showBack;
   final VoidCallback? onBack;
+
+  /// Left null for the theme's own bar colour, which is what almost
+  /// every screen wants. Set to transparent by a screen that paints its
+  /// own canvas, so the bar does not appear as a white strip above it.
+  final Color? backgroundColor;
 
   @override
   Size get preferredSize =>
@@ -39,6 +45,10 @@ class AppTopBar extends StatelessWidget implements PreferredSizeWidget {
     final finance = context.finance;
 
     return AppBar(
+      backgroundColor: backgroundColor,
+      // A bar with no colour of its own must not tint on scroll either,
+      // or the canvas behind it changes as the list moves.
+      scrolledUnderElevation: backgroundColor == null ? null : 0,
       leading: showBack
           ? IconButton(
               icon: const Icon(AppIcons.back),

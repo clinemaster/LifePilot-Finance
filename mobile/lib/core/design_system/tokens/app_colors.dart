@@ -144,6 +144,35 @@ abstract final class AppColors {
   static const Color infoText = Color(0xFF1D4ED8);
   static const Color infoSurface = Color(0xFFEFF6FF);
 
+  // ------------------------------------------------------ tinted canvas
+  //
+  // A settings or profile screen reads as a quieter place than the
+  // dashboard, and a flat `background` behind white cards gives the rows
+  // almost nothing to sit against. These three steps are a wash of the
+  // brand hue rather than a new colour: the lightest is barely off-white,
+  // and the cards keep their full-strength `surface` on top, so nothing
+  // that carries text changes contrast at all.
+
+  /// Top of the tinted canvas — the lightest step.
+  static const Color canvasTintTop = Color(0xFFEFF5FE);
+
+  /// Bottom of the tinted canvas.
+  static const Color canvasTintBottom = Color(0xFFDCE9FB);
+
+  /// The decorative circles washed over the canvas.
+  ///
+  /// A low-opacity brand blue rather than white: white over an already
+  /// pale blue is invisible, and the circles are the one part of this
+  /// that is meant to be seen. Still only a wash — nothing is drawn on
+  /// top of them, so the opacity is a free choice.
+  static const Color canvasBloom = Color(0x2E93B4F2);
+
+  /// Dark-theme canvas steps. Chosen for the dark surface rather than
+  /// darkened from the light ones, so the cards still read as raised.
+  static const Color darkCanvasTintTop = Color(0xFF111A2B);
+  static const Color darkCanvasTintBottom = Color(0xFF0B1220);
+  static const Color darkCanvasBloom = Color(0x14FFFFFF);
+
   // ------------------------------------------------------- chart palettes
   //
   // Validated, not chosen by eye. Each list below passed a six-check audit

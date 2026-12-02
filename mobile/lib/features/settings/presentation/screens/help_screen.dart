@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../core/config/app_info.dart';
 import '../../../../core/l10n/strings.dart';
 import '../../../../core/design_system/design_system.dart';
 import '../widgets/settings_widgets.dart';
@@ -11,13 +12,6 @@ import '../widgets/settings_widgets.dart';
 /// broken promise in software; saying so costs a sentence.
 class HelpScreen extends StatelessWidget {
   const HelpScreen({super.key});
-
-  /// Kept beside `pubspec.yaml`'s version by hand.
-  ///
-  /// Reading the real one needs a plugin and a platform channel, which
-  /// is more machinery than a line of text is worth before there is a
-  /// release to track.
-  static const String appVersion = '1.0.0 (build 1)';
 
   @override
   Widget build(BuildContext context) {
@@ -129,7 +123,7 @@ class HelpScreen extends StatelessWidget {
                   ),
                   const SizedBox(height: AppSpacing.xxs),
                   Text(
-                    strings.helpVersion(appVersion),
+                    strings.helpVersion(AppInfo.display),
                     style: AppTypography.bodySmall.copyWith(
                       color: finance.textSecondary,
                     ),
