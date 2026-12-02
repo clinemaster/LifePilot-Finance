@@ -71,7 +71,6 @@ class SettingsRow extends StatelessWidget {
             const SizedBox(width: AppSpacing.md),
           ],
           Expanded(
-            flex: 2,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -93,6 +92,10 @@ class SettingsRow extends StatelessWidget {
           ),
           const SizedBox(width: AppSpacing.md),
           if (value != null)
+            // Flexible so it gives way on a narrow phone rather than
+            // overflowing, but not starved: the title used to take
+            // flex 2 against this, which left "Match system" as
+            // "Match syst..." on an ordinary phone.
             Flexible(
               child: Text(
                 value!,

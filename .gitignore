@@ -24,6 +24,11 @@ data/*.db-wal
 data/*.db-shm
 data/*.csv
 *.local.csv
+# A backup of a ledger is still a ledger. `data/*.db` does not match
+# `dev.db.backup-20261202`, which is exactly the file somebody makes
+# before a migration and exactly the one that must not be committed.
+data/*.db.*
+data/*backup*
 
 # Secrets - never commit
 #
