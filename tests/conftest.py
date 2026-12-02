@@ -1,5 +1,7 @@
+import importlib
 import os
 import sys
+from datetime import date as Date
 from pathlib import Path
 
 import pytest
@@ -167,3 +169,55 @@ def _fresh_throttles():
     cache.clear()
     yield
     cache.clear()
+
+
+# --- the clock -------------------------------------------------------------
+
+
+#: The day every test runs on, unless it says otherwise.
+#:
+#: Chosen to sit inside the month the fixtures use (November 2026) and
+#: late enough in it that "so far this month" has something in it.
+REFERENCE_TODAY = Date(2026, 11, 29)
+
+
+class _Frozen(Date):
+    """A date whose `today()` does not move."""
+
+    @classmethod
+    def today(cls) -> Date:
+        return REFERENCE_TODAY
+
+
+@pytest.fixture(autouse=True)
+def _a_fixed_today(monkeypatch):
+    """Pin `Date.today()` everywhere, for every test.
+
+    Nine places fall back to the real clock when no date is passed —
+    `periods.window`, the reports defaults, `render`, three in
+    `services`, the CLI. Any test that does not pass a date inherits
+    whatever day the suite happens to run on, and the failure that
+    produces is the nastiest kind there is: green yesterday, red today,
+    with no change to the code.
+
+    That is not hypothetical. Two tests went red on 2026-12-02 having
+    passed the day before, because an unanchored request for "this
+    month" stopped landing in the month the fixtures fill. The fix
+    there was to anchor those requests, which is right but only covers
+    the tests somebody remembered. This covers the rest, including
+    every test not yet written.
+
+    A test that wants a different day still passes one — this only
+    decides what "no date given" means, and makes that answer the same
+    on every machine on every day.
+    """
+    for module in (
+        "lifepilot.periods",
+        "lifepilot.reports",
+        "lifepilot.render",
+        "lifepilot.services",
+        "lifepilot.cli",
+    ):
+        monkeypatch.setattr(
+            importlib.import_module(module), "Date", _Frozen, raising=True
+        )

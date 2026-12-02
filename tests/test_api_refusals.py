@@ -671,7 +671,11 @@ class TestItStillNeverTouchesMoney:
     def test_the_currency_is_untouched_by_a_refusal(self, api, ledger):
         spend(ledger)
 
-        body = in_swahili(api, "get", "/api/v1/dashboard/summary/").json()
+        # Pinned to the month the fixture spends in: asking for the
+        # default period made this one pass or fail by the calendar.
+        body = in_swahili(
+            api, "get", "/api/v1/dashboard/summary/?anchor=2026-11-20"
+        ).json()
 
         assert body["currency"] == "TZS"
         assert body["totals"]["expense_minor"] == 12500

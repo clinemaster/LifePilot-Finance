@@ -762,3 +762,339 @@ def test_an_answer_follows_the_ledger_when_it_changes(api, money):
     )
 
     assert "TSh 608,000" in reply(api, "How much did I spend this month?")
+
+
+class TestReadingKiswahili:
+    """Which language a question is in, and what it asks.
+
+    `language_of` had no test at all, which is how a thirty-word list
+    survived: "nitaweza kununua pikipiki lini?" contains none of those
+    thirty and was answered in English — the half-translated failure
+    this project treats as worse than not translating.
+    """
+
+    KISWAHILI = (
+        # The suggestion chips, which must never regress.
+        "Nimetumia kiasi gani mwezi huu?",
+        "Je, nipo ndani ya bajeti yangu?",
+        "Nimeokoa kiasi gani mwaka huu?",
+        "Nipe muhtasari wa fedha zangu mwezi huu.",
+        # How people actually type.
+        "Nimelipa kiasi gani kwa chakula?",
+        "Nimebakiza kiasi gani?",
+        "nitaweza kununua pikipiki lini?",
+        "ni kiasi gani kimebaki kwa chakula?",
+        "habari za fedha zangu",
+        "salio langu ni kiasi gani?",
+        "nimenunua nini mwezi huu?",
+        "Pesa zangu zimeenda wapi?",
+        "Naweza kupunguza matumizi wapi?",
+        # Verbs no list holds, read by their shape.
+        "tumelipa kiasi gani?",
+        "walituma pesa lini?",
+    )
+
+    #: English that the shape rule could mistake for Kiswahili.
+    #:
+    #: English has whole families fitting prefix+tense — un-a-ble,
+    #: un-a-ware, un-a-vailable, a-me-nd, A-me-rica, a-na-lyse. The last
+    #: two sentences here are the adversarial case that made the first
+    #: version of the rule wrong.
+    ENGLISH = (
+        "How much did I spend this month?",
+        "Am I within my budget?",
+        "How much have I saved this year?",
+        "Give me a summary of my finances.",
+        "What is my biggest spending category?",
+        "Where can I reduce my expenses?",
+        "Compare this month with last month.",
+        "How much is left?",
+        "I was unable to pay the rent",
+        "Can you analyse my spending in America and Amsterdam?",
+        "I am unable to analyse these unavailable amounts",
+        "What did my car insurance amount to?",
+    )
+
+    def test_a_kiswahili_question_is_read_as_kiswahili(self):
+        misread = [
+            question
+            for question in self.KISWAHILI
+            if brain.language_of(question) != brain.SWAHILI
+        ]
+        assert misread == []
+
+    def test_an_english_question_is_not(self):
+        misread = [
+            question
+            for question in self.ENGLISH
+            if brain.language_of(question) != brain.ENGLISH
+        ]
+        assert misread == []
+
+    def test_a_verb_is_read_by_its_shape_when_no_list_holds_it(self):
+        """The signal a word list cannot give.
+
+        Kiswahili marks person and tense on the front of the verb, and
+        builds infinitives with ku-. None of these four words is listed.
+        """
+        for question in (
+            "tumelipa kiasi gani?",
+            "walituma pesa lini?",
+        ):
+            assert brain.language_of(question) == brain.SWAHILI, question
+
+    def test_but_one_shape_alone_is_not_enough(self):
+        """Because a single English word can fit it by accident."""
+        assert brain.language_of("kudos on the budget") == brain.ENGLISH
+
+    def test_paying_is_asked_about_as_often_as_spending(self):
+        """"Nimelipa" and "nimetumia" are the same question.
+
+        Only one of the two verbs was listed, so half of the ways to
+        ask what you spent returned the help text.
+        """
+        for question in (
+            "Nimelipa kiasi gani kwa chakula?",
+            "nimenunua nini mwezi huu?",
+            "How much did I pay this month?",
+        ):
+            assert brain.intent_of(question) == brain.SPENDING_TOTAL, question
+
+    def test_what_is_left_is_a_question_in_both_languages(self):
+        """It had no reading in either, and people ask it constantly."""
+        for question in (
+            "Nimebakiza kiasi gani?",
+            "ni kiasi gani kimebaki kwa chakula?",
+            "salio langu ni kiasi gani?",
+            "How much is left?",
+            "What is remaining?",
+        ):
+            assert brain.intent_of(question) == brain.BUDGET_PRESSURE, question
+
+    def test_asking_after_the_money_in_general_is_a_summary(self):
+        for question in (
+            "habari za fedha zangu",
+            "hali ya fedha",
+        ):
+            assert brain.intent_of(question) == brain.SUMMARY, question
+
+
+# --- the two languages answer from the same ledger -------------------------
+
+
+#: One question per intent, asked both ways. Worded as somebody would
+#: actually word it rather than as a translation of the English, because
+#: a pair that only differs by a dictionary swap would not prove the
+#: reader handles real Kiswahili.
+PAIRS = (
+    (
+        brain.SPENDING_TOTAL,
+        "How much did I spend this month?",
+        "Nimetumia kiasi gani mwezi huu?",
+    ),
+    (
+        brain.TOP_CATEGORY,
+        "What did I spend the most on?",
+        "Nimetumia zaidi kwenye kitu gani?",
+    ),
+    (
+        brain.REDUCE_SPENDING,
+        "How can I reduce my spending?",
+        "Ninawezaje kupunguza matumizi yangu?",
+    ),
+    (
+        brain.INCOME_TOTAL,
+        "How much did I earn this month?",
+        "Nimeingiza kiasi gani mwezi huu?",
+    ),
+    (
+        brain.BUDGET_STATUS,
+        "Am I within my budget?",
+        "Je, nipo ndani ya bajeti yangu?",
+    ),
+    (
+        brain.BUDGET_PRESSURE,
+        "Which budget is close to its limit?",
+        "Bajeti ipi inakaribia kikomo?",
+    ),
+    (
+        brain.SAVINGS_TOTAL,
+        "How much have I saved?",
+        "Nimekusanya akiba kiasi gani?",
+    ),
+    (
+        brain.SAVINGS_ADVICE,
+        "How should I save more?",
+        "Nisaidie kuweka akiba zaidi",
+    ),
+    (brain.SUMMARY, "How am I doing?", "Habari za fedha zangu?"),
+    (
+        brain.TOP_EXPENSES,
+        "What were my largest expenses?",
+        "Matumizi yangu makubwa ni yapi?",
+    ),
+)
+
+
+def figures(text: str) -> set[str]:
+    """Every money figure in an answer, compared on digits alone."""
+    import re
+
+    return {
+        re.sub(r"\D", "", match)
+        for match in re.findall(r"TSh\s?[\d][\d,.]*", text)
+    }
+
+
+class TestBothLanguagesComeFromOneEngine:
+    """The Kiswahili answer is the English answer, worded differently.
+
+    There is only one financial engine and `tools.gather` is not given a
+    language, so this cannot drift by accident — but it is the property
+    the whole bilingual assistant rests on, and an engine reached
+    through a second code path is exactly the mistake that would make
+    the two disagree. Asserting it per intent means a future intent
+    cannot quietly add one.
+    """
+
+    @pytest.mark.parametrize("intent,english,swahili", PAIRS, ids=[p[0] for p in PAIRS])
+    def test_the_figures_match(self, api, money, intent, english, swahili):
+        assert brain.intent_of(english) == intent
+        assert brain.intent_of(swahili) == intent
+
+        in_english = answered(api, english)
+        in_swahili = answered(api, swahili)
+
+        assert figures(in_english["response"]) == figures(in_swahili["response"])
+
+    @pytest.mark.parametrize("intent,english,swahili", PAIRS, ids=[p[0] for p in PAIRS])
+    def test_the_same_tools_ran(self, api, money, intent, english, swahili):
+        """Same question, same queries — not a parallel set for Kiswahili."""
+        assert answered(api, english)["tools_used"] == answered(api, swahili)[
+            "tools_used"
+        ]
+
+    @pytest.mark.parametrize("intent,english,swahili", PAIRS, ids=[p[0] for p in PAIRS])
+    def test_neither_answer_states_a_figure_the_ledger_did_not(
+        self, api, money, intent, english, swahili
+    ):
+        from api.assistant import unverified_figures
+        from api.tools import figures_in, gather
+
+        allowed = figures_in(gather(money, intent, today=date(2026, 11, 29)))
+
+        for question in (english, swahili):
+            answer = answered(api, question)
+            invented = unverified_figures(answer["response"], allowed)
+            assert invented == [], (question, invented)
+
+    def test_a_kiswahili_answer_formats_money_the_same_way(self, api, money):
+        """TSh with a space and thousands separators, in both languages."""
+        import re
+
+        swahili = reply(api, "Nimetumia kiasi gani mwezi huu?")
+
+        assert "TSh 508,000" in swahili
+        # No bare thousands and no decimals on a currency with none.
+        assert not re.search(r"TSh\s?\d+\.\d", swahili)
+        assert "508000" not in swahili
+
+    def test_both_languages_read_the_period_the_same_way(self, api, money):
+        """Whatever period is read, it is read the same in both.
+
+        This is the part of period handling that is actually settled:
+        `tools.gather` is given no language, so neither side can read a
+        month the other does not. What is *not* settled is written up in
+        the next test.
+        """
+        assert reply(api, "How much did I spend last month?").count(
+            "TSh 508,000"
+        ) == reply(api, "Nimetumia kiasi gani mwezi uliopita?").count("TSh 508,000")
+
+    @pytest.mark.xfail(
+        reason="Known gap: the assistant reads no period from the question. "
+        "'Last month' and 'mwezi uliopita' both answer about this month — "
+        "identically in both languages, and labelled 'this month' in the "
+        "reply, so the figure is right for the period it names rather than "
+        "fabricated. Reading a period per intent is a change to the tools "
+        "layer, not to the wording.",
+        strict=True,
+    )
+    def test_last_month_means_last_month(self, api, money):
+        last_month = reply(api, "Nimetumia kiasi gani mwezi uliopita?")
+
+        # November's spending must not be reported as October's.
+        assert "TSh 508,000" not in last_month
+
+    def test_an_empty_ledger_is_not_a_ledger_of_zeroes_in_kiswahili(
+        self, api, ledger
+    ):
+        """The English side already refuses to invent; so must this one."""
+        answer = answered(api, "Nimetumia kiasi gani mwezi huu?")
+
+        assert answer["used_financial_data"] is False
+
+
+class TestTheKiswahiliAnswerSaysAsMuch:
+    """Translated, not abridged.
+
+    Every defect guarded here was the same shape: the engine knew
+    something, the English sentence said it, and the Kiswahili sentence
+    did not. A reader who switches language should lose nothing but the
+    language.
+    """
+
+    def test_a_category_is_named_in_kiswahili(self, api, money):
+        answer = reply(api, "Nimetumia zaidi kwenye kitu gani?")
+
+        # `wording.CATEGORY_NAMES` has had "Chakula" all along; the
+        # assistant used the catalogue's English label instead.
+        assert "Nyumba" in answer
+        assert "Housing" not in answer
+
+    def test_every_category_in_an_insight_is_named_in_kiswahili(self, api, money):
+        insights = answered(api, "Habari za fedha zangu?")["insights"]
+        rows = [row for insight in insights for row in insight["rows"]]
+
+        assert rows
+        english = {
+            names["en"]
+            for names in __import__(
+                "lifepilot.wording", fromlist=["CATEGORY_NAMES"]
+            ).CATEGORY_NAMES.values()
+        }
+        # A goal name or a transaction description may be anything the
+        # user typed; a category label may not be the English one.
+        assert not [row for row in rows if row["label"] in english]
+
+    def test_what_the_user_typed_is_not_translated(self, api, money):
+        """A goal called "Emergency fund" keeps its name in both."""
+        assert "Emergency fund" in reply(api, "Nimekusanya akiba kiasi gani?")
+
+    def test_the_remainder_is_stated_in_both_languages(self, api, money):
+        """The Kiswahili branch used to stop before saying what is left."""
+        english = reply(api, "Which budget is close to its limit?")
+        swahili = reply(api, "Bajeti ipi inakaribia kikomo?")
+
+        assert "TSh 1,500" in english
+        assert "TSh 1,500" in swahili
+
+    def test_a_count_of_one_agrees_in_kiswahili(self, api, money):
+        """"Bajeti 1 zinahitaji" and "miezi 1" are not Kiswahili."""
+        summary = reply(api, "Habari za fedha zangu?")
+        advice = reply(api, "Nisaidie kuweka akiba zaidi")
+
+        assert "Bajeti 1 inahitaji" in summary
+        assert "zinahitaji" not in summary
+        assert "mwezi 1" in advice
+        assert "miezi 1" not in advice
+
+    def test_a_count_of_more_than_one_still_agrees(self, api, ledger):
+        """The plural form has to survive the singular fix."""
+        for day in (3, 4, 5):
+            db.add_transaction(ledger, tx(day, -9_000, "food", "Lunch"))
+
+        answer = reply(api, "Nimetumia kiasi gani mwezi huu?")
+
+        assert "miamala 3" in answer
+        assert "muamala" not in answer

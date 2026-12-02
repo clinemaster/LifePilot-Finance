@@ -326,11 +326,43 @@ class TestAmbiguity:
         assert body["confidence"]["overall"] == "low"
 
     def test_a_missing_direction_is_asked_about(self, api):
-        body = heard(api, "five thousand shillings for food")
+        """Only when it is genuinely missing.
+
+        This used to say "five thousand shillings for food", which is
+        not ambiguous at all: food is a spending category, so the
+        direction was there to be read. A bare amount is the real case.
+        """
+        body = heard(api, "five thousand shillings")
 
         assert body["transaction"]["type"] is None
         assert "type" in body["uncertain"]
         assert "money in or money out" in body["questions"]["type"]
+
+    def test_but_a_category_settles_it_without_asking(self, api):
+        """A bajaji is money out and a mshahara is money in.
+
+        Thirteen of the fourteen categories sit on exactly one side of
+        the ledger, and "Bajaji elfu tatu" is how somebody actually
+        records a fare — no verb, no ambiguity, and no reason to make
+        them answer a question the sentence already answered.
+        """
+        for said, expected in (
+            ("five thousand shillings for food", "expense"),
+            ("Bajaji elfu tatu", "expense"),
+            ("Luku elfu ishirini", "expense"),
+            ("Mshahara laki tano", "income"),
+        ):
+            body = heard(api, said)
+
+            assert body["transaction"]["type"] == expected, said
+            assert "type" not in body["uncertain"], said
+
+    def test_and_the_one_category_on_both_sides_still_asks(self, api):
+        """`other` names the thing and not the direction."""
+        body = heard(api, "other five thousand")
+
+        assert body["transaction"]["type"] is None
+        assert "type" in body["uncertain"]
 
     def test_the_questions_are_sentences_not_scores(self, api):
         body = heard(api, "hello there")
@@ -653,3 +685,145 @@ def test_the_throttle_is_keyed_by_account_not_by_a_primary_key(api):
     # Hashed: a cache backend is not a place to leave an address lying
     # around.
     assert "amina" not in key
+
+
+# --- a half is half -------------------------------------------------------
+
+
+class TestHalves:
+    """"Nusu" is said constantly about money here and read as nothing.
+
+    "Milioni mbili na nusu" came back as two million, "laki tatu na
+    nusu" as three hundred thousand, "nusu milioni" as a whole one —
+    each of them silently, with nothing marked uncertain, so the review
+    screen showed a confident wrong figure. That is the worst shape a
+    bug can take in this app: a wrong number that looks checked.
+    """
+
+    @pytest.mark.parametrize(
+        "spoken,expected",
+        [
+            # Kiswahili puts the half after the scale.
+            ("laki tatu na nusu", 350_000),
+            ("milioni mbili na nusu", 2_500_000),
+            ("elfu tano na nusu", 5_500),
+            ("elfu sitini na nusu", 60_500),
+            ("milioni na nusu", 1_500_000),
+            # And before it, when the multiplier is one.
+            ("nusu milioni", 500_000),
+            ("nusu laki", 50_000),
+            # English puts it before, with an article in between — which
+            # used to end the number early.
+            ("two and a half million", 2_500_000),
+            ("one and a half million", 1_500_000),
+            ("half a million", 500_000),
+        ],
+    )
+    def test_a_half_is_half_of_the_scale(self, api, spoken, expected):
+        assert money(api, f"nimetumia {spoken} kwa chakula")[
+            "amount_minor"
+        ] == expected
+
+    @pytest.mark.parametrize(
+        "spoken,expected",
+        [
+            ("elfu kumi na tano", 15_000),
+            ("laki nne na elfu hamsini", 450_000),
+            ("two hundred thousand", 200_000),
+            ("a thousand", 1_000),
+        ],
+    )
+    def test_the_numbers_that_already_worked_still_do(self, api, spoken, expected):
+        assert money(api, f"nimetumia {spoken} kwa chakula")[
+            "amount_minor"
+        ] == expected
+
+    def test_a_half_with_no_scale_is_not_guessed_at(self, api):
+        """Half a shilling is not what anybody means, so it is not added."""
+        assert money(api, "nimetumia nusu kwa chakula")["amount_minor"] is None
+
+
+# --- money moved is not money spent ---------------------------------------
+
+
+class TestTransfers:
+    """A withdrawal booked as an expense is counted twice.
+
+    Once when the cash leaves the bank and again when it is actually
+    spent — which is the whole reason `reports.py` excludes transfers
+    from every total. This ledger has no third kind and no `transfers`
+    category that `services` would accept, so voice cannot file one. It
+    can refuse to pretend, which is what the person who said it would
+    want.
+    """
+
+    MOVED = [
+        "Nimehamisha laki mbili kwenda akiba",
+        "Uhamisho wa elfu hamsini kwenda NMB",
+        "Nimehamisha milioni moja kutoka benki kwenda akiba",
+        "Nimeweka benki laki moja",
+        "Nimetoa benki elfu hamsini",
+        "ATM withdrawal elfu hamsini",
+    ]
+
+    @pytest.mark.parametrize("spoken", MOVED)
+    def test_a_transfer_is_never_filed_as_income_or_an_expense(self, api, spoken):
+        heard_it = heard(api, spoken)
+
+        assert heard_it["transaction"]["type"] is None
+        assert "type" in heard_it["uncertain"]
+
+    @pytest.mark.parametrize("spoken", MOVED)
+    def test_the_amount_is_still_read(self, api, spoken):
+        """Asking about the direction is not an excuse to lose the figure."""
+        assert heard(api, spoken)["transaction"]["amount_minor"] is not None
+
+    @pytest.mark.parametrize("spoken", MOVED)
+    def test_it_says_why_it_is_asking(self, api, spoken):
+        warnings = " ".join(heard(api, spoken)["warnings"])
+
+        assert "uhamisho" in warnings.lower() or "transfer" in warnings.lower()
+
+    def test_the_reason_is_given_in_kiswahili_for_a_kiswahili_sentence(self, api):
+        warnings = " ".join(heard(api, "Nimehamisha laki mbili kwenda akiba")["warnings"])
+
+        assert "uhamisho" in warnings.lower()
+        assert "transfer between" not in warnings.lower()
+
+    @pytest.mark.parametrize(
+        "spoken",
+        [
+            # "Nimetoa" is also plain spending — it is the bank that
+            # makes it a transfer, not the verb.
+            "Nimetoa elfu tano kwa chakula",
+            "Nimetoa elfu mbili kwa daladala",
+        ],
+    )
+    def test_giving_money_for_something_is_still_spending(self, api, spoken):
+        assert money(api, spoken)["type"] == "expense"
+
+
+# --- the words a Tanzanian actually uses ----------------------------------
+
+
+class TestWordsThatWereMissing:
+    @pytest.mark.parametrize(
+        "spoken,kind,category",
+        [
+            # "Karo" is what a parent calls school fees; only "ada ya
+            # shule" was read, and it is the less common of the two.
+            ("Nimelipa karo elfu themanini", "expense", "education"),
+            ("Nimelipa ada ya shule laki tatu", "expense", "education"),
+            # Sales are business income and nothing else. "Bidhaa"
+            # (goods) is deliberately not here: "kununua bidhaa za
+            # nyumbani" is household shopping.
+            ("Mauzo ya leo elfu hamsini", "income", "business"),
+        ],
+    )
+    def test_it_is_read_without_asking(self, api, spoken, kind, category):
+        heard_it = heard(api, spoken)
+
+        assert heard_it["transaction"]["type"] == kind
+        assert heard_it["transaction"]["category"] == category
+        assert "category" not in heard_it["uncertain"]
+        assert "type" not in heard_it["uncertain"]

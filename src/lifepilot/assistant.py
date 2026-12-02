@@ -148,9 +148,53 @@ def language_of(question: str) -> str:
     Decided by the words actually used. Someone who asks in Kiswahili
     gets Kiswahili back; anything else gets English, which is the
     language the rest of the app is in.
+
+    Two signals, because one was not enough. A word list can only ever
+    hold the words somebody thought of — "nitaweza kununua pikipiki
+    lini?" contains no listed word and was answered in English, which
+    is the half-translated failure this project treats as worse than
+    not translating at all.
+
+    So a shape is read as well as a list. Kiswahili marks person and
+    tense on the front of the verb — ni-me-tumia, ni-ta-weza, tu-li-ona
+    — which is distinctive enough to recognise verbs no list will ever
+    have all of.
+
+    The shape needs two matches and the list needs one, because the
+    shape can still collide. English has whole families that fit it:
+    un-a-ble, un-a-ware, un-a-vailable; a-me-nd, A-me-rica; a-na-lyse,
+    a-na-tomy. "I was unable to analyse this" is two matches and a
+    perfectly ordinary English sentence.
+
+    So the `u-` and `a-` subject prefixes are left out, which is what
+    those families all start with. The cost is third-person verbs —
+    "ametumia", "anatumia" — and that is a fair trade for a question
+    somebody asks about their own money, which is almost always in the
+    first person. The list still carries any that matter.
+
+    The `ku-` of an infinitive was in here too and has been taken out.
+    It matched "kubernetes" and "kumquat", and a check against the
+    Kiswahili corpus found it was the deciding signal for none of it:
+    every sentence it would have caught was already settled by the list
+    or by prefix-and-tense. A rule that earns nothing is not worth the
+    false positives it costs.
     """
     words = set(re.findall(r"[a-z]+", question.lower()))
-    return SWAHILI if words & _SWAHILI_WORDS else ENGLISH
+    if words & _SWAHILI_WORDS:
+        return SWAHILI
+
+    conjugated = sum(1 for word in words if _SWAHILI_SHAPE.match(word))
+    return SWAHILI if conjugated >= 2 else ENGLISH
+
+
+#: A Kiswahili verb, by its shape rather than by being listed.
+#:
+#: A subject prefix and a tense — ni/tu/wa followed by me/li/ta/na —
+#: with enough letters after them to be a stem rather than a
+#: coincidence.
+#:
+#: `u-`, `a-` and `ku-` are deliberately absent: see `language_of`.
+_SWAHILI_SHAPE = re.compile(r"^(?:ni|tu|wa)(?:me|li|ta|na)[a-z]{3,}$")
 
 
 _SWAHILI_WORDS = frozenset(
@@ -183,8 +227,61 @@ _SWAHILI_WORDS = frozenset(
         "jinsi",
         "zaidi",
         "wapi",
+        # Possessives. No English word is "yangu", and almost every
+        # question somebody asks about their own money carries one.
+        "yangu",
+        "langu",
+        "zangu",
+        "changu",
+        "wangu",
+        # The question words a word list has no excuse for missing.
+        "lini",
+        "vipi",
+        "kwanini",
+        "kiasi",
+        "habari",
+        # Paying, buying, owing, planning — the verbs this app is about.
+        "nimelipa",
+        "nililipa",
+        "nitalipa",
+        "malipo",
+        "kulipa",
+        "kununua",
+        "nimenunua",
+        "kupanga",
+        "nisaidie",
+        "nitaweza",
+        "deni",
+        "madeni",
+        # What is left, which people ask more often than what was spent.
+        "baki",
+        "imebaki",
+        "kimebaki",
+        "zimebaki",
+        "bakiza",
+        "nimebakiza",
+        "kilichobaki",
+        "salio",
+        # When.
+        "leo",
+        "jana",
+        "wiki",
+        "siku",
     }
 )
+
+
+def _asks_what_is_left(has) -> bool:
+    """Whether the question is about what remains rather than what went.
+
+    People ask this more often than they ask what they spent, and it
+    had no reading in either language: "how much is left?" and
+    "nimebakiza kiasi gani?" both fell through to the help text. A
+    budget is the only thing in this app that has a remainder, so that
+    is what the question is taken to mean.
+    """
+    return has("remaining", "left", "how much is left", "baki", "imebaki",
+               "kimebaki", "zimebaki", "bakiza", "kilichobaki", "salio")
 
 
 def intent_of(question: str) -> str:
@@ -201,18 +298,38 @@ def intent_of(question: str) -> str:
 
     about_savings = has("saved", "saving", "savings", "goal", "goals", "akiba",
                         "lengo", "malengo", "nimeokoa", "nimeweka akiba")
+    # "Save more" is about saving; "save money on food" is about
+    # spending less, and is read below. Bare "save" has to be admitted
+    # for the first and withheld from the second, because "How should I
+    # save more?" reached no branch at all and was answered with the
+    # help text.
+    if has("save") and not has("save money", "save on"):
+        about_savings = True
     about_budget = has("budget", "budgets", "limit", "bajeti", "kikomo")
+    # "Ingiza" is to bring in, and "nimeingiza kiasi gani?" is how
+    # somebody asks what they earned. It had no reading in either the
+    # list or the shape, so the question came back as the help text —
+    # an answer about the app instead of an answer about their money.
     about_income = has("earn", "earned", "income", "salary", "mapato", "kipato",
-                       "nilipata", "nimepata", "mshahara")
+                       "nilipata", "nimepata", "mshahara", "nimeingiza",
+                       "niliingiza", "nitaingiza", "kuingiza", "ingizo",
+                       "pato")
     # Kiswahili marks person and tense on the verb, so "spend" arrives as
     # nimetumia (I have spent), nilitumia (I spent) or plain tumia. All
     # three are the same question.
+    # Paying is spending. "Nimelipa kiasi gani kwa chakula?" is the
+    # same question as "nimetumia kiasi gani kwa chakula?", and went
+    # unanswered because only one of the two verbs was listed.
     about_spending = has("spend", "spent", "spending", "expense", "expenses",
-                         "cost", "costs", "matumizi", "nimetumia", "nilitumia",
-                         "nitatumia", "kutumia")
+                         "cost", "costs", "paid", "pay", "matumizi",
+                         "nimetumia", "nilitumia", "nitatumia", "kutumia",
+                         "nimelipa", "nililipa", "nitalipa", "kulipa",
+                         "malipo", "nimenunua", "kununua", "gharama",
+                         "gharimu")
 
     if has("summary", "overview", "how am i doing", "muhtasari",
-           "summarise", "summarize", "my finances"):
+           "summarise", "summarize", "my finances", "habari za fedha",
+           "habari za pesa", "hali ya fedha"):
         return SUMMARY
 
     if has("compare", "comparison", "versus", " vs ", "changed",
@@ -222,17 +339,23 @@ def intent_of(question: str) -> str:
         return PERIOD_COMPARISON
 
     if about_savings:
-        if has("faster", "how can i", "reach", "sooner", "advice", "plan",
-               "monthly", "jinsi", "haraka", "vipi", "nitafikia"):
+        # Found while checking the Kiswahili side, and wrong in both:
+        # "How should I save more?" and "nisaidie kuweka akiba zaidi"
+        # are requests for advice, and both were read as a request for
+        # the balance — or, in English, not read at all.
+        if has("faster", "how can i", "how should i", "how do i", "reach",
+               "sooner", "advice", "plan", "monthly", "help me", "more",
+               "jinsi", "haraka", "vipi", "nitafikia", "nisaidie",
+               "ninawezaje", "zaidi"):
             return SAVINGS_ADVICE
         return SAVINGS_TOTAL
 
-    if about_budget:
+    if about_budget or _asks_what_is_left(has):
         # "ipi" and "lipi" are "which" — the word that turns "how are my
         # budgets" into "which budget needs me".
         if has("close", "near", "over", "exceed", "exceeded", "which",
-               "warning", "remaining", "left", "ipi", "lipi", "inakaribia",
-               "karibu"):
+               "warning", "ipi", "lipi", "inakaribia",
+               "karibu") or _asks_what_is_left(has):
             return BUDGET_PRESSURE
         return BUDGET_STATUS
 
@@ -247,8 +370,12 @@ def intent_of(question: str) -> str:
         # "kundi" is a category. Checked before the bare "kubwa"
         # (biggest) below, because "kundi kubwa" asks which category is
         # largest, not which single purchase was.
+        # "Kitu gani" is "what thing", which is how the category
+        # question is actually asked — "nimetumia zaidi kwenye kitu
+        # gani?" was answered with the month's total instead.
         if has("most", "category", "categories", "where", "going", "wapi",
-               "kundi", "makundi"):
+               "kundi", "makundi", "kitu gani", "zaidi kwenye",
+               "kinagharimu"):
             return TOP_CATEGORY
         if has("kubwa"):
             return TOP_EXPENSES

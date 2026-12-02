@@ -22,8 +22,54 @@ from __future__ import annotations
 from lifepilot import assistant as brain
 from lifepilot.assistant import GOOD, NEUTRAL, WARNING, WATCH, Insight, InsightRow
 
+from lifepilot import wording
+
 EN = brain.ENGLISH
 SW = brain.SWAHILI
+
+#: A category's English label back to its id.
+#:
+#: `tools` is given no language — the engine must not have one — so the
+#: labels it returns are the catalogue's English ones. Translating them
+#: belongs here, in the layer that knows what language the answer is
+#: being written in.
+#:
+#: Built from `CATEGORY_NAMES`, whose English side is what
+#: `categories.label_for` returns, so the lookup is exact rather than a
+#: guess. Every category has a Kiswahili name and always did; the
+#: assistant simply never asked for one, and told a Kiswahili reader
+#: their biggest expense was "Food".
+_CATEGORY_IDS = {
+    names[EN]: category_id
+    for category_id, names in wording.CATEGORY_NAMES.items()
+}
+
+
+def _one_or_many(count: int, one: str, many: str) -> str:
+    """The form that agrees with [count].
+
+    Kiswahili changes the noun with the count — mwezi/miezi,
+    muamala/miamala, lengo/malengo — and the verb with the noun's class.
+    The English branches already picked between "needs" and "need"; the
+    Kiswahili ones did not, so an account with one month to go was told
+    "takriban miezi 1" and one budget under pressure became "Bajeti 1
+    zinahitaji uangalizi". Correct arithmetic, and visibly not the
+    language anybody speaks.
+    """
+    return one if count == 1 else many
+
+
+def _named(label: str, language: str) -> str:
+    """A category label in [language], or the label untouched.
+
+    Anything that is not a category name — a goal somebody named, a
+    transaction description they typed — passes through unchanged. User
+    text is never translated.
+    """
+    category_id = _CATEGORY_IDS.get(label)
+    if category_id is None:
+        return label
+    return wording.CATEGORY_NAMES[category_id].get(language, label)
 
 
 def compose(intent: str, results: dict, *, language: str) -> brain.Answer:
@@ -82,7 +128,8 @@ def _spending_total(results: dict, language: str) -> brain.Answer:
     previous = summary.get("previous")
 
     if language == SW:
-        text = f"Mwezi huu umetumia {spent} katika miamala {count}."
+        muamala = _one_or_many(count, "muamala", "miamala")
+        text = f"Mwezi huu umetumia {spent} katika {muamala} {count}."
         if previous and previous["expense"]["amount_minor"]:
             text += (
                 f" Mwezi uliopita ulitumia "
@@ -126,21 +173,27 @@ def _top_category(results: dict, language: str) -> brain.Answer:
 
     if language == SW:
         text = (
-            f"Matumizi yako makubwa mwezi huu ni {top['label']}: "
+            f"Matumizi yako makubwa mwezi huu ni {_named(top['label'], language)}: "
             f"{top['formatted']}, sawa na {top['share_percent']}% ya "
             "matumizi yote."
         )
         if rest:
-            others = ", ".join(f"{c['label']} ({c['formatted']})" for c in rest)
+            others = ", ".join(
+                f"{_named(c['label'], language)} ({c['formatted']})"
+                for c in rest
+            )
             text += f" Inafuatiwa na {others}."
     else:
         text = (
-            f"Most of your money this month went on {top['label']}: "
+            f"Most of your money this month went on {_named(top['label'], language)}: "
             f"{top['formatted']}, which is {top['share_percent']}% of "
             "everything you spent."
         )
         if rest:
-            others = ", ".join(f"{c['label']} ({c['formatted']})" for c in rest)
+            others = ", ".join(
+                f"{_named(c['label'], language)} ({c['formatted']})"
+                for c in rest
+            )
             text += f" After that comes {others}."
 
     return _say(
@@ -152,7 +205,9 @@ def _top_category(results: dict, language: str) -> brain.Answer:
             caption="This month" if language == EN else "Mwezi huu",
             rows=tuple(
                 InsightRow(
-                    label=row["label"], value=row["formatted"], share=row["share"]
+                    label=_named(row["label"], language),
+                    value=row["formatted"],
+                    share=row["share"],
                 )
                 for row in breakdown["categories"]
             ),
@@ -170,12 +225,12 @@ def _top_expenses(results: dict, language: str) -> brain.Answer:
     if language == SW:
         text = (
             f"Matumizi makubwa zaidi mwezi huu ni “{biggest['description']}” "
-            f"({biggest['label']}) ya {biggest['formatted']}."
+            f"({_named(biggest['label'], language)}) ya {biggest['formatted']}."
         )
     else:
         text = (
             f"Your largest expense this month was “{biggest['description']}” "
-            f"({biggest['label']}) at {biggest['formatted']}."
+            f"({_named(biggest['label'], language)}) at {biggest['formatted']}."
         )
 
     return _say(
@@ -207,21 +262,23 @@ def _reduce_spending(results: dict, language: str) -> brain.Answer:
 
     if language == SW:
         text = (
-            f"Eneo kubwa zaidi ni {top['label']} — {top['formatted']}, "
+            f"Eneo kubwa zaidi ni {_named(top['label'], language)} — "
+            f"{top['formatted']}, "
             f"{top['share_percent']}% ya matumizi yako. Hapo ndipo "
             "punguzo dogo linaleta mabadiliko makubwa."
         )
         if over:
-            names = ", ".join(row["label"] for row in over)
+            names = ", ".join(_named(row["label"], language) for row in over)
             text += f" Pia angalia {names}: umekaribia au umevuka kikomo."
     else:
         text = (
-            f"The biggest single area is {top['label']} at {top['formatted']}, "
+            f"The biggest single area is {_named(top['label'], language)} at "
+            f"{top['formatted']}, "
             f"{top['share_percent']}% of what you spent. A small cut there "
             "moves more than a large cut anywhere else."
         )
         if over:
-            names = ", ".join(row["label"] for row in over)
+            names = ", ".join(_named(row["label"], language) for row in over)
             text += f" It is also worth looking at {names}, where you are at or past your limit."
 
     if not over and budgets.get("has_budgets") is False:
@@ -239,7 +296,9 @@ def _reduce_spending(results: dict, language: str) -> brain.Answer:
             title="Worth a look" if language == EN else "Inafaa kuangalia",
             rows=tuple(
                 InsightRow(
-                    label=row["label"], value=row["formatted"], share=row["share"]
+                    label=_named(row["label"], language),
+                    value=row["formatted"],
+                    share=row["share"],
                 )
                 for row in breakdown["categories"][:3]
             ),
@@ -384,7 +443,9 @@ def _budget_status(results: dict, language: str) -> brain.Answer:
             + ("needs" if pressured == 1 else "need")
             + " attention."
             if language == EN
-            else f" {pressured} kati yake zinahitaji uangalizi."
+            else f" {pressured} kati yake "
+            + _one_or_many(pressured, "inahitaji", "zinahitaji")
+            + " uangalizi."
         )
 
     return _say(text, *_budget_insights(budgets, language))
@@ -415,22 +476,35 @@ def _budget_pressure(results: dict, language: str) -> brain.Answer:
 
     if language == SW:
         if over:
-            names = ", ".join(row["label"] for row in over)
+            names = ", ".join(_named(row["label"], language) for row in over)
             text = f"Umevuka bajeti ya {names}. "
         else:
             text = ""
         text += (
-            f"{worst['label']} ipo kwenye {worst['utilization_percent']}% — "
-            f"{worst['spent']['formatted']} kati ya {worst['limit']['formatted']}."
+            f"{_named(worst['label'], language)} ipo kwenye "
+            f"{worst['utilization_percent']}% — "
+            f"{worst['spent']['formatted']} kati ya {worst['limit']['formatted']}"
+        )
+        # The English branch ends with what is left, and this one did
+        # not: same engine, same figure available, and the Kiswahili
+        # reader simply told less. A half-translated answer is the
+        # failure this project treats as worse than none.
+        remaining = worst["remaining"]["amount_minor"]
+        text += (
+            f", imebaki {worst['remaining']['formatted']}."
+            if remaining >= 0
+            else f", ambayo ni {worst['remaining']['formatted'].lstrip('-')} "
+            "zaidi ya kikomo."
         )
     else:
         if over:
-            names = ", ".join(row["label"] for row in over)
+            names = ", ".join(_named(row["label"], language) for row in over)
             text = f"You have passed your {names} budget. "
         else:
             text = ""
         text += (
-            f"{worst['label']} is at {worst['utilization_percent']}% — "
+            f"{_named(worst['label'], language)} is at "
+            f"{worst['utilization_percent']}% — "
             f"{worst['spent']['formatted']} of {worst['limit']['formatted']}"
         )
         remaining = worst["remaining"]["amount_minor"]
@@ -454,7 +528,7 @@ def _budget_insights(budgets: dict, language: str) -> tuple[Insight, ...]:
             caption="This month" if language == EN else "Mwezi huu",
             rows=tuple(
                 InsightRow(
-                    label=row["label"],
+                    label=_named(row["label"], language),
                     value=f"{row['spent']['formatted']} / {row['limit']['formatted']}",
                     # Uncapped on purpose: a bar that stops at full hides
                     # the overspend the feature exists to surface.
@@ -509,7 +583,8 @@ def _savings_total(results: dict, language: str) -> brain.Answer:
                 f"{nearest['progress_percent']}%."
             )
         if done:
-            text += f" Umekamilisha malengo {done}."
+            lengo = _one_or_many(done, "lengo", "malengo")
+            text += f" Umekamilisha {lengo} {done}."
     else:
         text = (
             f"You have set aside {savings['total_saved']['formatted']} of "
@@ -571,7 +646,8 @@ def _savings_advice(results: dict, language: str) -> brain.Answer:
         if months:
             text += (
                 f" Ukiweka {monthly} kila mwezi, ungefika baada ya "
-                f"takriban miezi {months} — hii ni kadirio, ikizingatiwa "
+                f"takriban {_one_or_many(months, 'mwezi', 'miezi')} "
+                f"{months} — hii ni kadirio, ikizingatiwa "
                 "mchango wa kila mwezi bila kutoa."
             )
         else:
@@ -647,9 +723,11 @@ def _summary(results: dict, language: str) -> brain.Answer:
     if breakdown["categories"]:
         top = breakdown["categories"][0]
         text += (
-            f" Most of it went on {top['label']} ({top['formatted']})."
+            f" Most of it went on {_named(top['label'], language)} "
+            f"({top['formatted']})."
             if language == EN
-            else f" Sehemu kubwa ilikwenda {top['label']} ({top['formatted']})."
+            else f" Sehemu kubwa ilikwenda {_named(top['label'], language)} "
+            f"({top['formatted']})."
         )
 
     if budgets["has_budgets"]:
@@ -665,7 +743,9 @@ def _summary(results: dict, language: str) -> brain.Answer:
             )
             if language == EN
             else (
-                f" Bajeti {pressured} zinahitaji uangalizi."
+                f" Bajeti {pressured} "
+                + _one_or_many(pressured, "inahitaji", "zinahitaji")
+                + " uangalizi."
                 if pressured
                 else " Bajeti zako zote zipo sawa."
             )
@@ -690,7 +770,7 @@ def _summary(results: dict, language: str) -> brain.Answer:
                 title="Where it went" if language == EN else "Fedha zilikwenda wapi",
                 rows=tuple(
                     InsightRow(
-                        label=row["label"],
+                        label=_named(row["label"], language),
                         value=row["formatted"],
                         share=row["share"],
                     )
@@ -726,7 +806,7 @@ def _period_comparison(results: dict, language: str) -> brain.Answer:
         )
         if moved and moved["amount_minor"]:
             text += (
-                f" Mabadiliko makubwa ni {moved['label']}, "
+                f" Mabadiliko makubwa ni {_named(moved['label'], language)}, "
                 f"{moved['formatted'].lstrip('-')}."
             )
     else:
@@ -738,7 +818,7 @@ def _period_comparison(results: dict, language: str) -> brain.Answer:
         if moved and moved["amount_minor"]:
             way = "up" if moved["amount_minor"] > 0 else "down"
             text += (
-                f" The biggest change was {moved['label']}, {way} "
+                f" The biggest change was {_named(moved['label'], language)}, {way} "
                 f"{moved['formatted'].lstrip('-')}."
             )
 

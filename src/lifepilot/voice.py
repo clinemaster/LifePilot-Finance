@@ -187,15 +187,42 @@ def extract(
         )
 
     kind = _kind_of(words)
-    if kind is None:
+
+    moved = _is_transfer(words)
+    if moved:
+        # A transfer is neither side of the ledger, and this app has
+        # nowhere to put one: no account columns to move between, and no
+        # `transfers` category that `services._valid_category` would
+        # accept. Guessing is the one thing that must not happen, so the
+        # direction is handed back to the person who said it — told why,
+        # in the language they said it in.
+        kind = None
         uncertain.add(TYPE)
+        warnings.append(
+            refusals.written("voice.transfer.direction", spoken_language)
+        )
 
     amount = _amount_in(words, code)
     if amount is None or amount <= 0:
         amount = None
         uncertain.add(AMOUNT)
 
-    match = _category_in(words, kind or catalogue.EXPENSE)
+    if moved:
+        # Nothing to infer: a category would have to sit on one side of
+        # the ledger, and which side is exactly what is not known.
+        match = None
+    elif kind is None:
+        # No verb said which way the money went — "Bajaji elfu tatu",
+        # which is how somebody actually records a fare. The category
+        # can still settle it: thirteen of the fourteen sit on exactly
+        # one side of the ledger, so a bajaji is money out and a
+        # mshahara is money in, and neither needs asking about.
+        match, kind = _category_either_side(words)
+    else:
+        match = _category_in(words, kind)
+
+    if kind is None:
+        uncertain.add(TYPE)
     if match is None:
         uncertain.add(CATEGORY)
 
@@ -292,6 +319,64 @@ _RECEIVED = frozenset(
 )
 
 
+#: Moving money between your own holdings, which is neither income nor
+#: an expense. The ledger has no third kind — direction is the sign of
+#: `amount_cents` and `transfers` is a category the catalogue does not
+#: contain — so voice cannot file one of these on its own. What it can
+#: do is stop pretending to know.
+#:
+#: "Nimetoa benki elfu hamsini" was recorded as an expense, confidently
+#: and with nothing marked uncertain, because "nimetoa" is in `_SPENT`.
+#: A withdrawal booked as spending is counted twice: once when the cash
+#: leaves the bank and again when it is actually spent, which is the
+#: whole reason `reports.py` excludes transfers from every total.
+_MOVED = frozenset(
+    {
+        "nimehamisha",
+        "nilihamisha",
+        "uhamisho",
+        "hamisha",
+        "transfer",
+        "transferred",
+        "withdrew",
+        "withdraw",
+        "withdrawal",
+        "deposit",
+        "deposited",
+        "atm",
+    }
+)
+
+#: The verbs that mean a transfer only when they name somewhere money is
+#: kept. "Nimetoa elfu tano kwa chakula" is spending; "nimetoa benki
+#: elfu hamsini" is a withdrawal. The object is what tells them apart.
+_MOVED_VERBS = frozenset({"nimetoa", "nilitoa", "nimeweka", "niliweka"})
+_HOLDINGS = frozenset(
+    {
+        "benki",
+        "bank",
+        "akiba",
+        "akaunti",
+        "account",
+        "mkopo",
+        "mfuko",
+        "savings",
+        "atm",
+        "nmb",
+        "crdb",
+        "nbc",
+    }
+)
+
+
+def _is_transfer(words: list[str]) -> bool:
+    """Whether the sentence moves money rather than earning or spending it."""
+    bag = set(words)
+    if bag & _MOVED:
+        return True
+    return bool(bag & _MOVED_VERBS and bag & _HOLDINGS)
+
+
 def _kind_of(words: list[str]) -> str | None:
     for word in words:
         if word in _SPENT:
@@ -368,12 +453,37 @@ _SCALES = {
 
 _JOINERS = frozenset({"na", "and"})
 
+#: Half, which Tanzanians say constantly about money and which this read
+#: as nothing at all: "milioni mbili na nusu" came back as two million,
+#: "laki tatu na nusu" as three hundred thousand, and "nusu milioni" as
+#: a whole one — each of them silently, with nothing marked uncertain,
+#: so the review screen showed a confident wrong figure. The worst shape
+#: a bug can take in this app.
+#:
+#: It halves a scale, never a bare number: "nusu" on its own is half a
+#: shilling, which nobody means, so it is ignored rather than guessed at.
+_HALVES = frozenset({"nusu", "half"})
+
+#: Words that sit between a number and its scale without being either.
+#: English needs one — "half **a** million", "two and **a** half
+#: million" — and Kiswahili never does. Without this they ended the
+#: number early, which is why the English halves were wrong in a
+#: different way from the Kiswahili ones.
+_ARTICLES = frozenset({"a", "an"})
+
 #: A written date, kept whole by the tokeniser so it does not become
 #: three numbers the amount reader would add up.
 _ISO_DATE = re.compile(r"^\d{4}[-.]\d{1,2}[-.]\d{1,2}$")
 
 _DECIMAL = re.compile(r"^\d+[.,]\d{1,2}$")
 _WHOLE = re.compile(r"^\d[\d,.]*$")
+
+
+def _next_meaning(words: list[str], index: int) -> str | None:
+    """The next word that carries meaning, skipping articles."""
+    while index < len(words) and words[index] in _ARTICLES:
+        index += 1
+    return words[index] if index < len(words) else None
 
 
 def _amount_in(words: list[str], currency_code: str) -> int | None:
@@ -391,6 +501,11 @@ def _amount_in(words: list[str], currency_code: str) -> int | None:
     acc = 0
     pending: int | None = None
     saw_number = False
+    # The scale a following "nusu" would halve — set when one is applied,
+    # so "laki tatu na nusu" knows a half means fifty thousand and not
+    # half a shilling.
+    last_scale: int | None = None
+    half_of_next = False
 
     def close_pending() -> None:
         nonlocal major, acc, pending
@@ -419,9 +534,36 @@ def _amount_in(words: list[str], currency_code: str) -> int | None:
             saw_number = True
             continue
 
+        if word in _HALVES:
+            saw_number = True
+            following = _next_meaning(words, index)
+            if following in _SCALES:
+                # "nusu milioni", "half a million" — the scale has not
+                # been said yet, so the half waits for it.
+                half_of_next = True
+            elif pending is not None:
+                # "milioni na nusu", with the multiplier still unsaid.
+                major += pending + pending // 2
+                pending = None
+                acc = 0
+            elif last_scale is not None:
+                major += last_scale // 2
+            # A bare "nusu" with no scale anywhere is half a shilling.
+            # Nobody means that, so nothing is added.
+            continue
+
         scale = _SCALES.get(word)
         if scale is not None:
             saw_number = True
+            if half_of_next:
+                # Anything already in hand is multiplied by this scale
+                # too: "two and a half million" is two millions and half
+                # of one, not two shillings and half a million.
+                major += acc * scale + scale // 2
+                acc = 0
+                half_of_next = False
+                last_scale = scale
+                continue
             if acc > 0:
                 # English order: "ten thousand", and "two hundred
                 # thousand", where a hundred multiplies what is in hand
@@ -431,20 +573,35 @@ def _amount_in(words: list[str], currency_code: str) -> int | None:
                 else:
                     major += acc * scale
                     acc = 0
+                    last_scale = scale
             else:
                 # Kiswahili order: the multiplier has not been said yet.
                 # A second bare scale means the first stood alone.
                 if pending is not None:
                     major += pending
                 pending = scale
+                last_scale = scale
             continue
 
         if word in _JOINERS:
             # One token of lookahead tells "elfu kumi na tano" (one
             # number) from "laki mbili na elfu kumi" (two groups).
-            following = words[index] if index < len(words) else None
-            if pending is not None and acc > 0 and following in _SCALES:
+            following = _next_meaning(words, index)
+            if pending is not None and acc > 0 and (
+                following in _SCALES or following in _HALVES
+            ):
+                # Two groups, not one number: "laki mbili na elfu kumi",
+                # and "laki tatu na nusu" — where settling the three
+                # hundred thousand now is what makes the half that
+                # follows a half of a laki.
                 close_pending()
+            continue
+
+        if word in _ARTICLES and _next_meaning(words, index) in (
+            _SCALES.keys() | _HALVES
+        ):
+            # "two and a half million": the article is inside the
+            # number, so it must not end it.
             continue
 
         # Any other word ends the number being spoken.
@@ -595,6 +752,9 @@ _CATEGORY_WORDS = {
     "clinic": "health",
     # Education
     "ada": "education",
+    # What a parent in Dar actually calls school fees. "Ada ya shule" was
+    # read and "karo" was not, which is the more common of the two.
+    "karo": "education",
     "shule": "education",
     "school": "education",
     "education": "education",
@@ -620,6 +780,12 @@ _CATEGORY_WORDS = {
     "salary": "salary",
     "wages": "salary",
     "biashara": "business",
+    # "Mauzo" is sales, which is business income and nothing else.
+    # "Bidhaa" is goods, and was tried here first — wrongly: "kununua
+    # bidhaa za nyumbani" is household shopping, and mapping it to
+    # business took an expense somebody had recorded correctly and left
+    # it with no category at all.
+    "mauzo": "business",
     "business": "business",
     "freelance": "freelance",
     "kazi": "freelance",
@@ -652,6 +818,31 @@ def _category_in(words: list[str], kind: str) -> tuple[str, str] | None:
         return found.id, description
 
     return None
+
+
+def _category_either_side(words: list[str]) -> tuple[tuple[str, str] | None, str | None]:
+    """The category and the side it implies, when a verb said neither.
+
+    Returns the side only when it is not in doubt. `other` is the one
+    category on both sides, so a sentence whose only category word is
+    "other" still has to be asked about — which is right, because
+    nothing in it says which way the money went.
+    """
+    for side in (catalogue.EXPENSE, catalogue.INCOME):
+        match = _category_in(words, side)
+        if match is None:
+            continue
+        if catalogue.find(match[0], _other_side(side)) is not None:
+            # On both sides: the category names the thing but not the
+            # direction.
+            return match, None
+        return match, side
+
+    return None, None
+
+
+def _other_side(side: str) -> str:
+    return catalogue.INCOME if side == catalogue.EXPENSE else catalogue.EXPENSE
 
 
 def _fallback_description(text: str) -> str:
@@ -746,6 +937,7 @@ _SWAHILI_MARKERS = frozenset(
     set(_SPENT)
     | set(_RECEIVED)
     | {"elfu", "laki", "milioni", "mia", "shilingi", "na", "kwa", "ya", "wa"}
+    | {"nusu"}
     | {word for word in _UNITS if word in {
         "moja", "mbili", "tatu", "nne", "tano", "sita", "saba", "nane",
         "tisa", "kumi", "ishirini", "thelathini", "arobaini", "hamsini",

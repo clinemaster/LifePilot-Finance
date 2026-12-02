@@ -462,6 +462,16 @@ CATALOGUE: dict[str, dict[str, str]] = {
             "Sarafu zaidi ya moja zilitajwa. Tafadhali angalia uliyokusudia."
         ),
     },
+    "voice.transfer.direction": {
+        ENGLISH: (
+            "That sounds like a transfer between your own accounts. "
+            "Please confirm whether it was money in or money out."
+        ),
+        SWAHILI: (
+            "Hilo linaonekana ni uhamisho kati ya akaunti zako mwenyewe. "
+            "Tafadhali thibitisha kama ni pesa iliyoingia au iliyotoka."
+        ),
+    },
     "voice.amount.unclear": {
         ENGLISH: "We couldn't make sense of that amount. Please enter it.",
         SWAHILI: "Hatukuelewa kiasi hicho. Tafadhali kiweke mwenyewe.",

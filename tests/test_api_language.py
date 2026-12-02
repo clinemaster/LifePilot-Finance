@@ -149,8 +149,12 @@ class TestItNeverTouchesMoney:
     def test_and_nothing_is_converted(self, api, ledger):
         spend(ledger, -12_500)
 
+        # The month the transaction is actually in, not "this month".
+        # It asked for the default period and the fixture dates its
+        # spending to November 2026, so this passed every day until the
+        # first of December and then failed with nothing changed.
         body = api.get(
-            "/api/v1/dashboard/summary/", HTTP_ACCEPT_LANGUAGE="sw"
+            "/api/v1/dashboard/summary/?anchor=2026-11-20", HTTP_ACCEPT_LANGUAGE="sw"
         ).json()
 
         assert body["totals"]["expense_minor"] == 12500
