@@ -28,6 +28,7 @@ class RecentTransactionsSection extends StatelessWidget {
       children: [
         SectionHeader(
           title: strings.dashRecentTitle,
+          icon: AppIcons.transactions,
           actionLabel: strings.dashViewAll,
           onAction: () => context.go(Routes.transactions),
           padding: EdgeInsets.zero,

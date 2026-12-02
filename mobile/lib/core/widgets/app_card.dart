@@ -99,6 +99,7 @@ class SectionHeader extends StatelessWidget {
     this.actionLabel,
     this.onAction,
     this.padding,
+    this.icon,
   });
 
   final String title;
@@ -106,6 +107,14 @@ class SectionHeader extends StatelessWidget {
   final String? actionLabel;
   final VoidCallback? onAction;
   final EdgeInsetsGeometry? padding;
+
+  /// Shown before the title, in the accent colour.
+  ///
+  /// Optional because a heading that needs no glyph should not invent
+  /// one. Where it is set, it matches the settings hub: a small accent
+  /// mark that gives the eye something to count down the page by, on a
+  /// screen that is otherwise a stack of white rectangles.
+  final IconData? icon;
 
   @override
   Widget build(BuildContext context) {
@@ -116,6 +125,14 @@ class SectionHeader extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
+          if (icon != null) ...[
+            Icon(
+              icon,
+              size: AppIconSize.md,
+              color: context.colors.onPrimaryContainer,
+            ),
+            const SizedBox(width: AppSpacing.sm),
+          ],
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,

@@ -31,6 +31,7 @@ class BudgetOverviewSection extends StatelessWidget {
       children: [
         SectionHeader(
           title: strings.dashBudgetTitle,
+          icon: AppIcons.budgets,
           actionLabel: strings.dashViewAll,
           onAction: () => context.go(Routes.budgets),
           padding: EdgeInsets.zero,

@@ -13,6 +13,15 @@ import '../../../transactions/domain/transaction.dart';
 /// being four taps deep. Not a floating button: one would cover the bottom
 /// bar or the last transaction row, and three actions do not fit behind one
 /// anyway without a second tap to expand.
+///
+/// ## On a card, like everything else here
+///
+/// These were three bare circles floating between two carded sections —
+/// the only uncontained interactive thing on a screen otherwise made
+/// entirely of cards. The tap target was always right (the whole
+/// column, label included, is inside the ink), but nothing said so:
+/// there was no edge to aim at and no surface to press. The card is the
+/// affordance the actions already deserved.
 class QuickActions extends StatelessWidget {
   const QuickActions({super.key});
 
@@ -20,40 +29,46 @@ class QuickActions extends StatelessWidget {
   Widget build(BuildContext context) {
     final strings = context.strings;
 
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Expanded(
-          child: _QuickAction(
-            icon: AppIcons.expense,
-            label: strings.dashAddExpense,
-            tone: _ActionTone.expense,
-            onTap: () => context.push(
-              Routes.transactionNewOfType(TransactionType.expense.name),
+    return AppCard(
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.sm,
+        vertical: AppSpacing.sm,
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            child: _QuickAction(
+              icon: AppIcons.expense,
+              label: strings.dashAddExpense,
+              tone: _ActionTone.expense,
+              onTap: () => context.push(
+                Routes.transactionNewOfType(TransactionType.expense.name),
+              ),
             ),
           ),
-        ),
-        const SizedBox(width: AppSpacing.cardGap),
-        Expanded(
-          child: _QuickAction(
-            icon: AppIcons.income,
-            label: strings.dashAddIncome,
-            tone: _ActionTone.income,
-            onTap: () => context.push(
-              Routes.transactionNewOfType(TransactionType.income.name),
+          const SizedBox(width: AppSpacing.cardGap),
+          Expanded(
+            child: _QuickAction(
+              icon: AppIcons.income,
+              label: strings.dashAddIncome,
+              tone: _ActionTone.income,
+              onTap: () => context.push(
+                Routes.transactionNewOfType(TransactionType.income.name),
+              ),
             ),
           ),
-        ),
-        const SizedBox(width: AppSpacing.cardGap),
-        Expanded(
-          child: _QuickAction(
-            icon: AppIcons.voice,
-            label: strings.dashByVoice,
-            tone: _ActionTone.neutral,
-            onTap: () => context.push(Routes.addVoice),
+          const SizedBox(width: AppSpacing.cardGap),
+          Expanded(
+            child: _QuickAction(
+              icon: AppIcons.voice,
+              label: strings.dashByVoice,
+              tone: _ActionTone.neutral,
+              onTap: () => context.push(Routes.addVoice),
+            ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }

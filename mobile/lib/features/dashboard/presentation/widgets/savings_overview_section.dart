@@ -27,6 +27,7 @@ class SavingsOverviewSection extends StatelessWidget {
       children: [
         SectionHeader(
           title: strings.dashSavingsTitle,
+          icon: AppIcons.goals,
           actionLabel: strings.dashViewAll,
           onAction: () => context.go(Routes.goals),
           padding: EdgeInsets.zero,
