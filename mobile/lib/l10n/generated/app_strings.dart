@@ -5572,6 +5572,12 @@ abstract class AppStrings {
   /// In en, this message translates to:
   /// **'{colour}, selected'**
   String accentSelected(String colour);
+
+  /// No description provided for @appVersionDisplay.
+  ///
+  /// In en, this message translates to:
+  /// **'{version} (build {build})'**
+  String appVersionDisplay(String version, String build);
 }
 
 class _AppStringsDelegate extends LocalizationsDelegate<AppStrings> {

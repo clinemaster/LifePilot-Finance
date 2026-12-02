@@ -3267,8 +3267,7 @@ class AppStringsSw extends AppStrings {
   String get settingsVersionRow => 'Toleo';
 
   @override
-  String get settingsVersionSubtitle =>
-      'Toleo linalofanya kazi kwenye simu hii';
+  String get settingsVersionSubtitle => 'Linalotumika kwenye simu hii';
 
   @override
   String get settingsAccent => 'Rangi kuu';
@@ -3287,7 +3286,7 @@ class AppStringsSw extends AppStrings {
   String get accentOrange => 'Chungwa';
 
   @override
-  String get accentTeal => 'Samawati';
+  String get accentTeal => 'Kijani-bluu';
 
   @override
   String get accentPurple => 'Zambarau';
@@ -3298,5 +3297,10 @@ class AppStringsSw extends AppStrings {
   @override
   String accentSelected(String colour) {
     return '$colour, imechaguliwa';
+  }
+
+  @override
+  String appVersionDisplay(String version, String build) {
+    return '$version ($build)';
   }
 }

@@ -22,6 +22,9 @@ abstract final class AppInfo {
   /// The build number — the part after `+` in `pubspec.yaml`.
   static const String build = '1';
 
-  /// How a version is shown to somebody: "1.0.0 (build 1)".
-  static const String display = '$version (build $build)';
+  // There is deliberately no `display` here. Joining these two with the
+  // word "build" put an English word in the Kiswahili interface, which
+  // is the half-translated state this project treats as worse than not
+  // translating at all. `AppStrings.appVersionDisplay` does the joining,
+  // in whichever language is being read.
 }

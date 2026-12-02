@@ -3294,4 +3294,9 @@ class AppStringsEn extends AppStrings {
   String accentSelected(String colour) {
     return '$colour, selected';
   }
+
+  @override
+  String appVersionDisplay(String version, String build) {
+    return '$version (build $build)';
+  }
 }

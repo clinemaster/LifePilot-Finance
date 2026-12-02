@@ -2147,5 +2147,16 @@
         "type": "String"
       }
     }
+  },
+  "appVersionDisplay": "{version} (build {build})",
+  "@appVersionDisplay": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      },
+      "build": {
+        "type": "String"
+      }
+    }
   }
 }

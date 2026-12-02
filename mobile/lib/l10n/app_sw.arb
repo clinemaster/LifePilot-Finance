@@ -891,14 +891,15 @@
   "mockBiggestCategoryInPeriod": "{category} lilikuwa kundi kubwa la matumizi kwa {period} kwa {amount} — takriban asilimia {percent} ya yote uliyotumia, katika {count, plural, =1{muamala 1} other{miamala {count}}}.",
   "settingsAbout": "Kuhusu",
   "settingsVersionRow": "Toleo",
-  "settingsVersionSubtitle": "Toleo linalofanya kazi kwenye simu hii",
+  "settingsVersionSubtitle": "Linalotumika kwenye simu hii",
   "settingsAccent": "Rangi kuu",
   "settingsAccentSubtitle": "Rangi ya vitufe, viungo na chochote kilichochaguliwa",
   "accentBlue": "Bluu",
   "accentGreen": "Kijani",
   "accentOrange": "Chungwa",
-  "accentTeal": "Samawati",
+  "accentTeal": "Kijani-bluu",
   "accentPurple": "Zambarau",
   "accentRed": "Nyekundu",
-  "accentSelected": "{colour}, imechaguliwa"
+  "accentSelected": "{colour}, imechaguliwa",
+  "appVersionDisplay": "{version} ({build})"
 }

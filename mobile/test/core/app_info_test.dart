@@ -45,8 +45,13 @@ void main() {
       expect(AppInfo.build, declared.build);
     });
 
-    test('reads as a version and a build', () {
-      expect(AppInfo.display, '${AppInfo.version} (build ${AppInfo.build})');
+    test('is two parts, so the wording can be translated around them', () {
+      // Joined here it read "1.0.0 (build 1)" in Kiswahili too. The
+      // parts stay apart and `appVersionDisplay` does the joining.
+      expect(AppInfo.version, isNotEmpty);
+      expect(AppInfo.build, isNotEmpty);
+      expect(AppInfo.version, isNot(contains('build')));
+      expect(AppInfo.build, isNot(contains('build')));
     });
   });
 }

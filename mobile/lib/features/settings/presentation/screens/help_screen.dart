@@ -123,7 +123,9 @@ class HelpScreen extends StatelessWidget {
                   ),
                   const SizedBox(height: AppSpacing.xxs),
                   Text(
-                    strings.helpVersion(AppInfo.display),
+                    strings.helpVersion(
+                      strings.appVersionDisplay(AppInfo.version, AppInfo.build),
+                    ),
                     style: AppTypography.bodySmall.copyWith(
                       color: finance.textSecondary,
                     ),

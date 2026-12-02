@@ -244,7 +244,7 @@ class SettingsScreen extends ConsumerWidget {
                   title: strings.settingsVersionRow,
                   subtitle: strings.settingsVersionSubtitle,
                   icon: AppIcons.airtime,
-                  value: AppInfo.display,
+                  value: strings.appVersionDisplay(AppInfo.version, AppInfo.build),
                 ),
               ],
             ),
