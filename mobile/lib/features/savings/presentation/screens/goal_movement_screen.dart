@@ -205,9 +205,13 @@ class _GoalMovementScreenState extends ConsumerState<GoalMovementScreen> {
                           const SizedBox(height: AppSpacing.xxs),
                           Text(
                             isContribution
-                                ? '${progress.saved.format()} of '
-                                      '${progress.goal.target.format()} saved'
-                                : '${progress.saved.format()} available',
+                                ? strings.goalSavedOfTarget(
+                                    progress.saved.format(),
+                                    progress.goal.target.format(),
+                                  )
+                                : strings.goalAmountAvailable(
+                                    progress.saved.format(),
+                                  ),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: AppTypography.caption.copyWith(

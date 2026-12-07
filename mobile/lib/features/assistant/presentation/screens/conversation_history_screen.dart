@@ -161,8 +161,7 @@ class _ConversationTile extends StatelessWidget {
             children: [
               Expanded(
                 child: Text(
-                  '${conversation.questionCount} '
-                  '${conversation.questionCount == 1 ? 'question' : 'questions'}'
+                  '${strings.assistantQuestionCount(conversation.questionCount)}'
                   ' · ${DateLabels.of(context).timeLabel(conversation.lastActivity, today)}',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,

@@ -39,9 +39,7 @@ class SavingsTotalCard extends StatelessWidget {
                 ),
               ),
               AppBadge(
-                label: board.activeCount == 1
-                    ? '1 goal'
-                    : '${board.activeCount} goals',
+                label: strings.dashGoalCount(board.activeCount),
                 icon: AppIcons.goals,
                 tone: BadgeTone.savings,
               ),
@@ -68,16 +66,17 @@ class SavingsTotalCard extends StatelessWidget {
           AppProgressBar(
             value: board.barValue,
             color: finance.income,
-            semanticLabel:
-                '${board.totalSaved.semanticLabel} saved of '
-                '${board.totalTarget.semanticLabel}',
+            semanticLabel: strings.a11ySavedOf(
+              board.totalSaved.semanticLabel,
+              board.totalTarget.semanticLabel,
+            ),
           ),
           const SizedBox(height: AppSpacing.md),
           Row(
             children: [
               Expanded(
                 child: Text(
-                  '${board.percent}% of what you are saving toward',
+                  strings.goalsPercentToward('${board.percent}'),
                   style: AppTypography.caption.copyWith(
                     color: finance.textTertiary,
                   ),
@@ -124,10 +123,14 @@ class GoalCard extends StatelessWidget {
       onTap: onTap,
       child: Semantics(
         button: true,
-        label:
-            '${goal.name}, ${progress.saved.semanticLabel} of '
-            '${goal.target.semanticLabel}, '
-            '${progress.isComplete ? 'complete' : '${progress.cappedPercent} percent'}',
+        label: strings.a11yGoalRow(
+          goal.name,
+          progress.saved.semanticLabel,
+          goal.target.semanticLabel,
+          progress.isComplete
+              ? strings.goalComplete
+              : strings.a11yPercent('${progress.cappedPercent}'),
+        ),
         excludeSemantics: true,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -150,8 +153,10 @@ class GoalCard extends StatelessWidget {
                       ),
                       const SizedBox(height: AppSpacing.xxs),
                       Text(
-                        '${progress.saved.format()} of '
-                        '${goal.target.format()}',
+                        strings.dashSavedOf(
+                          progress.saved.format(),
+                          goal.target.format(),
+                        ),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: AppTypography.bodySmall.copyWith(
@@ -181,7 +186,9 @@ class GoalCard extends StatelessWidget {
                   child: Text(
                     progress.isComplete
                         ? strings.goalTargetReached
-                        : '${progress.remaining.format()} to go',
+                        : strings.goalAmountToGo(
+                            progress.remaining.format(),
+                          ),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: AppTypography.caption.copyWith(

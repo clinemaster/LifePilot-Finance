@@ -303,13 +303,19 @@ class ExtractedRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final finance = context.finance;
+    final strings = context.strings;
     final missing = value == null || value!.isEmpty;
 
     return Semantics(
       button: true,
       label: isUncertain
-          ? '$label, needs review. ${question ?? ''}'
-          : '$label, ${value ?? 'not set'}',
+          ? strings.a11yVoiceNeedsReview(label, question ?? '')
+          // The same words the eye sees, so a screen reader and the
+          // screen never disagree about an empty field.
+          : strings.a11yVoiceField(
+              label,
+              missing ? (emptyLabel ?? strings.voiceNotHeard) : value!,
+            ),
       excludeSemantics: true,
       child: InkWell(
         onTap: onEdit,
@@ -335,7 +341,7 @@ class ExtractedRow extends StatelessWidget {
                   Expanded(
                     child: Text(
                       missing
-                          ? (emptyLabel ?? context.strings.voiceNotHeard)
+                          ? (emptyLabel ?? strings.voiceNotHeard)
                           : value!,
                       textAlign: TextAlign.right,
                       style: AppTypography.bodyMedium.copyWith(

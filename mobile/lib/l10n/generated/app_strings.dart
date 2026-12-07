@@ -344,6 +344,12 @@ abstract class AppStrings {
     String status,
   );
 
+  /// No description provided for @a11yBudgetUsed.
+  ///
+  /// In en, this message translates to:
+  /// **'{category} budget used'**
+  String a11yBudgetUsed(String category);
+
   /// Tail of a screen-reader description when a budget still has room.
   ///
   /// In en, this message translates to:
@@ -662,6 +668,12 @@ abstract class AppStrings {
   /// **'{amount} left'**
   String dashAmountLeft(String amount);
 
+  /// No description provided for @budgetPercentUsed.
+  ///
+  /// In en, this message translates to:
+  /// **'{percent}% used'**
+  String budgetPercentUsed(String percent);
+
   /// How many category budgets roll into the dashboard figure.
   ///
   /// In en, this message translates to:
@@ -673,6 +685,12 @@ abstract class AppStrings {
   /// In en, this message translates to:
   /// **'{spent} spent of {limit}'**
   String a11ySpentOf(String spent, String limit);
+
+  /// No description provided for @a11yAmountIn.
+  ///
+  /// In en, this message translates to:
+  /// **'{label} in {currency}'**
+  String a11yAmountIn(String label, String currency);
 
   /// No description provided for @dashSavingsTitle.
   ///
@@ -716,6 +734,24 @@ abstract class AppStrings {
   /// **'{name}: {saved} saved of {target}'**
   String a11yGoalProgress(String name, String saved, String target);
 
+  /// No description provided for @a11yPercent.
+  ///
+  /// In en, this message translates to:
+  /// **'{percent} percent'**
+  String a11yPercent(String percent);
+
+  /// No description provided for @a11yGoalRow.
+  ///
+  /// In en, this message translates to:
+  /// **'{name}, {saved} of {target}, {status}'**
+  String a11yGoalRow(String name, String saved, String target, String status);
+
+  /// No description provided for @a11ySavedOf.
+  ///
+  /// In en, this message translates to:
+  /// **'{saved} saved of {target}'**
+  String a11ySavedOf(String saved, String target);
+
   /// No description provided for @dashSavedOf.
   ///
   /// In en, this message translates to:
@@ -739,6 +775,12 @@ abstract class AppStrings {
   /// In en, this message translates to:
   /// **'{count, plural, =1{1 day to go} other{{count} days to go}}'**
   String goalTimingDays(int count);
+
+  /// No description provided for @reportsDayCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 day} other{{count} days}}'**
+  String reportsDayCount(int count);
 
   /// No description provided for @goalTimingAboutAMonth.
   ///
@@ -1826,6 +1868,18 @@ abstract class AppStrings {
   /// **'Not heard'**
   String get voiceNotHeard;
 
+  /// No description provided for @a11yVoiceNeedsReview.
+  ///
+  /// In en, this message translates to:
+  /// **'{label}, needs review. {question}'**
+  String a11yVoiceNeedsReview(String label, String question);
+
+  /// No description provided for @a11yVoiceField.
+  ///
+  /// In en, this message translates to:
+  /// **'{label}, {value}'**
+  String a11yVoiceField(String label, String value);
+
   /// No description provided for @voiceReviewNote.
   ///
   /// In en, this message translates to:
@@ -2420,6 +2474,18 @@ abstract class AppStrings {
   /// **'History'**
   String get goalHistory;
 
+  /// No description provided for @assistantQuestionCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 question} other{{count} questions}}'**
+  String assistantQuestionCount(int count);
+
+  /// No description provided for @goalMovementCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 movement} other{{count} movements}}'**
+  String goalMovementCount(int count);
+
   /// No description provided for @goalNoHistoryTitle.
   ///
   /// In en, this message translates to:
@@ -2485,6 +2551,24 @@ abstract class AppStrings {
   /// In en, this message translates to:
   /// **'Target reached'**
   String get goalTargetReached;
+
+  /// No description provided for @goalAmountToGo.
+  ///
+  /// In en, this message translates to:
+  /// **'{amount} to go'**
+  String goalAmountToGo(String amount);
+
+  /// No description provided for @goalAmountAvailable.
+  ///
+  /// In en, this message translates to:
+  /// **'{amount} available'**
+  String goalAmountAvailable(String amount);
+
+  /// No description provided for @goalSavedOfTarget.
+  ///
+  /// In en, this message translates to:
+  /// **'{saved} of {target} saved'**
+  String goalSavedOfTarget(String saved, String target);
 
   /// No description provided for @goalComplete.
   ///
@@ -2683,6 +2767,12 @@ abstract class AppStrings {
   /// In en, this message translates to:
   /// **'of {amount} across active goals'**
   String goalsOfTargetAcross(String amount);
+
+  /// No description provided for @goalsPercentToward.
+  ///
+  /// In en, this message translates to:
+  /// **'{percent}% of what you are saving toward'**
+  String goalsPercentToward(String percent);
 
   /// No description provided for @goalPicture.
   ///

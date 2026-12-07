@@ -71,7 +71,7 @@ class ReportsScreen extends ConsumerWidget {
                   PeriodStepper(
                     title: period.title(DateLabels.of(context)),
                     subtitle: period.kind == ReportPeriodKind.custom
-                        ? '${period.dayCount} days'
+                        ? context.strings.reportsDayCount(period.dayCount)
                         : null,
                     onPrevious: period.kind == ReportPeriodKind.custom
                         ? null

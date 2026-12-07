@@ -138,6 +138,11 @@ class AppStringsSw extends AppStrings {
   }
 
   @override
+  String a11yBudgetUsed(String category) {
+    return 'Bajeti ya $category iliyotumika';
+  }
+
+  @override
   String a11yAmountRemaining(String amount) {
     return '$amount zimesalia.';
   }
@@ -319,6 +324,11 @@ class AppStringsSw extends AppStrings {
   }
 
   @override
+  String budgetPercentUsed(String percent) {
+    return 'Asilimia $percent zimetumika';
+  }
+
+  @override
   String dashAcrossCategories(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
@@ -332,6 +342,11 @@ class AppStringsSw extends AppStrings {
   @override
   String a11ySpentOf(String spent, String limit) {
     return '$spent zimetumika kati ya $limit';
+  }
+
+  @override
+  String a11yAmountIn(String label, String currency) {
+    return '$label kwa $currency';
   }
 
   @override
@@ -369,6 +384,21 @@ class AppStringsSw extends AppStrings {
   }
 
   @override
+  String a11yPercent(String percent) {
+    return 'asilimia $percent';
+  }
+
+  @override
+  String a11yGoalRow(String name, String saved, String target, String status) {
+    return '$name, $saved kati ya $target, $status';
+  }
+
+  @override
+  String a11ySavedOf(String saved, String target) {
+    return '$saved zimewekwa kati ya $target';
+  }
+
+  @override
   String dashSavedOf(String saved, String target) {
     return '$saved kati ya $target';
   }
@@ -386,6 +416,17 @@ class AppStringsSw extends AppStrings {
       locale: localeName,
       other: 'siku $count zimesalia',
       one: 'siku 1 imesalia',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String reportsDayCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'siku $count',
+      one: 'siku 1',
     );
     return '$_temp0';
   }
@@ -1013,6 +1054,16 @@ class AppStringsSw extends AppStrings {
   String get voiceNotHeard => 'Hatukusikia';
 
   @override
+  String a11yVoiceNeedsReview(String label, String question) {
+    return '$label, inahitaji kukaguliwa. $question';
+  }
+
+  @override
+  String a11yVoiceField(String label, String value) {
+    return '$label, $value';
+  }
+
+  @override
   String get voiceReviewNote =>
       'Tafadhali hakiki muamala wako kabla ya kuhifadhi. Haya ni mapendekezo kutoka uliyosema.';
 
@@ -1353,6 +1404,28 @@ class AppStringsSw extends AppStrings {
   String get goalHistory => 'Historia';
 
   @override
+  String assistantQuestionCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'maswali $count',
+      one: 'swali 1',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String goalMovementCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'miamala $count',
+      one: 'muamala 1',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String get goalNoHistoryTitle => 'Hakuna kilichowekwa bado';
 
   @override
@@ -1391,6 +1464,21 @@ class AppStringsSw extends AppStrings {
 
   @override
   String get goalTargetReached => 'Lengo limefikiwa';
+
+  @override
+  String goalAmountToGo(String amount) {
+    return '$amount zimesalia';
+  }
+
+  @override
+  String goalAmountAvailable(String amount) {
+    return '$amount zinapatikana';
+  }
+
+  @override
+  String goalSavedOfTarget(String saved, String target) {
+    return '$saved kati ya $target zimewekwa';
+  }
 
   @override
   String get goalComplete => 'Limekamilika';
@@ -1508,6 +1596,11 @@ class AppStringsSw extends AppStrings {
   @override
   String goalsOfTargetAcross(String amount) {
     return 'kati ya $amount katika malengo yanayoendelea';
+  }
+
+  @override
+  String goalsPercentToward(String percent) {
+    return 'Asilimia $percent ya lengo lako lote';
   }
 
   @override

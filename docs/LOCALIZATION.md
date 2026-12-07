@@ -36,7 +36,7 @@ src/lifepilot/refusals.py      what the engine says no with
 src/lifepilot/phrases.py       the CLI and the dashboard
 ```
 
-Every user-facing string in the app is one key in both ARB files. 875 of
+Every user-facing string in the app is one key in both ARB files. 922 of
 them at the time of writing.
 
 `test/l10n/translations_test.dart` also fails on a key nothing reads. A
@@ -59,6 +59,32 @@ worth reading are the ARBs.
 one file and not the other, if a placeholder differs between them, if
 anything is blank, or if too much of the Kiswahili is a straight copy of
 the English.
+
+**And a check that does not start from a key.** Every test above compares
+the two ARB files, so all of them are blind to a sentence that never
+became a key: the files agree perfectly, and the screen still shows
+English. Eighteen had accumulated that way. The clearest was on the
+Budgets screen, where the monthly card read "TSh 406,900 of TSh
+1,400,000" while the category rows beneath it read "TSh 35,000 kati ya
+TSh 30,000" — the same sentence twice, the rows calling `dashSavedOf`
+and the card, 73 lines earlier in the same file, building the string in
+Dart. The key existed and was translated; it was read from a different
+file.
+
+`test/l10n/untranslated_literals_test.dart` reads the presentation layer
+instead of the ARBs. It takes the interpolations out of each string
+literal — those hold values worded somewhere else — and fails on an
+English word still standing beside a space. `'$label, $value'` is
+punctuation joining two translated parts and passes; `'$spent of $limit'`
+keeps "of" and does not. Its own five tests check that it still
+recognises the defects it was written for, because a check that only
+ever reports nothing is indistinguishable from one whose regex has
+quietly stopped matching.
+
+Its known gap is a bare single word used as display text — nothing in
+the spelling of `'complete'` separates it from a route name, and the
+`label:` it belongs to is three lines above. Catching that needs a
+parse. Every one of the eighteen kept a word beside a space.
 
 On the Python side the three catalogues are checked the same way, by
 `tests/test_api_refusals.py` and `tests/test_phrases.py`: both

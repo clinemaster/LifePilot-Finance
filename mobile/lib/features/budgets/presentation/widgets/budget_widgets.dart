@@ -163,9 +163,10 @@ class OverallBudgetCard extends StatelessWidget {
           AppProgressBar(
             value: progress.ratio,
             color: paint.mark,
-            semanticLabel:
-                '${progress.spent.semanticLabel} spent of '
-                '${progress.budget.amount.semanticLabel}',
+            semanticLabel: strings.a11ySpentOf(
+              progress.spent.semanticLabel,
+              progress.budget.amount.semanticLabel,
+            ),
           ),
           const SizedBox(height: AppSpacing.md),
 
@@ -173,8 +174,10 @@ class OverallBudgetCard extends StatelessWidget {
             children: [
               Expanded(
                 child: Text(
-                  '${progress.spent.format()} of '
-                  '${progress.budget.amount.format()}',
+                  strings.dashSavedOf(
+                    progress.spent.format(),
+                    progress.budget.amount.format(),
+                  ),
                   style: AppTypography.bodySmall.copyWith(
                     color: finance.textSecondary,
                   ),

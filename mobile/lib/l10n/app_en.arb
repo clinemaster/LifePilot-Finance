@@ -87,6 +87,14 @@
       }
     }
   },
+  "a11yBudgetUsed": "{category} budget used",
+  "@a11yBudgetUsed": {
+    "placeholders": {
+      "category": {
+        "type": "String"
+      }
+    }
+  },
   "a11yAmountRemaining": "{amount} remaining.",
   "@a11yAmountRemaining": {
     "description": "Tail of a screen-reader description when a budget still has room.",
@@ -248,6 +256,14 @@
       }
     }
   },
+  "budgetPercentUsed": "{percent}% used",
+  "@budgetPercentUsed": {
+    "placeholders": {
+      "percent": {
+        "type": "String"
+      }
+    }
+  },
   "dashAcrossCategories": "{count, plural, =1{Across 1 category} other{Across {count} categories}}",
   "@dashAcrossCategories": {
     "description": "How many category budgets roll into the dashboard figure.",
@@ -264,6 +280,17 @@
         "type": "String"
       },
       "limit": {
+        "type": "String"
+      }
+    }
+  },
+  "a11yAmountIn": "{label} in {currency}",
+  "@a11yAmountIn": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      },
+      "currency": {
         "type": "String"
       }
     }
@@ -302,6 +329,42 @@
       }
     }
   },
+  "a11yPercent": "{percent} percent",
+  "@a11yPercent": {
+    "placeholders": {
+      "percent": {
+        "type": "String"
+      }
+    }
+  },
+  "a11yGoalRow": "{name}, {saved} of {target}, {status}",
+  "@a11yGoalRow": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "saved": {
+        "type": "String"
+      },
+      "target": {
+        "type": "String"
+      },
+      "status": {
+        "type": "String"
+      }
+    }
+  },
+  "a11ySavedOf": "{saved} saved of {target}",
+  "@a11ySavedOf": {
+    "placeholders": {
+      "saved": {
+        "type": "String"
+      },
+      "target": {
+        "type": "String"
+      }
+    }
+  },
   "dashSavedOf": "{saved} of {target}",
   "@dashSavedOf": {
     "placeholders": {
@@ -317,6 +380,14 @@
   "goalTimingTomorrow": "Tomorrow",
   "goalTimingDays": "{count, plural, =1{1 day to go} other{{count} days to go}}",
   "@goalTimingDays": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "reportsDayCount": "{count, plural, =1{1 day} other{{count} days}}",
+  "@reportsDayCount": {
     "placeholders": {
       "count": {
         "type": "int"
@@ -666,6 +737,28 @@
   "voiceYourCorrection": "Your correction",
   "voiceTrySaying": "Try saying",
   "voiceNotHeard": "Not heard",
+  "a11yVoiceNeedsReview": "{label}, needs review. {question}",
+  "@a11yVoiceNeedsReview": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      },
+      "question": {
+        "type": "String"
+      }
+    }
+  },
+  "a11yVoiceField": "{label}, {value}",
+  "@a11yVoiceField": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      },
+      "value": {
+        "type": "String"
+      }
+    }
+  },
   "voiceReviewNote": "Please review your transaction before saving. These are suggestions from what you said.",
   "voiceMoney": "Money",
   "voiceMoneyIn": "In",
@@ -847,6 +940,22 @@
   "goalStarted": "Started",
   "goalNote": "Note",
   "goalHistory": "History",
+  "assistantQuestionCount": "{count, plural, =1{1 question} other{{count} questions}}",
+  "@assistantQuestionCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "goalMovementCount": "{count, plural, =1{1 movement} other{{count} movements}}",
+  "@goalMovementCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "goalNoHistoryTitle": "Nothing recorded yet",
   "goalNoHistoryBody": "Add what you put aside and it will appear here, newest first.",
   "goalAddMoney": "Add money",
@@ -885,6 +994,33 @@
     }
   },
   "goalTargetReached": "Target reached",
+  "goalAmountToGo": "{amount} to go",
+  "@goalAmountToGo": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "goalAmountAvailable": "{amount} available",
+  "@goalAmountAvailable": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "goalSavedOfTarget": "{saved} of {target} saved",
+  "@goalSavedOfTarget": {
+    "placeholders": {
+      "saved": {
+        "type": "String"
+      },
+      "target": {
+        "type": "String"
+      }
+    }
+  },
   "goalComplete": "Complete",
   "goalCreated": "Goal created",
   "goalUpdated": "Goal updated",
@@ -942,6 +1078,14 @@
   "@goalsOfTargetAcross": {
     "placeholders": {
       "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "goalsPercentToward": "{percent}% of what you are saving toward",
+  "@goalsPercentToward": {
+    "placeholders": {
+      "percent": {
         "type": "String"
       }
     }

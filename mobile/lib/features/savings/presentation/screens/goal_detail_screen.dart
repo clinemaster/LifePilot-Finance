@@ -146,9 +146,10 @@ class _Detail extends ConsumerWidget {
                     AppProgressBar(
                       value: progress.barValue,
                       color: accent,
-                      semanticLabel:
-                          '${progress.saved.semanticLabel} saved of '
-                          '${goal.target.semanticLabel}',
+                      semanticLabel: strings.a11ySavedOf(
+                        progress.saved.semanticLabel,
+                        goal.target.semanticLabel,
+                      ),
                     ),
                     const SizedBox(height: AppSpacing.md),
                     if (progress.isComplete)
@@ -158,7 +159,9 @@ class _Detail extends ConsumerWidget {
                         children: [
                           Expanded(
                             child: Text(
-                              '${progress.remaining.format()} to go',
+                              strings.goalAmountToGo(
+                                progress.remaining.format(),
+                              ),
                               style: AppTypography.bodySmall.copyWith(
                                 color: finance.textSecondary,
                               ),
@@ -246,8 +249,7 @@ class _Detail extends ConsumerWidget {
               SectionHeader(
                 title: strings.goalHistory,
                 subtitle: progress.hasMovements
-                    ? '${progress.movementCount} '
-                          '${progress.movementCount == 1 ? 'movement' : 'movements'}'
+                    ? strings.goalMovementCount(progress.movementCount)
                     : null,
                 padding: EdgeInsets.zero,
               ),

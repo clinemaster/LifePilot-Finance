@@ -225,7 +225,7 @@ class AmountField extends StatelessWidget {
         const SizedBox(height: AppSpacing.sm),
         Semantics(
           textField: true,
-          label: '$label in ${currency.code}',
+          label: context.strings.a11yAmountIn(label, currency.code),
           value: hasError ? error : null,
           child: TextField(
             controller: controller,

@@ -138,6 +138,11 @@ class AppStringsEn extends AppStrings {
   }
 
   @override
+  String a11yBudgetUsed(String category) {
+    return '$category budget used';
+  }
+
+  @override
   String a11yAmountRemaining(String amount) {
     return '$amount remaining.';
   }
@@ -319,6 +324,11 @@ class AppStringsEn extends AppStrings {
   }
 
   @override
+  String budgetPercentUsed(String percent) {
+    return '$percent% used';
+  }
+
+  @override
   String dashAcrossCategories(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
@@ -332,6 +342,11 @@ class AppStringsEn extends AppStrings {
   @override
   String a11ySpentOf(String spent, String limit) {
     return '$spent spent of $limit';
+  }
+
+  @override
+  String a11yAmountIn(String label, String currency) {
+    return '$label in $currency';
   }
 
   @override
@@ -369,6 +384,21 @@ class AppStringsEn extends AppStrings {
   }
 
   @override
+  String a11yPercent(String percent) {
+    return '$percent percent';
+  }
+
+  @override
+  String a11yGoalRow(String name, String saved, String target, String status) {
+    return '$name, $saved of $target, $status';
+  }
+
+  @override
+  String a11ySavedOf(String saved, String target) {
+    return '$saved saved of $target';
+  }
+
+  @override
   String dashSavedOf(String saved, String target) {
     return '$saved of $target';
   }
@@ -386,6 +416,17 @@ class AppStringsEn extends AppStrings {
       locale: localeName,
       other: '$count days to go',
       one: '1 day to go',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String reportsDayCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count days',
+      one: '1 day',
     );
     return '$_temp0';
   }
@@ -1013,6 +1054,16 @@ class AppStringsEn extends AppStrings {
   String get voiceNotHeard => 'Not heard';
 
   @override
+  String a11yVoiceNeedsReview(String label, String question) {
+    return '$label, needs review. $question';
+  }
+
+  @override
+  String a11yVoiceField(String label, String value) {
+    return '$label, $value';
+  }
+
+  @override
   String get voiceReviewNote =>
       'Please review your transaction before saving. These are suggestions from what you said.';
 
@@ -1352,6 +1403,28 @@ class AppStringsEn extends AppStrings {
   String get goalHistory => 'History';
 
   @override
+  String assistantQuestionCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count questions',
+      one: '1 question',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String goalMovementCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count movements',
+      one: '1 movement',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String get goalNoHistoryTitle => 'Nothing recorded yet';
 
   @override
@@ -1390,6 +1463,21 @@ class AppStringsEn extends AppStrings {
 
   @override
   String get goalTargetReached => 'Target reached';
+
+  @override
+  String goalAmountToGo(String amount) {
+    return '$amount to go';
+  }
+
+  @override
+  String goalAmountAvailable(String amount) {
+    return '$amount available';
+  }
+
+  @override
+  String goalSavedOfTarget(String saved, String target) {
+    return '$saved of $target saved';
+  }
 
   @override
   String get goalComplete => 'Complete';
@@ -1507,6 +1595,11 @@ class AppStringsEn extends AppStrings {
   @override
   String goalsOfTargetAcross(String amount) {
     return 'of $amount across active goals';
+  }
+
+  @override
+  String goalsPercentToward(String percent) {
+    return '$percent% of what you are saving toward';
   }
 
   @override

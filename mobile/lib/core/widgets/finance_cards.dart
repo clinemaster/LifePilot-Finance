@@ -325,7 +325,7 @@ class BudgetCard extends StatelessWidget {
                       alignment: Alignment.centerRight,
                     ),
                     Text(
-                      'of ${limit.format()}',
+                      strings.dashOfAmount(limit.format()),
                       style: AppTypography.caption.copyWith(
                         color: finance.textSecondary,
                       ),
@@ -338,14 +338,17 @@ class BudgetCard extends StatelessWidget {
             ],
           ),
           const SizedBox(height: AppSpacing.md),
-          AppProgressBar(value: ratio, semanticLabel: '$category budget used'),
+          AppProgressBar(
+            value: ratio,
+            semanticLabel: strings.a11yBudgetUsed(category),
+          ),
           const SizedBox(height: AppSpacing.sm),
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Flexible(
                 child: Text(
-                  '${(ratio * 100).round()}% used',
+                  strings.budgetPercentUsed('${(ratio * 100).round()}'),
                   style: AppTypography.caption.copyWith(
                     color: finance.textSecondary,
                   ),
@@ -357,8 +360,8 @@ class BudgetCard extends StatelessWidget {
               Flexible(
                 child: Text(
                   over
-                      ? '${remaining.format()} over'
-                      : '${remaining.format()} left',
+                      ? strings.dashAmountOver(remaining.format())
+                      : strings.dashAmountLeft(remaining.format()),
                   style: AppTypography.caption.copyWith(
                     color: over ? finance.expenseText : finance.textSecondary,
                     fontWeight: AppTypography.medium,
