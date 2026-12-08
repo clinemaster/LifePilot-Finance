@@ -618,6 +618,74 @@ CATALOGUE: dict[str, dict[str, str]] = {
         ENGLISH: "File storage is not configured on this server.",
         SWAHILI: "Hifadhi ya mafaili haijawekwa kwenye seva hii.",
     },
+    # Phase 2 Stage 1. A recording is bounded by time as well as by size:
+    # an hour of audio is a legitimate meeting and an illegitimate upload,
+    # and the two limits catch different mistakes.
+    "storage.file.duration.too_long": {
+        ENGLISH: "A recording may be at most {minutes} minutes long.",
+        SWAHILI: "Rekodi haiwezi kuzidi dakika {minutes}.",
+    },
+    # Checked before any OCR or thumbnail work rather than during it: the
+    # threat is a small file that costs a great deal to open.
+    "storage.file.pages.too_many": {
+        ENGLISH: "A document may have at most {pages} pages.",
+        SWAHILI: "Hati haiwezi kuzidi kurasa {pages}.",
+    },
+    "storage.file.dimensions.too_large": {
+        ENGLISH: "An image may be at most {megapixels} megapixels.",
+        SWAHILI: "Picha haiwezi kuzidi megapikseli {megapixels}.",
+    },
+    # --- background work -----------------------------------------------
+    #
+    # Phase 2 Stage 1. A job's failure is stored as a code and worded here,
+    # so a transcription that failed last night is read this morning in
+    # whichever language the reader has since chosen — the same reason a
+    # notification stores its shape rather than its sentence.
+    "jobs.job.unknown": {
+        ENGLISH: "No such piece of work.",
+        SWAHILI: "Hakuna kazi kama hiyo.",
+    },
+    "jobs.job.failed": {
+        ENGLISH: "That did not work. You can ask for it again.",
+        SWAHILI: "Haikufanikiwa. Unaweza kuomba tena.",
+    },
+    # No placeholder for the state on purpose: a machine value like
+    # `succeeded` dropped into a Kiswahili sentence reads like a stack
+    # trace, and the client already has the state in the payload.
+    "jobs.job.not_retryable": {
+        ENGLISH: "Only work that failed can be asked for again.",
+        SWAHILI: "Kazi iliyoshindikana pekee inaweza kuombwa tena.",
+    },
+    "jobs.kind.unknown": {
+        ENGLISH: "Unknown kind of work: {kind}.",
+        SWAHILI: "Aina ya kazi haijulikani: {kind}.",
+    },
+    "jobs.kind.unhandled": {
+        ENGLISH: "This server cannot do that kind of work yet: {kind}.",
+        SWAHILI: "Seva hii haiwezi kufanya kazi ya aina hiyo bado: {kind}.",
+    },
+    "jobs.runner.unconfigured": {
+        ENGLISH: "Background work is not configured on this server.",
+        SWAHILI: "Kazi za nyuma hazijawekwa kwenye seva hii.",
+    },
+    "jobs.state.unknown": {
+        ENGLISH: "Unknown state: {state}.",
+        SWAHILI: "Hali hii haijulikani: {state}.",
+    },
+    # --- the account's own profile --------------------------------------
+    #
+    # Phase 2 Stage 1. The currency a profile may choose is refused with
+    # `currency.unsupported` rather than a copy of it: it is the same rule
+    # the transactions endpoint applies to the same value, and a rule is
+    # worded once.
+    "account.language.unsupported": {
+        ENGLISH: "LifePilot speaks English and Kiswahili, not {language}.",
+        SWAHILI: "LifePilot inazungumza Kiingereza na Kiswahili, si {language}.",
+    },
+    "account.country.invalid": {
+        ENGLISH: "A country is two letters, like TZ.",
+        SWAHILI: "Nchi ni herufi mbili, kama TZ.",
+    },
     "auth.account.inactive": {
         ENGLISH: "This account is no longer active.",
         SWAHILI: "Akaunti hii haitumiki tena.",

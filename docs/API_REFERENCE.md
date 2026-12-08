@@ -70,9 +70,9 @@ addresses goes in the same place.
 
 What this means for a client: nothing to send and nothing to handle. **No
 request body carries a user id, and none may** — the account comes from the
-credential. There are no account endpoints in this version (§*What this
-version does not have*), and a client that invented a `user_id` field would be
-ignored, which a test asserts.
+credential, including on `/account/`, which has no id in its path for exactly
+that reason. A client that invented a `user_id` field would be ignored, which
+a test asserts.
 
 ---
 
@@ -1090,22 +1090,203 @@ reader's language, like any other refusal.
 
 ---
 
+## `GET` `PATCH /api/v1/account/`
+
+The signed-in account's own profile. There is no id in the path and none in
+the body: the account comes from the credential, and there is nothing else it
+could name.
+
+```json
+{
+  "email": "amina.hassan@gmail.com",
+  "display_name": "Amina",
+  "phone": "+255700000001",
+  "country": "TZ",
+  "preferred_currency": "TZS",
+  "preferred_language": "sw",
+  "created_at": "2026-12-07T08:12:00+00:00",
+  "last_seen_at": "2026-12-09T06:40:00+00:00"
+}
+```
+
+`PATCH` accepts `display_name`, `phone`, `country`, `preferred_currency` and
+`preferred_language`, any subset. **`email` is not writable** — the address is
+the identifier and it comes from a verified token, so a client that could
+change it could point the account at somebody else's address.
+
+`country` and `preferred_currency` are normalised to upper case and
+`preferred_language` to lower, so a client sending `ke` stores `KE`. An
+unsupported currency is the engine's own `currency.unsupported`; a language
+other than `en` or `sw` is `account.language.unsupported`. A body with nothing
+in it returns the profile unchanged rather than a 400.
+
+**Not here yet, deliberately:** `storage` and `entitlements`. Both are
+computed server-side and authoritative, and there is nothing to compute them
+from until documents exist. They arrive additively with Smart Wallet, which is
+better than a field that answers zero for a release and gets cached as true.
+
+---
+
+## `GET /api/v1/account/activity/`
+
+What has happened to this account. The read side of an audit trail that has
+been written to since Phase 1B and never been readable — *"who opened my
+shared passport?"* is the question it exists for.
+
+```json
+{
+  "count": 3,
+  "limit": 50,
+  "results": [
+    {
+      "event": "signed_in",
+      "label": "Signed in",
+      "target_kind": "",
+      "target_id": "",
+      "source_address": null,
+      "at": "2026-12-09T06:40:00+00:00"
+    }
+  ]
+}
+```
+
+Newest first. `limit` defaults to 50 and caps at 200.
+
+- `event` is the stable machine value and `label` is the English. **The app
+  writes the words from `event`**, exactly as it does for a notification's
+  template, because an entry is written once and read later — possibly after
+  the reader has switched language.
+- `target_kind` and `target_id` are a kind and a row id, never a name. A title
+  is content, and there is deliberately no column for content in this table.
+- `source_address` is present only for the events where it is the point —
+  a share link being opened. An address is personal data, and collecting it
+  for every sign-in to no purpose is not done.
+
+---
+
+## `GET /api/v1/jobs/` · `GET /api/v1/jobs/{id}/` · `POST /api/v1/jobs/{id}/retry/`
+
+Whether a long-running piece of work is done, and what happened if not. One
+surface for every kind of it — reading a scan, transcribing a recording,
+drafting minutes, building an export — because *"is it done yet?"* should mean
+the same thing whatever is running.
+
+```json
+{
+  "id": 41,
+  "kind": "ocr",
+  "state": "queued",
+  "target_kind": "document_file",
+  "target_id": 88,
+  "attempts": 1,
+  "max_attempts": 3,
+  "is_settled": false,
+  "may_be_retried": false,
+  "failure": "",
+  "provider": "",
+  "cost_units": 0,
+  "requested_at": "2026-12-09T06:41:00+00:00",
+  "started_at": null,
+  "finished_at": null
+}
+```
+
+`state` is one of `queued`, `running`, `succeeded`, `failed`, `cancelled`.
+While a job is unsettled the response carries **`Retry-After`** in seconds, so
+a polling client does not have to pick an interval by guessing.
+
+`failure` is a **sentence in the reader's language**, or empty. The code behind
+it is not sent, for the reason no refusal code is sent: an app that worded
+these itself would have to know every rule the server enforces.
+
+`GET /jobs/` filters on `state`, `kind`, `target_kind` and `target_id`, and
+pages with `limit` and `offset`. An unrecognised `state` or `kind` is a 400.
+
+`POST /jobs/{id}/retry/` puts a **failed** job back in the queue and returns
+it. Anything else is a **409**: a succeeded job has nothing to do and a running
+one is already doing it, and a client that cannot tell "already done" from
+"started again" will show the wrong thing. A retry does not reset `attempts` —
+a job that failed three times failed three times — it raises `max_attempts` by
+one so the retry has somewhere to go.
+
+Another account's job is a **404**.
+
+### Asking for work twice is free
+
+Every job carries an idempotency key derived from the work itself, so two
+requests to read the same scan are one job and not two bills. A second request
+returns the first job rather than creating another. Keys are unique **per
+account**, so two people's document 7 are two jobs.
+
+**Nothing expensive starts on its own.** Confirming an upload does not begin
+OCR; asking for OCR does. That is the whole of how expensive work is kept
+under the user's control, and it is an absence rather than a setting.
+
+---
+
+## `PUT /api/v1/files/upload/{token}/` · `GET /api/v1/files/{token}/`
+
+Bytes. **Neither takes a credential** — the signed token in the path *is* the
+authorisation, the same way an S3 presigned URL is, so the client's upload path
+is identical whether the store is a directory on the server or an object store
+that has never heard of a LifePilot session.
+
+A token names one storage key, is signed with the server's key so a client
+cannot produce one, and stops being honoured after five minutes. Both
+endpoints carry their own throttle, stricter than the default.
+
+```
+PUT /api/v1/files/upload/{token}/
+Content-Type: image/jpeg
+<bytes>
+
+201 { "key": "4/9f2c…", "byte_size": 1844310,
+      "content_type": "image/jpeg", "checksum_sha256": "…" }
+```
+
+The bytes are counted as they land, not trusted from the ticket, and the
+**first bytes are sniffed against the declared `Content-Type`** — a request
+that says `image/jpeg` and sends something else is a 400. A refused upload
+leaves nothing behind.
+
+The download answers `application/octet-stream` with
+`Content-Disposition: attachment` and `nosniff`, always. This endpoint knows a
+key and not what the bytes mean; guessing a type from a sniff on an
+unauthenticated response is how a stored file becomes a stored script. The
+feature that owns the row knows the type and will say so on its own download
+endpoint.
+
+A dead token — expired, forged, or naming a file that is not there — is a
+**404**. Expired and forged keep different sentences, because one of them means
+*open it again*.
+
+### Where a ticket comes from
+
+Nowhere yet, for a client. The ticket is issued by whichever feature owns the
+file, and the first of those is Smart Wallet. These two endpoints exist ahead
+of it so that the flow they complete is built and tested once.
+
+---
+
 ## What this version does not have
 
 No CSV upload, no incremental sync endpoint, and no exchange rates.
 Amounts are never converted between currencies — see rule 3 above.
 
-**No account endpoints.** There is nothing to read or change a profile, nothing
-to export or delete an account, and no way to see an account's own audit
-trail. Accounts exist on the server — a verified token resolves to one, and
-every record belongs to one — but none of that is in the contract yet, and a
-client needs none of it: the account comes from the credential.
+**No export and no account deletion.** `GET`/`PATCH /account/` and
+`GET /account/activity/` exist as of Phase 2 Stage 1; `POST /account/export/`
+and `DELETE /account/` do not. Both are strategy §7 data rights and both are
+features rather than endpoints — an export has to contain something, and a
+purge has to know every table holding a person's records — so they wait for
+the tables they are about.
 
-**No file endpoints.** The storage seam exists
-(`backend/lifepilot_api/storage.py`, `docs/STORAGE.md`) and can keep a
-document, hand out a signed expiring link and refuse a file that lies about
-its type. Nothing is routed to it: uploads and downloads arrive with Smart
-Wallet.
+**No storage usage and no entitlements** on the account payload, for the same
+reason: nothing to compute them from until documents exist. Both arrive
+additively.
 
-Both are deliberate. A contract that described endpoints the server does not
+**No document, note or recording endpoints.** The storage seam is routed (see
+the two `files/` endpoints above) and background work has a contract and a
+status endpoint, but no feature stores a row yet. Smart Wallet is the first.
+
+These are deliberate. A contract that described endpoints the server does not
 serve would be worse than one that is short.

@@ -171,7 +171,15 @@ class TestEveryRaisedCodeExists:
         # seam lives there, beside `database.py`, because `wallet` and
         # `notes` will both import it and neither should have to import the
         # finance app to do so. A code read only from there is read.
-        for folder in ("src/lifepilot", "backend/api", "backend/lifepilot_api"):
+        for folder in (
+            "src/lifepilot",
+            "backend/api",
+            "backend/lifepilot_api",
+            # Phase 2 Stage 1, for the reason `lifepilot_api` joined in
+            # step 6: background work raises its own codes and no feature
+            # should have to import the finance app to reach them.
+            "backend/jobs",
+        ):
             for path in sorted((root / folder).glob("*.py")):
                 tree = ast.parse(path.read_text(encoding="utf-8"))
                 for node in ast.walk(tree):
@@ -236,7 +244,12 @@ class TestEveryRaisedCodeExists:
 
         root = pathlib.Path(__file__).resolve().parent.parent
         sources = []
-        for folder in ("src/lifepilot", "backend/api", "backend/lifepilot_api"):
+        for folder in (
+            "src/lifepilot",
+            "backend/api",
+            "backend/lifepilot_api",
+            "backend/jobs",
+        ):
             for path in (root / folder).glob("*.py"):
                 if path.name == "refusals.py":
                     continue

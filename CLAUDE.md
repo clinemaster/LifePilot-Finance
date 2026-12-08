@@ -76,6 +76,17 @@ python manage.py backfill_ownership             # attribute pre-ownership rows
 scoped query with nothing, so the owner opens the app to an empty ledger and nothing
 anywhere says why. It reads only, needs no owner configured, and fails the deploy instead.
 
+```bash
+python manage.py run_jobs                 # drain the queue and exit
+python manage.py run_jobs --forever       # keep going, polling
+python manage.py run_jobs --reclaim-only  # just return jobs a restart stranded
+```
+
+The worker. `LIFEPILOT_JOB_RUNNER` decides where work runs — `inline` (the default, and
+what the tests use), `thread`, and `celery` once Q4 says where this deploys. The `thread`
+runner is the fast path and cannot survive a restart, which is what `--reclaim-only` is
+for on a frequent timer. **No handler is registered yet**; the first is OCR in Stage 3.
+
 Only for a ledger that predates migration v9, which defaulted `user_id` to
 `db.UNASSIGNED_OWNER`. The migration states the question; the command answers it, because
 only Django's side knows which address is the owner. It may **only** touch rows belonging
@@ -164,15 +175,18 @@ is a defect, and none do — `grep` the interfaces for `SELECT` before adding on
 statement runs through `dialect.Connection`, so it works on both engines wherever it is
 written.
 
-### Two ORM tables, and only two
+### What the ORM may hold, and what it may never
 
 Every figure goes `backend/api/ → lifepilot.services → lifepilot.db → the database`. **There
 is no ORM model for a transaction, a budget or a goal, and there must never be one** — the
 schema, the migration runner and the engine already exist and Rule 1 says there is one of
-each.
+each. That sentence is the rule; everything below is which tables the ORM is allowed.
 
-There are exactly two exceptions, and both are custody rather than arithmetic — which is
-the test for whether a third would be allowed:
+This section used to be called *"Two ORM tables, and only two"*, and counting stopped being
+useful when decision **D67** approved `wallet`, `notes` and `meetings` as Django apps. The
+count was always a proxy for the principle, so here is the principle: the ORM holds
+**identity, custody and operational state**. It never holds a financial record, and it never
+computes a figure.
 
 - **`accounts.User`** (step 3). Identity is custody of a person's record, and the engine
   could not hold it anyway because Rule 3 keeps `src/lifepilot/` framework-free.
@@ -184,6 +198,21 @@ the test for whether a third would be allowed:
   number or an OCR excerpt, and an audit trail that accumulates the data it is auditing is
   a second copy of the thing that needed protecting. Record events through
   `audit.trail`'s verbs, which never fail the request they are auditing.
+- **`jobs.ProcessingJob`** (Phase 2 Stage 1). One row per slow thing — OCR, transcription,
+  AI minutes, an export, a scheduled sweep — so *"is it done yet?"* has one answer and one
+  endpoint instead of a status column on every feature's table. Ids, states, counts and
+  times; **no content**, for the reason the audit trail has none. `failure_code` is a
+  refusal code, worded at the edge. Ask for work through `jobs.queue`'s verbs, never by
+  writing the model.
+
+**Ownership in the ORM is not free the way it is in the engine.** Rule 5 is enforced by the
+interpreter in `src/lifepilot/`; `Document.objects.filter(id=pk)` with the owner forgotten
+compiles and returns somebody else's record. So every owner-holding ORM model uses
+`lifepilot_api.ownership.OwnedManager`, which has **no unscoped accessor**: reads go through
+`objects.owned_by(user)`, writes through `objects.create_for(user, …)`, and work that
+genuinely crosses accounts says so by name through `across_accounts`. A model's `Meta` must
+name that manager in **both** `base_manager_name` and `default_manager_name`.
+`tests/test_isolation.py` walks the models and fails if a new one does not.
 
 So `DATABASES` is configured (derived from `LIFEPILOT_DB` by
 `backend/lifepilot_api/database.py`, which is why a PostgreSQL URL and a SQLite path both

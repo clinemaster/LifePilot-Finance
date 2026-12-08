@@ -3,10 +3,11 @@
 How a document, a scan or an audio file is kept, and who may fetch it.
 `backend/lifepilot_api/storage.py` is the code; this is why it is shaped that way.
 
-**Nothing uploads anything yet.** This is the seam and one implementation of it, built in
-Phase 1B step 6 so that Smart Wallet, Notepad and the Meeting Recorder all store bytes the
-same way rather than three ways. The views that receive an upload and serve a download arrive
-with Smart Wallet (Release 1, Phase 4).
+Built in Phase 1B step 6 as a seam with no caller, so that Smart Wallet, Notepad and the
+Meeting Recorder would all store bytes the same way rather than three ways. **Phase 2 Stage 1
+routed it**: the two endpoints it had been generating URLs for now exist, so a file can be
+ticketed, uploaded and fetched. What still has no caller is the *feature* half — no row
+records a document yet, and nothing queues OCR; both arrive in Stage 2 and Stage 3.
 
 ---
 
@@ -77,9 +78,35 @@ in `LocalFileStorage._path`, which is the only place a key becomes a path.
 |---|---|---|
 | `image/jpeg`, `image/png`, `image/heic` | 10 MB | A photograph from a phone |
 | `application/pdf` | 25 MB | A scanned multi-page document is legitimately larger |
+| `audio/mp4` (m4a), `audio/wav` | 150 MB, **and 90 minutes** | A meeting recording. Added in Phase 2 Stage 1, decision D72 |
 
 Anything else is refused. The list is short on purpose: every format admitted is a parser
 somebody has to trust, and a wallet needs photographs and PDFs.
+
+Two formats of audio and no more. m4a is what a device recorder writes; WAV is what an
+uploaded recording from anything else is most likely to be. MP3 and Ogg are deliberately
+absent until somebody arrives with a file this refuses.
+
+**m4a and HEIC are the same container.** Both are ISO-BMFF — four size bytes, then `ftyp`,
+then a brand — so the sniffer tells a photograph from an hour of somebody's meeting by the
+brand and nothing else. A test drives exactly that case.
+
+### Time and shape, as well as size
+
+Three ceilings that are not about bytes, because bytes are not the only way a small file is
+expensive:
+
+| Limit | Value | The threat |
+|---|---|---|
+| Duration | 90 minutes | WAV is uncompressed, so twenty minutes of it can exceed the byte limit while three hours of m4a does not — and transcription is billed by the minute |
+| PDF pages | 200 | A render bomb: a few hundred kilobytes can declare fifty thousand pages, and whatever opens it next pays for all of them |
+| Image pixels | 50 megapixels | The same trick with dimensions. 50,000 × 50,000 is a tiny PNG and 2.5 billion pixels |
+
+`check_duration`, `check_pages` and `check_dimensions` **take the value rather than
+measuring it**: reading an audio length or counting PDF pages needs a decoder this install
+does not have and does not need yet. The rule lives here, in one place, and is applied at
+the two points that matter — when the ticket is issued, from what the client said, and
+again when the value is actually known. The measuring arrives with OCR in Stage 3.
 
 **The declared type is a claim, not evidence.** A client that says `image/jpeg` and sends a zip
 is either broken or probing, and the difference does not matter here. So:
@@ -157,6 +184,18 @@ while its file stays is a deletion that did not happen.
   launch requirement.
 - **Malware scanning.** Out of scope, and stated so rather than implied. See §11.6 of the
   review for the threats that *are* handled here.
-- **Any HTTP endpoint.** Step 6 is the seam. The views arrive with Smart Wallet.
+- **Any HTTP endpoint.** ~~Step 6 is the seam. The views arrive with Smart Wallet.~~
+  **Both exist as of Phase 2 Stage 1** — `PUT /api/v1/files/upload/{token}/` and
+  `GET /api/v1/files/{token}/`, in `backend/api/files.py`. Neither takes a credential: the
+  signed token *is* the capability, which is what keeps the client's upload path identical
+  against this store and against an object store that has never heard of a LifePilot
+  session.
+
+  Two things turned up when they were finally routed. The URL pattern needs `path:` and not
+  `str:`, because a token **contains a slash** — the key is `{owner}/{random}` and the signer
+  puts it in the token in plain sight — so every URL this module had been generating since
+  step 6 would have 404'd. And DRF hands a view an empty mapping rather than a stream when a
+  request has no body, which reached `put()` as a dict; an empty upload is now refused as
+  `storage.file.empty` before the store sees it.
 - **Image or PDF processing.** Thumbnails, page counts and OCR are Phase 4's, and they are
   asynchronous (decision D15) because they are slow and must be idempotent.

@@ -91,6 +91,12 @@ INSTALLED_APPS = [
     # free-text column — see `audit/models.py` for why that absence is the
     # design rather than an omission.
     "audit",
+    # Phase 2 Stage 1. One table for every slow thing — OCR, transcription,
+    # AI minutes, exports, scheduled sweeps — so that "is it done yet?" has
+    # one answer and one endpoint. No handler is registered yet; the first
+    # is OCR in Stage 3. See `jobs/models.py` for why the contract was built
+    # before its first customer.
+    "jobs",
     "api",
 ]
 
@@ -180,6 +186,20 @@ LIFEPILOT_STORAGE_ROOT = os.environ.get(
     "LIFEPILOT_STORAGE_ROOT", str(BASE_DIR.parent / "data" / "files")
 )
 
+# --- background work ------------------------------------------------------
+#
+# Where a long job runs. `inline` does it inside the request that asked,
+# which is what the tests use and what makes them deterministic; `thread`
+# hands it to a daemon thread and is the development and home-server
+# answer, with `manage.py run_jobs` picking up whatever a restart dropped.
+#
+# There is deliberately no `celery` yet, for the reason there is no `s3`:
+# decision D70 keeps the *contract* — idempotent, owner-scoped, bounded
+# attempts, failing into a code the client can read — and leaves the
+# executor replaceable until Q4 says where this runs. A name this server
+# accepted and then could not honour would lose somebody's work.
+LIFEPILOT_JOB_RUNNER = os.environ.get("LIFEPILOT_JOB_RUNNER", "inline").strip().lower()
+
 # --- voice extraction -----------------------------------------------------
 #
 # Which engine reads a spoken sentence. "rules" is `lifepilot.voice`:
@@ -228,6 +248,15 @@ LIFEPILOT_ASSISTANT_DAILY_LIMIT = int(
 # loop or a stolen credential does.
 LIFEPILOT_DEFAULT_RATE = os.environ.get("LIFEPILOT_DEFAULT_RATE", "180/min")
 
+#: Moving bytes, per caller per minute.
+#:
+#: Stricter than the floor, because an upload or a download is the most
+#: expensive thing this service does per request and the only one whose
+#: cost is partly paid in somebody else's bandwidth. Both file endpoints
+#: take no credential — the signed token is the capability — so for most
+#: callers this counts per address.
+LIFEPILOT_FILES_RATE = os.environ.get("LIFEPILOT_FILES_RATE", "60/min")
+
 #: Credentials for a model provider, when one is configured. Read here
 #: and never sent to any client.
 LIFEPILOT_AI_API_KEY = os.environ.get("LIFEPILOT_AI_API_KEY", "")
@@ -256,6 +285,7 @@ REST_FRAMEWORK = {
     "DEFAULT_THROTTLE_CLASSES": ["api.throttling.AccountRateThrottle"],
     "DEFAULT_THROTTLE_RATES": {
         "account": LIFEPILOT_DEFAULT_RATE,
+        "files": LIFEPILOT_FILES_RATE,
         "voice": LIFEPILOT_VOICE_RATE,
         "assistant": LIFEPILOT_ASSISTANT_RATE,
     },

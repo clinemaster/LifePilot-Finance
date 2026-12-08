@@ -92,10 +92,29 @@ SIGNATURES: dict[str, tuple[bytes, ...]] = {
     # Matched on the box type, with the brand checked separately below.
     "image/heic": (b"ftyp",),
     "application/pdf": (b"%PDF-",),
+    # Phase 2 Stage 1, decision D72: the Meeting Recorder's audio.
+    #
+    # Two formats and no more. Every format admitted is a parser somebody
+    # has to trust, and a recorder only needs one — m4a is what the device
+    # writes, and WAV is what an uploaded recording from anything else is
+    # most likely to be. MP3 and Ogg are deliberately absent until somebody
+    # arrives with a file this refuses.
+    #
+    # m4a is the same ISO-BMFF box HEIC is, with an audio brand, so the
+    # sniffer tells them apart by brand rather than by box type.
+    "audio/mp4": (b"ftyp",),
+    "audio/wav": (b"RIFF",),
 }
 
 #: HEIC brands worth accepting. A phone camera writes one of these.
 HEIC_BRANDS = (b"heic", b"heix", b"heim", b"heis", b"hevc", b"mif1", b"msf1")
+
+#: ISO-BMFF brands that mean audio rather than an image.
+#:
+#: `M4A ` is what a phone recorder writes; `mp42`/`isom` are the generic
+#: brands a transcoder may leave behind. The trailing space in `M4A ` is
+#: part of the four-character brand, not a typo.
+AUDIO_BRANDS = (b"M4A ", b"mp42", b"isom", b"iso2", b"M4B ")
 
 #: Per-file ceilings, in bytes. Images and PDFs differ because a scanned
 #: multi-page document is legitimately larger than a photograph.
@@ -108,7 +127,38 @@ MAX_BYTES = {
     "image/png": 10 * 1024 * 1024,
     "image/heic": 10 * 1024 * 1024,
     "application/pdf": 25 * 1024 * 1024,
+    # An hour of spoken audio at a sensible bitrate is tens of megabytes;
+    # 150 MB leaves room for a long meeting recorded generously, and stops
+    # somebody using the recorder as a file host.
+    "audio/mp4": 150 * 1024 * 1024,
+    "audio/wav": 150 * 1024 * 1024,
 }
+
+#: The longest recording that may be stored, in milliseconds.
+#:
+#: A ceiling on *time* as well as on bytes, because the two catch different
+#: mistakes: WAV is uncompressed, so twenty minutes of it can exceed the
+#: byte limit while three hours of m4a does not. Transcription is billed by
+#: the minute, which is the other reason the clock matters here.
+#:
+#: Ninety minutes is longer than the meetings this is for and short enough
+#: that nobody uploads a day of audio by accident.
+MAX_DURATION_MS = 90 * 60 * 1000
+
+#: The most pages a stored PDF may have.
+#:
+#: A render bomb is a small file that is expensive to open: a few hundred
+#: kilobytes can declare fifty thousand pages, and whatever opens it next
+#: pays for all of them. Checked **before** OCR or thumbnailing rather than
+#: during, which is the only point at which refusing is cheap.
+MAX_PDF_PAGES = 200
+
+#: The most pixels a stored image may have, as a count rather than a pair.
+#:
+#: A decompression bomb is the same trick with dimensions instead of pages:
+#: 50,000 × 50,000 is a tiny PNG and 2.5 billion pixels. 50 megapixels is
+#: several times any phone camera.
+MAX_IMAGE_PIXELS = 50_000_000
 
 #: How long a fetch or upload link stays valid, in seconds.
 DEFAULT_TTL = 300
@@ -194,9 +244,20 @@ def sniff(head: bytes) -> str | None:
         return "image/jpeg"
     if head.startswith(SIGNATURES["application/pdf"][0]):
         return "application/pdf"
-    # ISO-BMFF: the box type sits at offset 4, the brand at 8.
-    if len(head) >= 12 and head[4:8] == b"ftyp" and head[8:12] in HEIC_BRANDS:
-        return "image/heic"
+    # ISO-BMFF: the box type sits at offset 4, the brand at 8. HEIC and m4a
+    # are the same container, so the brand is the only thing that separates
+    # a photograph from an hour of somebody's meeting.
+    if len(head) >= 12 and head[4:8] == b"ftyp":
+        brand = head[8:12]
+        if brand in HEIC_BRANDS:
+            return "image/heic"
+        if brand in AUDIO_BRANDS:
+            return "audio/mp4"
+        return None
+    # RIFF is a container too: "RIFF", four size bytes, then the form type.
+    # Checking for WAVE specifically keeps AVI — also RIFF — out.
+    if len(head) >= 12 and head[:4] == b"RIFF" and head[8:12] == b"WAVE":
+        return "audio/wav"
     return None
 
 
@@ -207,6 +268,61 @@ def check_contents(head: bytes, content_type: str) -> str:
     if actual is None or actual != declared:
         raise StorageRefused("storage.file.content.mismatch")
     return actual
+
+
+def check_duration(duration_ms: int) -> int:
+    """Refuse a recording longer than `MAX_DURATION_MS`.
+
+    Takes the duration rather than measuring it. Reading the length of an
+    audio file means decoding part of it, which needs a library this
+    install does not have and does not need: the recorder knows how long it
+    recorded for, and an uploaded file's duration is read once, by the
+    transcription job, in a stage that has a decoder.
+
+    So this is the *rule*, enforced at the two points that matter — when
+    the ticket is issued, from what the client said, and again when the
+    duration is actually known. The same two-step the byte count already
+    uses, for the same reason.
+    """
+    duration = int(duration_ms)
+    if duration <= 0:
+        raise StorageRefused("storage.file.empty")
+    if duration > MAX_DURATION_MS:
+        raise StorageRefused(
+            "storage.file.duration.too_long", minutes=MAX_DURATION_MS // 60_000
+        )
+    return duration
+
+
+def check_pages(pages: int) -> int:
+    """Refuse a PDF with more pages than `MAX_PDF_PAGES`.
+
+    Like `check_duration`, this takes the count rather than measuring it:
+    counting pages needs a PDF library, which arrives with OCR in Stage 3.
+    What matters now is that the limit exists in one place and that the
+    check happens **before** anything opens the document, because after is
+    when the cost has already been paid.
+    """
+    counted = int(pages)
+    if counted > MAX_PDF_PAGES:
+        raise StorageRefused("storage.file.pages.too_many", pages=MAX_PDF_PAGES)
+    return counted
+
+
+def check_dimensions(width: int, height: int) -> tuple[int, int]:
+    """Refuse an image with more pixels than `MAX_IMAGE_PIXELS`.
+
+    A count rather than a pair of maximums, because the threat is total
+    work: a 50,000 × 10 strip is as cheap as it looks, and refusing it for
+    being wide would refuse a legitimate panorama too.
+    """
+    pixels = int(width) * int(height)
+    if pixels > MAX_IMAGE_PIXELS:
+        raise StorageRefused(
+            "storage.file.dimensions.too_large",
+            megapixels=MAX_IMAGE_PIXELS // 1_000_000,
+        )
+    return int(width), int(height)
 
 
 # --- links ----------------------------------------------------------------

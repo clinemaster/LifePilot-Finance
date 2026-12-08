@@ -213,8 +213,10 @@ def test_no_function_accepts_an_owner_it_does_not_use():
     import pathlib
 
     offenders = []
-    sources = list(pathlib.Path("src/lifepilot").glob("*.py")) + list(
-        pathlib.Path("backend/api").glob("*.py")
+    sources = (
+        list(pathlib.Path("src/lifepilot").glob("*.py"))
+        + list(pathlib.Path("backend/api").glob("*.py"))
+        + list(pathlib.Path("backend/jobs").glob("*.py"))
     )
     for path in sources:
         tree = ast.parse(path.read_text(encoding="utf-8"))
@@ -239,8 +241,10 @@ def test_the_static_audit_is_looking_at_something():
     import pathlib
 
     counted = 0
-    for path in list(pathlib.Path("src/lifepilot").glob("*.py")) + list(
-        pathlib.Path("backend/api").glob("*.py")
+    for path in (
+        list(pathlib.Path("src/lifepilot").glob("*.py"))
+        + list(pathlib.Path("backend/api").glob("*.py"))
+        + list(pathlib.Path("backend/jobs").glob("*.py"))
     ):
         tree = ast.parse(path.read_text(encoding="utf-8"))
         counted += sum(
@@ -760,3 +764,359 @@ def test_signing_in_for_the_first_time_gets_an_empty_ledger(two_accounts):
     assert body["count"] == 0
     assert body["total_count"] == 0
     assert body["results"] == []
+
+
+# --- the ORM half, mechanically ------------------------------------------
+#
+# Phase 2 Stage 1. The engine half above walks `lifepilot.*` and proves that
+# ownership is a required argument. Django's ORM has no equivalent — a
+# `filter()` with the owner forgotten compiles, runs, and returns somebody
+# else's records — so `lifepilot_api.ownership.OwnedManager` carries the same
+# property into the ORM by having no unscoped accessor at all.
+#
+# These tests walk the models rather than listing them, for the reason the
+# engine walk exists: a model added later is covered without anybody
+# remembering to add it.
+
+
+#: Models that hold somebody's records and are deliberately not `OwnedManager`.
+#:
+#: One entry, and it is an exemption rather than an oversight.
+#: `audit.AuditEntry` predates this: it carries `user_id` as a plain integer
+#: rather than an `owner` foreign key (an entry has to survive the row it
+#: describes, so there is no cascade), and it is reached only through
+#: `audit.trail.for_owner` and `forget_everything_for`, both scoped, with no
+#: all-accounts accessor offered on purpose.
+#:
+#: Listed here so the exemption is visible in a diff. A second entry should
+#: be argued for, not added.
+NOT_OWNED_MANAGED = {"audit.AuditEntry"}
+
+
+def owner_holding_models():
+    """Every model of ours with an `owner` foreign key to an account."""
+    from django.apps import apps
+
+    ours = ("accounts", "audit", "jobs", "wallet", "notes", "meetings")
+    found = []
+    for model in apps.get_models():
+        if model._meta.app_label not in ours:
+            continue
+        names = {field.name for field in model._meta.get_fields()}
+        if "owner" in names:
+            found.append(model)
+    return found
+
+
+def test_the_model_walk_finds_something():
+    """Guards the tests below against passing by finding nothing."""
+    labels = {
+        f"{model._meta.app_label}.{model.__name__}" for model in owner_holding_models()
+    }
+
+    assert "jobs.ProcessingJob" in labels, labels
+
+
+def test_every_owned_model_refuses_an_unscoped_query():
+    """The ORM's version of Rule 5.
+
+    `Document.objects.filter(id=pk)` with the owner forgotten is the leak
+    this closes: it compiles, it runs, and it answers about somebody else's
+    identity document. `objects` raising is what makes forgetting as loud
+    in the ORM as it is in the engine.
+    """
+    from lifepilot_api.ownership import OwnedManager
+
+    offenders = []
+    for model in owner_holding_models():
+        label = f"{model._meta.app_label}.{model.__name__}"
+        if label in NOT_OWNED_MANAGED:
+            continue
+        if not isinstance(model.objects, OwnedManager):
+            offenders.append(f"{label}.objects is {type(model.objects).__name__}")
+
+    assert offenders == [], offenders
+
+
+def test_every_owned_model_names_an_unscoped_manager_for_django():
+    """`base_manager_name` and `default_manager_name`, both of them.
+
+    The first is what `refresh_from_db` and the deletion collector use; the
+    second is what a related accessor is built from, and without it
+    `user.jobs.all()` inherits the raising queryset — absurd for an
+    accessor scoped to one user by construction. Both were found by a smoke
+    test rather than by reading Django's source, which is why they are
+    pinned here.
+    """
+    from lifepilot_api.ownership import OwnedManager
+
+    offenders = []
+    for model in owner_holding_models():
+        label = f"{model._meta.app_label}.{model.__name__}"
+        if label in NOT_OWNED_MANAGED:
+            continue
+        for setting in ("base_manager_name", "default_manager_name"):
+            named = getattr(model._meta, setting, None)
+            if not named:
+                offenders.append(f"{label} has no {setting}")
+                continue
+            manager = getattr(model, named, None)
+            if manager is None or isinstance(manager, OwnedManager):
+                offenders.append(f"{label}.{setting} points at a scoped manager")
+
+    assert offenders == [], offenders
+
+
+def test_an_owned_model_cannot_be_written_without_an_owner(ledger_path):
+    """The write-side half. A row created without an owner belongs to
+    nobody, or — with a nullable column — to everybody."""
+    from jobs.models import Kind, ProcessingJob
+    from lifepilot_api.ownership import UnscopedQuery
+
+    for nobody in (None, 0, -1, "", "amina"):
+        with pytest.raises(UnscopedQuery):
+            ProcessingJob.objects.create_for(
+                nobody, kind=Kind.OCR, idempotency_key=f"k-{nobody}"
+            )
+
+
+def test_the_sentinel_owner_is_refused_by_the_orm_too(ledger_path):
+    """Zero is the sentinel migration v9 wrote into rows belonging to
+    nobody. The engine refuses it (`validated_owner`); so does this, so
+    that the two halves of the system agree about what is not an account.
+    """
+    from jobs.models import ProcessingJob
+    from lifepilot_api.ownership import UnscopedQuery
+
+    with pytest.raises(UnscopedQuery):
+        ProcessingJob.objects.owned_by(0)
+
+
+def test_crossing_accounts_is_possible_and_has_to_be_said_out_loud(ledger_path):
+    """The worker claims anybody's next job — that is its whole function —
+    so the escape hatch has to exist. What it must not be is the obvious
+    way to write a query, which is what `objects` raising buys.
+    """
+    from django.contrib.auth import get_user_model
+
+    from jobs.models import Kind, ProcessingJob
+
+    amina = get_user_model().objects.create_user(email="amina.hassan@gmail.com")
+    juma = get_user_model().objects.create_user(email="juma.said@gmail.com")
+    ProcessingJob.objects.create_for(amina, kind=Kind.OCR, idempotency_key="a")
+    ProcessingJob.objects.create_for(juma, kind=Kind.OCR, idempotency_key="b")
+
+    assert ProcessingJob.objects.owned_by(amina).count() == 1
+    assert ProcessingJob.across_accounts.count() == 2
+
+
+# --- the URL table, mechanically -----------------------------------------
+#
+# `RELEASE_1_PHASE_1_REVIEW.md` §12.3 asked for "every one, mechanically,
+# including the ones added later", and `READ_ENDPOINTS` above is a
+# hand-written list — the version of this test that goes stale without ever
+# failing. This reads the URL table instead and requires every path in it to
+# be classified, so an endpoint added later fails the suite until somebody
+# says which kind it is.
+
+
+#: Paths checked by a per-record 404 test rather than by the list sweep.
+DETAIL_ENDPOINTS = {
+    "transactions/<int:pk>/",
+    "savings-goals/<int:pk>/",
+    "savings-goals/<int:pk>/contributions/",
+    "savings-goals/<int:pk>/withdrawals/",
+    "savings-goals/<int:pk>/movements/",
+    "budgets/<int:pk>/",
+    "notifications/<int:pk>/",
+    "assistant/conversations/<int:pk>/",
+    "jobs/<int:pk>/",
+    "jobs/<int:pk>/retry/",
+}
+
+#: Paths that hold no account's records, with the reason each one is here.
+NOT_ACCOUNT_SCOPED = {
+    # Says whether the server is up. Unauthenticated by design.
+    "health/": "no records",
+    # The closed, shipped catalogues. The same for everybody.
+    "categories/": "a code enum",
+    "currencies/": "a code enum",
+    # The caller's own account, by definition: there is no id to confuse.
+    "account/": "the caller",
+    "account/activity/": "the caller",
+    # Bytes, reached by a signed capability rather than by a session. The
+    # owner is inside the key and `LocalFileStorage._path` checks it against
+    # the owner's own directory — `tests/test_api_files.py` holds that.
+    "files/upload/<path:token>/": "a signed capability",
+    "files/<path:token>/": "a signed capability",
+    # Writes and derived reads with no record id in the path. Each is
+    # scoped by `owner_id` in the engine; the list sweep covers the ones
+    # that return records.
+    "transactions/": "covered by the sweep",
+    "budgets/": "covered by the sweep",
+    "budgets/summary/": "covered by the sweep",
+    "budgets/months/": "no records",
+    "savings-goals/": "covered by the sweep",
+    "savings-goals/summary/": "covered by the sweep",
+    "notifications/": "covered by the sweep",
+    "notifications/sync/": "no records returned",
+    "notifications/read-all/": "no records returned",
+    "notifications/preferences/": "the caller's own settings",
+    "assistant/conversations/": "covered by the sweep",
+    "assistant/chat/": "no records returned",
+    "assistant/usage/": "the caller's own allowance",
+    "voice/transactions/extract/": "creates nothing, stores nothing",
+    "dashboard/summary/": "covered by the sweep",
+    "reports/summary/": "covered by the sweep",
+    "reports/annual/": "derived, scoped in the engine",
+    "reports/comparison/": "derived, scoped in the engine",
+    "reports/categories/": "derived, scoped in the engine",
+    "reports/years/": "derived, scoped in the engine",
+    "jobs/": "covered by the jobs sweep below",
+}
+
+
+def every_api_path() -> list[str]:
+    """Every path `api/urls.py` serves, as written."""
+    from api import urls
+
+    return [str(entry.pattern) for entry in urls.urlpatterns]
+
+
+def test_the_url_walk_sees_the_whole_table():
+    paths = every_api_path()
+
+    assert len(paths) >= 31, len(paths)
+    assert "transactions/" in paths
+
+
+def test_every_endpoint_is_classified():
+    """An endpoint added later cannot quietly go unchecked.
+
+    Three buckets: swept by the list test, checked by a per-record 404
+    test, or exempt with a stated reason. A new path belongs to one of them
+    and this test is what makes somebody decide which.
+    """
+    swept = {url.split("?")[0].removeprefix("/api/v1/") for url in READ_ENDPOINTS}
+
+    unclassified = [
+        path
+        for path in every_api_path()
+        if path not in swept
+        and path not in DETAIL_ENDPOINTS
+        and path not in NOT_ACCOUNT_SCOPED
+    ]
+
+    assert unclassified == [], unclassified
+
+
+def test_nothing_is_classified_that_does_not_exist():
+    """The other direction: a path renamed or removed leaves a stale entry,
+    and a stale exemption is an endpoint nobody is checking."""
+    paths = set(every_api_path())
+    swept = {url.split("?")[0].removeprefix("/api/v1/") for url in READ_ENDPOINTS}
+
+    stale = sorted((swept | DETAIL_ENDPOINTS | set(NOT_ACCOUNT_SCOPED)) - paths)
+
+    assert stale == [], stale
+
+
+# --- the new endpoints, over HTTP ----------------------------------------
+
+
+@pytest.fixture
+def both_have_jobs(two_accounts):
+    """One job each, created directly: Stage 1 has no handler to run."""
+    from django.contrib.auth import get_user_model
+
+    from jobs.models import Kind, ProcessingJob
+
+    amina, juma = two_accounts
+    # Signing in is what creates the accounts.
+    amina.get("/api/v1/account/")
+    juma.get("/api/v1/account/")
+
+    people = {user.email: user for user in get_user_model().objects.all()}
+    jobs = {}
+    for email, marker in (
+        ("amina.hassan@gmail.com", "Amina"),
+        ("juma.said@gmail.com", "Juma"),
+    ):
+        jobs[marker] = ProcessingJob.objects.create_for(
+            people[email],
+            kind=Kind.OCR,
+            target_kind="document_file",
+            target_id=1,
+            idempotency_key=f"{marker}-1",
+        )
+    return amina, juma, jobs
+
+
+def test_a_job_belonging_to_someone_else_is_a_404(both_have_jobs):
+    amina, juma, jobs = both_have_jobs
+    mine = jobs["Amina"].pk
+
+    assert amina.get(f"/api/v1/jobs/{mine}/").status_code == 200
+    assert juma.get(f"/api/v1/jobs/{mine}/").status_code == 404
+    assert juma.post(f"/api/v1/jobs/{mine}/retry/").status_code == 404
+
+
+def test_each_account_sees_only_its_own_jobs(both_have_jobs):
+    amina, juma, jobs = both_have_jobs
+
+    for client, mine in ((amina, "Amina"), (juma, "Juma")):
+        body = client.get("/api/v1/jobs/").json()
+        assert body["count"] == 1
+        assert body["results"][0]["id"] == jobs[mine].pk
+
+
+def test_a_profile_is_the_callers_own(two_accounts):
+    amina, juma = two_accounts
+
+    assert amina.get("/api/v1/account/").json()["email"] == "amina.hassan@gmail.com"
+    assert juma.get("/api/v1/account/").json()["email"] == "juma.said@gmail.com"
+
+
+def test_one_account_cannot_change_anothers_profile(two_accounts):
+    """There is no id in the path, which is the whole defence: a PATCH
+    changes the account the credential names and there is nothing else it
+    could name."""
+    amina, juma = two_accounts
+
+    juma.patch("/api/v1/account/", {"display_name": "Juma"}, format="json")
+
+    assert amina.get("/api/v1/account/").json()["display_name"] != "Juma"
+
+
+def test_an_activity_trail_holds_only_the_callers_own_events(two_accounts):
+    """Counted against the table rather than against a number in this test.
+
+    An entry deliberately carries no content — no title, no description,
+    nothing to tell one account's sign-in from another's — so "is this
+    mine?" cannot be answered from the payload. The honest check is that
+    each account is shown exactly its own rows and that the other account
+    has rows of its own that it is not shown.
+    """
+    from django.contrib.auth import get_user_model
+
+    from audit.models import AuditEntry
+
+    amina, juma = two_accounts
+    amina.get("/api/v1/account/")
+    juma.get("/api/v1/account/")
+
+    people = {user.email: user for user in get_user_model().objects.all()}
+
+    for client, email in (
+        (amina, "amina.hassan@gmail.com"),
+        (juma, "juma.said@gmail.com"),
+    ):
+        rows = client.get("/api/v1/account/activity/").json()["results"]
+        mine = AuditEntry.objects.filter(user_id=people[email].pk).count()
+
+        assert rows
+        assert len(rows) == mine
+        # And the table holds somebody else's too, so an unscoped read
+        # would have been visible rather than coincidentally equal.
+        assert mine < AuditEntry.objects.count()
+        assert {row["event"] for row in rows} <= {"signed_in", "account_created"}

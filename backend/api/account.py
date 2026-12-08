@@ -1,0 +1,219 @@
+"""The signed-in account's own profile, and its own history.
+
+Phase 2 Stage 1. Until now there were **no account endpoints at all**: an
+account existed on the server, every record belonged to one, and a client
+could not read or change a single thing about it. `API_REFERENCE.md` recorded
+that as deliberate, and it stopped being so the moment the app needed to know
+whose quota it was spending.
+
+## What this is for first
+
+Signing in on a second device. `accounts.User` carries the profile fields the
+app collects during onboarding — name, phone, country, currency, language —
+precisely so that a second device restores what was chosen on the first
+instead of asking again, and nothing could read them. That is this endpoint's
+first job and the reason it comes before the features that will extend it.
+
+## What is deliberately not here yet
+
+**Storage usage and entitlements.** `RELEASE_1_PHASE_1_REVIEW.md` §8.3 puts
+`storage` and `entitlements` in this payload, computed server-side and
+authoritative — and there is nothing to compute them from until Smart Wallet
+has a `document_file` table in Stage 2. A field that always answers zero is
+worse than an absent one: a client caches it, renders a quota meter at 0%,
+and nobody notices it is a placeholder. They arrive in Stage 2, additively.
+
+**Export and deletion.** `POST /account/export/` and `DELETE /account/` are
+strategy §7's data rights and both are real features rather than endpoints —
+an export has to contain something, and a purge has to know every table that
+holds a person's records. Both wait for the tables they are about. The audit
+events for them (`export_requested`, `deletion_requested`) are already named
+and still unraised.
+
+## The activity trail
+
+`GET /account/activity/` is the read side of `audit.AuditEntry`, which has
+been written to since Phase 1B step 7 and never readable. *"Who opened my
+shared passport?"* is the question it was built for, and an audit trail
+nobody can read answers nobody's question.
+
+Entries are owner-scoped by `audit.trail.for_owner`, which has no
+all-accounts accessor on purpose — the one that would be useful to an
+administrator is the one that would be useful to an attacker, and this
+product has no administrator.
+"""
+
+from __future__ import annotations
+
+from rest_framework import serializers
+from rest_framework.response import Response
+from rest_framework.views import APIView
+
+from audit import trail
+from audit.models import Event
+from lifepilot import currencies
+
+from .errors import refusal, refused
+from .serializers import Refusing
+from .views import BadRequest, _int_param
+
+#: The languages an account may choose.
+#:
+#: The same two the whole product speaks, and not a free string: the app,
+#: the CLI, the dashboard and every refusal are complete in both and in
+#: nothing else, so a third value would be a language with no words.
+LANGUAGES = ("en", "sw")
+
+#: How many entries one page of the activity trail holds.
+ACTIVITY_LIMIT = 50
+
+
+def profile(user) -> dict:
+    """One account, as its owner reads it.
+
+    No `id`. A client has no use for the row id — the account comes from
+    the credential — and a payload that carries one invites a request body
+    that carries one too, which `API_REFERENCE.md` promises will never be
+    read.
+    """
+    return {
+        "email": user.email,
+        "display_name": user.display_name,
+        "phone": user.phone,
+        "country": user.country,
+        "preferred_currency": user.preferred_currency,
+        "preferred_language": user.preferred_language,
+        "created_at": user.created_at.isoformat(timespec="seconds"),
+        "last_seen_at": (
+            user.last_seen_at.isoformat(timespec="seconds")
+            if user.last_seen_at
+            else None
+        ),
+    }
+
+
+class ProfilePatch(Refusing):
+    """What an account may change about itself.
+
+    Email is absent, and that is the point: the address is the identifier
+    and it comes from a verified Google token. Letting a PATCH change it
+    would let a client rename the account to one that belongs to somebody
+    else, and the account would then answer to a credential it was never
+    issued.
+    """
+
+    display_name = serializers.CharField(max_length=120, required=False, allow_blank=True)
+    phone = serializers.CharField(max_length=32, required=False, allow_blank=True)
+    country = serializers.CharField(max_length=2, required=False)
+    preferred_currency = serializers.CharField(max_length=3, required=False)
+    preferred_language = serializers.CharField(max_length=2, required=False)
+
+
+class Account(APIView):
+    """`GET` and `PATCH /api/v1/account/`."""
+
+    def get(self, request):
+        return Response(profile(request.user))
+
+    def patch(self, request):
+        form = ProfilePatch(data=request.data if isinstance(request.data, dict) else {})
+        if not form.is_valid():
+            return Response(form.errors, status=400)
+
+        changes = dict(form.validated_data)
+
+        if "preferred_currency" in changes:
+            code = str(changes["preferred_currency"]).strip().upper()
+            if not currencies.is_supported(code):
+                # The engine's own code, rather than an `account.` copy of
+                # it: a rule is worded once, and this is the same rule the
+                # transaction endpoint applies to the same value.
+                return refusal(request, "preferred_currency", "currency.unsupported", code=code)
+            changes["preferred_currency"] = code
+
+        if "preferred_language" in changes:
+            tongue = str(changes["preferred_language"]).strip().lower()
+            if tongue not in LANGUAGES:
+                return refusal(
+                    request,
+                    "preferred_language",
+                    "account.language.unsupported",
+                    language=tongue,
+                )
+            changes["preferred_language"] = tongue
+
+        if "country" in changes:
+            country = str(changes["country"]).strip().upper()
+            if len(country) != 2 or not country.isalpha():
+                return refusal(request, "country", "account.country.invalid")
+            changes["country"] = country
+
+        if not changes:
+            # Nothing to do, and nothing wrong. The profile as it stands is
+            # the honest answer to "change nothing".
+            return Response(profile(request.user))
+
+        for field, value in changes.items():
+            setattr(request.user, field, value)
+        request.user.save(update_fields=list(changes))
+
+        return Response(profile(request.user))
+
+
+class AccountActivity(APIView):
+    """`GET /api/v1/account/activity/` — what has happened to this account."""
+
+    def get(self, request):
+        try:
+            limit = _int_param(
+                request.query_params, "limit", ACTIVITY_LIMIT, minimum=1, maximum=200
+            )
+        except BadRequest as error:
+            return refused(request, error)
+
+        entries = trail.for_owner(request.user.pk, limit=limit)
+
+        return Response(
+            {
+                "count": len(entries),
+                "limit": limit,
+                "results": [_entry(entry) for entry in entries],
+            }
+        )
+
+
+#: One entry, as its owner reads it.
+#:
+#: `event` is the machine value and `label` is the English, and the app
+#: writes the Kiswahili from the first of those — the notification pattern
+#: exactly (`docs/NOTIFICATIONS.md` §5), chosen for the same reason. An
+#: entry is written once and read later, possibly after the reader has
+#: switched language, so the server records *what happened* and the reader
+#: decides the words.
+#:
+#: The alternative — eleven `audit.event.*` refusal codes looked up by a
+#: name built at runtime — is also the thing `CLAUDE.md` warns against: a
+#: code assembled from a variable is invisible to the test that proves
+#: every code exists, so the eleven would have been unverifiable in both
+#: languages at once.
+def _entry(entry) -> dict:
+    return {
+        "event": entry.event,
+        "label": _english_label(entry.event),
+        "target_kind": entry.target_kind,
+        "target_id": entry.target_id,
+        # Only where it is the point of the entry — see `audit.trail`.
+        "source_address": entry.source_address,
+        "at": entry.at.isoformat(timespec="seconds"),
+    }
+
+
+def _english_label(event: str) -> str:
+    """The event's own label, which `audit.Event` already carries.
+
+    A server with no app attached has to be able to say what happened, the
+    same way a notification carries its English sentence beside its shape.
+    An event this build has never heard of reads as itself rather than as
+    nothing.
+    """
+    return str(Event(event).label) if event in Event.values else event

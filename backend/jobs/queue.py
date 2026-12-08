@@ -1,0 +1,333 @@
+"""Asking for work, doing it, and recovering when it goes wrong.
+
+The verbs. A feature imports these and never touches `ProcessingJob`
+directly, for the same reason `audit.trail` exists beside `audit.models`: the
+rules about *how* a job is asked for belong in one place rather than at every
+call site.
+
+## The five properties every job has, enforced here
+
+**Idempotent.** `enqueue` is keyed, so asking twice returns the first job
+rather than making a second. `claim` moves `queued → running` with a
+conditional UPDATE, so two workers racing for the same row produce one winner
+and one no-op — on both database engines, without a lock.
+
+**Owner-scoped.** A job carries its owner and every read of it goes through
+`objects.owned_by(...)`. The two functions that deliberately do not — `claim`
+and `reclaim_stale` — are the worker's, and say so.
+
+**User-initiated for anything expensive.** Not enforceable here, and worth
+stating where somebody will read it: nothing in this module queues work on
+its own. `confirm` on an upload does not start OCR; a `POST .../ocr/` does.
+The directive's *"make expensive AI operations explicit and controllable by
+the user"* is implemented as the **absence of an automatic trigger**, which
+is a thing to keep absent rather than a feature to add.
+
+**Bounded.** `max_attempts`, and a failure that has attempts left goes back to
+`queued` rather than looping in place. There is no exponential backoff yet
+because there is no handler yet to need one; `reclaim_stale`'s timeout is the
+only clock in here.
+
+**Quiet.** Nothing in this module logs a target's content, and there is
+nowhere in the row to put it.
+"""
+
+from __future__ import annotations
+
+import logging
+
+from datetime import timedelta
+
+from django.db.models import F
+from django.utils import timezone
+
+from lifepilot import refusals
+
+from .models import Kind, ProcessingJob, State
+from .registry import JobFailed, UnknownKind, handler_for, is_handled
+
+log = logging.getLogger(__name__)
+
+#: How long a job may sit in `running` before a worker assumes nothing is
+#: running it.
+#:
+#: The case this exists for is a process that died mid-job: the row says
+#: `running` and the thread that owned it is gone, so without this the work
+#: is never finished and never retried. Twenty minutes is longer than any
+#: handler should take and short enough that a user asking again the same
+#: afternoon is not told it is still going.
+STALE_AFTER_SECONDS = 20 * 60
+
+#: The generic failure, for a handler that raised something that was not a
+#: `JobFailed`. A bug rather than a refusal, worded as the one thing that is
+#: honestly true: it did not work and trying again may.
+UNEXPLAINED = "jobs.job.failed"
+
+
+class JobRefused(refusals.Refused):
+    """A job that will not be created or retried.
+
+    A `Refused`, like every validation failure in the engine, so the edge
+    words it in the reader's language without this module knowing who is
+    reading.
+    """
+
+
+def key_for(kind: str, target_kind: str = "", target_id: object = None) -> str:
+    """The default idempotency key: what the work is, not who asked.
+
+    Derived from the work so that two requests to read the same scan are one
+    job and not two OCR bills. A client may supply its own instead,
+    following the `idempotency_key` convention the transactions endpoint
+    already uses — but the default has to be the safe one, because a client
+    that sends nothing is the common case.
+    """
+    return ":".join(str(part) for part in (kind, target_kind, target_id or ""))
+
+
+def enqueue(
+    *,
+    owner,
+    kind: str,
+    target_kind: str = "",
+    target_id: int | None = None,
+    idempotency_key: str | None = None,
+    max_attempts: int = 3,
+    submit: bool = True,
+) -> ProcessingJob:
+    """Ask for [kind] to be done, once. Returns the job, new or existing.
+
+    Refuses a kind with no handler rather than storing work nothing can do —
+    `Kind` names the five the roadmap expects and only some of them are
+    built, so a job for an unbuilt one would sit in `queued` forever looking
+    like a slow server.
+
+    `submit=False` stores the job without asking a runner to start it, for a
+    caller that wants to enqueue several and let the worker find them.
+    """
+    if str(kind) not in Kind.values:
+        raise JobRefused("kind", "jobs.kind.unknown", kind=str(kind))
+    if not is_handled(kind):
+        raise JobRefused("kind", "jobs.kind.unhandled", kind=str(kind))
+
+    key = idempotency_key or key_for(kind, target_kind, target_id)
+
+    existing = ProcessingJob.objects.owned_by(owner).filter(
+        idempotency_key=key
+    ).first()
+    if existing is not None:
+        # The whole point of a key. A retry of the request is not a retry of
+        # the work: the caller gets the job it already has, and the client
+        # convention is a 200 rather than a 201.
+        return existing
+
+    job = ProcessingJob.objects.create_for(
+        owner,
+        kind=str(kind),
+        target_kind=target_kind,
+        target_id=target_id,
+        idempotency_key=key,
+        max_attempts=max_attempts,
+    )
+
+    if submit:
+        _submit(job)
+    return job
+
+
+def _submit(job: ProcessingJob) -> object | None:
+    """Hand the job to the configured runner.
+
+    A runner that cannot be built is not allowed to lose the job: the row is
+    already stored and `queued`, so a worker started later finds it. That is
+    why this swallows the configuration error after logging it, rather than
+    letting it reach a caller who has already been told the work was
+    accepted.
+    """
+    from .runner import RunnerUnavailable, runner
+
+    try:
+        return runner().submit(job.pk)
+    except RunnerUnavailable:
+        log.exception("No job runner is configured; job %s stays queued", job.pk)
+        return None
+
+
+# --- doing it -------------------------------------------------------------
+
+
+def claim(job_id: int) -> ProcessingJob | None:
+    """Take [job_id] from `queued` to `running`, or return None.
+
+    Not owner-scoped, deliberately: a worker claims whoever's job is next,
+    which is the one thing in this module that crosses accounts, and it says
+    so by using `across_accounts`.
+
+    `attempts` is incremented by the database rather than read and written
+    back, because a read-then-write loses a count when two workers race —
+    which is exactly the situation the column exists to describe.
+
+    The conditional UPDATE is what makes two workers safe without a lock. If
+    the row is no longer `queued` — somebody else claimed it, or it was
+    cancelled — the update matches nothing, this returns None, and the
+    caller does nothing. Nothing is retried on the strength of having been
+    seen.
+    """
+    now = timezone.now()
+    taken = ProcessingJob.across_accounts.filter(
+        pk=job_id, state=State.QUEUED
+    ).update(state=State.RUNNING, started_at=now, attempts=F("attempts") + 1)
+
+    if not taken:
+        return None
+    return ProcessingJob.across_accounts.filter(pk=job_id).first()
+
+
+def execute(job_id: int) -> ProcessingJob | None:
+    """Claim and run [job_id]. Returns the job as it ended, or None.
+
+    None means there was nothing to do — already running, already settled,
+    or gone. Not an error: a worker and a submitted thread can both reach
+    the same job, and exactly one of them should run it.
+    """
+    job = claim(job_id)
+    if job is None:
+        return None
+
+    try:
+        handler = handler_for(job.kind)
+    except UnknownKind:
+        # A kind that lost its handler between being enqueued and being
+        # run — a feature removed, or a worker on an older deployment.
+        # Failed rather than left running, so somebody can see it.
+        return _failed(job, "jobs.kind.unhandled")
+
+    try:
+        handler(job)
+    except JobFailed as failure:
+        log.info(
+            "Job %s (%s) refused: %s", job.pk, job.kind, failure.code
+        )
+        return _failed(job, failure.code)
+    except Exception:
+        # The handler's own bug. Logged with a traceback, which is useful
+        # and stays on the server; the client gets a code.
+        log.exception("Job %s (%s) raised", job.pk, job.kind)
+        return _failed(job, UNEXPLAINED)
+
+    return _succeeded(job)
+
+
+def _succeeded(job: ProcessingJob) -> ProcessingJob:
+    job.state = State.SUCCEEDED
+    job.finished_at = timezone.now()
+    job.failure_code = ""
+    job.save(update_fields=["state", "finished_at", "failure_code"])
+    return job
+
+
+def _failed(job: ProcessingJob, code: str) -> ProcessingJob:
+    """Record a failure, and decide whether anything will try again.
+
+    A job with attempts left goes back to `queued`, where a worker finds it.
+    One out of attempts is `failed`, which is the state a client is shown
+    and the only one `retry` will act on.
+    """
+    job.refresh_from_db(fields=["attempts"])
+    exhausted = job.attempts >= job.max_attempts
+
+    job.state = State.FAILED if exhausted else State.QUEUED
+    job.failure_code = code
+    job.finished_at = timezone.now() if exhausted else None
+    job.started_at = job.started_at if exhausted else None
+    job.save(
+        update_fields=["state", "failure_code", "finished_at", "started_at"]
+    )
+    return job
+
+
+# --- recovering -----------------------------------------------------------
+
+
+def retry(job: ProcessingJob, *, submit: bool = True) -> ProcessingJob:
+    """Put a failed job back in the queue.
+
+    Only a failed one. A succeeded job has nothing to do and a running job
+    is already doing it, and in both cases a refusal is better than a no-op
+    that the client cannot tell apart from having started something.
+
+    The attempt count is **not** reset: a job that has failed three times
+    and been retried by hand has failed three times, and a client reading
+    `attempts` deserves the truth. `max_attempts` is raised by one instead,
+    so the retry has somewhere to go.
+    """
+    if not job.may_be_retried:
+        raise JobRefused("state", "jobs.job.not_retryable", state=job.state)
+
+    job.state = State.QUEUED
+    job.max_attempts = job.max_attempts + 1
+    job.started_at = None
+    job.finished_at = None
+    job.save(update_fields=["state", "max_attempts", "started_at", "finished_at"])
+
+    if submit:
+        _submit(job)
+    return job
+
+
+def reclaim_stale(*, older_than: int = STALE_AFTER_SECONDS) -> int:
+    """Return long-`running` jobs to the queue. Returns how many.
+
+    The process that was running them is gone — it died, or it was
+    restarted — and nothing else will ever finish them. Across accounts,
+    because the worker is not acting for anybody in particular.
+
+    The attempt it was on is already counted, so a job reclaimed often
+    enough runs out of attempts and settles as `failed` rather than
+    cycling forever.
+    """
+    cutoff = timezone.now() - timedelta(seconds=older_than)
+    return ProcessingJob.across_accounts.filter(
+        state=State.RUNNING, started_at__lt=cutoff
+    ).update(state=State.QUEUED, started_at=None)
+
+
+def next_queued() -> ProcessingJob | None:
+    """The oldest queued job, for a worker. Across accounts.
+
+    Oldest first, so a burst from one account cannot starve another's
+    single request indefinitely. Fair queueing per account is a better
+    answer and is not needed while there is one account.
+    """
+    return (
+        ProcessingJob.across_accounts.filter(state=State.QUEUED)
+        .order_by("requested_at", "pk")
+        .first()
+    )
+
+
+def run_next() -> ProcessingJob | None:
+    """Claim and run one queued job. Returns it, or None if there were none."""
+    candidate = next_queued()
+    if candidate is None:
+        return None
+    # No lock around the pair: `execute` claims with a conditional UPDATE,
+    # so a second worker that picked the same row gets None and does
+    # nothing. Holding a transaction open across a handler would be worse
+    # — an OCR job would keep a write lock for the length of the OCR.
+    return execute(candidate.pk)
+
+
+# --- reading ---------------------------------------------------------------
+
+
+def worded_failure(job: ProcessingJob, language: str | None) -> str:
+    """A job's failure as a sentence, in [language].
+
+    The one place a `failure_code` becomes words. Empty for a job that has
+    not failed, rather than a cheerful sentence: a client switching on
+    presence is clearer than one switching on wording.
+    """
+    if not job.failure_code:
+        return ""
+    return refusals.written(job.failure_code, language)

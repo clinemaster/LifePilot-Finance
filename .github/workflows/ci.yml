@@ -99,6 +99,11 @@ jobs:
       # the dialect's, the migrations on both runners, and the isolation
       # suite, which is the one that must never be allowed to rot.
       #
+      # `test_jobs` and `test_api_files` joined in Phase 2 Stage 1. Neither
+      # writes SQL — Django's ORM does — but `claim` turns on a conditional
+      # UPDATE and an `F()` expression being atomic, which is exactly the
+      # kind of thing R15 is about, and the upload path writes real bytes.
+      #
       # `test_cli` and `test_web` are here for a reason worth keeping. They
       # drive real ledgers, but they built their own paths instead of taking
       # `ledger_path`, so setting the URL did nothing to them and the CLI and
@@ -119,7 +124,9 @@ jobs:
             tests/test_audit.py \
             tests/test_storage.py \
             tests/test_cli.py \
-            tests/test_web.py
+            tests/test_web.py \
+            tests/test_jobs.py \
+            tests/test_api_files.py
 
   postgres-full:
     name: pytest (PostgreSQL, everything)
