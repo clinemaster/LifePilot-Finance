@@ -33,8 +33,16 @@
 
     <!-- The home server, by address. Add another entry rather than
          widening this one: Android matches exact hosts here and has no
-         notion of a subnet, which is a feature. -->
+         notion of a subnet, which is a feature.
+
+         Two addresses because the first one went away. The machine's
+         lease moved from 192.168.110.145 to 192.168.1.197 and the app
+         went silent — the platform refused the request before it left
+         the phone, which is this file working exactly as intended and
+         is also why a DHCP address is a poor thing to compile in. A
+         reservation in the router, or a hostname, ends the churn. -->
     <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="false">192.168.1.197</domain>
         <domain includeSubdomains="false">192.168.110.145</domain>
 
         <!-- The Android emulator's alias for the development machine,
