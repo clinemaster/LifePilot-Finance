@@ -15,6 +15,15 @@ from rest_framework.test import APIClient
 from lifepilot import db
 from lifepilot.models import Transaction
 
+#: The account every record in these tests belongs to.
+#:
+#: Ownership is a required argument since Phase 1B step 5 (Rule 5), so a
+#: test has to name an owner like any other caller. One named constant
+#: rather than a bare 1 at two hundred call sites, and the cross-account
+#: tests in `test_isolation.py` pass their own ids instead.
+OWNER = 1
+
+
 URL = "/api/v1/transactions/"
 
 
@@ -133,7 +142,7 @@ class TestEveryEndpointIsBehindIt:
     ):
         # Seeded through the database rather than the API so that the only
         # credential in play is the stranger's.
-        tx_id = db.add_transaction(ledger, a_lunch())
+        tx_id = db.add_transaction(ledger, a_lunch(), owner_id=OWNER)
 
         stranger = client_with(
             "stranger",
@@ -145,7 +154,7 @@ class TestEveryEndpointIsBehindIt:
     def test_a_stranger_cannot_delete_a_record_that_exists(
         self, ledger, client_with
     ):
-        tx_id = db.add_transaction(ledger, a_lunch())
+        tx_id = db.add_transaction(ledger, a_lunch(), owner_id=OWNER)
 
         stranger = client_with(
             "stranger",
@@ -153,7 +162,7 @@ class TestEveryEndpointIsBehindIt:
         )
         stranger.delete(f"{URL}{tx_id}/")
 
-        assert db.get_transaction(ledger, tx_id) is not None
+        assert db.get_transaction(ledger, tx_id, owner_id=OWNER) is not None
 
 
 class TestMisconfiguration:

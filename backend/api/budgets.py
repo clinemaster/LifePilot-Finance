@@ -232,9 +232,8 @@ class BudgetList(APIView):
         category = (params.get("category") or "").strip().lower() or None
 
         with ledger() as conn:
-            board = services.budget_board(
-                conn, year=year, month=month, currency=currency
-            )
+            board = services.budget_board(conn, year=year, month=month, currency=currency,
+                                          owner_id=request.user.pk)
             payload = _board_payload(board)
 
         results = payload["results"]
@@ -265,20 +264,17 @@ class BudgetList(APIView):
             # services raises InvalidBudget for anything it refuses; the
             # project exception handler turns that into the same
             # field-keyed 400 a serializer would produce.
-            plan = services.create_budget(
-                conn,
+            plan = services.create_budget(conn,
                 kind=fields["kind"] or "",
                 amount_minor=fields["amount_minor"],
                 currency=fields["currency"],
                 category=fields["category"],
                 month=fields["month"],
-                note=fields["note"] or "",
-            )
+                note=fields["note"] or "", owner_id=request.user.pk)
 
             year, month = _plan_month(plan, request)
-            board = services.budget_board(
-                conn, year=year, month=month, currency=plan.currency
-            )
+            board = services.budget_board(conn, year=year, month=month, currency=plan.currency,
+                                          owner_id=request.user.pk)
             body = _one_of(board, plan.id, year=year, month=month)
 
         return Response(body, status=http.HTTP_201_CREATED)
@@ -319,14 +315,13 @@ class BudgetDetail(APIView):
         with ledger() as conn:
             from lifepilot import db
 
-            plan = db.get_budget_plan(conn, pk)
+            plan = db.get_budget_plan(conn, pk, owner_id=request.user.pk)
             if plan is None:
                 return detail(request, "not_found", http.HTTP_404_NOT_FOUND)
 
             year, month = _plan_month(plan, request)
-            board = services.budget_board(
-                conn, year=year, month=month, currency=plan.currency
-            )
+            board = services.budget_board(conn, year=year, month=month, currency=plan.currency,
+                                          owner_id=request.user.pk)
             body = _one_of(board, pk, year=year, month=month)
 
         if not body:
@@ -351,30 +346,27 @@ class BudgetDetail(APIView):
             return refusal(request, "non_field_errors", "nothing_to_change")
 
         with ledger() as conn:
-            updated = services.replace_budget(
-                conn,
+            updated = services.replace_budget(conn,
                 pk,
                 kind=fields["kind"] if "budget_type" in sent else None,
                 amount_minor=fields["amount_minor"] if "amount_minor" in sent else None,
                 currency=fields["currency"] if "currency" in sent else None,
                 category=fields["category"] if "category" in sent else None,
                 month=fields["month"] if "month" in sent else None,
-                note=fields["note"] if "note" in sent else None,
-            )
+                note=fields["note"] if "note" in sent else None, owner_id=request.user.pk)
             if updated is None:
                 return detail(request, "not_found", http.HTTP_404_NOT_FOUND)
 
             year, month = _plan_month(updated, request)
-            board = services.budget_board(
-                conn, year=year, month=month, currency=updated.currency
-            )
+            board = services.budget_board(conn, year=year, month=month, currency=updated.currency,
+                                          owner_id=request.user.pk)
             body = _one_of(board, pk, year=year, month=month)
 
         return Response(body)
 
     def delete(self, request, pk: int):
         with ledger() as conn:
-            if not services.remove_budget(conn, pk):
+            if not services.remove_budget(conn, pk, owner_id=request.user.pk):
                 return detail(request, "not_found", http.HTTP_404_NOT_FOUND)
         return Response(status=http.HTTP_204_NO_CONTENT)
 
@@ -398,9 +390,8 @@ class BudgetSummary(APIView):
             return refused(request, error)
 
         with ledger() as conn:
-            summary = services.budget_summary(
-                conn, year=year, month=month, currency=currency
-            )
+            summary = services.budget_summary(conn, year=year, month=month, currency=currency,
+                                              owner_id=request.user.pk)
             return Response(
                 _board_payload(summary["board"], counts=summary["counts"])
             )
@@ -418,4 +409,4 @@ class BudgetMonths(APIView):
         from lifepilot import db
 
         with ledger() as conn:
-            return Response({"results": db.budget_months(conn)})
+            return Response({"results": db.budget_months(conn, owner_id=request.user.pk)})

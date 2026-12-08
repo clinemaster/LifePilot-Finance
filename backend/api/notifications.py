@@ -116,11 +116,12 @@ class NotificationList(APIView):
         )
 
         with ledger() as conn:
-            rows = db.list_notifications(
-                conn, unread_only=unread_only, limit=limit, offset=offset
-            )
-            total = db.count_notifications(conn, unread_only=unread_only)
-            unread = db.count_notifications(conn, unread_only=True)
+            rows = db.list_notifications(conn, unread_only=unread_only, limit=limit, offset=offset,
+                                         owner_id=request.user.pk)
+            total = db.count_notifications(conn, unread_only=unread_only,
+                                           owner_id=request.user.pk)
+            unread = db.count_notifications(conn, unread_only=True,
+                                            owner_id=request.user.pk)
 
             return Response(
                 {
@@ -142,7 +143,7 @@ class NotificationList(APIView):
         never written — see `docs/NOTIFICATIONS.md` §11.
         """
         with ledger() as conn:
-            removed = db.clear_notifications(conn)
+            removed = db.clear_notifications(conn, owner_id=request.user.pk)
         return Response({"deleted": removed})
 
 
@@ -157,13 +158,15 @@ class NotificationDetail(APIView):
             return refusal(request, "is_read", "preference.is_read.invalid")
 
         with ledger() as conn:
-            if not db.mark_notification_read(conn, pk, is_read=is_read):
+            if not db.mark_notification_read(conn, pk, is_read=is_read,
+                                             owner_id=request.user.pk):
                 return detail(request, "not_found", http.HTTP_404_NOT_FOUND)
-            return Response(_notice(db.get_notification(conn, pk)))
+            return Response(_notice(db.get_notification(conn, pk,
+                                                        owner_id=request.user.pk)))
 
     def delete(self, request, pk: int):
         with ledger() as conn:
-            if not db.delete_notification(conn, pk):
+            if not db.delete_notification(conn, pk, owner_id=request.user.pk):
                 return detail(request, "not_found", http.HTTP_404_NOT_FOUND)
         return Response(status=http.HTTP_204_NO_CONTENT)
 
@@ -173,8 +176,9 @@ class NotificationReadAll(APIView):
 
     def post(self, request):
         with ledger() as conn:
-            marked = db.mark_all_notifications_read(conn)
-            unread = db.count_notifications(conn, unread_only=True)
+            marked = db.mark_all_notifications_read(conn, owner_id=request.user.pk)
+            unread = db.count_notifications(conn, unread_only=True,
+                                            owner_id=request.user.pk)
         return Response({"marked": marked, "unread_count": unread})
 
 
@@ -204,13 +208,12 @@ class NotificationSync(APIView):
             )
 
         with ledger() as conn:
-            written = services.sync_notifications(
-                conn,
+            written = services.sync_notifications(conn,
                 today=today,
-                currency=str(requested_currency) if requested_currency else None,
-            )
-            unread = db.count_notifications(conn, unread_only=True)
-            preferences = services.notification_preferences(conn)
+                currency=str(requested_currency) if requested_currency else None, owner_id=request.user.pk)
+            unread = db.count_notifications(conn, unread_only=True,
+                                            owner_id=request.user.pk)
+            preferences = services.notification_preferences(conn, owner_id=request.user.pk)
 
         # Counts only. A title says what someone spent money on.
         log.info("notification sync: new=%d", len(written))
@@ -237,7 +240,8 @@ class NotificationPreferences(APIView):
 
     def get(self, request):
         with ledger() as conn:
-            return Response(_preferences(services.notification_preferences(conn)))
+            return Response(_preferences(services.notification_preferences(conn,
+                                                                           owner_id=request.user.pk)))
 
     def patch(self, request):
         data = request.data if isinstance(request.data, dict) else {}
@@ -248,12 +252,10 @@ class NotificationPreferences(APIView):
             # services raises InvalidPreference for anything it refuses;
             # the project exception handler turns that into a field-keyed
             # 400 like every other refusal in this API.
-            updated = services.save_notification_preferences(
-                conn,
+            updated = services.save_notification_preferences(conn,
                 channels=data.get("channels"),
                 quiet_content=data.get("quiet_content"),
                 reminder_minute=data.get("reminder_minute"),
                 reminder_days=data.get("reminder_days"),
-                enabled=data.get("enabled"),
-            )
+                enabled=data.get("enabled"), owner_id=request.user.pk)
             return Response(_preferences(updated))

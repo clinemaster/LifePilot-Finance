@@ -3,6 +3,15 @@ from datetime import date
 from lifepilot import categorize, db
 from lifepilot.models import UNCATEGORIZED, Rule, Transaction
 
+#: The account every record in these tests belongs to.
+#:
+#: Ownership is a required argument since Phase 1B step 5 (Rule 5), so a
+#: test has to name an owner like any other caller. One named constant
+#: rather than a bare 1 at two hundred call sites, and the cross-account
+#: tests in `test_isolation.py` pass their own ids instead.
+OWNER = 1
+
+
 
 def test_substring_match_is_case_insensitive():
     rules = [Rule(pattern="tesco", category="groceries", id=1)]
@@ -37,13 +46,13 @@ def test_broken_regex_does_not_crash():
 
 
 def test_seed_default_rules_is_idempotent(conn):
-    first = categorize.seed_default_rules(conn)
+    first = categorize.seed_default_rules(conn, owner_id=OWNER)
     assert first == len(categorize.DEFAULT_RULES)
-    assert categorize.seed_default_rules(conn) == 0
+    assert categorize.seed_default_rules(conn, owner_id=OWNER) == 0
 
 
 def test_apply_rules_fills_uncategorized(conn):
-    categorize.seed_default_rules(conn)
+    categorize.seed_default_rules(conn, owner_id=OWNER)
     db.add_transactions(
         conn,
         [
@@ -54,15 +63,16 @@ def test_apply_rules_fills_uncategorized(conn):
             ),
             Transaction(date=date(2026, 11, 3), description="Mystery", amount_cents=-1000),
         ],
-    )
-    assert categorize.apply_rules(conn) == 1
-    categories = {tx.description: tx.category for tx in db.list_transactions(conn)}
+     owner_id=OWNER)
+    assert categorize.apply_rules(conn, owner_id=OWNER) == 1
+    categories = {tx.description: tx.category for tx in db.list_transactions(conn,
+                                                                             owner_id=OWNER)}
     assert categories["LUKU TOKEN 4417"] == "bills"
     assert categories["Mystery"] == UNCATEGORIZED
 
 
 def test_apply_rules_leaves_manual_categories_alone(conn):
-    db.add_rule(conn, Rule(pattern="tesco", category="groceries"))
+    db.add_rule(conn, Rule(pattern="tesco", category="groceries"), owner_id=OWNER)
     tx_id = db.add_transaction(
         conn,
         Transaction(
@@ -71,20 +81,22 @@ def test_apply_rules_leaves_manual_categories_alone(conn):
             amount_cents=-8235,
             category="gifts",
         ),
-    )
-    assert categorize.apply_rules(conn) == 0
-    assert db.list_transactions(conn)[0].category == "gifts"
+     owner_id=OWNER)
+    assert categorize.apply_rules(conn, owner_id=OWNER) == 0
+    assert db.list_transactions(conn, owner_id=OWNER)[0].category == "gifts"
     # --all overrides the manual choice.
-    assert categorize.apply_rules(conn, only_uncategorized=False) == 1
-    assert db.list_transactions(conn)[0].category == "groceries"
+    assert categorize.apply_rules(conn, only_uncategorized=False, owner_id=OWNER) == 1
+    assert db.list_transactions(conn, owner_id=OWNER)[0].category == "groceries"
     assert tx_id is not None
 
 
 def test_apply_rules_without_rules_is_a_noop(conn):
     db.add_transaction(
-        conn, Transaction(date=date(2026, 11, 2), description="TESCO", amount_cents=-100)
+        conn,
+        Transaction(date=date(2026, 11, 2), description="TESCO", amount_cents=-100),
+        owner_id=OWNER,
     )
-    assert categorize.apply_rules(conn) == 0
+    assert categorize.apply_rules(conn, owner_id=OWNER) == 0
 
 
 class TestTheStarterRulesFitTheCountry:
@@ -111,8 +123,8 @@ class TestTheStarterRulesFitTheCountry:
         assert assigned - known == set()
 
     def test_it_knows_what_people_here_actually_pay(self, conn):
-        categorize.seed_default_rules(conn)
-        rules = db.list_rules(conn)
+        categorize.seed_default_rules(conn, owner_id=OWNER)
+        rules = db.list_rules(conn, owner_id=OWNER)
 
         for description, expected in (
             ("LUKU TOKEN 1234567", "bills"),
@@ -133,8 +145,8 @@ class TestTheStarterRulesFitTheCountry:
 
     def test_and_still_knows_what_everybody_pays(self, conn):
         """A Tanzanian with a Netflix account is not an edge case."""
-        categorize.seed_default_rules(conn)
-        rules = db.list_rules(conn)
+        categorize.seed_default_rules(conn, owner_id=OWNER)
+        rules = db.list_rules(conn, owner_id=OWNER)
 
         for description, expected in (
             ("NETFLIX.COM", "entertainment"),
@@ -151,8 +163,8 @@ class TestTheStarterRulesFitTheCountry:
         id — insertion order. Put "duka" above "duka la dawa" and every
         pharmacy becomes a shop, with nothing to say so.
         """
-        categorize.seed_default_rules(conn)
-        rules = db.list_rules(conn)
+        categorize.seed_default_rules(conn, owner_id=OWNER)
+        rules = db.list_rules(conn, owner_id=OWNER)
 
         for description, expected in (
             ("Duka la dawa Kariakoo", "health"),
@@ -166,8 +178,8 @@ class TestTheStarterRulesFitTheCountry:
             assert categorize.categorize(description, rules) == expected, description
 
     def test_nothing_it_does_not_know_is_guessed_at(self, conn):
-        categorize.seed_default_rules(conn)
-        rules = db.list_rules(conn)
+        categorize.seed_default_rules(conn, owner_id=OWNER)
+        rules = db.list_rules(conn, owner_id=OWNER)
 
         assert categorize.categorize("Something nobody wrote a rule for", rules) == (
             UNCATEGORIZED

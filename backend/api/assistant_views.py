@@ -44,8 +44,9 @@ HISTORY_TURNS = 6
 class AssistantThrottle(UserRateThrottle):
     """A ceiling on how often the assistant can be asked.
 
-    Keyed by the account rather than by `user.pk`, because this service
-    has no ORM and `AccountOwner` has no primary key.
+    Keyed by the account rather than by `user.pk`: the email is stable
+    across a database restore, and it is what the throttle meant all
+    along. See `api.voice.VoiceExtractionThrottle` for the hashing.
     """
 
     scope = "assistant"
@@ -167,7 +168,7 @@ class AssistantChat(APIView):
         now = datetime.now(timezone.utc)
 
         with ledger() as conn:
-            allowance = usage(conn, now=now)
+            allowance = usage(conn, now=now, owner_id=request.user.pk)
             if allowance["remaining"] <= 0:
                 return Response(
                     {
@@ -181,14 +182,15 @@ class AssistantChat(APIView):
                 )
 
             if conversation_id is not None:
-                if db.get_conversation(conn, conversation_id) is None:
+                if db.get_conversation(conn, conversation_id,
+                                       owner_id=request.user.pk) is None:
                     return detail(request, "not_found", http.HTTP_404_NOT_FOUND)
             else:
-                conversation_id = db.add_conversation(
-                    conn, title=brain.title_from(question)
-                )
+                conversation_id = db.add_conversation(conn, title=brain.title_from(question),
+                                                      owner_id=request.user.pk)
 
-            history = db.list_messages(conn, conversation_id)[-HISTORY_TURNS:]
+            history = db.list_messages(conn, conversation_id,
+                                       owner_id=request.user.pk)[-HISTORY_TURNS:]
 
             try:
                 answer = respond(
@@ -200,7 +202,7 @@ class AssistantChat(APIView):
                     else None,
                     history=history,
                     language=language.requested(request),
-                )
+                 owner_id=request.user.pk)
                 engine = provider()
             except ProviderUnavailable as unavailable:
                 return Response(
@@ -219,27 +221,23 @@ class AssistantChat(APIView):
                     http.HTTP_503_SERVICE_UNAVAILABLE,
                 )
 
-            db.add_message(
-                conn,
+            db.add_message(conn,
                 conversation_id=conversation_id,
                 role="user",
                 content=question,
-                intent=answer.intent,
-            )
-            message_id = db.add_message(
-                conn,
+                intent=answer.intent, owner_id=request.user.pk)
+            message_id = db.add_message(conn,
                 conversation_id=conversation_id,
                 role="assistant",
                 # The words only. The figures behind them are not stored:
                 # they were true at this moment, and a later reading must
                 # ask the ledger again.
                 content=answer.text,
-                intent=answer.intent,
-            )
-            db.touch_conversation(conn, conversation_id)
+                intent=answer.intent, owner_id=request.user.pk)
+            db.touch_conversation(conn, conversation_id, owner_id=request.user.pk)
 
-            stored = db.get_conversation(conn, conversation_id)
-            allowance = usage(conn, now=now)
+            stored = db.get_conversation(conn, conversation_id, owner_id=request.user.pk)
+            allowance = usage(conn, now=now, owner_id=request.user.pk)
 
         payload = _answer_payload(
             answer,
@@ -265,7 +263,7 @@ class AssistantConversations(APIView):
             return refused(request, error)
 
         with ledger() as conn:
-            rows = db.list_conversations(conn, limit=limit)
+            rows = db.list_conversations(conn, limit=limit, owner_id=request.user.pk)
             return Response(
                 {
                     "count": len(rows),
@@ -279,15 +277,15 @@ class AssistantConversationDetail(APIView):
 
     def get(self, request, pk: int):
         with ledger() as conn:
-            row = db.get_conversation(conn, pk)
+            row = db.get_conversation(conn, pk, owner_id=request.user.pk)
             if row is None:
                 return detail(request, "not_found", http.HTTP_404_NOT_FOUND)
-            messages = db.list_messages(conn, pk)
+            messages = db.list_messages(conn, pk, owner_id=request.user.pk)
             return Response(_conversation(row, messages=messages))
 
     def delete(self, request, pk: int):
         with ledger() as conn:
-            if not db.delete_conversation(conn, pk):
+            if not db.delete_conversation(conn, pk, owner_id=request.user.pk):
                 return detail(request, "not_found", http.HTTP_404_NOT_FOUND)
         return Response(status=http.HTTP_204_NO_CONTENT)
 
@@ -300,7 +298,8 @@ class AssistantUsage(APIView):
 
     def get(self, request):
         with ledger() as conn:
-            allowance = usage(conn, now=datetime.now(timezone.utc))
+            allowance = usage(conn, now=datetime.now(timezone.utc),
+                              owner_id=request.user.pk)
 
         try:
             engine = provider()

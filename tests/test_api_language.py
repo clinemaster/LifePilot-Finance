@@ -13,6 +13,14 @@ from lifepilot import assistant as brain
 from lifepilot import db
 from lifepilot.models import Transaction
 
+#: The account every record in these tests belongs to.
+#:
+#: Ownership is a required argument since Phase 1B step 5 (Rule 5), so a test
+#: names an owner like any other caller. The cross-account tests in
+#: `test_isolation.py` pass their own ids instead.
+OWNER = 1
+
+
 
 def spend(ledger, amount_minor, category="food"):
     """One transaction, so the figures below are real ones."""
@@ -25,7 +33,7 @@ def spend(ledger, amount_minor, category="food"):
             category=category,
             currency="TZS",
         ),
-    )
+     owner_id=OWNER)
 
 
 class FakeRequest:

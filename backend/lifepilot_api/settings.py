@@ -1,9 +1,6 @@
 """Django settings for the LifePilot API.
 
-## Django without the ORM
-
-`INSTALLED_APPS` has no `django.contrib.*` in it and `DATABASES` is empty.
-That is deliberate, and it is the whole shape of this service.
+## No ORM over the ledger — an ORM for exactly one thing
 
 LifePilot already has a database, a schema, a migration runner and a
 financial engine, in `src/lifepilot/`. The CLI and the web dashboard read and
@@ -13,16 +10,28 @@ one — two definitions of a transaction, two sets of migrations, two places a
 total could be computed differently — which is the failure this project has
 been avoiding since Phase 1.
 
-So Django is used for what it is good at here and nothing else: routing,
-request parsing, authentication, serialization and status codes. Every read
-and write goes through `lifepilot.services`, which goes through
-`lifepilot.db`, which owns the SQL. No Django migration exists because Django
-owns no tables. The migrations that matter are in `db.migrate`, keyed on
-SQLite's `user_version`.
+**That still holds, and nothing in this file changes it.** Every figure the
+API returns comes from `lifepilot.services` over `lifepilot.db`, which owns
+the SQL. There is no ORM model for a transaction, a budget or a goal, and
+there must never be one.
 
-The practical effects: no admin, no sessions, no `django.contrib.auth` user
-model, and `manage.py migrate` has nothing to do. Authentication is a DRF
-authentication class over a Google ID token, not a database lookup.
+What changed in Phase 1B step 3 is that the service acquired **one** thing
+the engine cannot own: accounts. `DATABASES` is therefore no longer empty and
+`django.contrib.auth` is installed, for `AUTH_USER_MODEL` and nothing more.
+A user table is custody of identity rather than arithmetic over records,
+which `RELEASE_1_PHASE_1_REVIEW.md` §6.3 puts on the Django side of the line;
+and the engine could not hold it anyway, because Rule 3 keeps
+`src/lifepilot/` free of frameworks while identity needs one.
+
+So there are now two migration systems over one database, across disjoint
+table sets: `db.migrate` owns the finance tables, keyed on the version the
+database reports, and Django's owns `accounts_*`. Neither touches the
+other's — see `lifepilot_api/database.py`.
+
+Still absent, and still deliberately: no admin, no sessions, no message
+framework, no permission framework. `IsAccountOwner` remains the only
+permission class, and authentication is a DRF class over a Google ID token
+that now resolves to an account rather than comparing one string to another.
 
 ## Configuration
 
@@ -36,6 +45,8 @@ from __future__ import annotations
 import os
 import secrets
 from pathlib import Path
+
+from . import database
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
@@ -65,9 +76,29 @@ ROOT_URLCONF = "lifepilot_api.urls"
 WSGI_APPLICATION = "lifepilot_api.wsgi.application"
 
 INSTALLED_APPS = [
+    # Phase 1B step 3: identity. `contenttypes` is `auth`'s own dependency,
+    # not something this service uses — there is still no admin, no sessions
+    # and no permission framework in play, and `IsAccountOwner` remains the
+    # only permission class. What `auth` is here for is `AUTH_USER_MODEL`,
+    # `get_user_model()` and a user model that behaves like every other
+    # Django user model (decision D13).
+    "django.contrib.contenttypes",
+    "django.contrib.auth",
     "rest_framework",
+    "accounts",
+    # Phase 1B step 7. Strategy §3 lists it; §7 requires it. One table of
+    # events a *user* has a right to see about their own account, with no
+    # free-text column — see `audit/models.py` for why that absence is the
+    # design rather than an omission.
+    "audit",
     "api",
 ]
+
+#: Identity lives in `accounts`, not in `django.contrib.auth.models.User`:
+#: the identifier is an email, there is no username, and there is no usable
+#: password because Google Sign-In is the only credential. See
+#: `accounts/models.py`.
+AUTH_USER_MODEL = "accounts.User"
 
 # No session, auth or message middleware: there are no sessions, no Django
 # users and no server-rendered pages to flash messages into.
@@ -76,8 +107,15 @@ MIDDLEWARE = [
     "django.middleware.common.CommonMiddleware",
 ]
 
-# Django requires the setting to exist. Empty means "no ORM", which is the
-# point — see the module docstring.
+# Until step 3 this was empty, and that was the whole shape of the service:
+# no ORM, nothing for Django to connect to. Identity changes it. The entry is
+# derived from `LIFEPILOT_DB` below, so the accounts tables land in the same
+# database as the ledger — see `lifepilot_api/database.py` for why that
+# matters to step 4, and `RELEASE_1_PHASE_1_REVIEW.md` §7.6 for the decision.
+#
+# The financial engine still does not use the ORM. Every figure still comes
+# from `lifepilot.services` over `lifepilot.db`; Django's connection exists
+# to hold accounts and nothing else.
 DATABASES: dict[str, dict[str, object]] = {}
 
 USE_TZ = True
@@ -89,6 +127,10 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 #: Which SQLite file the API serves. The same file the CLI and the web
 #: dashboard use; one database is the whole point.
 LIFEPILOT_DB = os.environ.get("LIFEPILOT_DB", str(BASE_DIR.parent / "data" / "finance.db"))
+
+# Assigned here rather than beside the empty dict above, because it is
+# derived from the line immediately before it.
+DATABASES["default"] = database.django_database(LIFEPILOT_DB)
 
 # --- authentication -------------------------------------------------------
 
@@ -107,6 +149,27 @@ LIFEPILOT_OWNER_EMAIL = os.environ.get("LIFEPILOT_OWNER_EMAIL", "").strip().lowe
 #: default, because a long-lived shared secret is strictly weaker than a
 #: short-lived verified token.
 LIFEPILOT_API_TOKEN = os.environ.get("LIFEPILOT_API_TOKEN", "")
+
+# --- file storage ---------------------------------------------------------
+#
+# Where a document, a scan or an audio file goes. "local" is a directory on
+# this machine: no credentials, no account, nothing to provision, which is
+# what lets the whole upload flow be built and reviewed before anybody buys
+# a bucket. See `lifepilot_api/storage.py` and docs/STORAGE.md.
+#
+# There is deliberately no "s3" yet. A name this server accepted and then
+# failed on would break somebody's upload; an unknown name fails at the
+# first call instead.
+LIFEPILOT_STORAGE_PROVIDER = os.environ.get(
+    "LIFEPILOT_STORAGE_PROVIDER", "local"
+).strip().lower()
+
+#: Where the local provider keeps files. Beside the ledger by default, and
+#: git-ignored for the same reason the ledger is: a scan of somebody's NIDA
+#: card is no more committable than their transactions.
+LIFEPILOT_STORAGE_ROOT = os.environ.get(
+    "LIFEPILOT_STORAGE_ROOT", str(BASE_DIR.parent / "data" / "files")
+)
 
 # --- voice extraction -----------------------------------------------------
 #

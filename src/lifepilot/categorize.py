@@ -9,10 +9,10 @@ behaviour stays deterministic.
 from __future__ import annotations
 
 import re
-import sqlite3
 from collections.abc import Iterable
 
 from . import db
+from .dialect import Connection
 from .models import UNCATEGORIZED, Rule
 
 #: Seed rules for a fresh database.
@@ -223,27 +223,40 @@ def categorize(description: str, rules: Iterable[Rule]) -> str:
     return rule.category if rule else UNCATEGORIZED
 
 
-def seed_default_rules(conn: sqlite3.Connection) -> int:
+def seed_default_rules(conn: Connection, *, owner_id: int) -> int:
     """Insert the starter ruleset. Existing rules are left alone."""
     added = 0
     for pattern, category in DEFAULT_RULES:
-        if db.add_rule(conn, Rule(pattern=pattern, category=category)) is not None:
+        if (
+            db.add_rule(
+                conn, Rule(pattern=pattern, category=category), owner_id=owner_id
+            )
+            is not None
+        ):
             added += 1
     return added
 
 
-def apply_rules(conn: sqlite3.Connection, *, only_uncategorized: bool = True) -> int:
-    """Re-run the ruleset over stored transactions. Returns rows changed."""
-    rules = db.list_rules(conn)
+def apply_rules(
+    conn: Connection, *, owner_id: int, only_uncategorized: bool = True
+) -> int:
+    """Re-run the ruleset over stored transactions. Returns rows changed.
+
+    One account's rules over that account's transactions. Both halves are
+    scoped: somebody else's rule must not recategorize this ledger, and
+    this ledger's rules must not reach anybody else's rows.
+    """
+    owner = db.validated_owner(owner_id)
+    rules = db.list_rules(conn, owner_id=owner)
     if not rules:
         return 0
 
-    sql = "SELECT id, description, category FROM transactions"
+    sql = "SELECT id, description, category FROM transactions WHERE user_id = ?"
+    params: list[object] = [owner]
     if only_uncategorized:
-        sql += " WHERE category = ?"
-        rows = conn.execute(sql, (UNCATEGORIZED,)).fetchall()
-    else:
-        rows = conn.execute(sql).fetchall()
+        sql += " AND category = ?"
+        params.append(UNCATEGORIZED)
+    rows = conn.execute(sql, params).fetchall()
 
     updates = []
     for row in rows:
@@ -253,5 +266,13 @@ def apply_rules(conn: sqlite3.Connection, *, only_uncategorized: bool = True) ->
 
     if updates:
         with conn:
-            conn.executemany("UPDATE transactions SET category = ? WHERE id = ?", updates)
+            # The ids came from the scoped SELECT above, so they are already
+            # this owner's; the clause is repeated anyway because a bulk
+            # UPDATE with no owner in it is the shape of a cross-account
+            # write, and the next person to edit this should not have to
+            # reconstruct why it was safe.
+            conn.executemany(
+                "UPDATE transactions SET category = ? WHERE id = ? AND user_id = ?",
+                [(category, tx_id, owner) for category, tx_id in updates],
+            )
     return len(updates)

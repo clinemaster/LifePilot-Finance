@@ -209,7 +209,8 @@ class GoalList(APIView):
         due_before = _date_param(params, "due_before")
 
         with ledger() as conn:
-            board = services.savings_board(conn, currency=currency)
+            board = services.savings_board(conn, currency=currency,
+                                           owner_id=request.user.pk)
             payload = _board_payload(board)
 
         results = payload["results"]
@@ -238,9 +239,8 @@ class GoalList(APIView):
             # services raises InvalidGoal for anything it refuses; the
             # project exception handler turns that into the same
             # field-keyed 400 a serializer would produce.
-            progress = services.create_goal(
-                conn, today=_today(request.query_params), **fields
-            )
+            progress = services.create_goal(conn, today=_today(request.query_params), **fields,
+                                            owner_id=request.user.pk)
             body = _progress(progress)
 
         return Response(body, status=http.HTTP_201_CREATED)
@@ -251,7 +251,7 @@ class GoalDetail(APIView):
 
     def get(self, request, pk: int):
         with ledger() as conn:
-            progress = services.goal_progress(conn, pk)
+            progress = services.goal_progress(conn, pk, owner_id=request.user.pk)
             if progress is None:
                 return detail(request, "not_found", http.HTTP_404_NOT_FOUND)
             return Response(_progress(progress))
@@ -267,8 +267,7 @@ class GoalDetail(APIView):
             return refused(request, error)
 
         with ledger() as conn:
-            progress = services.replace_goal(
-                conn,
+            progress = services.replace_goal(conn,
                 pk,
                 name=fields["name"] if "name" in sent else None,
                 target_minor=fields["target_minor"] if "target_minor" in sent else None,
@@ -280,15 +279,14 @@ class GoalDetail(APIView):
                 # date", which is different from not mentioning it.
                 clear_target_date="target_date" in sent
                 and sent.get("target_date") in (None, ""),
-                today=_today(request.query_params),
-            )
+                today=_today(request.query_params), owner_id=request.user.pk)
             if progress is None:
                 return detail(request, "not_found", http.HTTP_404_NOT_FOUND)
             return Response(_progress(progress))
 
     def delete(self, request, pk: int):
         with ledger() as conn:
-            if not services.remove_goal(conn, pk):
+            if not services.remove_goal(conn, pk, owner_id=request.user.pk):
                 return detail(request, "not_found", http.HTTP_404_NOT_FOUND)
         return Response(status=http.HTTP_204_NO_CONTENT)
 
@@ -313,15 +311,13 @@ class _MovementWrite(APIView):
             return refused(request, error)
 
         with ledger() as conn:
-            result = services.record_movement(
-                conn,
+            result = services.record_movement(conn,
                 pk,
                 kind=self.kind,
                 amount_minor=amount,
                 date=data.get("date"),
                 note=data.get("note"),
-                today=_today(request.query_params),
-            )
+                today=_today(request.query_params), owner_id=request.user.pk)
             if result is None:
                 return detail(request, "not_found", http.HTTP_404_NOT_FOUND)
 
@@ -376,13 +372,12 @@ class GoalMovements(APIView):
             return refusal(request, "movement_type", "goal.movement.unknown", kind=kind)
 
         with ledger() as conn:
-            if db.get_savings_goal(conn, pk) is None:
+            if db.get_savings_goal(conn, pk, owner_id=request.user.pk) is None:
                 return detail(request, "not_found", http.HTTP_404_NOT_FOUND)
 
-            total = db.count_goal_movements(conn, pk, kind=kind)
-            rows = db.list_goal_movements(
-                conn, pk, kind=kind, limit=limit, offset=offset
-            )
+            total = db.count_goal_movements(conn, pk, kind=kind, owner_id=request.user.pk)
+            rows = db.list_goal_movements(conn, pk, kind=kind, limit=limit, offset=offset,
+                                          owner_id=request.user.pk)
 
             return Response(
                 {
@@ -408,7 +403,8 @@ class SavingsSummary(APIView):
             return refused(request, error)
 
         with ledger() as conn:
-            summary = services.savings_summary(conn, currency=currency)
+            summary = services.savings_summary(conn, currency=currency,
+                                               owner_id=request.user.pk)
             return Response(
                 _board_payload(summary["board"], counts=summary["counts"])
             )

@@ -19,6 +19,14 @@ from lifepilot import refusals
 from lifepilot.models import Transaction
 from lifepilot import db
 
+#: The account every record in these tests belongs to.
+#:
+#: Ownership is a required argument since Phase 1B step 5 (Rule 5), so a test
+#: names an owner like any other caller. The cross-account tests in
+#: `test_isolation.py` pass their own ids instead.
+OWNER = 1
+
+
 
 def spend(ledger, amount_minor=-12_500, category="food"):
     db.add_transaction(
@@ -30,7 +38,7 @@ def spend(ledger, amount_minor=-12_500, category="food"):
             category=category,
             currency="TZS",
         ),
-    )
+     owner_id=OWNER)
 
 
 def in_swahili(api, method, url, body=None):
@@ -159,7 +167,11 @@ class TestEveryRaisedCodeExists:
 
         root = pathlib.Path(__file__).resolve().parent.parent
         found = []
-        for folder in ("src/lifepilot", "backend/api"):
+        # `backend/lifepilot_api` joined the list in step 6: the storage
+        # seam lives there, beside `database.py`, because `wallet` and
+        # `notes` will both import it and neither should have to import the
+        # finance app to do so. A code read only from there is read.
+        for folder in ("src/lifepilot", "backend/api", "backend/lifepilot_api"):
             for path in sorted((root / folder).glob("*.py")):
                 tree = ast.parse(path.read_text(encoding="utf-8"))
                 for node in ast.walk(tree):
@@ -224,7 +236,7 @@ class TestEveryRaisedCodeExists:
 
         root = pathlib.Path(__file__).resolve().parent.parent
         sources = []
-        for folder in ("src/lifepilot", "backend/api"):
+        for folder in ("src/lifepilot", "backend/api", "backend/lifepilot_api"):
             for path in (root / folder).glob("*.py"):
                 if path.name == "refusals.py":
                     continue

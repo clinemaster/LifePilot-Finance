@@ -13,6 +13,15 @@ import pytest
 from lifepilot import db
 from lifepilot.models import Budget, Transaction
 
+#: The account every record in these tests belongs to.
+#:
+#: Ownership is a required argument since Phase 1B step 5 (Rule 5), so a
+#: test has to name an owner like any other caller. One named constant
+#: rather than a bare 1 at two hundred call sites, and the cross-account
+#: tests in `test_isolation.py` pass their own ids instead.
+OWNER = 1
+
+
 BUDGETS = "/api/v1/budgets/"
 SUMMARY = "/api/v1/budgets/summary/"
 MONTHS = "/api/v1/budgets/months/"
@@ -33,7 +42,7 @@ def tx(day: int, amount: int, *, category="food", description="Thing", currency=
 
 def seed(ledger, *rows):
     for row in rows:
-        db.add_transaction(ledger, row)
+        db.add_transaction(ledger, row, owner_id=OWNER)
 
 
 def get(api, url, **params):
@@ -233,7 +242,7 @@ class TestSpending:
                 category="food",
                 currency="TZS",
             ),
-        )
+         owner_id=OWNER)
         make(api, category="food", amount_minor=200_000)
 
         assert only(board(api), "food")["spent_minor"] == 180_000
@@ -248,7 +257,7 @@ class TestSpending:
                 category="food",
                 currency="TZS",
             ),
-        )
+         owner_id=OWNER)
         make(api, category="food", amount_minor=200_000, month="2026-10")
 
         october = get(api, SUMMARY, month="2026-10").json()
@@ -636,7 +645,7 @@ class TestDeleting:
 
         api.delete(f"{BUDGETS}{created['id']}/")
 
-        assert db.count_transactions(ledger) == 1
+        assert db.count_transactions(ledger, owner_id=OWNER) == 1
 
     def test_a_budget_that_is_already_gone(self, api):
         created = make(api).json()
@@ -652,7 +661,8 @@ class TestStandingBudgets:
     """The CLI sets a limit per category with no month. One table."""
 
     def test_a_standing_budget_appears_in_every_month(self, api, ledger):
-        db.set_budget(ledger, Budget(category="food", monthly_cents=100_000))
+        db.set_budget(ledger, Budget(category="food", monthly_cents=100_000),
+                      owner_id=OWNER)
 
         for month in ("2026-10", "2026-11", "2027-03"):
             body = get(api, SUMMARY, month=month).json()
@@ -672,8 +682,8 @@ class TestStandingBudgets:
     def test_the_app_and_the_cli_see_the_same_budgets(self, api, ledger):
         make(api, category="food", amount_minor=250_000, month=None)
 
-        assert [b.category for b in db.list_budgets(ledger)] == ["food"]
-        assert db.list_budgets(ledger)[0].monthly_cents == 250_000
+        assert [b.category for b in db.list_budgets(ledger, owner_id=OWNER)] == ["food"]
+        assert db.list_budgets(ledger, owner_id=OWNER)[0].monthly_cents == 250_000
 
 
 class TestMonthsWithBudgets:
@@ -711,30 +721,26 @@ class TestAuthentication:
     def test_a_stranger_cannot_read_a_budget_that_exists(self, ledger, anon):
         # Seeded through the database so the only credential in play is
         # the stranger's.
-        plan_id = db.add_budget_plan(
-            ledger,
+        plan_id = db.add_budget_plan(ledger,
             kind="category",
             category="food",
             amount=100_000,
             currency="TZS",
-            month="2026-11",
-        )
+            month="2026-11", owner_id=OWNER)
 
         assert anon.get(f"{BUDGETS}{plan_id}/").status_code == 401
 
     def test_a_stranger_cannot_delete_one(self, ledger, anon):
-        plan_id = db.add_budget_plan(
-            ledger,
+        plan_id = db.add_budget_plan(ledger,
             kind="category",
             category="food",
             amount=100_000,
             currency="TZS",
-            month="2026-11",
-        )
+            month="2026-11", owner_id=OWNER)
 
         anon.delete(f"{BUDGETS}{plan_id}/")
 
-        assert db.get_budget_plan(ledger, plan_id) is not None
+        assert db.get_budget_plan(ledger, plan_id, owner_id=OWNER) is not None
 
 
 # --- money -----------------------------------------------------------------
@@ -768,22 +774,26 @@ class TestLegacyBudgetsFromTheCli:
     """
 
     def test_a_cli_budget_is_stamped_with_the_legacy_currency(self, ledger):
-        db.set_budget(ledger, Budget(category="food", monthly_cents=100_000))
+        db.set_budget(ledger, Budget(category="food", monthly_cents=100_000),
+                      owner_id=OWNER)
 
-        stored = db.list_budget_plans(ledger)
+        stored = db.list_budget_plans(ledger, owner_id=OWNER)
         assert stored[0].currency == "USD"
         assert stored[0].is_recurring is True
 
     def test_it_is_visible_in_its_own_currency(self, api, ledger):
-        db.set_budget(ledger, Budget(category="food", monthly_cents=100_000))
+        db.set_budget(ledger, Budget(category="food", monthly_cents=100_000),
+                      owner_id=OWNER)
 
         body = get(api, SUMMARY, month="2026-11", currency="USD").json()
 
         assert only(body, "food")["amount_minor"] == 100_000
 
     def test_setting_the_same_category_twice_replaces_it(self, ledger):
-        db.set_budget(ledger, Budget(category="food", monthly_cents=100_000))
-        db.set_budget(ledger, Budget(category="food", monthly_cents=120_000))
+        db.set_budget(ledger, Budget(category="food", monthly_cents=100_000),
+                      owner_id=OWNER)
+        db.set_budget(ledger, Budget(category="food", monthly_cents=120_000),
+                      owner_id=OWNER)
 
-        assert len(db.list_budgets(ledger)) == 1
-        assert db.list_budgets(ledger)[0].monthly_cents == 120_000
+        assert len(db.list_budgets(ledger, owner_id=OWNER)) == 1
+        assert db.list_budgets(ledger, owner_id=OWNER)[0].monthly_cents == 120_000

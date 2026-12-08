@@ -9,7 +9,19 @@ with three years of records in it survives the upgrade unchanged.
 
 import sqlite3
 
-from lifepilot import currencies, db
+import pytest
+
+import conftest
+from lifepilot import currencies, db, dialect
+
+#: The account every record in these tests belongs to.
+#:
+#: Ownership is a required argument since Phase 1B step 5 (Rule 5), so a
+#: test has to name an owner like any other caller. One named constant
+#: rather than a bare 1 at two hundred call sites, and the cross-account
+#: tests in `test_isolation.py` pass their own ids instead.
+OWNER = 1
+
 
 V1_SCHEMA = """
 CREATE TABLE transactions (
@@ -115,10 +127,38 @@ class TestUpgradingFromV1:
         build_v1(path)
 
         conn = db.connect(path)
+        # What a real upgrade does: v9 adds the column, the backfill says
+        # whose the records are. Reading before that finds nothing — see
+        # `test_an_unbackfilled_ledger_reads_as_empty_rather_than_as_someone_elses`.
+        db.assign_owner(conn, OWNER)
 
-        assert db.list_budgets(conn)[0].monthly_cents == 60000
-        assert db.list_rules(conn)[0].pattern == "tesco"
+        assert db.list_budgets(conn, owner_id=OWNER)[0].monthly_cents == 60000
+        assert db.list_rules(conn, owner_id=OWNER)[0].pattern == "tesco"
         conn.close()
+
+    def test_an_unbackfilled_ledger_reads_as_empty_rather_than_as_someone_elses(
+        self, tmp_path
+    ):
+        """The safety property the sentinel was chosen for, now observable.
+
+        Step 4 argued for `DEFAULT 0` over `DEFAULT 1` on the grounds that
+        an un-attributed record must be invisible rather than somebody
+        else's. Step 5 scoped the queries, so that argument is now a
+        behaviour a test can hold: upgrade without backfilling and every
+        account sees an empty ledger — which is loud and recoverable —
+        rather than one account seeing another's money.
+        """
+        path = tmp_path / "finance.db"
+        build_v1(path)
+
+        conn = db.connect(path)
+        try:
+            assert db.list_transactions(conn, owner_id=1) == []
+            assert db.list_transactions(conn, owner_id=2) == []
+            # The rows are still there, waiting to be claimed.
+            assert db.count_unassigned(conn)["transactions"] == 3
+        finally:
+            conn.close()
 
     def test_running_it_twice_changes_nothing(self, tmp_path):
         # Opening the database is what migrates it, and the application
@@ -151,8 +191,9 @@ class TestUpgradingFromV1:
         build_v1(path)
 
         conn = db.connect(path)
+        db.assign_owner(conn, OWNER)
 
-        transaction = db.get_transaction(conn, 2)
+        transaction = db.get_transaction(conn, 2, owner_id=OWNER)
         assert transaction.description == "Groceries"
         assert transaction.amount_cents == -12345
         # Timestamps are empty on a row written before they existed; the
@@ -277,19 +318,16 @@ class TestUpgradingToV4:
         build_v1(path)
 
         conn = db.connect(path)
-        goal_id = db.add_savings_goal(
-            conn, name="Emergency fund", target=100_000, currency="TZS"
-        )
-        db.add_goal_movement(
-            conn,
+        goal_id = db.add_savings_goal(conn, name="Emergency fund", target=100_000, currency="TZS",
+                                      owner_id=OWNER)
+        db.add_goal_movement(conn,
             goal_id=goal_id,
             kind="contribution",
             amount=25_000,
             currency="TZS",
-            date="2026-11-01",
-        )
+            date="2026-11-01", owner_id=OWNER)
 
-        db.delete_savings_goal(conn, goal_id)
+        db.delete_savings_goal(conn, goal_id, owner_id=OWNER)
 
         assert conn.execute("SELECT COUNT(*) FROM goal_movements").fetchone()[0] == 0
         conn.close()
@@ -299,15 +337,14 @@ class TestUpgradingToV4:
         build_v1(path)
 
         first = db.connect(path)
-        goal_id = db.add_savings_goal(
-            first, name="New laptop", target=1_500_000, currency="TZS"
-        )
+        goal_id = db.add_savings_goal(first, name="New laptop", target=1_500_000, currency="TZS",
+                                      owner_id=OWNER)
         first.close()
 
         second = db.connect(path)
 
         assert second.execute("PRAGMA user_version").fetchone()[0] == db.SCHEMA_VERSION
-        assert db.get_savings_goal(second, goal_id).name == "New laptop"
+        assert db.get_savings_goal(second, goal_id, owner_id=OWNER).name == "New laptop"
         second.close()
 
     def test_a_fresh_database_has_the_same_shape(self, tmp_path):
@@ -323,3 +360,397 @@ class TestUpgradingToV4:
 
         for table in ("savings_goals", "goal_movements"):
             assert shape(fresh_path, table) == shape(upgraded_path, table)
+
+# --- version 9: ownership -------------------------------------------------
+
+
+class TestOwnershipArrivesAdditively:
+    """Migration v9, which is what step 5 will scope queries on.
+
+    The property that matters is not that the column exists — a fresh
+    database would prove that — but that a database with somebody's records
+    in it gains the column without losing a row or changing a figure.
+    """
+
+    def test_every_owned_table_gains_the_column(self, tmp_path):
+        path = tmp_path / "v1.db"
+        build_v1(path)
+        conn = db.connect(path)
+
+        for table in db.OWNED_TABLES:
+            columns = {row[1] for row in conn.execute(f"PRAGMA table_info({table})")}
+            assert "user_id" in columns, table
+        conn.close()
+
+    def test_existing_records_arrive_unowned_not_misattributed(self, tmp_path):
+        """The sentinel, which is the whole safety argument for v9.
+
+        A default of 1 would attribute three years of somebody's records to
+        whoever happens to hold account id 1. Zero matches no account, so an
+        un-backfilled row can be invisible but never somebody else's.
+        """
+        path = tmp_path / "v1.db"
+        build_v1(path)
+        conn = db.connect(path)
+
+        rows = conn.execute("SELECT user_id FROM transactions").fetchall()
+        assert len(rows) == 3
+        assert {row[0] for row in rows} == {db.UNASSIGNED_OWNER}
+        assert db.count_unassigned(conn)["transactions"] == 3
+        conn.close()
+
+    def test_the_records_themselves_are_untouched(self, tmp_path):
+        path = tmp_path / "v1.db"
+        build_v1(path)
+        conn = db.connect(path)
+
+        rows = conn.execute(
+            "SELECT date, description, amount_cents FROM transactions ORDER BY id"
+        ).fetchall()
+        assert [tuple(r) for r in rows] == [
+            ("2024-03-01", "Salary", 450000),
+            ("2024-03-04", "Groceries", -12345),
+            ("2024-03-09", "Transfer to savings", -50000),
+        ]
+        conn.close()
+
+    def test_the_dead_budgets_table_gains_nothing(self, tmp_path):
+        """Nothing reads it, so it gets no column — and keeps its row.
+
+        `budget_plans` superseded it in v3. It survives only because Rule 4
+        forbids dropping a table that holds someone's data.
+        """
+        path = tmp_path / "v1.db"
+        build_v1(path)
+        conn = db.connect(path)
+
+        columns = {row[1] for row in conn.execute("PRAGMA table_info(budgets)")}
+        assert "user_id" not in columns
+        assert conn.execute("SELECT COUNT(*) FROM budgets").fetchone()[0] == 1
+        conn.close()
+
+    def test_child_tables_reach_their_owner_through_a_parent(self, tmp_path):
+        """One join to get wrong instead of three."""
+        path = tmp_path / "v1.db"
+        build_v1(path)
+        conn = db.connect(path)
+
+        for table in ("goal_movements", "conversation_messages"):
+            columns = {row[1] for row in conn.execute(f"PRAGMA table_info({table})")}
+            assert "user_id" not in columns, table
+        conn.close()
+
+    def test_the_unique_indexes_become_per_owner(self, tmp_path):
+        """Otherwise two people could not both have a November food budget."""
+        path = tmp_path / "v1.db"
+        build_v1(path)
+        conn = db.connect(path)
+
+        names = {
+            row[0]
+            for row in conn.execute(
+                "SELECT name FROM sqlite_master WHERE type = 'index'"
+            )
+        }
+        assert "idx_budget_plan_unique_owner" in names
+        assert "idx_notification_key_owner" in names
+        # The single-user originals are gone: an index holds no data, so
+        # replacing one is not what Rule 4's "no DROP" is about.
+        assert "idx_budget_plan_unique" not in names
+        assert "idx_notification_key" not in names
+        conn.close()
+
+    def test_the_step_survives_being_retried(self, tmp_path):
+        """The runner's retry promise, which v9 nearly broke.
+
+        A version is stamped only after its step has committed, so that an
+        interrupted migration is retried rather than skipped. That makes
+        "safe to run twice" a requirement, not a nicety: a bare
+        `ALTER TABLE ADD COLUMN` on the retry fails with "duplicate column"
+        and leaves the database stuck at the previous version for good.
+
+        Simulated the way the interruption would present — the column
+        added, the stamp not written — by rewinding the stamp.
+        """
+        path = tmp_path / "v1.db"
+        build_v1(path)
+        conn = db.connect(path)
+        db.assign_owner(conn, 5)
+        conn.dialect.set_schema_version(conn, db.SCHEMA_VERSION - 1)
+        conn.close()
+
+        again = db.connect(path)
+        try:
+            assert again.dialect.schema_version(again) == db.SCHEMA_VERSION
+            # The retry neither failed nor undid the ownership already set.
+            owners = {
+                row[0]
+                for row in again.execute("SELECT DISTINCT user_id FROM transactions")
+            }
+            assert owners == {5}
+        finally:
+            again.close()
+
+    def test_a_second_upgrade_is_a_no_op(self, tmp_path):
+        """v9 is reached once; running the runner again changes nothing."""
+        path = tmp_path / "v1.db"
+        build_v1(path)
+        first = db.connect(path)
+        assert first.dialect.schema_version(first) == db.SCHEMA_VERSION
+        first.close()
+
+        again = db.connect(path)
+        assert again.dialect.schema_version(again) == db.SCHEMA_VERSION
+        assert again.execute("SELECT COUNT(*) FROM transactions").fetchone()[0] == 3
+        again.close()
+
+# --- the same upgrade, on PostgreSQL --------------------------------------
+
+
+V1_ROWS = [
+    ("2024-03-01", "Salary", 450000, "default", "salary", "", "fp-1"),
+    ("2024-03-04", "Groceries", -12345, "default", "food", "weekly", "fp-2"),
+    ("2024-03-09", "Transfer to savings", -50000, "default", "transfers", "", "fp-3"),
+]
+
+
+def build_v1_postgres(scoped_url: str) -> None:
+    """A version 1 database, in PostgreSQL, with records in it.
+
+    Closes the gap `RELEASE_1_PHASE_1B_STEPS_1_2.md` §8 recorded as T2: there
+    was no PostgreSQL "upgrade from the previous version" test, because no
+    PostgreSQL database built by an earlier version had ever existed. One can
+    be built by hand — the v1 DDL, translated by the dialect, stamped at
+    version 1 — and that is what this does. The upgrade it then exercises is
+    all eight migration steps, on the engine the API is served from.
+    """
+    import psycopg
+
+    # The PRAGMA is SQLite's way of stamping the version and has no
+    # PostgreSQL equivalent; the dialect's own `schema_version` table is
+    # used below instead.
+    ddl = V1_SCHEMA.replace("PRAGMA user_version = 1;", "")
+
+    with psycopg.connect(scoped_url) as raw:
+        raw.execute(dialect.to_postgres(ddl), ())
+        raw.execute(dialect.to_postgres(db.dialect.PostgresDialect.VERSION_TABLE), ())
+        raw.execute("INSERT INTO schema_version (id, version) VALUES (1, 1)")
+        # `executemany` is a cursor method on psycopg, not a connection one —
+        # the difference `dialect.Connection.executemany` exists to hide.
+        with raw.cursor() as cursor:
+            cursor.executemany(
+                dialect.to_postgres(
+                    """INSERT INTO transactions
+                           (date, description, amount_cents, account, category,
+                            notes, fingerprint)
+                       VALUES (?, ?, ?, ?, ?, ?, ?)"""
+                ),
+                V1_ROWS,
+            )
+        raw.execute(
+            "INSERT INTO budgets (category, monthly_cents) VALUES ('food', 60000)"
+        )
+        raw.execute(
+            dialect.to_postgres(
+                """INSERT INTO rules (pattern, category, priority, is_regex)
+                   VALUES ('tesco', 'food', 10, 0)"""
+            ),
+            (),
+        )
+        raw.commit()
+
+
+class TestTheUpgradeOnPostgres:
+    """Rule 4 on the second engine: both runners need this test."""
+
+    @pytest.fixture
+    def v1_url(self):
+        url = conftest.postgres_test_url()
+        if url is None:
+            pytest.skip(f"PostgreSQL not configured: set ${conftest.POSTGRES_URL_VAR}")
+        with conftest._postgres_schema(url) as scoped:
+            build_v1_postgres(scoped)
+            yield scoped
+
+    def test_a_v1_database_reaches_current_with_its_records_intact(self, v1_url):
+        conn = db.connect(v1_url)
+        try:
+            assert conn.dialect.schema_version(conn) == db.SCHEMA_VERSION
+
+            rows = conn.execute(
+                "SELECT date, description, amount_cents FROM transactions ORDER BY id"
+            ).fetchall()
+            assert [tuple(r) for r in rows] == [
+                (date, description, amount)
+                for date, description, amount, *_ in V1_ROWS
+            ]
+        finally:
+            conn.close()
+
+    def test_the_legacy_currency_stamp_survives_the_upgrade(self, v1_url):
+        """v2's rule: rows holding cents must not be restamped as TZS.
+
+        Defaulting them to the current default would multiply every
+        historical amount by a hundred. Asserted on PostgreSQL because a
+        migration that is right on one engine and wrong on the other is
+        exactly what two runners are for.
+        """
+        conn = db.connect(v1_url)
+        try:
+            stamped = {
+                row[0]
+                for row in conn.execute("SELECT DISTINCT currency FROM transactions")
+            }
+            assert stamped == {currencies.legacy_currency()}
+        finally:
+            conn.close()
+
+    def test_ownership_arrives_unassigned(self, v1_url):
+        conn = db.connect(v1_url)
+        try:
+            assert db.count_unassigned(conn)["transactions"] == len(V1_ROWS)
+            assert db.count_unassigned(conn)["rules"] == 1
+        finally:
+            conn.close()
+
+    def test_the_upgrade_is_idempotent(self, v1_url):
+        first = db.connect(v1_url)
+        first.close()
+        again = db.connect(v1_url)
+        try:
+            assert again.dialect.schema_version(again) == db.SCHEMA_VERSION
+            assert (
+                again.execute("SELECT COUNT(*) FROM transactions").fetchone()[0]
+                == len(V1_ROWS)
+            )
+        finally:
+            again.close()
+
+# --- version 10: the two tables that had to be replaced -------------------
+
+
+class TestTheSuccessorTables:
+    """Migration v10, decision D40.
+
+    Two constraints could not be made per-account additively, so Rule 4's
+    own remedy applied: a new table and a copy. What matters is that the
+    copy is faithful — not just that the rows arrive, but that the one
+    property depending on their order survives.
+    """
+
+    def test_rules_are_copied_with_their_precedence(self, tmp_path):
+        """Ties on priority are broken by insertion order.
+
+        `categorize` documents precedence as `(priority ASC, id ASC)`, so a
+        copy that reordered two equal-priority rules would quietly change
+        which category a description gets — the kind of regression nobody
+        notices until a month of spending is filed wrongly.
+        """
+        path = tmp_path / "v1.db"
+        build_v1(path)
+
+        # Three rules at the same priority, inserted in a known order,
+        # written straight into the old table as a v1 database had them.
+        raw = sqlite3.connect(path)
+        raw.executemany(
+            "INSERT INTO rules (pattern, category, priority, is_regex) VALUES (?, ?, 50, 0)",
+            [("first", "food"), ("second", "transport"), ("third", "bills")],
+        )
+        raw.commit()
+        raw.close()
+
+        conn = db.connect(path)
+        try:
+            db.assign_owner(conn, OWNER)
+            order = [
+                rule.pattern
+                for rule in db.list_rules(conn, owner_id=OWNER)
+                if rule.pattern in ("first", "second", "third")
+            ]
+            assert order == ["first", "second", "third"]
+        finally:
+            conn.close()
+
+    def test_every_rule_arrives(self, tmp_path):
+        path = tmp_path / "v1.db"
+        build_v1(path)
+
+        conn = db.connect(path)
+        try:
+            db.assign_owner(conn, OWNER)
+            old = conn.execute("SELECT COUNT(*) FROM rules").fetchone()[0]
+            new = conn.execute(
+                "SELECT COUNT(*) FROM categorization_rules"
+            ).fetchone()[0]
+            assert new == old == 1
+        finally:
+            conn.close()
+
+    def test_the_original_tables_are_kept(self, tmp_path):
+        """Rule 4 forbids dropping a table that holds someone's data.
+
+        Nothing reads them after v10; they are still there, with their rows.
+        """
+        path = tmp_path / "v1.db"
+        build_v1(path)
+
+        conn = db.connect(path)
+        try:
+            assert conn.execute("SELECT COUNT(*) FROM rules").fetchone()[0] == 1
+            assert conn.execute("SELECT COUNT(*) FROM budgets").fetchone()[0] == 1
+        finally:
+            conn.close()
+
+    def test_preferences_survive_an_upgrade_from_the_one_row_table(self, tmp_path):
+        path = tmp_path / "v1.db"
+        build_v1(path)
+
+        conn = db.connect(path)
+        conn.execute(
+            """INSERT INTO notification_prefs
+                   (id, budget_alerts, savings_milestones, quiet_content,
+                    reminder_minute, reminder_days, enabled, updated_at)
+               VALUES (1, 0, 1, 1, 930, '1,3', 1, '2026-01-01T00:00:00+00:00')
+               ON CONFLICT(id) DO NOTHING"""
+        )
+        conn.execute("DELETE FROM notification_settings")
+        conn.dialect.set_schema_version(conn, 9)
+        conn.commit()
+        conn.close()
+
+        again = db.connect(path)
+        try:
+            carried = db.read_preferences(again, owner_id=db.LOCAL_OWNER)
+            assert carried is not None
+            assert carried["channels"]["budget_alerts"] is False
+            assert carried["channels"]["savings_milestones"] is True
+            assert carried["reminder_minute"] == 930
+            assert carried["reminder_days"] == (1, 3)
+        finally:
+            again.close()
+
+    def test_the_step_survives_being_retried(self, tmp_path):
+        """A copy is the easiest migration to make non-idempotent.
+
+        The version is stamped only after the step commits, so an
+        interrupted upgrade retries it — and a second `INSERT … SELECT`
+        would hit `UNIQUE(user_id, pattern, category)` and leave the
+        database stuck at v9 for good.
+        """
+        path = tmp_path / "v1.db"
+        build_v1(path)
+        conn = db.connect(path)
+        db.assign_owner(conn, OWNER)
+        before = conn.execute("SELECT COUNT(*) FROM categorization_rules").fetchone()[0]
+        conn.dialect.set_schema_version(conn, 9)
+        conn.close()
+
+        again = db.connect(path)
+        try:
+            assert again.dialect.schema_version(again) == db.SCHEMA_VERSION
+            after = again.execute(
+                "SELECT COUNT(*) FROM categorization_rules"
+            ).fetchone()[0]
+            assert after == before, "the retry duplicated the copied rules"
+        finally:
+            again.close()

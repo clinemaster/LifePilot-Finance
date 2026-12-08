@@ -161,9 +161,8 @@ class TransactionListCreate(APIView):
             )
 
         with ledger() as conn:
-            page = services.list_page(
-                conn, query, limit=limit, offset=offset, order=order
-            )
+            page = services.list_page(conn, query, limit=limit, offset=offset, order=order,
+                                      owner_id=request.user.pk)
 
             return Response(
                 {
@@ -189,8 +188,7 @@ class TransactionListCreate(APIView):
             # services raises InvalidTransaction for anything the
             # serializer could not check without the database; the project
             # exception handler turns it into the same 400 shape.
-            transaction, created = services.create_transaction(
-                conn,
+            transaction, created = services.create_transaction(conn,
                 kind=data["type"],
                 amount_minor=data["amount_minor"],
                 date=data["date"],
@@ -199,8 +197,7 @@ class TransactionListCreate(APIView):
                 description=data.get("description", ""),
                 notes=data.get("notes", ""),
                 account=data.get("account") or "default",
-                idempotency_key=data.get("idempotency_key") or None,
-            )
+                idempotency_key=data.get("idempotency_key") or None, owner_id=request.user.pk)
 
             body = TransactionSerializer.represent(transaction)
 
@@ -219,7 +216,7 @@ class TransactionDetail(APIView):
 
     def get(self, request, pk: int):
         with ledger() as conn:
-            transaction = db.get_transaction(conn, pk)
+            transaction = db.get_transaction(conn, pk, owner_id=request.user.pk)
             if transaction is None:
                 return detail(request, "not_found", status.HTTP_404_NOT_FOUND)
             return Response(TransactionSerializer.represent(transaction))
@@ -237,8 +234,7 @@ class TransactionDetail(APIView):
             return refusal(request, "non_field_errors", "nothing_to_change")
 
         with ledger() as conn:
-            updated = services.replace_transaction(
-                conn,
+            updated = services.replace_transaction(conn,
                 pk,
                 kind=data.get("type"),
                 amount_minor=data.get("amount_minor"),
@@ -247,15 +243,14 @@ class TransactionDetail(APIView):
                 category=data.get("category"),
                 description=data.get("description"),
                 notes=data.get("notes"),
-                account=data.get("account") or None,
-            )
+                account=data.get("account") or None, owner_id=request.user.pk)
             if updated is None:
                 return detail(request, "not_found", status.HTTP_404_NOT_FOUND)
             return Response(TransactionSerializer.represent(updated))
 
     def delete(self, request, pk: int):
         with ledger() as conn:
-            if not services.delete_transaction(conn, pk):
+            if not services.delete_transaction(conn, pk, owner_id=request.user.pk):
                 return detail(request, "not_found", status.HTTP_404_NOT_FOUND)
         return Response(status=status.HTTP_204_NO_CONTENT)
 

@@ -11,6 +11,15 @@ import pytest
 from lifepilot import db, web
 from lifepilot.models import Budget, Transaction
 
+#: The account every record in these tests belongs to.
+#:
+#: Ownership is a required argument since Phase 1B step 5 (Rule 5), so a
+#: test has to name an owner like any other caller. One named constant
+#: rather than a bare 1 at two hundred call sites, and the cross-account
+#: tests in `test_isolation.py` pass their own ids instead.
+OWNER = 1
+
+
 
 @pytest.fixture
 def populated_db(tmp_path):
@@ -30,9 +39,9 @@ def populated_db(tmp_path):
                     date(2026, 11, 20), "<script>alert('x')</script>", -1000, category="odd"
                 ),
             ],
-        )
-        db.set_budget(conn, Budget("groceries", 10000))
-        db.set_budget(conn, Budget("housing", 120000))
+         owner_id=OWNER)
+        db.set_budget(conn, Budget("groceries", 10000), owner_id=OWNER)
+        db.set_budget(conn, Budget("housing", 120000), owner_id=OWNER)
     return path
 
 
@@ -210,7 +219,7 @@ def two_years(tmp_path):
                             category="groceries")
             )
     with db.session(path) as conn:
-        db.add_transactions(conn, rows)
+        db.add_transactions(conn, rows, owner_id=OWNER)
     return path
 
 

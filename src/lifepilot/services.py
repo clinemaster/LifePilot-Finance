@@ -77,6 +77,7 @@ def list_page(
     limit: int = 50,
     offset: int = 0,
     order: str = db.DEFAULT_ORDERING,
+    owner_id: int,
 ) -> TransactionPage:
     """A page of matching rows, with the totals for *all* of them.
 
@@ -86,10 +87,11 @@ def list_page(
     """
     query = query or TransactionQuery()
 
-    rows = db.query_transactions(conn, query, limit=limit, offset=offset, order=order)
-    match_count = db.count_transactions(conn, query)
-    total_count = db.count_transactions(conn)
-    totals = reports.totals_by_currency(conn, query)
+    rows = db.query_transactions(conn, query, limit=limit, offset=offset, order=order,
+                                 owner_id=owner_id)
+    match_count = db.count_transactions(conn, query, owner_id=owner_id)
+    total_count = db.count_transactions(conn, owner_id=owner_id)
+    totals = reports.totals_by_currency(conn, query, owner_id=owner_id)
 
     consumed = offset + len(rows)
     return TransactionPage(
@@ -116,6 +118,7 @@ def create_transaction(
     notes: str = "",
     account: str = "default",
     idempotency_key: str | None = None,
+    owner_id: int,
 ) -> tuple[Transaction, bool]:
     """Record one transaction. Returns it, and whether it was newly created.
 
@@ -153,16 +156,16 @@ def create_transaction(
     # by the client makes a retry idempotent, and one generated here makes
     # the write unique when the client did not ask for that protection.
     fingerprint = _fingerprint_for(idempotency_key or f"generated:{uuid.uuid4()}")
-    new_id = db.add_transaction(conn, tx, fingerprint=fingerprint)
+    new_id = db.add_transaction(conn, tx, fingerprint=fingerprint, owner_id=owner_id)
 
     if new_id is None:
         # Only reachable with a client key: this is the retry it is for.
-        existing = db.get_by_fingerprint(conn, fingerprint)
+        existing = db.get_by_fingerprint(conn, fingerprint, owner_id=owner_id)
         if existing is not None:
             return existing, False
         raise InvalidTransaction("non_field_errors", "transaction.store_failed")
 
-    stored = db.get_transaction(conn, new_id)
+    stored = db.get_transaction(conn, new_id, owner_id=owner_id)
     assert stored is not None  # just inserted, inside the same connection
     return stored, True
 
@@ -179,6 +182,7 @@ def replace_transaction(
     description: str | None = None,
     notes: str | None = None,
     account: str | None = None,
+    owner_id: int,
 ) -> Transaction | None:
     """Apply a partial edit. Returns the stored row, or None if it is gone.
 
@@ -187,7 +191,7 @@ def replace_transaction(
     without the category can leave an expense filed under "Salary" — so the
     result is validated as a whole rather than field by field.
     """
-    current = db.get_transaction(conn, tx_id)
+    current = db.get_transaction(conn, tx_id, owner_id=owner_id)
     if current is None:
         return None
 
@@ -221,13 +225,13 @@ def replace_transaction(
         currency=next_currency,
     )
 
-    if not db.update_transaction(conn, tx_id, edited):
+    if not db.update_transaction(conn, tx_id, edited, owner_id=owner_id):
         return None
-    return db.get_transaction(conn, tx_id)
+    return db.get_transaction(conn, tx_id, owner_id=owner_id)
 
 
-def delete_transaction(conn, tx_id: int) -> bool:
-    return db.delete_transaction(conn, tx_id)
+def delete_transaction(conn, tx_id: int, *, owner_id: int) -> bool:
+    return db.delete_transaction(conn, tx_id, owner_id=owner_id)
 
 
 # --- validation -----------------------------------------------------------
@@ -408,13 +412,11 @@ class Comparison:
     later_is_complete: bool
 
 
-def _totals_for(conn, window, currency: str) -> Totals:
-    found = reports.summary(
-        conn,
+def _totals_for(conn, window, currency: str, *, owner_id: int) -> Totals:
+    found = reports.summary(conn,
         start=window.start.isoformat(),
         end=window.end.isoformat(),
-        currency=currency,
-    )
+        currency=currency, owner_id=owner_id)
     return Totals(
         currency=currency,
         income=found.income_cents,
@@ -423,13 +425,11 @@ def _totals_for(conn, window, currency: str) -> Totals:
     )
 
 
-def _categories_for(conn, window, currency: str) -> list[CategoryShare]:
-    ranked = reports.by_category(
-        conn,
+def _categories_for(conn, window, currency: str, *, owner_id: int) -> list[CategoryShare]:
+    ranked = reports.by_category(conn,
         start=window.start.isoformat(),
         end=window.end.isoformat(),
-        currency=currency,
-    )
+        currency=currency, owner_id=owner_id)
     return [
         CategoryShare(
             category=entry.category,
@@ -443,7 +443,9 @@ def _categories_for(conn, window, currency: str) -> list[CategoryShare]:
 
 
 def working_currency(
-    conn, window, requested: str | None = None
+    conn, window, requested: str | None = None,
+    *,
+    owner_id: int,
 ) -> tuple[str, list[str]]:
     """Which currency a report is about, and what else is in the window.
 
@@ -454,9 +456,8 @@ def working_currency(
     the screen can say it is not showing them rather than quietly leaving
     them out.
     """
-    present = reports.currencies_present(
-        conn, start=window.start.isoformat(), end=window.end.isoformat()
-    )
+    present = reports.currencies_present(conn, start=window.start.isoformat(), end=window.end.isoformat(),
+                                         owner_id=owner_id)
 
     if requested:
         chosen = currencies.normalize(requested)
@@ -475,18 +476,19 @@ def period_report(
     currency: str | None = None,
     today: Date,
     with_previous: bool = True,
+    owner_id: int,
 ) -> PeriodReport:
     """Everything one report screen renders, for one window."""
-    chosen, others = working_currency(conn, window, currency)
+    chosen, others = working_currency(conn, window, currency, owner_id=owner_id)
 
-    totals = _totals_for(conn, window, chosen)
+    totals = _totals_for(conn, window, chosen, owner_id=owner_id)
     columns = periods.buckets(window, today=today)
 
     series = reports.bucket_series(
         conn,
         [(b.start.isoformat(), b.end.isoformat()) for b in columns],
         currency=chosen,
-    )
+     owner_id=owner_id)
 
     points = [
         Point(
@@ -511,9 +513,10 @@ def period_report(
         for column, found in zip(columns, series)
     ]
 
-    ranked = _categories_for(conn, window, chosen)
+    ranked = _categories_for(conn, window, chosen, owner_id=owner_id)
     earlier = (
-        _totals_for(conn, periods.previous(window), chosen) if with_previous else None
+        _totals_for(conn, periods.previous(window), chosen,
+                    owner_id=owner_id) if with_previous else None
     )
 
     metrics = _metrics_for(window, totals, ranked)
@@ -523,7 +526,7 @@ def period_report(
     # 9,000 a day" is not. Costs one more query, on year reports only.
     if window.kind == periods.YEAR:
         metrics.update(
-            _monthly_averages(conn, window.start.year, chosen)
+            _monthly_averages(conn, window.start.year, chosen, owner_id=owner_id)
         )
 
     return PeriodReport(
@@ -539,7 +542,7 @@ def period_report(
     )
 
 
-def _monthly_averages(conn, year: int, currency: str) -> dict:
+def _monthly_averages(conn, year: int, currency: str, *, owner_id: int) -> dict:
     """Mean income and spending per month, over the months with records.
 
     Not over twelve. A year with three months of data has an average of
@@ -548,7 +551,7 @@ def _monthly_averages(conn, year: int, currency: str) -> dict:
     """
     recorded = [
         month
-        for month in reports.month_series(conn, year, currency=currency)
+        for month in reports.month_series(conn, year, currency=currency, owner_id=owner_id)
         if month is not None
     ]
 
@@ -589,7 +592,8 @@ def _metrics_for(window, totals: Totals, ranked: list[CategoryShare]) -> dict:
 
 
 def annual_report(
-    conn, year: int, *, currency: str | None = None, today: Date
+    conn, year: int, *, currency: str | None = None, today: Date,
+    owner_id: int,
 ) -> AnnualReport:
     """One calendar year, month by month.
 
@@ -600,9 +604,9 @@ def annual_report(
     the months line up with their names.
     """
     window = periods.resolve(periods.YEAR, anchor=Date(year, 1, 1))
-    chosen, others = working_currency(conn, window, currency)
+    chosen, others = working_currency(conn, window, currency, owner_id=owner_id)
 
-    series = reports.month_series(conn, year, currency=chosen)
+    series = reports.month_series(conn, year, currency=chosen, owner_id=owner_id)
     months = [
         Totals(
             currency=chosen,
@@ -615,9 +619,9 @@ def annual_report(
         for found in series
     ]
 
-    totals = _totals_for(conn, window, chosen)
-    ranked = _categories_for(conn, window, chosen)
-    previous = _totals_for(conn, periods.previous(window), chosen)
+    totals = _totals_for(conn, window, chosen, owner_id=owner_id)
+    ranked = _categories_for(conn, window, chosen, owner_id=owner_id)
+    previous = _totals_for(conn, periods.previous(window), chosen, owner_id=owner_id)
 
     recorded = [(index + 1, m) for index, m in enumerate(months) if m is not None]
     with_spending = [(month, m) for month, m in recorded if m.expense > 0]
@@ -679,6 +683,7 @@ def compare(
     *,
     currency: str | None = None,
     today: Date,
+    owner_id: int,
 ) -> Comparison:
     """Two windows, side by side, with the arithmetic already done.
 
@@ -686,10 +691,10 @@ def compare(
     is mostly in, unless the caller says otherwise — because comparing
     shillings with dollars is not a comparison.
     """
-    chosen, _ = working_currency(conn, later, currency)
+    chosen, _ = working_currency(conn, later, currency, owner_id=owner_id)
 
-    earlier_totals = _totals_for(conn, earlier, chosen)
-    later_totals = _totals_for(conn, later, chosen)
+    earlier_totals = _totals_for(conn, earlier, chosen, owner_id=owner_id)
+    later_totals = _totals_for(conn, later, chosen, owner_id=owner_id)
 
     lines = [
         Change("income", earlier_totals.income, later_totals.income),
@@ -697,8 +702,10 @@ def compare(
         Change("net", earlier_totals.net, later_totals.net),
     ]
 
-    earlier_categories = {c.category: c for c in _categories_for(conn, earlier, chosen)}
-    later_categories = {c.category: c for c in _categories_for(conn, later, chosen)}
+    earlier_categories = {c.category: c for c in _categories_for(conn, earlier, chosen,
+                                                                 owner_id=owner_id)}
+    later_categories = {c.category: c for c in _categories_for(conn, later, chosen,
+                                                               owner_id=owner_id)}
 
     per_category = {
         name: Change(
@@ -728,7 +735,8 @@ def compare(
 
 
 def dashboard_summary(
-    conn, window, *, currency: str | None = None, today: Date, recent: int = 5
+    conn, window, *, currency: str | None = None, today: Date, recent: int = 5,
+    owner_id: int,
 ) -> dict:
     """The dashboard, in one answer.
 
@@ -740,9 +748,10 @@ def dashboard_summary(
     recent — a user switching to the year view is not asking to see
     January again.
     """
-    report = period_report(conn, window, currency=currency, today=today)
+    report = period_report(conn, window, currency=currency, today=today, owner_id=owner_id)
 
-    latest = db.query_transactions(conn, TransactionQuery(), limit=recent)
+    latest = db.query_transactions(conn, TransactionQuery(), limit=recent,
+                                   owner_id=owner_id)
 
     return {
         "report": report,
@@ -758,7 +767,7 @@ def dashboard_summary(
 # a report of the same month cannot disagree.
 
 
-def budget_currency(conn, month_key: str, requested: str | None = None) -> str:
+def budget_currency(conn, month_key: str, requested: str | None = None, *, owner_id: int) -> str:
     """Which currency a month's budgets are in.
 
     The plans decide, not the transactions. Someone whose budgets are in
@@ -769,7 +778,7 @@ def budget_currency(conn, month_key: str, requested: str | None = None) -> str:
     if requested:
         return currencies.normalize(requested)
 
-    stored = db.list_budget_plans(conn, month=month_key)
+    stored = db.list_budget_plans(conn, month=month_key, owner_id=owner_id)
     if stored:
         counts: dict[str, int] = {}
         for plan in stored:
@@ -788,7 +797,7 @@ def budget_currency(conn, month_key: str, requested: str | None = None) -> str:
         )
 
     window = periods.resolve(periods.MONTH, anchor=_first_of(month_key))
-    chosen, _ = working_currency(conn, window)
+    chosen, _ = working_currency(conn, window, owner_id=owner_id)
     return chosen
 
 
@@ -798,15 +807,16 @@ def _first_of(month_key: str) -> Date:
 
 
 def budget_board(
-    conn, *, year: int, month: int, currency: str | None = None
+    conn, *, year: int, month: int, currency: str | None = None,
+    owner_id: int,
 ) -> budgets.BudgetBoard:
     """One month of budgets, measured against what was actually spent."""
     key = budgets.month_key(year, month)
-    code = budget_currency(conn, key, currency)
+    code = budget_currency(conn, key, currency, owner_id=owner_id)
 
     window = periods.resolve(periods.MONTH, anchor=Date(year, month, 1))
     in_force = budgets.resolve(
-        db.list_budget_plans(conn, month=key, currency=code), key
+        db.list_budget_plans(conn, month=key, currency=code, owner_id=owner_id), key
     )
 
     # Two queries for the whole board: the per-category totals and the
@@ -814,19 +824,15 @@ def budget_board(
     # one round trip per card.
     by_category = {
         entry.category: entry
-        for entry in reports.by_category(
-            conn,
+        for entry in reports.by_category(conn,
             start=window.start.isoformat(),
             end=window.end.isoformat(),
-            currency=code,
-        )
+            currency=code, owner_id=owner_id)
     }
-    month_total = reports.summary(
-        conn,
+    month_total = reports.summary(conn,
         start=window.start.isoformat(),
         end=window.end.isoformat(),
-        currency=code,
-    )
+        currency=code, owner_id=owner_id)
 
     overall_plan = next((plan for plan in in_force if plan.is_overall), None)
     category_plans = [plan for plan in in_force if not plan.is_overall]
@@ -883,6 +889,7 @@ def create_budget(
     category: str | None = None,
     month: str | None = None,
     note: str = "",
+    owner_id: int,
 ) -> budgets.BudgetPlan:
     """Record one budget.
 
@@ -899,9 +906,8 @@ def create_budget(
         month=month,
     )
 
-    existing = db.find_budget_plan(
-        conn, kind=kind, category=resolved, month=key, currency=code
-    )
+    existing = db.find_budget_plan(conn, kind=kind, category=resolved, month=key, currency=code,
+                                   owner_id=owner_id)
     if existing is not None:
         code, parts = _already_exists(existing)
         raise budgets.InvalidBudget(
@@ -910,17 +916,15 @@ def create_budget(
             **parts,
         )
 
-    new_id = db.add_budget_plan(
-        conn,
+    new_id = db.add_budget_plan(conn,
         kind=kind,
         category=resolved,
         amount=amount,
         currency=code,
         month=key,
-        note=note.strip(),
-    )
+        note=note.strip(), owner_id=owner_id)
 
-    stored = db.get_budget_plan(conn, new_id)
+    stored = db.get_budget_plan(conn, new_id, owner_id=owner_id)
     assert stored is not None  # just inserted, same connection
     return stored
 
@@ -953,6 +957,7 @@ def replace_budget(
     month: str | None = None,
     clear_category: bool = False,
     note: str | None = None,
+    owner_id: int,
 ) -> budgets.BudgetPlan | None:
     """Apply a partial edit. None if the budget is gone.
 
@@ -961,7 +966,7 @@ def replace_budget(
     the category, and moving one to a month that already has its own
     budget for the same thing is the duplicate case again.
     """
-    current = db.get_budget_plan(conn, plan_id)
+    current = db.get_budget_plan(conn, plan_id, owner_id=owner_id)
     if current is None:
         return None
 
@@ -980,9 +985,8 @@ def replace_budget(
         month=month if month is not None else current.month,
     )
 
-    clash = db.find_budget_plan(
-        conn, kind=next_kind, category=resolved, month=key, currency=code
-    )
+    clash = db.find_budget_plan(conn, kind=next_kind, category=resolved, month=key, currency=code,
+                                owner_id=owner_id)
     if clash is not None and clash.id != plan_id:
         code, parts = _already_exists(clash)
         raise budgets.InvalidBudget(
@@ -991,26 +995,24 @@ def replace_budget(
             **parts,
         )
 
-    db.update_budget_plan(
-        conn,
+    db.update_budget_plan(conn,
         plan_id,
         kind=next_kind,
         category=resolved,
         amount=amount,
         currency=code,
         month=key,
-        note=note.strip() if note is not None else current.note,
-    )
-    return db.get_budget_plan(conn, plan_id)
+        note=note.strip() if note is not None else current.note, owner_id=owner_id)
+    return db.get_budget_plan(conn, plan_id, owner_id=owner_id)
 
 
-def remove_budget(conn, plan_id: int) -> bool:
-    return db.delete_budget_plan(conn, plan_id)
+def remove_budget(conn, plan_id: int, *, owner_id: int) -> bool:
+    return db.delete_budget_plan(conn, plan_id, owner_id=owner_id)
 
 
-def budget_summary(conn, *, year: int, month: int, currency: str | None = None) -> dict:
+def budget_summary(conn, *, year: int, month: int, currency: str | None = None, owner_id: int) -> dict:
     """The month's budgets in one answer, counted by how they are doing."""
-    board = budget_board(conn, year=year, month=month, currency=currency)
+    board = budget_board(conn, year=year, month=month, currency=currency, owner_id=owner_id)
 
     everything = ([board.overall] if board.overall else []) + board.categories
     counts = {
@@ -1041,7 +1043,7 @@ def budget_summary(conn, *, year: int, month: int, currency: str | None = None) 
 # transaction, never reaches the reports, and never moves a budget bar.
 
 
-def savings_currency(conn, requested: str | None = None) -> str:
+def savings_currency(conn, requested: str | None = None, *, owner_id: int) -> str:
     """Which currency a savings board is about.
 
     The one asked for, else the one most goals are held in, else the
@@ -1053,7 +1055,7 @@ def savings_currency(conn, requested: str | None = None) -> str:
         return currencies.normalize(requested)
 
     tally: dict[str, int] = {}
-    for goal in db.list_savings_goals(conn):
+    for goal in db.list_savings_goals(conn, owner_id=owner_id):
         tally[goal.currency] = tally.get(goal.currency, 0) + 1
 
     if not tally:
@@ -1068,7 +1070,7 @@ def savings_currency(conn, requested: str | None = None) -> str:
     return sorted(code for code, count in tally.items() if count == best)[0]
 
 
-def _movements_by_goal(conn, goal_ids: list[int]) -> dict[int, list]:
+def _movements_by_goal(conn, goal_ids: list[int], *, owner_id: int) -> dict[int, list]:
     """Every movement for these goals, in one query.
 
     One query rather than one per goal: a board of eight goals is two
@@ -1084,18 +1086,18 @@ def _movements_by_goal(conn, goal_ids: list[int]) -> dict[int, list]:
     grouped: dict[int, list] = {goal_id: [] for goal_id in goal_ids}
     wanted = set(goal_ids)
 
-    for movement in db.list_goal_movements(conn):
+    for movement in db.list_goal_movements(conn, owner_id=owner_id):
         if movement.goal_id in wanted:
             grouped[movement.goal_id].append(movement)
 
     return grouped
 
 
-def savings_board(conn, *, currency: str | None = None) -> savings.SavingsBoard:
+def savings_board(conn, *, currency: str | None = None, owner_id: int) -> savings.SavingsBoard:
     """Every goal in one currency, measured."""
-    code = savings_currency(conn, currency)
+    code = savings_currency(conn, currency, owner_id=owner_id)
 
-    everything = db.list_savings_goals(conn)
+    everything = db.list_savings_goals(conn, owner_id=owner_id)
     mine = [goal for goal in everything if goal.currency == code]
 
     others: dict[str, int] = {}
@@ -1103,7 +1105,7 @@ def savings_board(conn, *, currency: str | None = None) -> savings.SavingsBoard:
         if goal.currency != code:
             others[goal.currency] = others.get(goal.currency, 0) + 1
 
-    movements = _movements_by_goal(conn, [goal.id for goal in mine])
+    movements = _movements_by_goal(conn, [goal.id for goal in mine], owner_id=owner_id)
     measured = [savings.measure(goal, movements.get(goal.id, [])) for goal in mine]
 
     active = savings.sort_active([p for p in measured if not p.is_complete])
@@ -1122,13 +1124,13 @@ def savings_board(conn, *, currency: str | None = None) -> savings.SavingsBoard:
     )
 
 
-def goal_progress(conn, goal_id: int) -> savings.GoalProgress | None:
+def goal_progress(conn, goal_id: int, *, owner_id: int) -> savings.GoalProgress | None:
     """One goal, measured. None when it is gone."""
-    goal = db.get_savings_goal(conn, goal_id)
+    goal = db.get_savings_goal(conn, goal_id, owner_id=owner_id)
     if goal is None:
         return None
 
-    return savings.measure(goal, db.list_goal_movements(conn, goal_id))
+    return savings.measure(goal, db.list_goal_movements(conn, goal_id, owner_id=owner_id))
 
 
 def create_goal(
@@ -1142,6 +1144,7 @@ def create_goal(
     target_date: str | None = None,
     initial_minor: int | None = None,
     today: Date | None = None,
+    owner_id: int,
 ) -> savings.GoalProgress:
     """Start a goal, optionally with what is already put aside.
 
@@ -1163,34 +1166,30 @@ def create_goal(
         is_new=True,
     )
 
-    clash = db.find_savings_goal_named(conn, fields["name"])
+    clash = db.find_savings_goal_named(conn, fields["name"], owner_id=owner_id)
     if clash is not None:
         raise savings.InvalidGoal("name", "goal.name.taken", name=clash.name)
 
     opening = _valid_opening(initial_minor, fields["target"])
 
-    goal_id = db.add_savings_goal(
-        conn,
+    goal_id = db.add_savings_goal(conn,
         name=fields["name"],
         target=fields["target"],
         currency=fields["currency"],
         icon=fields["icon"],
         description=fields["description"],
-        target_date=fields["target_date"],
-    )
+        target_date=fields["target_date"], owner_id=owner_id)
 
     if opening:
-        db.add_goal_movement(
-            conn,
+        db.add_goal_movement(conn,
             goal_id=goal_id,
             kind=savings.CONTRIBUTION,
             amount=opening,
             currency=fields["currency"],
             date=day.isoformat(),
-            note="Already saved",
-        )
+            note="Already saved", owner_id=owner_id)
 
-    return goal_progress(conn, goal_id)
+    return goal_progress(conn, goal_id, owner_id=owner_id)
 
 
 def _valid_opening(amount: int | None, target: int) -> int:
@@ -1217,6 +1216,7 @@ def replace_goal(
     target_date: str | None = None,
     clear_target_date: bool = False,
     today: Date | None = None,
+    owner_id: int,
 ) -> savings.GoalProgress | None:
     """Edit a goal. None when there is nothing at that id.
 
@@ -1224,7 +1224,7 @@ def replace_goal(
     interact: a target is checked against the opening rules, and a name
     against every other goal's.
     """
-    existing = db.get_savings_goal(conn, goal_id)
+    existing = db.get_savings_goal(conn, goal_id, owner_id=owner_id)
     if existing is None:
         return None
 
@@ -1250,26 +1250,25 @@ def replace_goal(
         is_new=target_date is not None,
     )
 
-    clash = db.find_savings_goal_named(conn, fields["name"], excluding=goal_id)
+    clash = db.find_savings_goal_named(conn, fields["name"], excluding=goal_id,
+                                       owner_id=owner_id)
     if clash is not None:
         raise savings.InvalidGoal("name", "goal.name.taken", name=clash.name)
 
-    db.update_savings_goal(
-        conn,
+    db.update_savings_goal(conn,
         goal_id,
         name=fields["name"],
         target=fields["target"],
         currency=fields["currency"],
         icon=fields["icon"],
         description=fields["description"],
-        target_date=fields["target_date"],
-    )
+        target_date=fields["target_date"], owner_id=owner_id)
 
-    return goal_progress(conn, goal_id)
+    return goal_progress(conn, goal_id, owner_id=owner_id)
 
 
-def remove_goal(conn, goal_id: int) -> bool:
-    return db.delete_savings_goal(conn, goal_id)
+def remove_goal(conn, goal_id: int, *, owner_id: int) -> bool:
+    return db.delete_savings_goal(conn, goal_id, owner_id=owner_id)
 
 
 def record_movement(
@@ -1281,6 +1280,7 @@ def record_movement(
     date: str | None = None,
     note: str | None = None,
     today: Date | None = None,
+    owner_id: int,
 ) -> tuple[savings.GoalMovement, savings.GoalProgress] | None:
     """Put money into a goal, or take it back out.
 
@@ -1290,7 +1290,7 @@ def record_movement(
     """
     day = today or Date.today()
 
-    goal = db.get_savings_goal(conn, goal_id)
+    goal = db.get_savings_goal(conn, goal_id, owner_id=owner_id)
     if goal is None:
         return None
 
@@ -1298,8 +1298,7 @@ def record_movement(
         kind=kind, amount=amount_minor, date=date, note=note, today=day
     )
 
-    movement_id = db.add_goal_movement(
-        conn,
+    movement_id = db.add_goal_movement(conn,
         goal_id=goal_id,
         kind=fields["kind"],
         amount=fields["amount"],
@@ -1308,13 +1307,13 @@ def record_movement(
         # converts money.
         currency=goal.currency,
         date=fields["date"],
-        note=fields["note"],
-    )
+        note=fields["note"], owner_id=owner_id)
 
     recorded = next(
-        m for m in db.list_goal_movements(conn, goal_id) if m.id == movement_id
+        m for m in db.list_goal_movements(conn, goal_id,
+                                          owner_id=owner_id) if m.id == movement_id
     )
-    return recorded, goal_progress(conn, goal_id)
+    return recorded, goal_progress(conn, goal_id, owner_id=owner_id)
 
 
 def months_to_reach(*, remaining: int, monthly: int) -> int | None:
@@ -1335,9 +1334,9 @@ def months_to_reach(*, remaining: int, monthly: int) -> int | None:
     return -(-remaining // monthly)
 
 
-def savings_summary(conn, *, currency: str | None = None) -> dict:
+def savings_summary(conn, *, currency: str | None = None, owner_id: int) -> dict:
     """The board, plus the counts a dashboard card needs."""
-    board = savings_board(conn, currency=currency)
+    board = savings_board(conn, currency=currency, owner_id=owner_id)
 
     return {
         "board": board,
@@ -1357,14 +1356,19 @@ def savings_summary(conn, *, currency: str | None = None) -> dict:
 # twice. See `lifepilot.notifications`.
 
 
-def notification_preferences(conn) -> notifications.Preferences:
+def notification_preferences(conn, *, owner_id: int) -> notifications.Preferences:
     """What the user wants to hear about.
 
     A fresh account has no row, and gets the defaults rather than
     silence: budget alerts and savings milestones matter enough to be on
     before anyone visits a settings screen, and the summaries do not.
+
+    Per account since migration v10 (decision D40). The original
+    `notification_prefs` held one row for the whole installation, so the
+    first person to turn something off turned it off for everybody; the
+    owner was accepted here and then ignored. It is honoured now.
     """
-    stored = db.read_preferences(conn)
+    stored = db.read_preferences(conn, owner_id=owner_id)
     if stored is None:
         return notifications.default_preferences()
 
@@ -1385,9 +1389,10 @@ def save_notification_preferences(
     reminder_minute: object = None,
     reminder_days: object = None,
     enabled: object = None,
+    owner_id: int,
 ) -> notifications.Preferences:
     """Apply a change and return the whole set."""
-    current = notification_preferences(conn)
+    current = notification_preferences(conn, owner_id=owner_id)
     merged = notifications.validate_preferences(
         channels=channels,
         quiet_content=quiet_content,
@@ -1399,6 +1404,7 @@ def save_notification_preferences(
 
     db.write_preferences(
         conn,
+        owner_id=owner_id,
         channels=merged.channels,
         quiet_content=merged.quiet_content,
         reminder_minute=merged.reminder_minute,
@@ -1409,7 +1415,8 @@ def save_notification_preferences(
 
 
 def sync_notifications(
-    conn, *, today: Date, currency: str | None = None
+    conn, *, today: Date, currency: str | None = None,
+    owner_id: int,
 ) -> list[dict]:
     """Look at the account's figures and write whatever is newly true.
 
@@ -1423,18 +1430,17 @@ def sync_notifications(
     3am to tell someone about their shopping is worse than one that does
     not.
     """
-    preferences = notification_preferences(conn)
+    preferences = notification_preferences(conn, owner_id=owner_id)
     if not preferences.enabled:
         return []
 
     written: list[dict] = []
 
-    for notice in _due_notices(conn, today=today, currency=currency):
+    for notice in _due_notices(conn, today=today, currency=currency, owner_id=owner_id):
         if not preferences.wants(notice.kind):
             continue
 
-        notice_id = db.add_notification(
-            conn,
+        notice_id = db.add_notification(conn,
             key=notice.key,
             kind=notice.kind,
             title=notice.title,
@@ -1444,27 +1450,28 @@ def sync_notifications(
             target=notice.target,
             target_id=notice.target_id,
             template=notice.template,
-            params=notice.params,
-        )
+            params=notice.params, owner_id=owner_id)
         # None means the key was already there, which is the ordinary
         # case and not worth telling anyone about again.
         if notice_id is not None:
-            written.append(db.get_notification(conn, notice_id))
+            written.append(db.get_notification(conn, notice_id, owner_id=owner_id))
 
     return written
 
 
-def _due_notices(conn, *, today: Date, currency: str | None):
+def _due_notices(conn, *, today: Date, currency: str | None, owner_id: int):
     """Everything true about this account that is worth saying."""
     month = notifications.month_key(today.year, today.month)
 
-    yield from _budget_notices(conn, today=today, currency=currency, month=month)
-    yield from _savings_notices(conn, currency=currency)
-    yield from _summary_notices(conn, today=today, currency=currency)
+    yield from _budget_notices(conn, today=today, currency=currency, month=month,
+                               owner_id=owner_id)
+    yield from _savings_notices(conn, currency=currency, owner_id=owner_id)
+    yield from _summary_notices(conn, today=today, currency=currency, owner_id=owner_id)
 
 
-def _budget_notices(conn, *, today: Date, currency: str | None, month: str):
-    board = budget_board(conn, year=today.year, month=today.month, currency=currency)
+def _budget_notices(conn, *, today: Date, currency: str | None, month: str, owner_id: int):
+    board = budget_board(conn, year=today.year, month=today.month, currency=currency,
+                         owner_id=owner_id)
 
     # No budgets is not a budget of zero, and a month nobody has
     # budgeted is not a month to send alerts about.
@@ -1486,8 +1493,8 @@ def _budget_notices(conn, *, today: Date, currency: str | None, month: str):
         )
 
 
-def _savings_notices(conn, *, currency: str | None):
-    board = savings_board(conn, currency=currency)
+def _savings_notices(conn, *, currency: str | None, owner_id: int):
+    board = savings_board(conn, currency=currency, owner_id=owner_id)
 
     for progress in [*board.active, *board.completed]:
         notice = notifications.savings_notice(progress)
@@ -1495,12 +1502,12 @@ def _savings_notices(conn, *, currency: str | None):
             yield notice
 
 
-def _summary_notices(conn, *, today: Date, currency: str | None):
+def _summary_notices(conn, *, today: Date, currency: str | None, owner_id: int):
     """Last month, once it is over and once there is something in it."""
     year, month = notifications.previous_month(today)
     window = periods.resolve(periods.MONTH, anchor=Date(year, month, 1))
 
-    report = period_report(conn, window, currency=currency, today=today)
+    report = period_report(conn, window, currency=currency, today=today, owner_id=owner_id)
     if report.totals.count == 0:
         return
 

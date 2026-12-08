@@ -14,6 +14,15 @@ import pytest
 from lifepilot import db
 from lifepilot.models import Transaction
 
+#: The account every record in these tests belongs to.
+#:
+#: Ownership is a required argument since Phase 1B step 5 (Rule 5), so a
+#: test has to name an owner like any other caller. One named constant
+#: rather than a bare 1 at two hundred call sites, and the cross-account
+#: tests in `test_isolation.py` pass their own ids instead.
+OWNER = 1
+
+
 INBOX = "/api/v1/notifications/"
 SYNC = "/api/v1/notifications/sync/"
 READ_ALL = "/api/v1/notifications/read-all/"
@@ -60,36 +69,29 @@ def money(ledger):
         tx(10, -450_000, "housing", "Rent"),
         tx(12, -18_500, "food", "Lunch"),
     ):
-        db.add_transaction(ledger, row)
+        db.add_transaction(ledger, row, owner_id=OWNER)
 
-    db.add_budget_plan(
-        ledger,
+    db.add_budget_plan(ledger,
         kind="category",
         category="food",
         amount=20_000,
         currency="TZS",
-        month="2026-11",
-    )
-    db.add_budget_plan(
-        ledger,
+        month="2026-11", owner_id=OWNER)
+    db.add_budget_plan(ledger,
         kind="overall",
         category=None,
         amount=800_000,
         currency="TZS",
-        month="2026-11",
-    )
+        month="2026-11", owner_id=OWNER)
 
-    goal = db.add_savings_goal(
-        ledger, name="Emergency fund", target=2_000_000, currency="TZS"
-    )
-    db.add_goal_movement(
-        ledger,
+    goal = db.add_savings_goal(ledger, name="Emergency fund", target=2_000_000, currency="TZS",
+                               owner_id=OWNER)
+    db.add_goal_movement(ledger,
         goal_id=goal,
         kind="contribution",
         amount=1_100_000,
         currency="TZS",
-        date="2026-11-05",
-    )
+        date="2026-11-05", owner_id=OWNER)
     return ledger
 
 
@@ -117,7 +119,7 @@ class TestDuplicates:
         assert any("nearly used" in row["title"] for row in first["new"])
 
         # 18,500 of 20,000 was near the limit; this passes it.
-        db.add_transaction(ledger, tx(20, -5_000, "food", "Dinner"))
+        db.add_transaction(ledger, tx(20, -5_000, "food", "Dinner"), owner_id=OWNER)
 
         second = synced(api)
         assert [row["title"] for row in second["new"]] == ["Food budget reached"]
@@ -126,10 +128,10 @@ class TestDuplicates:
         self, api, money, ledger
     ):
         """Passing a limit is told once, not once per purchase."""
-        db.add_transaction(ledger, tx(20, -5_000, "food", "Dinner"))
+        db.add_transaction(ledger, tx(20, -5_000, "food", "Dinner"), owner_id=OWNER)
         synced(api)
 
-        db.add_transaction(ledger, tx(21, -5_000, "food", "More dinner"))
+        db.add_transaction(ledger, tx(21, -5_000, "food", "More dinner"), owner_id=OWNER)
 
         assert synced(api)["new_count"] == 0
 
@@ -138,14 +140,12 @@ class TestDuplicates:
     ):
         synced(api)
 
-        db.add_goal_movement(
-            ledger,
+        db.add_goal_movement(ledger,
             goal_id=1,
             kind="contribution",
             amount=50_000,
             currency="TZS",
-            date="2026-11-10",
-        )
+            date="2026-11-10", owner_id=OWNER)
 
         # Still 50%-something: no new milestone, so nothing to say.
         assert synced(api)["new_count"] == 0
@@ -153,14 +153,12 @@ class TestDuplicates:
     def test_the_next_milestone_is_a_new_notice(self, api, money, ledger):
         synced(api)
 
-        db.add_goal_movement(
-            ledger,
+        db.add_goal_movement(ledger,
             goal_id=1,
             kind="contribution",
             amount=450_000,
             currency="TZS",
-            date="2026-11-10",
-        )
+            date="2026-11-10", owner_id=OWNER)
 
         # 1,550,000 of 2,000,000 is 77.5%, so the 75% quarter is newly
         # crossed — and the notice says 78%, where the goal actually is,
@@ -180,22 +178,18 @@ class TestDuplicates:
         """
         synced(api)
 
-        db.add_goal_movement(
-            ledger,
+        db.add_goal_movement(ledger,
             goal_id=1,
             kind="withdrawal",
             amount=200_000,
             currency="TZS",
-            date="2026-11-10",
-        )
-        db.add_goal_movement(
-            ledger,
+            date="2026-11-10", owner_id=OWNER)
+        db.add_goal_movement(ledger,
             goal_id=1,
             kind="contribution",
             amount=200_000,
             currency="TZS",
-            date="2026-11-11",
-        )
+            date="2026-11-11", owner_id=OWNER)
 
         assert synced(api)["new_count"] == 0
 
@@ -222,21 +216,19 @@ class TestBudgetAlerts:
         assert f"{food['utilization_percent']}%" in notice["body"]
 
     def test_a_comfortable_budget_says_nothing(self, api, ledger):
-        db.add_transaction(ledger, tx(10, -5_000, "food", "Lunch"))
-        db.add_budget_plan(
-            ledger,
+        db.add_transaction(ledger, tx(10, -5_000, "food", "Lunch"), owner_id=OWNER)
+        db.add_budget_plan(ledger,
             kind="category",
             category="food",
             amount=100_000,
             currency="TZS",
-            month="2026-11",
-        )
+            month="2026-11", owner_id=OWNER)
 
         assert synced(api)["new_count"] == 0
 
     def test_an_account_with_no_budgets_is_not_told_about_budgets(self, api, ledger):
         """No budget set is not a budget of zero."""
-        db.add_transaction(ledger, tx(10, -50_000, "food", "Groceries"))
+        db.add_transaction(ledger, tx(10, -50_000, "food", "Groceries"), owner_id=OWNER)
 
         kinds = [row["kind"] for row in synced(api)["new"]]
 
@@ -281,14 +273,12 @@ class TestSavingsMilestones:
         """
         assert synced(api)["new_count"] >= 1
 
-        db.add_goal_movement(
-            ledger,
+        db.add_goal_movement(ledger,
             goal_id=1,
             kind="contribution",
             amount=10_000,
             currency="TZS",
-            date="2026-11-09",
-        )
+            date="2026-11-09", owner_id=OWNER)
 
         # Still inside the same quarter, so nothing new to say.
         milestones = [
@@ -299,32 +289,26 @@ class TestSavingsMilestones:
         assert milestones == []
 
     def test_a_goal_barely_started_says_nothing(self, api, ledger):
-        goal = db.add_savings_goal(
-            ledger, name="New laptop", target=1_000_000, currency="TZS"
-        )
-        db.add_goal_movement(
-            ledger,
+        goal = db.add_savings_goal(ledger, name="New laptop", target=1_000_000, currency="TZS",
+                                   owner_id=OWNER)
+        db.add_goal_movement(ledger,
             goal_id=goal,
             kind="contribution",
             amount=50_000,
             currency="TZS",
-            date="2026-11-05",
-        )
+            date="2026-11-05", owner_id=OWNER)
 
         assert synced(api)["new_count"] == 0
 
     def test_a_finished_goal_is_congratulated_once(self, api, ledger):
-        goal = db.add_savings_goal(
-            ledger, name="School fees", target=100_000, currency="TZS"
-        )
-        db.add_goal_movement(
-            ledger,
+        goal = db.add_savings_goal(ledger, name="School fees", target=100_000, currency="TZS",
+                                   owner_id=OWNER)
+        db.add_goal_movement(ledger,
             goal_id=goal,
             kind="contribution",
             amount=100_000,
             currency="TZS",
-            date="2026-11-05",
-        )
+            date="2026-11-05", owner_id=OWNER)
 
         titles = [row["title"] for row in synced(api)["new"]]
         assert "School fees complete" in titles
@@ -334,8 +318,10 @@ class TestSavingsMilestones:
 class TestMonthlySummary:
     def test_it_reports_last_month_with_real_figures(self, api, ledger):
         prefer(api, channels={"monthly_summary": True})
-        db.add_transaction(ledger, tx(5, 1_800_000, "salary", "Salary", month=10))
-        db.add_transaction(ledger, tx(15, -40_000, "food", "Groceries", month=10))
+        db.add_transaction(ledger, tx(5, 1_800_000, "salary", "Salary", month=10),
+                           owner_id=OWNER)
+        db.add_transaction(ledger, tx(15, -40_000, "food", "Groceries", month=10),
+                           owner_id=OWNER)
 
         notice = next(
             row for row in synced(api)["new"] if row["kind"] == "monthly_summary"
@@ -348,13 +334,14 @@ class TestMonthlySummary:
 
     def test_a_month_with_nothing_in_it_is_not_summarised(self, api, ledger):
         prefer(api, channels={"monthly_summary": True})
-        db.add_transaction(ledger, tx(10, -5_000, "food", "Lunch"))
+        db.add_transaction(ledger, tx(10, -5_000, "food", "Lunch"), owner_id=OWNER)
 
         kinds = [row["kind"] for row in synced(api)["new"]]
         assert "monthly_summary" not in kinds
 
     def test_it_is_off_by_default(self, api, ledger):
-        db.add_transaction(ledger, tx(5, 1_800_000, "salary", "Salary", month=10))
+        db.add_transaction(ledger, tx(5, 1_800_000, "salary", "Salary", month=10),
+                           owner_id=OWNER)
 
         kinds = [row["kind"] for row in synced(api)["new"]]
         assert "monthly_summary" not in kinds
@@ -660,7 +647,8 @@ class TestTheLockScreenIsPrivateByDefault:
     def test_the_engine_agrees_without_a_stored_row(self, ledger):
         from lifepilot import services
 
-        assert services.notification_preferences(ledger).quiet_content is True
+        assert services.notification_preferences(ledger,
+                                                 owner_id=OWNER).quiet_content is True
 
     def test_a_notice_still_carries_both_wordings(self, api, money):
         """The quiet default must not cost the inbox its real sentence.
@@ -690,32 +678,43 @@ class TestTheLockScreenIsPrivateByDefault:
 
         See `db._to_v8`: this overrides somebody who turned it off
         deliberately, which is the lesser harm of the two directions.
-        """
-        import sqlite3
 
+        Now also a test of the **whole chain**. v8 flips the bit in the
+        original one-row `notification_prefs`; v10 copies that table into
+        the per-account `notification_settings` (decision D40). So the
+        privacy default has to survive being set by one migration and moved
+        by another, two versions later, and still be what the account reads.
+        """
         from lifepilot import db
 
         path = tmp_path / "upgraded.db"
         conn = db.connect(path)
-        db.write_preferences(
-            conn,
-            channels={"budget_alerts": True},
-            quiet_content=False,
-            reminder_minute=1200,
-            reminder_days=(),
-            enabled=True,
+        # Written straight into the legacy table, which is what a database
+        # at v7 actually had: `write_preferences` now writes the v10 table,
+        # so going through it would skip the half this test is about.
+        conn.execute(
+            """INSERT INTO notification_prefs
+                   (id, budget_alerts, quiet_content, reminder_minute,
+                    reminder_days, enabled, updated_at)
+               VALUES (1, 1, 0, 1200, '', 1, '')
+               ON CONFLICT(id) DO UPDATE SET quiet_content = 0"""
         )
+        conn.execute("DELETE FROM notification_settings")
         # Back to the version before the default changed.
-        conn.execute("UPDATE notification_prefs SET quiet_content = 0")
-        conn.execute("PRAGMA user_version = 7")
+        conn.dialect.set_schema_version(conn, 7)
         conn.commit()
         conn.close()
 
         again = db.connect(path)
         try:
-            stored = db.read_preferences(again)
+            # Whatever the current version is, not the version this test was
+            # written at: the assertion is that the rewind was undone, which
+            # a hardcoded 8 stops saying the moment a v9 exists.
+            assert again.dialect.schema_version(again) == db.SCHEMA_VERSION
+
+            stored = db.read_preferences(again, owner_id=db.LOCAL_OWNER)
+            assert stored is not None, "v10 should have carried the row across"
             assert stored["quiet_content"] is True
-            assert again.execute("PRAGMA user_version").fetchone()[0] == 8
         finally:
             again.close()
 
@@ -731,17 +730,14 @@ class TestWhatTheMilestoneSays:
 
     @staticmethod
     def goal_at(ledger, saved, target=1_000_000):
-        goal = db.add_savings_goal(
-            ledger, name="Pikipiki", target=target, currency="TZS"
-        )
-        db.add_goal_movement(
-            ledger,
+        goal = db.add_savings_goal(ledger, name="Pikipiki", target=target, currency="TZS",
+                                   owner_id=OWNER)
+        db.add_goal_movement(ledger,
             goal_id=goal,
             kind="contribution",
             amount=saved,
             currency="TZS",
-            date="2026-11-05",
-        )
+            date="2026-11-05", owner_id=OWNER)
         return goal
 
     def milestone(self, api):

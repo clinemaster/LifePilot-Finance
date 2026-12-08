@@ -17,6 +17,15 @@ import pytest
 from lifepilot import db
 from lifepilot.models import Transaction
 
+#: The account every record in these tests belongs to.
+#:
+#: Ownership is a required argument since Phase 1B step 5 (Rule 5), so a
+#: test has to name an owner like any other caller. One named constant
+#: rather than a bare 1 at two hundred call sites, and the cross-account
+#: tests in `test_isolation.py` pass their own ids instead.
+OWNER = 1
+
+
 GOALS = "/api/v1/savings-goals/"
 SUMMARY = "/api/v1/savings-goals/summary/"
 
@@ -385,32 +394,27 @@ def test_the_balance_check_and_the_insert_are_one_transaction(ledger):
     the first is about to invalidate. Here it is exercised directly,
     below HTTP, because that is the layer that has to hold.
     """
-    goal_id = db.add_savings_goal(
-        ledger, name="Emergency fund", target=1_000_000, currency="TZS"
-    )
-    db.add_goal_movement(
-        ledger,
+    goal_id = db.add_savings_goal(ledger, name="Emergency fund", target=1_000_000, currency="TZS",
+                                  owner_id=OWNER)
+    db.add_goal_movement(ledger,
         goal_id=goal_id,
         kind="contribution",
         amount=100_000,
         currency="TZS",
-        date="2026-11-01",
-    )
+        date="2026-11-01", owner_id=OWNER)
 
     from lifepilot.savings import InvalidGoal
 
     with pytest.raises(InvalidGoal):
-        db.add_goal_movement(
-            ledger,
+        db.add_goal_movement(ledger,
             goal_id=goal_id,
             kind="withdrawal",
             amount=100_001,
             currency="TZS",
-            date="2026-11-02",
-        )
+            date="2026-11-02", owner_id=OWNER)
 
-    assert db.goal_balance(ledger, goal_id) == 100_000
-    assert db.count_goal_movements(ledger, goal_id) == 1
+    assert db.goal_balance(ledger, goal_id, owner_id=OWNER) == 100_000
+    assert db.count_goal_movements(ledger, goal_id, owner_id=OWNER) == 1
 
 
 # --- progress and completion ---------------------------------------------
@@ -556,13 +560,11 @@ class TestEditing:
         It was true when it was set, and erasing it on an unrelated edit
         would lose what the user planned.
         """
-        goal_id = db.add_savings_goal(
-            ledger,
+        goal_id = db.add_savings_goal(ledger,
             name="School fees",
             target=900_000,
             currency="TZS",
-            target_date="2020-12-20",
-        )
+            target_date="2020-12-20", owner_id=OWNER)
 
         response = api.patch(url(goal_id), {"name": "School fees 2020"}, format="json")
 
@@ -623,7 +625,7 @@ class TestDeleting:
 
         api.delete(url(goal["id"]))
 
-        assert db.count_goal_movements(ledger, goal["id"]) == 0
+        assert db.count_goal_movements(ledger, goal["id"], owner_id=OWNER) == 0
 
     def test_other_goals_are_untouched(self, api):
         first = made(api)
@@ -884,7 +886,7 @@ class TestSavingsAreNotTransactions:
         assert api.get("/api/v1/transactions/").json()["count"] == 0
 
     def test_contributions_do_not_become_expenses_on_the_dashboard(self, api, ledger):
-        db.add_transaction(ledger, an_expense(10, -20_000))
+        db.add_transaction(ledger, an_expense(10, -20_000), owner_id=OWNER)
         goal = made(api)
 
         put_in(api, goal["id"], 500_000)
@@ -895,7 +897,8 @@ class TestSavingsAreNotTransactions:
         assert totals["expense_minor"] == 20_000
 
     def test_withdrawals_do_not_become_income(self, api, ledger):
-        db.add_transaction(ledger, an_expense(10, 100_000, category="salary"))
+        db.add_transaction(ledger, an_expense(10, 100_000, category="salary"),
+                           owner_id=OWNER)
         goal = made(api, initial_minor=500_000)
 
         take_out(api, goal["id"], 300_000)
@@ -906,8 +909,9 @@ class TestSavingsAreNotTransactions:
         assert totals["income_minor"] == 100_000
 
     def test_net_movement_is_not_distorted(self, api, ledger):
-        db.add_transaction(ledger, an_expense(10, 100_000, category="salary"))
-        db.add_transaction(ledger, an_expense(11, -40_000))
+        db.add_transaction(ledger, an_expense(10, 100_000, category="salary"),
+                           owner_id=OWNER)
+        db.add_transaction(ledger, an_expense(11, -40_000), owner_id=OWNER)
         goal = made(api, initial_minor=500_000)
         take_out(api, goal["id"], 100_000)
 
@@ -917,7 +921,7 @@ class TestSavingsAreNotTransactions:
         assert totals["net_minor"] == 60_000
 
     def test_contributions_do_not_fill_a_budget_bar(self, api, ledger):
-        db.add_transaction(ledger, an_expense(10, -20_000))
+        db.add_transaction(ledger, an_expense(10, -20_000), owner_id=OWNER)
         api.post(
             "/api/v1/budgets/",
             {
@@ -941,7 +945,7 @@ class TestSavingsAreNotTransactions:
         assert food["status"] == "on_track"
 
     def test_an_overall_budget_ignores_savings_too(self, api, ledger):
-        db.add_transaction(ledger, an_expense(10, -20_000))
+        db.add_transaction(ledger, an_expense(10, -20_000), owner_id=OWNER)
         api.post(
             "/api/v1/budgets/",
             {
@@ -961,7 +965,7 @@ class TestSavingsAreNotTransactions:
         assert budgets["overall"]["spent_minor"] == 20_000
 
     def test_reports_do_not_see_savings(self, api, ledger):
-        db.add_transaction(ledger, an_expense(10, -20_000))
+        db.add_transaction(ledger, an_expense(10, -20_000), owner_id=OWNER)
         goal = made(api)
         put_in(api, goal["id"], 500_000)
 
@@ -980,7 +984,8 @@ class TestSavingsAreNotTransactions:
         """
         goal = made(api)
         put_in(api, goal["id"], 50_000)
-        db.add_transaction(ledger, an_expense(10, -50_000, category="other"))
+        db.add_transaction(ledger, an_expense(10, -50_000, category="other"),
+                           owner_id=OWNER)
 
         totals = api.get(
             "/api/v1/dashboard/summary/", {"today": TODAY, "anchor": TODAY}
@@ -991,7 +996,7 @@ class TestSavingsAreNotTransactions:
     def test_a_transaction_never_moves_a_goal(self, api, ledger):
         goal = made(api, initial_minor=50_000)
 
-        db.add_transaction(ledger, an_expense(10, -20_000))
+        db.add_transaction(ledger, an_expense(10, -20_000), owner_id=OWNER)
 
         assert read(api, goal["id"])["saved_minor"] == 50_000
         assert read(api, goal["id"])["movement_count"] == 1

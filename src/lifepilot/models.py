@@ -76,15 +76,30 @@ class Transaction:
         """Month key, e.g. '2026-11'."""
         return self.date.strftime("%Y-%m")
 
-    def fingerprint(self) -> str:
+    def fingerprint(self, owner_id: int | None = None) -> str:
         """Stable hash used to skip re-importing the same row twice.
 
-        The currency joins the hash only when there is one, so that every
-        fingerprint computed before currencies existed still comes out
-        identical — a changed fingerprint would make a re-import of an
-        already-imported file insert everything a second time. Two amounts
-        that differ only by currency are different money, so once a row
-        states its currency, the currency has to count.
+        Two things join the hash **only when they are there**, for the same
+        reason: a fingerprint that changed shape would make a re-import of an
+        already-imported file insert everything a second time.
+
+        The **currency** joins it when the record states one. Rows written
+        before currencies existed still hash identically, and two amounts
+        that differ only by currency are different money.
+
+        The **owner** joins it when one is given (decision D40, option 2).
+        Without it, `transactions.fingerprint UNIQUE` meant two accounts
+        could not both record the same transaction — same date, description,
+        amount, account — and `INSERT OR IGNORE` dropped the second one
+        silently. Not a leak; data loss, which is why no isolation test
+        caught it. Folding the owner in means the two hashes differ, so the
+        constraint stops being about one installation's single user without
+        the table being rebuilt.
+
+        A row stored before the owner joined the hash keeps the hash it has.
+        `db.add_transaction` therefore looks for both shapes before
+        inserting, so a re-import of a file imported before the upgrade is
+        still recognised as a duplicate.
         """
         raw = (
             f"{self.date.isoformat()}|{self.description.strip().lower()}"
@@ -92,6 +107,8 @@ class Transaction:
         )
         if self.currency:
             raw += f"|{self.currency.upper()}"
+        if owner_id:
+            raw += f"|owner:{int(owner_id)}"
         return hashlib.sha256(raw.encode("utf-8")).hexdigest()[:32]
 
     @classmethod

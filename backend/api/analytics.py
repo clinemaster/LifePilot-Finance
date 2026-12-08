@@ -201,9 +201,8 @@ class DashboardSummary(APIView):
             return refused(request, error)
 
         with ledger() as conn:
-            answer = services.dashboard_summary(
-                conn, window, currency=currency, today=today, recent=RECENT_COUNT
-            )
+            answer = services.dashboard_summary(conn, window, currency=currency, today=today, recent=RECENT_COUNT,
+                                                owner_id=request.user.pk)
 
             return Response(
                 {
@@ -227,9 +226,8 @@ class ReportSummary(APIView):
             return refused(request, error)
 
         with ledger() as conn:
-            report = services.period_report(
-                conn, window, currency=currency, today=today
-            )
+            report = services.period_report(conn, window, currency=currency, today=today,
+                                            owner_id=request.user.pk)
             return Response({
                 **_report(report),
                 "previous_period": periods.previous(window).as_dict(),
@@ -248,9 +246,8 @@ class AnnualReport(APIView):
             return refused(request, error)
 
         with ledger() as conn:
-            report = services.annual_report(
-                conn, year, currency=currency, today=today
-            )
+            report = services.annual_report(conn, year, currency=currency, today=today,
+                                            owner_id=request.user.pk)
             currency_info = currencies.get(report.currency)
 
             return Response(
@@ -318,9 +315,8 @@ class ReportComparison(APIView):
             return refused(request, error)
 
         with ledger() as conn:
-            comparison = services.compare(
-                conn, earlier, later, currency=currency, today=today
-            )
+            comparison = services.compare(conn, earlier, later, currency=currency, today=today,
+                                          owner_id=request.user.pk)
             currency_info = currencies.get(comparison.currency)
 
             ranked = sorted(
@@ -377,9 +373,8 @@ class CategoryBreakdown(APIView):
             return refused(request, error)
 
         with ledger() as conn:
-            report = services.period_report(
-                conn, window, currency=currency, today=today, with_previous=False
-            )
+            report = services.period_report(conn, window, currency=currency, today=today, with_previous=False,
+                                            owner_id=request.user.pk)
             currency_info = currencies.get(report.currency)
 
             return Response(
@@ -410,5 +405,6 @@ class ReportYears(APIView):
 
         with ledger() as conn:
             return Response(
-                {"results": reports.available_years(conn, currency=currency)}
+                {"results": reports.available_years(conn, currency=currency,
+                                                    owner_id=request.user.pk)}
             )

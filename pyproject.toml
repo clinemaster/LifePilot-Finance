@@ -14,8 +14,21 @@ dependencies = []
 # The CLI and the web dashboard stay dependency-free: `pip install -e .`
 # is still all the setup they need, and that property is worth keeping.
 # The REST API is an extra, so a core install never imports Django.
-dev = ["pytest>=8.0", "django>=5.0", "djangorestframework>=3.15", "google-auth>=2.35"]
+#
+# `postgres` is the database driver, and it is an extra for the same reason
+# (architecture Rule 3 as amended by RELEASE_1_PHASE_1_REVIEW.md §14.1: the
+# engine may import a driver, never a web framework). `lifepilot.dialect`
+# imports psycopg lazily and only on the PostgreSQL path, so a core install
+# with no driver still runs the CLI, the dashboard and the SQLite tests.
+dev = [
+    "pytest>=8.0",
+    "django>=5.0",
+    "djangorestframework>=3.15",
+    "google-auth>=2.35",
+    "psycopg[binary]>=3.1",
+]
 api = ["django>=5.0", "djangorestframework>=3.15", "google-auth>=2.35"]
+postgres = ["psycopg[binary]>=3.1"]
 
 [project.scripts]
 lifepilot = "lifepilot.cli:main"
@@ -28,6 +41,12 @@ lifepilot = ["static/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+# Django warns that overriding DATABASES "can lead to unexpected behavior",
+# which is true in general and not here: `conftest.ledger_path` overrides it
+# together with LIFEPILOT_DB so the two cannot disagree, and Django's own
+# `setting_changed` receiver drops the stale connections. Without the filter
+# every API test prints the same warning twice.
+filterwarnings = ["ignore:Overriding setting DATABASES:UserWarning"]
 # `backend` so the API tests can import the Django project; `src` for the
 # domain layer the whole system is built on.
 pythonpath = ["src", "backend"]

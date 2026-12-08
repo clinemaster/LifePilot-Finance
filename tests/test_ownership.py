@@ -1,0 +1,265 @@
+"""Attributing a ledger to the account that owns it.
+
+Step 4 added the column and the backfill; step 5 made every write carry its
+owner. The second changed what the first could assert: **a record written the
+ordinary way is no longer unowned**, so the only unowned rows left are the
+ones an upgrade produces. `an_upgraded_ledger` builds that state
+deliberately, with raw SQL, because the engine's own writers will not produce
+it any more — which is itself the thing worth knowing.
+
+The property worth protecting is narrow and important: the backfill may
+**only** ever touch rows that belong to nobody. A backfill that could move an
+owned record is not a backfill, it is a transfer.
+"""
+
+from __future__ import annotations
+
+from datetime import date
+
+import pytest
+
+from lifepilot import db
+from lifepilot.models import Rule, Transaction
+
+#: The account every record in these tests belongs to.
+#:
+#: Ownership is a required argument since step 5 (Rule 5), so a test names an
+#: owner like any other caller. `test_isolation.py` passes its own ids.
+OWNER = 1
+
+
+def a_ledger(conn) -> None:
+    """Records written the ordinary way, which since step 5 means owned."""
+    db.add_transaction(
+        conn,
+        Transaction(date(2026, 11, 4), "Mamboz lunch", -12_000, currency="TZS"),
+        owner_id=OWNER,
+    )
+    db.add_transaction(
+        conn,
+        Transaction(date(2026, 11, 5), "Salary", 250_000, currency="TZS"),
+        owner_id=OWNER,
+    )
+    db.add_rule(conn, Rule(pattern="mamboz", category="food"), owner_id=OWNER)
+
+
+def unowned_transaction(conn, fingerprint: str, description: str, amount: int) -> None:
+    """One row as migration v9 leaves it: present, owned by nobody."""
+    with conn:
+        conn.execute(
+            """INSERT INTO transactions
+                   (user_id, date, description, amount_cents, account, category,
+                    notes, fingerprint, currency, created_at, updated_at)
+               VALUES (?, '2026-11-04', ?, ?, 'default', 'uncategorized', '',
+                       ?, 'TZS', '', '')""",
+            (db.UNASSIGNED_OWNER, description, amount, fingerprint),
+        )
+
+
+def an_upgraded_ledger(conn) -> None:
+    """A ledger written before ownership existed, just upgraded.
+
+    The only way unowned rows exist now, and so the only thing the backfill
+    is for.
+    """
+    unowned_transaction(conn, "fp-upgraded-1", "Mamboz lunch", -12_000)
+    unowned_transaction(conn, "fp-upgraded-2", "Salary", 250_000)
+    with conn:
+        conn.execute(
+            """INSERT INTO rules (user_id, pattern, category, priority, is_regex)
+               VALUES (?, 'mamboz', 'food', 100, 0)""",
+            (db.UNASSIGNED_OWNER,),
+        )
+
+
+# --- what step 5 changed --------------------------------------------------
+
+
+def test_a_written_record_carries_its_owner(conn):
+    """Step 4's note that new records arrive unowned was true of step 4 only.
+
+    It is now the opposite, which is what makes the backfill a one-time
+    upgrade task rather than something to re-run before scoping is enabled.
+    """
+    a_ledger(conn)
+
+    assert sum(db.count_unassigned(conn).values()) == 0
+    assert db.owners_present(conn) == {OWNER}
+
+
+def test_a_fresh_database_has_nothing_to_assign(conn):
+    assert sum(db.count_unassigned(conn).values()) == 0
+
+
+def test_an_upgraded_ledger_is_what_the_backfill_is_for(conn):
+    an_upgraded_ledger(conn)
+
+    pending = db.count_unassigned(conn)
+    assert pending["transactions"] == 2
+    assert pending["rules"] == 1
+
+
+def test_an_unowned_record_belongs_to_nobody_not_to_everybody(conn):
+    """Scoping makes step 4's sentinel argument observable.
+
+    `DEFAULT 0` was chosen over `DEFAULT 1` so an un-attributed record would
+    be invisible rather than somebody else's. Now that queries are scoped,
+    that is a behaviour rather than an argument.
+    """
+    an_upgraded_ledger(conn)
+
+    assert db.list_transactions(conn, owner_id=1) == []
+    assert db.list_transactions(conn, owner_id=2) == []
+    assert db.count_unassigned(conn)["transactions"] == 2
+
+
+# --- the engine's half of the backfill ------------------------------------
+
+
+def test_assigning_an_owner_claims_every_unowned_row(conn):
+    an_upgraded_ledger(conn)
+
+    changed = db.assign_owner(conn, 7)
+
+    assert changed["transactions"] == 2
+    assert changed["rules"] == 1
+    assert sum(db.count_unassigned(conn).values()) == 0
+    assert db.owners_present(conn) == {7}
+    assert len(db.list_transactions(conn, owner_id=7)) == 2
+
+
+def test_assigning_twice_changes_nothing_the_second_time(conn):
+    an_upgraded_ledger(conn)
+
+    db.assign_owner(conn, 7)
+    again = db.assign_owner(conn, 7)
+
+    assert sum(again.values()) == 0
+
+
+def test_an_owned_record_is_never_moved(conn):
+    """The property that makes this a backfill and not a transfer."""
+    an_upgraded_ledger(conn)
+    db.assign_owner(conn, 7)
+
+    unowned_transaction(conn, "fp-upgraded-3", "Daladala", -1_500)
+    changed = db.assign_owner(conn, 9)
+
+    assert changed["transactions"] == 1
+    held = {
+        row[0]: row[1]
+        for row in conn.execute(
+            "SELECT user_id, COUNT(*) FROM transactions GROUP BY user_id"
+        )
+    }
+    assert held == {7: 2, 9: 1}
+
+
+def test_the_sentinel_cannot_own_anything(conn):
+    an_upgraded_ledger(conn)
+
+    with pytest.raises(ValueError):
+        db.assign_owner(conn, db.UNASSIGNED_OWNER)
+
+    assert db.count_unassigned(conn)["transactions"] == 2
+
+
+def test_every_owned_table_is_covered(conn):
+    """A table added to OWNED_TABLES must be counted and assigned.
+
+    Both functions iterate the same tuple, so this asserts the tuple is the
+    single source of truth rather than one of two lists that can drift.
+    """
+    assert set(db.count_unassigned(conn)) == set(db.OWNED_TABLES)
+    assert set(db.assign_owner(conn, 1)) == set(db.OWNED_TABLES)
+
+
+# --- the command ----------------------------------------------------------
+
+
+def run(*args) -> str:
+    from io import StringIO
+
+    from django.core.management import call_command
+
+    out = StringIO()
+    call_command("backfill_ownership", *args, stdout=out)
+    return out.getvalue()
+
+
+def test_the_command_reports_and_assigns(ledger, ledger_path):
+    an_upgraded_ledger(ledger)
+
+    output = run()
+
+    assert "transactions" in output
+    assert "3 rows now owned" in output
+    assert sum(db.count_unassigned(ledger).values()) == 0
+
+
+def test_a_dry_run_writes_nothing(ledger, ledger_path):
+    an_upgraded_ledger(ledger)
+
+    output = run("--dry-run")
+
+    assert "3 rows left unchanged" in output
+    assert db.count_unassigned(ledger)["transactions"] == 2
+
+
+def test_the_command_creates_the_owner_account_if_it_is_missing(
+    ledger, ledger_path, owner_email
+):
+    """A server migration cannot be made to wait for a phone to sign in."""
+    from django.contrib.auth import get_user_model
+
+    an_upgraded_ledger(ledger)
+    assert get_user_model().objects.count() == 0
+
+    output = run()
+
+    assert "Created the owner account" in output
+    account = get_user_model().objects.get()
+    assert account.email == owner_email
+    assert db.owners_present(ledger) == {account.pk}
+
+
+def test_the_command_uses_an_existing_owner_account(ledger, ledger_path, owner_email):
+    from django.contrib.auth import get_user_model
+
+    existing = get_user_model().objects.create_user(email=owner_email)
+    an_upgraded_ledger(ledger)
+
+    run()
+
+    assert get_user_model().objects.count() == 1
+    assert db.owners_present(ledger) == {existing.pk}
+
+
+def test_running_it_again_says_there_is_nothing_to_do(ledger, ledger_path):
+    an_upgraded_ledger(ledger)
+    run()
+
+    assert "Nothing to do" in run()
+
+
+def test_without_a_configured_owner_it_refuses(ledger, ledger_path, settings_override):
+    from django.core.management.base import CommandError
+
+    an_upgraded_ledger(ledger)
+
+    with settings_override(LIFEPILOT_OWNER_EMAIL=""):
+        with pytest.raises(CommandError, match="LIFEPILOT_OWNER_EMAIL"):
+            run()
+
+    assert db.count_unassigned(ledger)["transactions"] == 2
+
+
+def test_an_explicit_email_overrides_the_setting(ledger, ledger_path):
+    from django.contrib.auth import get_user_model
+
+    an_upgraded_ledger(ledger)
+
+    run("--email", "juma.said@gmail.com")
+
+    account = get_user_model().objects.get()
+    assert account.email == "juma.said@gmail.com"

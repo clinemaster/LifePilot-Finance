@@ -1,0 +1,509 @@
+"""Where a file lives, and who is allowed to fetch it.
+
+Phase 1B step 6. **The seam only** — nothing uploads anything yet. What
+exists here is the contract every later feature will store bytes through
+(Smart Wallet's scans, Notepad's attachments, the Meeting Recorder's audio)
+and one implementation of it that needs no credentials.
+
+## One seam, so the store can be replaced without touching a feature
+
+Shaped like `api.extraction` and `api.assistant`, which is deliberate: a
+provider Protocol, named classes, a `PROVIDERS` map, and a `provider()`
+factory that fails loudly rather than quietly falling back. Which store is
+in use is settled by `LIFEPILOT_STORAGE_PROVIDER`, and no feature above it
+knows the answer.
+
+The default, `local`, writes to a directory on this machine. It costs
+nothing, needs no account, and lets the whole upload-and-fetch flow be
+built and reviewed before anybody provisions a bucket — the same reason the
+`rules` extractor is the default rather than a placeholder.
+
+`s3` is **not implemented here.** The Protocol says what it will have to
+do; Q4 (hosting and region) has to be answered before it can be, and
+`RELEASE_1_PHASE_1_REVIEW.md` §11.9 explains why that question has a
+data-protection half as well as a latency one.
+
+## Three rules this module exists to enforce
+
+From decision D16:
+
+1. **Bytes never go in the database.** A row holds metadata and a key. A
+   4 MB scan in a column makes every backup, query plan and migration
+   worse, and it is the one mistake that is expensive to undo later.
+2. **Fetching is a signed, expiring URL** — never a view streaming bytes
+   through the WSGI worker, which would occupy it for the length of a
+   mobile transfer on a weak connection.
+3. **The store is private.** No public-read, ever, on something holding
+   somebody's identity documents.
+
+## Keys are generated here, never supplied by a caller
+
+A storage key is `"{owner}/{random}"`. Three consequences, all deliberate:
+
+- **No client string reaches the filesystem.** A caller cannot propose a
+  name, so `../` cannot be smuggled through one, and a filename cannot
+  collide with or overwrite another.
+- **The key says who owns it**, so every operation can check the owner it
+  was given against the owner in the key. That is defence in depth, not the
+  primary check — the primary check is that the caller looked the key up in
+  a row it owns — but a bug in the caller stops being a cross-account read.
+- **The local provider verifies the resolved path is inside the owner's own
+  directory**, not merely inside the root. Checking the root is not enough,
+  and the test that caught it is worth keeping in mind: `"4/../9/secret"`
+  passes the prefix check and resolves inside the root, so a root-level
+  check hands account 4 a file belonging to account 9.
+
+## What is not here yet
+
+The view that serves a signed URL, and the view that receives an upload,
+both arrive with Smart Wallet (Release 1, Phase 4). This module issues and
+verifies the tokens they will use, which is the part that has to be right
+before anything is built on it.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import hmac
+import os
+import secrets
+import shutil
+from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from typing import BinaryIO, Protocol
+
+from django.conf import settings
+from django.core import signing
+
+from lifepilot import refusals
+
+# --- what may be stored ---------------------------------------------------
+
+#: Content types a file may be stored as, and the magic bytes that prove it.
+#:
+#: The declared type is never trusted — see `sniff`. A client that says
+#: `image/jpeg` and sends something else is either broken or probing, and
+#: the difference does not matter at this layer.
+SIGNATURES: dict[str, tuple[bytes, ...]] = {
+    "image/jpeg": (b"\xff\xd8\xff",),
+    "image/png": (b"\x89PNG\r\n\x1a\n",),
+    # HEIC is an ISO-BMFF box: four size bytes, then "ftyp", then a brand.
+    # Matched on the box type, with the brand checked separately below.
+    "image/heic": (b"ftyp",),
+    "application/pdf": (b"%PDF-",),
+}
+
+#: HEIC brands worth accepting. A phone camera writes one of these.
+HEIC_BRANDS = (b"heic", b"heix", b"heim", b"heis", b"hevc", b"mif1", b"msf1")
+
+#: Per-file ceilings, in bytes. Images and PDFs differ because a scanned
+#: multi-page document is legitimately larger than a photograph.
+#:
+#: Enforced when the ticket is issued, so a client learns before it spends
+#: a minute of someone's mobile data, and again when the bytes land,
+#: because the first check trusts a number the client sent.
+MAX_BYTES = {
+    "image/jpeg": 10 * 1024 * 1024,
+    "image/png": 10 * 1024 * 1024,
+    "image/heic": 10 * 1024 * 1024,
+    "application/pdf": 25 * 1024 * 1024,
+}
+
+#: How long a fetch or upload link stays valid, in seconds.
+DEFAULT_TTL = 300
+
+
+class StorageRefused(Exception):
+    """A file the store will not take, or a link it will not honour.
+
+    Carries a code rather than a sentence, so the edge words it in the
+    reader's language — the same division every other rule in this product
+    uses (`CLAUDE.md`, *a rule is enforced once and worded twice*).
+    """
+
+    def __init__(self, code: str, /, **params: object) -> None:
+        self.code = code
+        self.params = params
+        self.message = refusals.written(code, refusals.ENGLISH, **params)
+        super().__init__(self.message)
+
+
+# --- keys -----------------------------------------------------------------
+
+
+def new_key(owner_id: int) -> str:
+    """A fresh key for [owner_id]. The only way a key is ever made."""
+    owner = int(owner_id)
+    if owner <= 0:
+        raise ValueError(f"owner_id must be a positive account id, got {owner}")
+    return f"{owner}/{secrets.token_hex(16)}"
+
+
+def owner_of(key: str) -> int:
+    """Which account a key belongs to, by reading the key itself."""
+    head, _, tail = str(key).partition("/")
+    if not tail or not head.isdigit():
+        raise StorageRefused("storage.key.malformed")
+    return int(head)
+
+
+def check_owner(key: str, owner_id: int) -> str:
+    """Refuse a key that is not [owner_id]'s. Returns the key."""
+    if owner_of(key) != int(owner_id):
+        # Deliberately the same refusal as a malformed key: a caller holding
+        # somebody else's key learns only that it is no good here.
+        raise StorageRefused("storage.key.malformed")
+    return key
+
+
+# --- checking the bytes ---------------------------------------------------
+
+
+def declared_type(content_type: str) -> str:
+    """Normalise and allow-list a content type."""
+    normalised = (content_type or "").split(";")[0].strip().lower()
+    if normalised not in SIGNATURES:
+        raise StorageRefused("storage.file.type.unsupported")
+    return normalised
+
+
+def check_size(content_type: str, byte_size: int) -> int:
+    """Refuse a file bigger than its type is allowed to be."""
+    kind = declared_type(content_type)
+    limit = MAX_BYTES[kind]
+    if int(byte_size) <= 0:
+        raise StorageRefused("storage.file.empty")
+    if int(byte_size) > limit:
+        raise StorageRefused(
+            "storage.file.too_large", megabytes=limit // (1024 * 1024)
+        )
+    return int(byte_size)
+
+
+def sniff(head: bytes) -> str | None:
+    """What the first bytes of a file actually are, or None.
+
+    The declared type is a claim; this is the evidence. Called when the
+    bytes land rather than when the ticket is issued, because at ticket
+    time there are no bytes to look at.
+    """
+    if head.startswith(SIGNATURES["image/png"][0]):
+        return "image/png"
+    if head.startswith(SIGNATURES["image/jpeg"][0]):
+        return "image/jpeg"
+    if head.startswith(SIGNATURES["application/pdf"][0]):
+        return "application/pdf"
+    # ISO-BMFF: the box type sits at offset 4, the brand at 8.
+    if len(head) >= 12 and head[4:8] == b"ftyp" and head[8:12] in HEIC_BRANDS:
+        return "image/heic"
+    return None
+
+
+def check_contents(head: bytes, content_type: str) -> str:
+    """Refuse bytes that are not what they were declared to be."""
+    declared = declared_type(content_type)
+    actual = sniff(head)
+    if actual is None or actual != declared:
+        raise StorageRefused("storage.file.content.mismatch")
+    return actual
+
+
+# --- links ----------------------------------------------------------------
+
+
+def _signer() -> signing.TimestampSigner:
+    # Django's signer over SECRET_KEY: constant-time comparison, an expiry
+    # that is checked rather than merely encoded, and no new dependency.
+    # The salt separates these tokens from every other signed value in the
+    # project, so one cannot be replayed as another.
+    return signing.TimestampSigner(salt="lifepilot.storage")
+
+
+def sign_key(key: str) -> str:
+    """A token standing for [key], good for `DEFAULT_TTL` by default."""
+    return _signer().sign(key)
+
+
+def unsign_key(token: str, *, max_age: int | None = None) -> str:
+    """The key a token stands for, or a refusal.
+
+    Expiry and tampering are told apart, because they are different things
+    to a reader: one means "open it again", the other means "this link is
+    not from us".
+    """
+    try:
+        return _signer().unsign(
+            token, max_age=DEFAULT_TTL if max_age is None else max_age
+        )
+    except signing.SignatureExpired:
+        raise StorageRefused("storage.link.expired") from None
+    except signing.BadSignature:
+        raise StorageRefused("storage.link.invalid") from None
+
+
+@dataclass(frozen=True, slots=True)
+class UploadTicket:
+    """Permission to send one file, once.
+
+    The two-step shape (decision D18): the client asks, sends the bytes
+    straight to the store, then confirms. Streaming a 10 MB scan through a
+    WSGI worker on a Tanzanian mobile connection would occupy that worker
+    for the length of the transfer; this leaves the API handling two small
+    JSON requests.
+    """
+
+    key: str
+    url: str
+    method: str
+    content_type: str
+    max_bytes: int
+    expires_at: str
+
+    def as_dict(self) -> dict:
+        return {
+            "key": self.key,
+            "upload_url": self.url,
+            "method": self.method,
+            "content_type": self.content_type,
+            "max_bytes": self.max_bytes,
+            "expires_at": self.expires_at,
+        }
+
+
+@dataclass(frozen=True, slots=True)
+class Stored:
+    """What is known about a file once its bytes have arrived."""
+
+    key: str
+    byte_size: int
+    content_type: str
+    checksum_sha256: str
+
+
+def _expiry(seconds: int) -> str:
+    return (
+        datetime.now(timezone.utc) + timedelta(seconds=seconds)
+    ).isoformat(timespec="seconds")
+
+
+# --- the providers --------------------------------------------------------
+
+
+class StorageProvider(Protocol):
+    """What any store has to be able to do.
+
+    Deliberately small. Everything about *which* file, *whose* it is and
+    whether it may be shown belongs to the feature that owns the row, not
+    here: this moves bytes and says nothing about what they mean.
+    """
+
+    name: str
+
+    def ticket(self, *, owner_id: int, content_type: str, byte_size: int) -> UploadTicket:
+        """Permission to upload one file."""
+
+    def put(self, key: str, stream: BinaryIO, *, owner_id: int, content_type: str) -> Stored:
+        """Store bytes under an existing key, checking them on the way in."""
+
+    def open(self, key: str, *, owner_id: int) -> BinaryIO:
+        """The bytes back, for a caller that has already checked ownership."""
+
+    def url(self, key: str, *, owner_id: int, ttl: int = DEFAULT_TTL) -> str:
+        """A signed, expiring link to the file."""
+
+    def delete(self, key: str, *, owner_id: int) -> bool:
+        """Remove a file. False if it was not there."""
+
+    def exists(self, key: str, *, owner_id: int) -> bool: ...
+
+
+class LocalFileStorage:
+    """A directory on this machine. The default, and credential-free.
+
+    Not a toy: it is what the whole upload flow is built and reviewed
+    against, and what the tests run on. What it cannot do is survive the
+    machine, which is why it is not what a deployment serving real
+    documents should use.
+    """
+
+    name = "local"
+
+    #: Written owner-readable only. A file holding somebody's NIDA card
+    #: should not be world-readable even on a machine only they use.
+    FILE_MODE = 0o600
+    DIRECTORY_MODE = 0o700
+
+    def __init__(self, root: str | Path | None = None) -> None:
+        configured = root or getattr(settings, "LIFEPILOT_STORAGE_ROOT", "")
+        if not configured:
+            raise StorageRefused("storage.unconfigured")
+        self.root = Path(configured).resolve()
+
+    def _path(self, key: str, *, owner_id: int) -> Path:
+        """Where [key] lives, proven to be inside **this owner's** directory.
+
+        The owner check and the containment check are both here because this
+        is the only place a key becomes a filesystem path. Keys are generated
+        by `new_key` and so cannot contain `..` — but a key also arrives from
+        a database row, and a row can be wrong.
+
+        Containment is checked against the owner's own folder, not merely
+        against the root. `"4/../9/secret"` passes the prefix check — it
+        starts with `4/` — and resolves inside the root, so a root-level
+        check would admit it and hand account 4 a file belonging to account
+        9. The directory a key may resolve into is the one named by the
+        owner it claims.
+        """
+        check_owner(key, owner_id)
+        folder = (self.root / str(int(owner_id))).resolve()
+        candidate = (self.root / key).resolve()
+        if folder not in candidate.parents:
+            raise StorageRefused("storage.key.malformed")
+        return candidate
+
+    def ticket(
+        self, *, owner_id: int, content_type: str, byte_size: int
+    ) -> UploadTicket:
+        kind = declared_type(content_type)
+        check_size(kind, byte_size)
+        key = new_key(owner_id)
+        return UploadTicket(
+            key=key,
+            # A path rather than an absolute URL: the host belongs to the
+            # request, and this module does not have one. The view that
+            # serves it arrives with Smart Wallet.
+            url=f"/api/v1/files/upload/{sign_key(key)}/",
+            method="PUT",
+            content_type=kind,
+            max_bytes=MAX_BYTES[kind],
+            expires_at=_expiry(DEFAULT_TTL),
+        )
+
+    def put(
+        self, key: str, stream: BinaryIO, *, owner_id: int, content_type: str
+    ) -> Stored:
+        kind = declared_type(content_type)
+        destination = self._path(key, owner_id=owner_id)
+        destination.parent.mkdir(parents=True, exist_ok=True, mode=self.DIRECTORY_MODE)
+
+        digest = hashlib.sha256()
+        written = 0
+        limit = MAX_BYTES[kind]
+        head = b""
+
+        # Written to a temporary name and moved into place, so a transfer
+        # that fails half way leaves nothing a reader could mistake for a
+        # whole file.
+        staging = destination.with_name(destination.name + ".part")
+        try:
+            with open(staging, "wb") as out:
+                os.chmod(staging, self.FILE_MODE)
+                while chunk := stream.read(64 * 1024):
+                    if not head:
+                        head = chunk[:16]
+                    written += len(chunk)
+                    if written > limit:
+                        raise StorageRefused(
+                            "storage.file.too_large",
+                            megabytes=limit // (1024 * 1024),
+                        )
+                    digest.update(chunk)
+                    out.write(chunk)
+
+            if written == 0:
+                raise StorageRefused("storage.file.empty")
+            # The claim is checked against the evidence only now, because
+            # only now are there bytes to look at.
+            check_contents(head, kind)
+            staging.replace(destination)
+        except BaseException:
+            staging.unlink(missing_ok=True)
+            raise
+
+        return Stored(
+            key=key,
+            byte_size=written,
+            content_type=kind,
+            checksum_sha256=digest.hexdigest(),
+        )
+
+    def open(self, key: str, *, owner_id: int) -> BinaryIO:
+        path = self._path(key, owner_id=owner_id)
+        if not path.is_file():
+            raise StorageRefused("storage.file.missing")
+        return open(path, "rb")
+
+    def url(self, key: str, *, owner_id: int, ttl: int = DEFAULT_TTL) -> str:
+        """A signed, expiring link.
+
+        The token carries the key in plain sight — Django's signer signs a
+        value, it does not hide one — and that is fine, because the key is
+        not a secret. What grants access is a *signature* over it, which
+        cannot be produced without `SECRET_KEY`, and which stops being
+        accepted after `DEFAULT_TTL`. Treat the URL as a capability: anyone
+        holding it can fetch the file until it expires, which is exactly
+        what a share link is and why the expiry is short.
+        """
+        check_owner(key, owner_id)
+        return f"/api/v1/files/{sign_key(key)}/"
+
+    def delete(self, key: str, *, owner_id: int) -> bool:
+        path = self._path(key, owner_id=owner_id)
+        if not path.is_file():
+            return False
+        path.unlink()
+        return True
+
+    def exists(self, key: str, *, owner_id: int) -> bool:
+        return self._path(key, owner_id=owner_id).is_file()
+
+    def forget_everything_for(self, owner_id: int) -> int:
+        """Remove an account's whole directory. Returns files removed.
+
+        For account deletion (strategy §7), which has to be able to promise
+        the bytes are gone and not merely unreferenced.
+        """
+        folder = (self.root / str(int(owner_id))).resolve()
+        if self.root not in folder.parents:
+            raise StorageRefused("storage.key.malformed")
+        if not folder.is_dir():
+            return 0
+        count = sum(1 for path in folder.rglob("*") if path.is_file())
+        shutil.rmtree(folder)
+        return count
+
+
+#: Every store this server knows how to use.
+#:
+#: `s3` is absent rather than stubbed. A name in this map that raised on
+#: first use would be a server that accepted its configuration and then
+#: failed on somebody's upload; absent, it fails at startup instead.
+PROVIDERS: dict[str, type] = {
+    LocalFileStorage.name: LocalFileStorage,
+}
+
+
+def provider() -> StorageProvider:
+    """The configured store.
+
+    An unknown name is a configuration mistake and fails loudly here rather
+    than falling back: a server quietly storing somebody's documents
+    somewhere other than where it was told to is worse than one that says
+    it cannot.
+    """
+    configured = getattr(settings, "LIFEPILOT_STORAGE_PROVIDER", LocalFileStorage.name)
+    built = PROVIDERS.get(configured)
+    if built is None:
+        raise StorageRefused("storage.unconfigured")
+    return built()
+
+
+def constant_time_equals(left: str, right: str) -> bool:
+    """For comparing a token a caller sent with one we hold.
+
+    Used by the share-token path Smart Wallet will add. Here because the
+    one thing that must not be done with a secret comparison is write it
+    the obvious way.
+    """
+    return hmac.compare_digest(left.encode("utf-8"), right.encode("utf-8"))

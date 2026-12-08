@@ -1,0 +1,134 @@
+"""What happened to somebody's records, and who did it.
+
+Strategy §3 lists `audit` as a backend module and §7 requires audit logging
+with *"no sensitive information in application logs"*. Neither existed
+before Phase 1B step 7: a grep for `audit` across `src/` and `backend/`
+returned nothing, which `RELEASE_1_PHASE_1_REVIEW.md` §11.7 recorded as a
+finding.
+
+## The question this table exists to answer
+
+**"Who opened my shared passport?"**
+
+That is a question users will actually ask, and it cannot be answered
+retrospectively — an event not recorded when it happened is gone. Which is
+why a minimal version is built now, two releases before the Smart Wallet
+feature that makes it urgent, rather than after.
+
+## What a row may contain, and what it may never
+
+A row is: an **event type** from a closed list, the **account** it concerns,
+*optionally* what it was about as a kind and an id, *optionally* where the
+request came from, and when.
+
+**There is no free-text field, and that is the design.** A `details` or
+`metadata` column is where somebody eventually puts a document number, a
+transaction amount, an OCR excerpt or a filename — and an audit trail that
+accumulates the data it is auditing is a second copy of the thing that
+needed protecting. Strategy §7's "no sensitive information in logs" is
+easier to keep as a schema than as a habit.
+
+So: no amounts, no document numbers, no file contents, no titles, no
+descriptions. The `target_id` is a row id, which is meaningless without the
+row it points at — and the row is already protected by everything in step 5.
+
+## Append-only
+
+`save()` refuses to rewrite an existing row and there is no update or delete
+API. An audit trail that can be edited answers a different question from the
+one it was built for.
+
+Rows are removed in exactly one circumstance: the account they belong to is
+deleted, because strategy §7 promises deletion and an audit trail is not an
+exception to it. That is `forget_everything_for`.
+
+## Not a replacement for logging
+
+`logging` still gets the operational detail — a rejected credential, a
+provider that timed out — and still never gets a token or an address. This
+table is narrower and more durable: the handful of events a **user** has a
+right to see about their own account.
+"""
+
+from __future__ import annotations
+
+from django.conf import settings
+from django.db import models
+from django.utils import timezone
+
+
+class Event(models.TextChoices):
+    """Every event that may be recorded. A closed list on purpose.
+
+    A free string here would drift into a second vocabulary, and a report
+    built on it would quietly miss whatever the newest spelling was.
+
+    The ones marked *(not yet raised)* have no caller until the feature
+    that causes them exists. They are named now because naming them is the
+    cheap part, and because a reviewer should be able to see the intended
+    shape of the trail rather than infer it from three entries.
+    """
+
+    SIGNED_IN = "signed_in", "Signed in"
+    SIGN_IN_REFUSED = "sign_in_refused", "Sign-in refused"
+    ACCOUNT_CREATED = "account_created", "Account created"
+
+    # Smart Wallet (Release 1, Phase 4) — not yet raised.
+    DOCUMENT_CREATED = "document_created", "Document created"
+    DOCUMENT_REVEALED = "document_revealed", "Document number revealed"
+    DOCUMENT_DELETED = "document_deleted", "Document deleted"
+    SHARE_CREATED = "share_created", "Share link created"
+    SHARE_RESOLVED = "share_resolved", "Share link opened"
+    SHARE_REVOKED = "share_revoked", "Share link revoked"
+
+    # Strategy §7, data rights — not yet raised.
+    EXPORT_REQUESTED = "export_requested", "Data export requested"
+    DELETION_REQUESTED = "deletion_requested", "Account deletion requested"
+
+
+class AuditEntry(models.Model):
+    """One thing that happened, recorded once and never changed."""
+
+    #: Which account the event concerns. Not a foreign key: an entry has to
+    #: survive the row it describes, and a cascade would delete the record
+    #: of a deletion. Integrity is the service layer's, as it is for the
+    #: engine's `user_id` (step 4, T12).
+    user_id = models.BigIntegerField(db_index=True)
+
+    event = models.CharField(max_length=32, choices=Event.choices, db_index=True)
+
+    #: What it was about — `"document"`, `"share"` — and which one. Both
+    #: optional, because `signed_in` is about nothing but the account.
+    #:
+    #: An id, never a name: a title is content, and content does not belong
+    #: here (see the module docstring).
+    target_kind = models.CharField(max_length=32, blank=True)
+    target_id = models.CharField(max_length=64, blank=True)
+
+    #: Where the request came from, when that is the point of the entry —
+    #: "somebody opened your shared document" is not an answer without it.
+    #:
+    #: Kept out of the entries where it is not the point: an address is
+    #: personal data, and collecting it for every sign-in to no purpose is
+    #: the kind of thing strategy §7 is asking us not to do.
+    source_address = models.GenericIPAddressField(null=True, blank=True)
+
+    at = models.DateTimeField(default=timezone.now, db_index=True)
+
+    class Meta:
+        indexes = [models.Index(fields=["user_id", "-at"])]
+        verbose_name_plural = "audit entries"
+
+    def __str__(self) -> str:
+        return f"{self.event} for account {self.user_id} at {self.at.isoformat()}"
+
+    def save(self, *args, **kwargs):
+        """Write once.
+
+        An audit trail that can be rewritten answers a different question
+        from the one it was built to answer, so an attempt to update an
+        existing entry is a bug and is raised as one rather than ignored.
+        """
+        if self.pk is not None and not self._state.adding:
+            raise ValueError("an audit entry cannot be changed once written")
+        return super().save(*args, **kwargs)

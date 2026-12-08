@@ -1,15 +1,43 @@
-"""Who is allowed through.
+"""Who is allowed through, and what they are allowed to see.
 
-Single-user product, so there is one rule: the caller is the account owner,
-or they are not in. The ownership check that a multi-user product would do
-per row — "does this transaction belong to you?" — is done once, at the
-door, by `authentication.GoogleIDTokenAuthentication` comparing the verified
-email against the configured owner.
+These are two questions now, and they are answered in two places. Before
+step 5 they were one question answered here — "is the caller the owner?" —
+because there was one account and one ledger.
 
-That is why there is no per-row filtering in the views and no `owner`
-column in the schema: there is one account, one ledger, and nobody else to
-scope against. If that decision is ever reversed, this is the file that
-stops being trivial, and the queryset scoping goes in `views.py` beside it.
+## This file answers the narrow question
+
+**Is there a signed-in account?** That is all. `authentication` has already
+turned a verified Google token into an `accounts.User` row, so by the time a
+view runs, either there is an account or there is not.
+
+Returning a bool rather than raising is what keeps an unauthenticated
+request a 401: DRF turns `False` into `NotAuthenticated` when there are no
+credentials and `PermissionDenied` when there are. Raising here would make
+both a 403 and lose the distinction.
+
+## The engine answers the one that matters
+
+**Which records may this account see?** Not here — and deliberately not in a
+queryset filter beside here either, which is where
+`RELEASE_1_PHASE_1_REVIEW.md` §5.1 expected it to go.
+
+It is in the engine, because that is the only place it cannot be forgotten
+by a new endpoint. Every function in `lifepilot.db`, `lifepilot.reports` and
+`lifepilot.services` that touches a stored record takes `owner_id` as a
+**required keyword argument** (Rule 5), and every query filters on it. A view
+that forgets to say whose data it wants does not return somebody else's — it
+raises `TypeError` before it reaches the database.
+
+That is the whole argument for the required argument over a filter applied
+here: a filter has to be remembered once per endpoint, and forgetting it is
+silent. A required argument is remembered by the interpreter.
+
+## What is still missing, and where
+
+Nothing in this file is the owner gate. `LIFEPILOT_OWNER_EMAIL` still refuses
+every account but one, and that check lives in
+`authentication.permitted_to_sign_in`. It is one function, and deleting it is
+what opens registration — see its docstring for what has to be true first.
 """
 
 from rest_framework import permissions
@@ -18,18 +46,13 @@ from lifepilot import refusals
 
 
 class IsAccountOwner(permissions.BasePermission):
-    """The caller is the account owner, or they are not in.
+    """There is a signed-in account.
 
-    Returns a bool rather than raising, which is what keeps an
-    unauthenticated request a 401 — DRF turns `False` into
-    `NotAuthenticated` when there are no credentials and
-    `PermissionDenied` when there are. Raising here would make both a
-    403 and lose that distinction.
-
-    `message` is therefore English at import time, and translated on the
-    way out by `errors._reworded`, which knows this is the only
-    permission class in the project and so what a `permission_denied`
-    means here.
+    The name is older than the rule it enforces: it dates from when being
+    signed in and being *the* owner were the same thing. It is kept because
+    `settings.REST_FRAMEWORK`, `api.errors` and the auth tests all name it,
+    and a rename would be churn in three places for no change in behaviour.
+    What it checks is in the class docstring above, not in its name.
     """
 
     message = refusals.written("auth.wrong_account")

@@ -30,6 +30,12 @@ data/*.csv
 data/*.db.*
 data/*backup*
 
+# Stored files: scans, documents, audio. A photograph of somebody's NIDA
+# card is no more committable than their transactions, and a whole
+# directory is easier to get right than a list of extensions — a format
+# nobody anticipated is still somebody's document.
+data/files/
+
 # Secrets - never commit
 #
 # The repository has always said not to commit credentials; it had no

@@ -1,17 +1,32 @@
-"""Who is calling, and whether they are the account owner.
+"""Who is calling.
 
-## Why there is no user table
+## There is a user table now
 
-LifePilot is a single-user product (decision D4, 2026-11-26). There is one
-person, one ledger, and no concept of sharing — so a users table would hold
-exactly one row whose only job is to be joined against every query. What
-authentication has to establish here is not *which* user is calling but
-whether the caller is *the* user.
+Decision D4 — no users table, because LifePilot was single-user — was
+reversed by D11. Authentication's job has changed with it: the question is
+no longer *"is this the owner?"* but *"which account is this?"*, and the
+answer is a row.
 
-That makes the check a comparison against one configured email address, and
-it makes authentication and authorisation the same step: a correctly signed
-Google token belonging to somebody else is a valid token for the wrong
-person, and is refused.
+`accounts.User.objects.for_google_claims` resolves a verified token to that
+row, creating it on a first sign-in. Nothing else about the verification
+changed: the signature, the expiry, the issuer and the audience are checked
+exactly as before, and the claims only reach the account lookup once they
+have passed.
+
+## The owner gate is still here, and that is deliberate
+
+Step 3 builds identity. Step 5 threads ownership through the engine so that
+a query is scoped to the account that asked. **Between those two steps, an
+account that is not the owner's must not be let in** — not because the
+roadmap says so, but because there is nowhere yet for a second account's
+records to live. Every finance query still reads the whole ledger, so
+admitting a second user before step 5 would show them the first user's
+money.
+
+So `LIFEPILOT_OWNER_EMAIL` keeps refusing everyone else, and this file is
+one of the two that step 5 revisits (`permissions.py` is the other). The
+difference from before is underneath: the owner now *has* an account, with
+a primary key that step 4's `user_id` column can point at.
 
 ## Two ways in
 
@@ -32,9 +47,10 @@ from __future__ import annotations
 
 import logging
 import secrets
-from dataclasses import dataclass
+from datetime import timedelta
 
 from django.conf import settings
+from django.utils import timezone
 from rest_framework import authentication, exceptions
 
 from lifepilot import refusals
@@ -43,37 +59,111 @@ from . import language
 
 log = logging.getLogger(__name__)
 
+#: How stale `last_seen_at` is allowed to get before it is rewritten. An
+#: hour is fine for "is this account in use"; a write per request is not.
+SEEN_INTERVAL = timedelta(hours=1)
 
-@dataclass(frozen=True, slots=True)
-class AccountOwner:
-    """The one person this installation belongs to.
 
-    Stands in for `django.contrib.auth`'s user without a database behind
-    it. DRF only asks two things of `request.user` — whether it is
-    authenticated, and how to print it — so that is all this provides.
+def accounts():
+    """The user model, imported late.
+
+    `django.setup()` has to have run before a model class can be imported,
+    and this module is imported while DRF is reading its settings. A
+    module-level import would be a circular one.
     """
+    from django.contrib.auth import get_user_model
 
-    email: str
+    return get_user_model()
 
-    #: "google" or "token". Useful in a log line when working out which way
-    #: a request got in.
-    method: str
 
-    #: The Google subject id, when there is one. Stable per account.
-    subject: str = ""
+def touch(user) -> None:
+    """Record that the account was seen, without a write per request.
 
-    display_name: str = ""
+    `last_seen_at` is worth having — it answers "is this account still in
+    use" before a purge, and it is the only activity signal the service
+    keeps. It is not worth an UPDATE on every request, so the write happens
+    at most once an hour and never blocks the response.
+    """
+    now = timezone.now()
+    if user.last_seen_at is not None and (now - user.last_seen_at) < SEEN_INTERVAL:
+        return
+    user.last_seen_at = now
+    user.save(update_fields=["last_seen_at"])
 
-    @property
-    def is_authenticated(self) -> bool:
-        return True
 
-    @property
-    def is_anonymous(self) -> bool:
-        return False
+def permitted_to_sign_in(email: str, tongue: str) -> None:
+    """The owner gate: one account per installation, by configuration.
 
-    def __str__(self) -> str:
-        return self.email or self.method
+    Raises unless [email] is the configured owner's. This is the only thing
+    between a verified Google account and a LifePilot account, and it is why
+    LifePilot is single-user in practice while being multi-user underneath.
+
+    ## This is a decision, not an unfinished job
+
+    It was a blocker until 2026-12-07 and it is not one now. Phase 1B
+    finished the work it was waiting on:
+
+    - **step 5** scoped every query to the calling account, held per
+      endpoint by `tests/test_isolation.py`;
+    - **step 5a** fixed the three write-side constraints that were still
+      single-user (decision D40) — a second account's identical transaction
+      no longer vanishes, two accounts can hold the same rule, and
+      preferences are per account.
+
+    So removing this function would work. It is kept because **registration
+    policy is a product decision** (D50, decided 2026-12-07: keep the gate),
+    and deleting it would choose "open to anyone with a Google account" by
+    default. An allow-list of more than one address is the natural next step
+    if that is ever wanted: this function is where it goes.
+
+    ## Why it is a named function
+
+    So the one place that decides who may have an account is one grep away
+    rather than four lines inside an authenticator — and so
+    `tests/test_isolation.py` can replace it to drive two accounts against
+    the scoping, which has to stay correct whether or not anybody is
+    admitted to use it.
+    """
+    owner = settings.LIFEPILOT_OWNER_EMAIL
+    if not owner:
+        log.error("LIFEPILOT_OWNER_EMAIL is unset: refusing every request")
+        raise exceptions.AuthenticationFailed(
+            refusals.written("auth.owner.unset", tongue)
+        )
+
+    if email != owner:
+        # Deliberately the same message as a bad token. Telling a stranger
+        # "that account is valid, just not the right one" confirms which
+        # address the server belongs to.
+        log.info("Refused a verified token for a different account")
+        raise exceptions.AuthenticationFailed(
+            refusals.written("auth.not_authorised", tongue)
+        )
+
+
+def audited(event: str, *, user_id: int, request=None) -> None:
+    """Record an event, importing the trail late.
+
+    `api.authentication` is imported while DRF reads its settings, before
+    `django.setup()` has finished, so a module-level import of a model
+    would be circular — the same reason `accounts()` exists above.
+
+    `trail.record` never raises: the audit trail is not what the caller
+    asked for, and a full disk must not turn somebody's sign-in into a 500.
+    """
+    from audit import trail
+
+    trail.record(event, user_id=user_id, request=request)
+
+
+def _usable_or_refused(user, tongue: str):
+    """Refuse an account that exists but may not be used."""
+    if not user.is_usable:
+        log.info("Refused a valid token for an account that is not usable")
+        raise exceptions.AuthenticationFailed(
+            refusals.written("auth.account.inactive", tongue)
+        )
+    return user
 
 
 def verify_google_id_token(token: str, audience: str) -> dict:
@@ -143,28 +233,36 @@ class GoogleIDTokenAuthentication(authentication.BaseAuthentication):
                 refusals.written("auth.email.unverified", tongue)
             )
 
-        owner = settings.LIFEPILOT_OWNER_EMAIL
-        if not owner:
-            log.error("LIFEPILOT_OWNER_EMAIL is unset: refusing every request")
-            raise exceptions.AuthenticationFailed(
-                refusals.written("auth.owner.unset", tongue)
-            )
+        permitted_to_sign_in(email, tongue)
 
-        if email != owner:
-            # Deliberately the same message as a bad token. Telling a
-            # stranger "that account is valid, just not the right one"
-            # confirms which address the server belongs to.
-            log.info("Refused a verified token for a different account")
+        # Only now, with the token verified and the account authorised, do
+        # the claims reach the database.
+        from accounts.models import AccountConflict
+
+        # Read before the lookup, which creates the row on a first sign-in:
+        # afterwards there is no way to tell the two apart.
+        existing = accounts().objects.filter(email=email).exists()
+
+        try:
+            user = accounts().objects.for_google_claims(claims)
+        except AccountConflict:
+            # A second Google identity presenting an address that already
+            # belongs to an account. Refused with the same message as any
+            # other unauthorised token: the caller learns nothing about who
+            # holds the address.
+            log.warning("Refused a token whose address belongs to another identity")
             raise exceptions.AuthenticationFailed(
                 refusals.written("auth.not_authorised", tongue)
             )
+        _usable_or_refused(user, tongue)
+        touch(user)
 
-        user = AccountOwner(
-            email=email,
-            method="google",
-            subject=str(claims.get("sub", "")),
-            display_name=str(claims.get("name", "")),
-        )
+        # Recorded after the account is known to be usable, so a refused
+        # sign-in is not filed as a successful one. `existing` was read
+        # before `for_google_claims`, which creates the row.
+        if not existing:
+            audited("account_created", user_id=user.pk, request=request)
+        audited("signed_in", user_id=user.pk, request=request)
         return (user, token)
 
 
@@ -187,8 +285,20 @@ class StaticTokenAuthentication(authentication.BaseAuthentication):
             # one that leaks which path was closer to succeeding.
             return None
 
+        # The static token is the owner's, by definition — it is a secret
+        # the owner put in the environment. It resolves to the owner's
+        # account, created on first use so that a script run before the
+        # first sign-in still writes against a real account rather than
+        # against nobody.
         owner = settings.LIFEPILOT_OWNER_EMAIL or "owner@localhost"
-        return (AccountOwner(email=owner, method="token"), token)
+        model = accounts()
+        user = model.objects.filter(email=owner).first()
+        if user is None:
+            user = model.objects.create_user(email=owner)
+        tongue = language.requested(request)
+        _usable_or_refused(user, tongue)
+        touch(user)
+        return (user, token)
 
     def authenticate_header(self, request) -> str:
         # Makes DRF answer 401 rather than 403 for an unauthenticated

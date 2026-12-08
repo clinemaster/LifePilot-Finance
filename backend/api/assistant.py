@@ -275,6 +275,7 @@ def respond(
     currency: str | None = None,
     history: list[dict] | None = None,
     language: str | None = None,
+    owner_id: int,
 ) -> brain.Answer:
     """Read a question, run the tools that answer it, and word the result.
 
@@ -301,14 +302,12 @@ def respond(
     period_name, period = read if read else (brain.THIS_MONTH, None)
 
     engine = provider()
-    results = tools.gather(
-        conn,
+    results = tools.gather(conn,
         intent,
         today=today,
         currency=currency,
         period=period,
-        period_name=period_name,
-    )
+        period_name=period_name, owner_id=owner_id)
     allowed = tools.figures_in(results)
 
     answer = engine.answer(
@@ -337,7 +336,7 @@ def respond(
 # --- the day's allowance --------------------------------------------------
 
 
-def usage(conn, *, now: datetime) -> dict:
+def usage(conn, *, now: datetime, owner_id: int) -> dict:
     """How many questions have been asked today, and how many are left.
 
     Counted from the stored questions rather than a separate tally, so
@@ -350,9 +349,8 @@ def usage(conn, *, now: datetime) -> dict:
     limit = int(getattr(settings, "LIFEPILOT_ASSISTANT_DAILY_LIMIT", 50))
     midnight = datetime(now.year, now.month, now.day, tzinfo=timezone.utc)
 
-    used = db.count_messages_since(
-        conn, role="user", since=midnight.isoformat(timespec="seconds")
-    )
+    used = db.count_messages_since(conn, role="user", since=midnight.isoformat(timespec="seconds"),
+                                   owner_id=owner_id)
 
     return {
         "used": used,

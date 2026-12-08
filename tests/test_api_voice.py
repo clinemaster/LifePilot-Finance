@@ -669,10 +669,12 @@ def test_the_rate_limit_is_configurable():
 
 
 def test_the_throttle_is_keyed_by_account_not_by_a_primary_key(api):
-    """`AccountOwner` has no `pk`: this service has no ORM.
+    """The throttle keys on the account's email, not its primary key.
 
-    DRF's own `UserRateThrottle` reaches for one, which would be a 500 on
-    every voice request rather than a rate limit.
+    DRF's own `UserRateThrottle` reaches for `user.pk`. There is a pk since
+    step 3, but the email is the key this throttle is defined on, and a
+    stub user carrying only an email still has to work — which is what
+    this asserts.
     """
     from api.voice import VoiceExtractionThrottle
 

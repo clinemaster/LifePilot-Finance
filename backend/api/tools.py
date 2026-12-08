@@ -119,12 +119,12 @@ def financial_summary(
     currency: str | None = None,
     period=None,
     period_name: str = brain.THIS_MONTH,
+    owner_id: int,
 ) -> dict:
     """Income, expenses and net for [period], against the one before."""
     period = period or _this_month(today)
-    report = services.period_report(
-        conn, period, currency=currency, today=today
-    )
+    report = services.period_report(conn, period, currency=currency, today=today,
+                                    owner_id=owner_id)
     code = report.currency
     totals = report.totals
     previous = report.previous
@@ -164,12 +164,12 @@ def expense_breakdown(
     currency: str | None = None,
     period=None,
     period_name: str = brain.THIS_MONTH,
+    owner_id: int,
 ) -> dict:
     """Where [period]'s money went, biggest first."""
     period = period or _this_month(today)
-    report = services.period_report(
-        conn, period, currency=currency, today=today
-    )
+    report = services.period_report(conn, period, currency=currency, today=today,
+                                    owner_id=owner_id)
     code = report.currency
 
     return {
@@ -200,6 +200,7 @@ def top_expenses(
     currency: str | None = None,
     period=None,
     period_name: str = brain.THIS_MONTH,
+    owner_id: int,
 ) -> dict:
     """The largest single expenses in [period].
 
@@ -210,13 +211,11 @@ def top_expenses(
     from lifepilot import db
 
     window = period or _this_month(today)
-    code, _ = services.working_currency(conn, window, currency)
+    code, _ = services.working_currency(conn, window, currency, owner_id=owner_id)
 
-    rows = db.list_transactions(
-        conn,
+    rows = db.list_transactions(conn,
         start=window.start.isoformat(),
-        end=window.end.isoformat(),
-    )
+        end=window.end.isoformat(), owner_id=owner_id)
 
     # Currency filtered here rather than in SQL: `list_transactions`
     # takes no currency, and one month of rows is already a bounded set.
@@ -259,12 +258,12 @@ def compare_periods(
     currency: str | None = None,
     period=None,
     period_name: str = brain.THIS_MONTH,
+    owner_id: int,
 ) -> dict:
     """[period] against the one before it, line by line."""
     window = period or _this_month(today)
-    comparison = services.compare(
-        conn, periods.previous(window), window, currency=currency, today=today
-    )
+    comparison = services.compare(conn, periods.previous(window), window, currency=currency, today=today,
+                                  owner_id=owner_id)
     code = comparison.currency
 
     return {
@@ -329,6 +328,7 @@ def income_summary(
     currency: str | None = None,
     period=None,
     period_name: str = brain.THIS_MONTH,
+    owner_id: int,
 ) -> dict:
     """Income in [period], and in the year holding it.
 
@@ -338,13 +338,11 @@ def income_summary(
     December, the year is 2025.
     """
     period = period or _this_month(today)
-    window = services.period_report(
-        conn, period, currency=currency, today=today
-    )
+    window = services.period_report(conn, period, currency=currency, today=today,
+                                    owner_id=owner_id)
     year_window = periods.resolve(periods.YEAR, anchor=period.start)
-    year = services.period_report(
-        conn, year_window, currency=currency, today=today
-    )
+    year = services.period_report(conn, year_window, currency=currency, today=today,
+                                  owner_id=owner_id)
     code = window.currency
 
     result = {
@@ -384,6 +382,7 @@ def budget_status(
     currency: str | None = None,
     period=None,
     period_name: str = brain.THIS_MONTH,
+    owner_id: int,
 ) -> dict:
     """Every budget for [period]'s month, measured.
 
@@ -395,9 +394,8 @@ def budget_status(
     """
     period = period or _this_month(today)
     month = periods.resolve(periods.MONTH, anchor=period.start)
-    summary = services.budget_summary(
-        conn, year=month.start.year, month=month.start.month, currency=currency
-    )
+    summary = services.budget_summary(conn, year=month.start.year, month=month.start.month, currency=currency,
+                                      owner_id=owner_id)
     board = summary["board"]
     code = board.currency
 
@@ -437,9 +435,9 @@ def budget_status(
     }
 
 
-def savings_summary(conn, *, today: Date, currency: str | None = None) -> dict:
+def savings_summary(conn, *, today: Date, currency: str | None = None, owner_id: int) -> dict:
     """Every goal, measured, with what is left to go."""
-    summary = services.savings_summary(conn, currency=currency)
+    summary = services.savings_summary(conn, currency=currency, owner_id=owner_id)
     board = summary["board"]
     code = board.currency
 
@@ -471,14 +469,14 @@ def savings_summary(conn, *, today: Date, currency: str | None = None) -> dict:
     }
 
 
-def savings_plan(conn, *, today: Date, currency: str | None = None) -> dict:
+def savings_plan(conn, *, today: Date, currency: str | None = None, owner_id: int) -> dict:
     """What reaching the nearest goal would take, per month.
 
     A projection, and labelled as one everywhere it is used. The months
     figure assumes a steady contribution and no withdrawals, which is an
     assumption about the future and not a fact about the ledger.
     """
-    summary = savings_summary(conn, today=today, currency=currency)
+    summary = savings_summary(conn, today=today, currency=currency, owner_id=owner_id)
     if not summary["active"]:
         return {
             "tool": "savings_plan",
@@ -495,7 +493,7 @@ def savings_plan(conn, *, today: Date, currency: str | None = None) -> dict:
 
     months = services.months_to_reach(
         remaining=remaining,
-        monthly=_suggested_monthly(conn, today=today, currency=code),
+        monthly=_suggested_monthly(conn, today=today, currency=code, owner_id=owner_id),
     )
 
     return {
@@ -504,7 +502,7 @@ def savings_plan(conn, *, today: Date, currency: str | None = None) -> dict:
         "currency_digits": summary["currency_digits"],
         "goal": goal,
         "assumed_monthly": _amount(
-            _suggested_monthly(conn, today=today, currency=code), code
+            _suggested_monthly(conn, today=today, currency=code, owner_id=owner_id), code
         ),
         "months_to_reach": months,
         "is_projection": True,
@@ -515,16 +513,15 @@ def savings_plan(conn, *, today: Date, currency: str | None = None) -> dict:
     }
 
 
-def _suggested_monthly(conn, *, today: Date, currency: str) -> int:
+def _suggested_monthly(conn, *, today: Date, currency: str, owner_id: int) -> int:
     """What this month left over, as a contribution to assume.
 
     Someone's own surplus is a far better assumption than a round
     number, and when there is none the projection says so rather than
     inventing one.
     """
-    report = services.period_report(
-        conn, _this_month(today), currency=currency, today=today
-    )
+    report = services.period_report(conn, _this_month(today), currency=currency, today=today,
+                                    owner_id=owner_id)
     return max(0, report.totals.net)
 
 
@@ -570,6 +567,7 @@ def gather(
     currency: str | None = None,
     period=None,
     period_name: str = brain.THIS_MONTH,
+    owner_id: int,
 ) -> dict:
     """Run the tools that answer [intent], keyed by tool name.
 
@@ -579,6 +577,11 @@ def gather(
     window = period or _this_month(today)
     results = {}
 
+    # Called through a variable, so no amount of grepping for a function
+    # name finds these two sites — which is exactly why every tool takes
+    # `owner_id` as a required argument. Forget it here and the whole
+    # assistant raises rather than quietly answering about the wrong
+    # person's money.
     for tool in BY_INTENT.get(intent, ()):
         if tool.__name__ in TAKES_A_PERIOD:
             results[tool.__name__] = tool(
@@ -587,10 +590,11 @@ def gather(
                 currency=currency,
                 period=window,
                 period_name=period_name,
+                owner_id=owner_id,
             )
         else:
             results[tool.__name__] = tool(
-                conn, today=today, currency=currency
+                conn, today=today, currency=currency, owner_id=owner_id
             )
 
     return results

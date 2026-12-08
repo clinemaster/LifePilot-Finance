@@ -8,11 +8,11 @@ to positive magnitudes, because "spent 420.00" reads better than "spent -420.00"
 from __future__ import annotations
 
 import calendar
-import sqlite3
 from dataclasses import dataclass
 from datetime import date as Date
 
 from . import budgets as plans
+from .dialect import Connection
 from .filters import CurrencyTotals, TransactionQuery
 from .refusals import Refused
 
@@ -81,6 +81,21 @@ class BudgetLine:
         return self.spent_cents > self.budget_cents
 
 
+def _owner(owner_id: int) -> int:
+    """Validate an owner before it reaches a query — see `db._owner`.
+
+    Spelled out here rather than imported: `db` imports this module's
+    neighbours, and four lines beat an import cycle.
+    """
+    value = int(owner_id)
+    if value <= 0:
+        raise ValueError(
+            f"owner_id must be a positive account id, got {value}; "
+            "0 is the unassigned sentinel and owns nothing"
+        )
+    return value
+
+
 def _range_clause(start: str | None, end: str | None) -> tuple[str, list[object]]:
     sql, params = "", []
     if start:
@@ -107,8 +122,9 @@ def _currency_clause(currency: str | None) -> tuple[str, list[object]]:
 
 
 def summary(
-    conn: sqlite3.Connection,
+    conn: Connection,
     *,
+    owner_id: int,
     start: str | None = None,
     end: str | None = None,
     currency: str | None = None,
@@ -133,15 +149,16 @@ def summary(
                 COALESCE(SUM(CASE WHEN amount_cents > 0 THEN amount_cents END), 0)  AS income,
                 COALESCE(SUM(CASE WHEN amount_cents < 0 THEN -amount_cents END), 0) AS expense,
                 COUNT(*)                                                            AS n
-            FROM transactions WHERE 1=1{clause}""",
-        params,
+            FROM transactions WHERE user_id = ?{clause}""",
+        [_owner(owner_id), *params],
     ).fetchone()
     return Summary(income_cents=row["income"], expense_cents=row["expense"], count=row["n"])
 
 
 def by_category(
-    conn: sqlite3.Connection,
+    conn: Connection,
     *,
+    owner_id: int,
     start: str | None = None,
     end: str | None = None,
     currency: str | None = None,
@@ -162,9 +179,9 @@ def by_category(
 
     rows = conn.execute(
         f"""SELECT category, SUM(amount_cents) AS total, COUNT(*) AS n
-            FROM transactions WHERE 1=1{clause}
+            FROM transactions WHERE user_id = ?{clause}
             GROUP BY category""",
-        params,
+        [_owner(owner_id), *params],
     ).fetchall()
 
     totals = [
@@ -184,8 +201,9 @@ def by_category(
 
 
 def monthly_trend(
-    conn: sqlite3.Connection,
+    conn: Connection,
     *,
+    owner_id: int,
     months: int = 6,
     exclude_categories: tuple[str, ...] = ("transfers",),
 ) -> list[tuple[str, Summary]]:
@@ -201,11 +219,11 @@ def monthly_trend(
                    COALESCE(SUM(CASE WHEN amount_cents > 0 THEN amount_cents END), 0)  AS income,
                    COALESCE(SUM(CASE WHEN amount_cents < 0 THEN -amount_cents END), 0) AS expense,
                    COUNT(*) AS n
-            FROM transactions WHERE 1=1{clause}
+            FROM transactions WHERE user_id = ?{clause}
             GROUP BY month
             ORDER BY month DESC
             LIMIT ?""",
-        [*params, months],
+        [_owner(owner_id), *params, months],
     ).fetchall()
 
     trend = [
@@ -216,7 +234,7 @@ def monthly_trend(
     return trend
 
 
-def budget_report(conn: sqlite3.Connection, month: str) -> list[BudgetLine]:
+def budget_report(conn: Connection, month: str, *, owner_id: int) -> list[BudgetLine]:
     """Budget vs actual for one month, worst overrun first.
 
     Categories with a budget but no spend are included (spent 0); categories
@@ -233,7 +251,7 @@ def budget_report(conn: sqlite3.Connection, month: str) -> list[BudgetLine]:
     start, end = month_bounds(month)
 
     in_force = plans.resolve(
-        storage.list_budget_plans(conn, month=month), month
+        storage.list_budget_plans(conn, owner_id=owner_id, month=month), month
     )
     category_plans = [plan for plan in in_force if plan.kind == plans.CATEGORY]
 
@@ -242,9 +260,10 @@ def budget_report(conn: sqlite3.Connection, month: str) -> list[BudgetLine]:
         for row in conn.execute(
             """SELECT category, SUM(-amount_cents) AS spent
                  FROM transactions
-                WHERE amount_cents < 0 AND date BETWEEN ? AND ?
+                WHERE user_id = ? AND amount_cents < 0
+                  AND date BETWEEN ? AND ?
                 GROUP BY category""",
-            (start, end),
+            (_owner(owner_id), start, end),
         ).fetchall()
     }
 
@@ -281,22 +300,23 @@ def current_year() -> int:
 
 
 def available_years(
-    conn: sqlite3.Connection, *, currency: str | None = None
+    conn: Connection, *, owner_id: int, currency: str | None = None
 ) -> list[int]:
     """Years that have transactions, newest first."""
     clause, params = _currency_clause(currency)
     rows = conn.execute(
         "SELECT DISTINCT substr(date, 1, 4) AS year FROM transactions "
-        f"WHERE 1=1{clause} ORDER BY year DESC",
-        params,
+        f"WHERE user_id = ?{clause} ORDER BY year DESC",
+        [_owner(owner_id), *params],
     ).fetchall()
     return [int(row["year"]) for row in rows]
 
 
 def month_series(
-    conn: sqlite3.Connection,
+    conn: Connection,
     year: int,
     *,
+    owner_id: int,
     currency: str | None = None,
     exclude_categories: tuple[str, ...] = ("transfers",),
 ) -> list[Summary | None]:
@@ -308,7 +328,7 @@ def month_series(
     down to the axis for every month still in the future.
     """
     start, end = year_bounds(year)
-    clause, params = "", [start, end]
+    clause, params = "", [_owner(owner_id), start, end]
     currency_sql, currency_params = _currency_clause(currency)
     clause += currency_sql
     params.extend(currency_params)
@@ -323,7 +343,7 @@ def month_series(
                    COALESCE(SUM(CASE WHEN amount_cents < 0 THEN -amount_cents END), 0) AS expense,
                    COUNT(*) AS n
             FROM transactions
-            WHERE date BETWEEN ? AND ?{clause}
+            WHERE user_id = ? AND date BETWEEN ? AND ?{clause}
             GROUP BY month""",
         params,
     ).fetchall()
@@ -338,15 +358,16 @@ def month_series(
 
 
 def yearly_summaries(
-    conn: sqlite3.Connection,
+    conn: Connection,
     *,
+    owner_id: int,
     exclude_categories: tuple[str, ...] = ("transfers",),
 ) -> list[tuple[int, Summary]]:
     """One summary per year with activity, oldest first."""
     clause, params = "", []
     if exclude_categories:
         placeholders = ",".join("?" for _ in exclude_categories)
-        clause = f" WHERE category NOT IN ({placeholders})"
+        clause = f" AND category NOT IN ({placeholders})"
         params.extend(exclude_categories)
 
     rows = conn.execute(
@@ -354,10 +375,10 @@ def yearly_summaries(
                    COALESCE(SUM(CASE WHEN amount_cents > 0 THEN amount_cents END), 0)  AS income,
                    COALESCE(SUM(CASE WHEN amount_cents < 0 THEN -amount_cents END), 0) AS expense,
                    COUNT(*) AS n
-            FROM transactions{clause}
+            FROM transactions WHERE user_id = ?{clause}
             GROUP BY year
             ORDER BY year""",
-        params,
+        [_owner(owner_id), *params],
     ).fetchall()
     return [
         (
@@ -375,7 +396,7 @@ def month_average(series: list[Summary | None]) -> int:
 
 
 def totals_by_currency(
-    conn: sqlite3.Connection, query: TransactionQuery | None = None
+    conn: Connection, query: TransactionQuery | None = None, *, owner_id: int
 ) -> list[CurrencyTotals]:
     """What the filtered set adds up to, one entry per currency.
 
@@ -404,10 +425,10 @@ def totals_by_currency(
                 COALESCE(SUM(CASE WHEN amount_cents > 0 THEN amount_cents END), 0)  AS income,
                 COALESCE(SUM(CASE WHEN amount_cents < 0 THEN -amount_cents END), 0) AS expense,
                 COUNT(*)                                                            AS n
-            FROM transactions WHERE 1=1{clause}
+            FROM transactions WHERE user_id = ?{clause}
             GROUP BY currency
             ORDER BY n DESC, currency ASC""",
-        params,
+        [_owner(owner_id), *params],
     ).fetchall()
 
     return [
@@ -422,9 +443,10 @@ def totals_by_currency(
 
 
 def bucket_series(
-    conn: sqlite3.Connection,
+    conn: Connection,
     windows: list[tuple[str, str]],
     *,
+    owner_id: int,
     currency: str | None = None,
     exclude_categories: tuple[str, ...] = ("transfers",),
 ) -> list[Summary | None]:
@@ -465,10 +487,10 @@ def bucket_series(
                    COALESCE(SUM(CASE WHEN amount_cents < 0 THEN -amount_cents END), 0) AS expense,
                    COUNT(*) AS n
             FROM transactions
-            WHERE date BETWEEN ? AND ?{clause}
+            WHERE user_id = ? AND date BETWEEN ? AND ?{clause}
             GROUP BY date
             ORDER BY date""",
-        [span_start, span_end, *params],
+        [_owner(owner_id), span_start, span_end, *params],
     ).fetchall()
 
     series: list[Summary | None] = [None] * len(windows)
@@ -496,7 +518,11 @@ def bucket_series(
 
 
 def currencies_present(
-    conn: sqlite3.Connection, *, start: str | None = None, end: str | None = None
+    conn: Connection,
+    *,
+    owner_id: int,
+    start: str | None = None,
+    end: str | None = None,
 ) -> list[str]:
     """Which currencies appear in a window, most rows first.
 
@@ -506,8 +532,8 @@ def currencies_present(
     clause, params = _range_clause(start, end)
     rows = conn.execute(
         f"""SELECT currency, COUNT(*) AS n FROM transactions
-            WHERE 1=1{clause}
+            WHERE user_id = ?{clause}
             GROUP BY currency ORDER BY n DESC, currency ASC""",
-        params,
+        [_owner(owner_id), *params],
     ).fetchall()
     return [row["currency"] for row in rows if row["currency"]]

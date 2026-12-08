@@ -5,6 +5,15 @@ import pytest
 from lifepilot import db, reports
 from lifepilot.models import Budget, Transaction
 
+#: The account every record in these tests belongs to.
+#:
+#: Ownership is a required argument since Phase 1B step 5 (Rule 5), so a
+#: test has to name an owner like any other caller. One named constant
+#: rather than a bare 1 at two hundred call sites, and the cross-account
+#: tests in `test_isolation.py` pass their own ids instead.
+OWNER = 1
+
+
 
 @pytest.fixture
 def populated(conn):
@@ -19,7 +28,7 @@ def populated(conn):
             Transaction(date(2026, 11, 9), "Aldi", -4000, category="groceries"),
             Transaction(date(2026, 11, 18), "To savings", -40000, category="transfers"),
         ],
-    )
+     owner_id=OWNER)
     return conn
 
 
@@ -37,7 +46,7 @@ def test_month_bounds_rejects_junk(bad):
 
 def test_summary_excludes_transfers(populated):
     start, end = reports.month_bounds("2026-11")
-    s = reports.summary(populated, start=start, end=end)
+    s = reports.summary(populated, start=start, end=end, owner_id=OWNER)
     assert s.income_cents == 320000
     assert s.expense_cents == 127000  # rent + both grocery runs, no transfer
     assert s.net_cents == 193000
@@ -46,23 +55,23 @@ def test_summary_excludes_transfers(populated):
 
 def test_summary_savings_rate(populated):
     start, end = reports.month_bounds("2026-11")
-    s = reports.summary(populated, start=start, end=end)
+    s = reports.summary(populated, start=start, end=end, owner_id=OWNER)
     assert s.savings_rate == pytest.approx(193000 / 320000)
 
 
 def test_summary_with_no_income_has_zero_rate(conn):
-    db.add_transaction(conn, Transaction(date(2026, 11, 1), "Coffee", -500))
-    assert reports.summary(conn).savings_rate == 0.0
+    db.add_transaction(conn, Transaction(date(2026, 11, 1), "Coffee", -500), owner_id=OWNER)
+    assert reports.summary(conn, owner_id=OWNER).savings_rate == 0.0
 
 
 def test_summary_of_empty_db(conn):
-    s = reports.summary(conn)
+    s = reports.summary(conn, owner_id=OWNER)
     assert (s.income_cents, s.expense_cents, s.net_cents, s.count) == (0, 0, 0, 0)
 
 
 def test_by_category_sorted_with_shares(populated):
     start, end = reports.month_bounds("2026-11")
-    totals = reports.by_category(populated, start=start, end=end)
+    totals = reports.by_category(populated, start=start, end=end, owner_id=OWNER)
     assert [t.category for t in totals] == ["housing", "groceries"]
     assert totals[0].total_cents == 115000  # positive magnitude
     assert totals[1].count == 2
@@ -70,28 +79,29 @@ def test_by_category_sorted_with_shares(populated):
 
 
 def test_by_category_income_mode(populated):
-    totals = reports.by_category(populated, expenses_only=False)
+    totals = reports.by_category(populated, expenses_only=False, owner_id=OWNER)
     assert [t.category for t in totals][0] == "income"
     assert totals[0].total_cents == 620000
 
 
 def test_monthly_trend_is_oldest_first(populated):
-    trend = reports.monthly_trend(populated, months=6)
+    trend = reports.monthly_trend(populated, months=6, owner_id=OWNER)
     assert [month for month, _ in trend] == ["2026-10", "2026-11"]
     assert trend[0][1].expense_cents == 110000
 
 
 def test_monthly_trend_respects_limit(populated):
-    trend = reports.monthly_trend(populated, months=1)
+    trend = reports.monthly_trend(populated, months=1, owner_id=OWNER)
     assert [month for month, _ in trend] == ["2026-11"]
 
 
 def test_budget_report(populated):
-    db.set_budget(populated, Budget("groceries", 10000))
-    db.set_budget(populated, Budget("housing", 120000))
-    db.set_budget(populated, Budget("travel", 20000))
+    db.set_budget(populated, Budget("groceries", 10000), owner_id=OWNER)
+    db.set_budget(populated, Budget("housing", 120000), owner_id=OWNER)
+    db.set_budget(populated, Budget("travel", 20000), owner_id=OWNER)
 
-    lines = {line.category: line for line in reports.budget_report(populated, "2026-11")}
+    lines = {line.category: line for line in reports.budget_report(populated, "2026-11",
+                                                                   owner_id=OWNER)}
 
     assert lines["groceries"].spent_cents == 12000
     assert lines["groceries"].over_budget
@@ -106,15 +116,16 @@ def test_budget_report(populated):
 
 
 def test_budget_report_worst_overrun_first(populated):
-    db.set_budget(populated, Budget("housing", 120000))
-    db.set_budget(populated, Budget("groceries", 10000))
-    ordered = [line.category for line in reports.budget_report(populated, "2026-11")]
+    db.set_budget(populated, Budget("housing", 120000), owner_id=OWNER)
+    db.set_budget(populated, Budget("groceries", 10000), owner_id=OWNER)
+    ordered = [line.category for line in reports.budget_report(populated, "2026-11",
+                                                               owner_id=OWNER)]
     assert ordered[0] == "groceries"
 
 
 def test_budget_report_ignores_other_months(populated):
-    db.set_budget(populated, Budget("housing", 120000))
-    lines = reports.budget_report(populated, "2026-10")
+    db.set_budget(populated, Budget("housing", 120000), owner_id=OWNER)
+    lines = reports.budget_report(populated, "2026-10", owner_id=OWNER)
     assert lines[0].spent_cents == 110000
 
 
@@ -133,12 +144,13 @@ def test_year_bounds_rejects_junk(bad):
 
 
 def test_available_years_newest_first(populated):
-    db.add_transaction(populated, Transaction(date(2025, 6, 1), "Older", -1000))
-    assert reports.available_years(populated) == [2026, 2025]
+    db.add_transaction(populated, Transaction(date(2025, 6, 1), "Older", -1000),
+                       owner_id=OWNER)
+    assert reports.available_years(populated, owner_id=OWNER) == [2026, 2025]
 
 
 def test_month_series_has_twelve_slots_with_gaps(populated):
-    series = reports.month_series(populated, 2026)
+    series = reports.month_series(populated, 2026, owner_id=OWNER)
     assert len(series) == 12
     # The fixture only has October and November.
     assert [i for i, s in enumerate(series) if s is not None] == [9, 10]
@@ -147,16 +159,16 @@ def test_month_series_has_twelve_slots_with_gaps(populated):
 
 
 def test_month_series_of_an_empty_year(populated):
-    assert reports.month_series(populated, 1999) == [None] * 12
+    assert reports.month_series(populated, 1999, owner_id=OWNER) == [None] * 12
 
 
 def test_month_series_excludes_transfers(populated):
-    series = reports.month_series(populated, 2026)
+    series = reports.month_series(populated, 2026, owner_id=OWNER)
     assert series[10].count == 4  # the 40,000 transfer is not counted
 
 
 def test_month_average_ignores_months_without_records(populated):
-    series = reports.month_series(populated, 2026)
+    series = reports.month_series(populated, 2026, owner_id=OWNER)
     assert reports.month_average(series) == round((110000 + 127000) / 2)
 
 
@@ -171,12 +183,12 @@ def test_yearly_summaries_oldest_first(populated):
             Transaction(date(2025, 6, 1), "Payroll", 250000, category="income"),
             Transaction(date(2025, 6, 5), "Rent", -100000, category="housing"),
         ],
-    )
-    totals = reports.yearly_summaries(populated)
+     owner_id=OWNER)
+    totals = reports.yearly_summaries(populated, owner_id=OWNER)
     assert [year for year, _ in totals] == [2025, 2026]
     assert totals[0][1].expense_cents == 100000
     assert totals[1][1].income_cents == 620000
 
 
 def test_yearly_summaries_on_an_empty_database(conn):
-    assert reports.yearly_summaries(conn) == []
+    assert reports.yearly_summaries(conn, owner_id=OWNER) == []

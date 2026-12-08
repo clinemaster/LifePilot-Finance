@@ -1,10 +1,14 @@
-"""SQLite storage layer."""
+"""Storage layer: the schema, the migrations, and every statement.
+
+All the SQL the engine runs is here or in the reporting layer above it, and
+it is written once. `dialect.py` is what lets that one copy run on SQLite
+and on PostgreSQL; this module never asks which one it is talking to.
+"""
 
 from __future__ import annotations
 
 import os
 import json
-import sqlite3
 from datetime import datetime, timezone
 from collections.abc import Iterable, Iterator
 from contextlib import contextmanager
@@ -12,11 +16,13 @@ from pathlib import Path
 
 from . import budgets as plans
 from . import currencies
+from . import dialect
 from . import savings as goals
+from .dialect import Connection
 from .filters import TransactionQuery
 from .models import Budget, Rule, Transaction
 
-SCHEMA_VERSION = 8
+SCHEMA_VERSION = 10
 
 DEFAULT_DB_PATH = Path("data") / "finance.db"
 
@@ -51,37 +57,111 @@ CREATE TABLE IF NOT EXISTS budgets (
 """
 
 
-def resolve_db_path(explicit: str | os.PathLike[str] | None = None) -> Path:
-    """Pick the database file: CLI flag, then $LIFEPILOT_DB, then the default."""
+#: The `user_id` of a row that has not been attributed to an account yet.
+#:
+#: Zero rather than NULL so the column can be NOT NULL with a default, which
+#: is what makes v9 additive. No account ever has id 0, so an unassigned row
+#: matches no owner — it can be invisible, never misattributed.
+UNASSIGNED_OWNER = 0
+
+#: Tables that carry their owner directly.
+#:
+#: `goal_movements` and `conversation_messages` are absent on purpose: they
+#: reach their owner through their parent. `budgets` is absent because it is
+#: a dead table kept only because Rule 4 forbids dropping it.
+OWNED_TABLES = (
+    "transactions",
+    "rules",
+    "categorization_rules",
+    "budget_plans",
+    "savings_goals",
+    "conversations",
+    "notifications",
+    "notification_settings",
+)
+
+#: Tables created after v9, so they have no rows predating ownership.
+#:
+#: `count_unassigned` and `assign_owner` still cover them — a row copied
+#: from a table that was never backfilled carries that table's sentinel —
+#: but the migration test knows not to expect unowned rows here on an
+#: upgrade from v1.
+OWNED_SINCE_V10 = ("categorization_rules", "notification_settings")
+
+#: Tables whose primary key is a generated `id`.
+#:
+#: SQLite hands the new value back as `cursor.lastrowid`; PostgreSQL has no
+#: such thing and needs `RETURNING id` appended to the INSERT, which the
+#: dialect does for exactly these tables. The two tables left out are the
+#: two that have no surrogate key: `budgets` is keyed by category, and
+#: `notification_prefs` holds one row with a fixed id.
+#:
+#: `tests/test_dialect.py` reads the CREATE TABLE statements in this module
+#: and fails if this set and the schema ever disagree — a table added with
+#: an `id` and left out here would otherwise return None from its insert.
+TABLES_WITH_ID = frozenset(
+    {
+        "transactions",
+        "rules",
+        "categorization_rules",
+        "budget_plans",
+        "savings_goals",
+        "goal_movements",
+        "conversations",
+        "conversation_messages",
+        "notifications",
+    }
+)
+
+
+def resolve_db_path(explicit: str | os.PathLike[str] | None = None) -> Path | str:
+    """Pick the database: CLI flag, then $LIFEPILOT_DB, then the default.
+
+    Returns a `Path` to a SQLite file, or a `postgresql://` URL as a string
+    when that is what was asked for. One setting carries either, so nothing
+    downstream has to learn a second way to say where the data is.
+    """
     if explicit:
-        return Path(explicit)
+        return str(explicit) if dialect.is_postgres_url(explicit) else Path(explicit)
     env = os.environ.get("LIFEPILOT_DB")
-    return Path(env) if env else DEFAULT_DB_PATH
+    if env:
+        return env if dialect.is_postgres_url(env) else Path(env)
+    return DEFAULT_DB_PATH
 
 
-def connect(path: str | os.PathLike[str] | None = None) -> sqlite3.Connection:
+def describe_target(target: Path | str) -> str:
+    """How to name [target] in output a person reads.
+
+    A PostgreSQL URL can carry a password, and printing a credential to a
+    terminal or a log is how it ends up in a scrollback buffer or a support
+    ticket, so the userinfo is replaced rather than shown.
+    """
+    if not dialect.is_postgres_url(target):
+        return str(target)
+    url = str(target)
+    scheme, _, rest = url.partition("://")
+    if "@" not in rest:
+        return url
+    userinfo, _, host = rest.rpartition("@")
+    user = userinfo.split(":", 1)[0]
+    return f"{scheme}://{user}:***@{host}" if ":" in userinfo else f"{scheme}://{userinfo}@{host}"
+
+
+def connect(path: str | os.PathLike[str] | None = None) -> Connection:
     """Open (creating if needed) the database and make sure the schema is current."""
-    db_path = resolve_db_path(path)
-    if str(db_path) != ":memory:":
-        db_path.parent.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(db_path)
-    conn.row_factory = sqlite3.Row
-    conn.execute("PRAGMA foreign_keys = ON")
+    target = resolve_db_path(path)
+    if not dialect.is_postgres_url(target) and str(target) != ":memory:":
+        Path(target).parent.mkdir(parents=True, exist_ok=True)
 
-    # Write-ahead logging lets the phone read while the browser or the CLI
-    # is writing, instead of one blocking the other; the busy timeout turns
-    # the brief contention that remains into a short wait rather than an
-    # error. Both are no-ops on an in-memory database, which has no file to
-    # journal.
-    if str(db_path) != ":memory:":
-        conn.execute("PRAGMA journal_mode = WAL")
-    conn.execute("PRAGMA busy_timeout = 5000")
-
+    # Engine-specific connection settings — SQLite's PRAGMAs — live in the
+    # dialect, so this function says where the data is and nothing about
+    # which database is holding it.
+    conn = dialect.open_connection(target, tables_with_id=TABLES_WITH_ID)
     init_db(conn)
     return conn
 
 
-def init_db(conn: sqlite3.Connection) -> None:
+def init_db(conn: Connection) -> None:
     """Create the schema if it is absent, then migrate it to current.
 
     A brand-new database takes exactly the same path as an old one: SCHEMA
@@ -94,36 +174,43 @@ def init_db(conn: sqlite3.Connection) -> None:
     migrate(conn)
 
 
-def migrate(conn: sqlite3.Connection) -> int:
+def migrate(conn: Connection) -> int:
     """Bring the schema up to [SCHEMA_VERSION]. Returns the version reached.
 
-    Keyed on `PRAGMA user_version`, which SQLite stores in the file header,
-    so the database says which migrations it has had rather than the
-    application guessing. A database at 0 — either brand new, or written
-    before versioning existed — is treated as version 1, because the SCHEMA
-    above has just guaranteed that shape.
+    Keyed on the version the database itself reports, so it says which
+    migrations it has had rather than the application guessing. On SQLite
+    that is `PRAGMA user_version`, stored in the file header; on PostgreSQL,
+    which has no such header, it is a one-row `schema_version` table that
+    the dialect creates and reads. Both answer the same question, which is
+    why this loop does not know which one it is asking.
+
+    A database at 0 — either brand new, or written before versioning
+    existed — is treated as version 1, because the SCHEMA above has just
+    guaranteed that shape.
 
     Every migration here is additive: new columns with defaults, new
     indexes, new tables. No DROP, no rename, no type change, no destructive
     backfill (architecture Rule 4). A migration that cannot be written that
     way needs a new table and a copy, not an exception to the rule.
     """
-    version = conn.execute("PRAGMA user_version").fetchone()[0] or 1
+    version = conn.dialect.schema_version(conn) or 1
 
     while version < SCHEMA_VERSION:
         step = MIGRATIONS[version + 1]
         with conn:
             step(conn)
         version += 1
-        # Set outside the transaction above: PRAGMA user_version is not
-        # transactional, and writing it only after the step has committed
-        # means an interrupted migration is retried rather than skipped.
-        conn.execute(f"PRAGMA user_version = {version}")
+        # Stamped outside the transaction above, and only after the step has
+        # committed, so an interrupted migration is retried rather than
+        # skipped. On SQLite that is forced on us — PRAGMA user_version is
+        # not transactional — and on PostgreSQL it is a deliberate choice to
+        # keep the same recovery behaviour on both engines.
+        conn.dialect.set_schema_version(conn, version)
 
     return version
 
 
-def _to_v2(conn: sqlite3.Connection) -> None:
+def _to_v2(conn: Connection) -> None:
     """Add currency and timestamps to transactions.
 
     Currency, because an amount is uninterpretable without one once more
@@ -146,7 +233,7 @@ def _to_v2(conn: sqlite3.Connection) -> None:
     conn.execute("CREATE INDEX IF NOT EXISTS idx_tx_currency ON transactions(currency)")
 
 
-def _to_v3(conn: sqlite3.Connection) -> None:
+def _to_v3(conn: Connection) -> None:
     """Give budgets a shape the app can use.
 
     The original table is one row per category with one amount: a
@@ -216,7 +303,7 @@ def _to_v3(conn: sqlite3.Connection) -> None:
         )
 
 
-def _to_v4(conn: sqlite3.Connection) -> None:
+def _to_v4(conn: Connection) -> None:
     """Give savings goals a home.
 
     Two tables rather than one, because a goal and its movements are
@@ -267,7 +354,7 @@ def _to_v4(conn: sqlite3.Connection) -> None:
     )
 
 
-def _to_v5(conn: sqlite3.Connection) -> None:
+def _to_v5(conn: Connection) -> None:
     """Give the assistant somewhere to keep a conversation.
 
     Two tables: the thread, and its lines. `ON DELETE CASCADE` so that
@@ -315,7 +402,7 @@ def _to_v5(conn: sqlite3.Connection) -> None:
     )
 
 
-def _to_v6(conn: sqlite3.Connection) -> None:
+def _to_v6(conn: Connection) -> None:
     """Somewhere to keep what the app has already said, and what to say.
 
     The unique index on `key` is the whole duplicate-prevention design.
@@ -372,7 +459,7 @@ def _to_v6(conn: sqlite3.Connection) -> None:
 
 
 #: version reached -> how to reach it
-def _to_v7(conn: sqlite3.Connection) -> None:
+def _to_v7(conn: Connection) -> None:
     """What a notice is about, beside the sentence it was written as.
 
     A row written in English and read by someone who has since switched
@@ -393,7 +480,7 @@ def _to_v7(conn: sqlite3.Connection) -> None:
     )
 
 
-def _to_v8(conn: sqlite3.Connection) -> None:
+def _to_v8(conn: Connection) -> None:
     """Hiding figures on the lock screen becomes the default.
 
     It shipped the other way round, which read as a choice the user had
@@ -411,6 +498,247 @@ def _to_v8(conn: sqlite3.Connection) -> None:
     )
 
 
+def _to_v9(conn: Connection) -> None:
+    """Give every owned record an owner.
+
+    Phase 1B step 4. Additive throughout: a new column with a default on each
+    table that owns records directly, and new indexes. No table is rebuilt,
+    nothing is renamed, no row's existing columns change.
+
+    ## Why the default is 0 and not 1
+
+    Nobody's account has id 0, so an un-backfilled row matches no owner. The
+    tempting alternative — default 1, on the assumption that the owner is the
+    first account — is wrong in a way that matters: if the owner's account id
+    is anything else, every existing record would be attributed to whoever
+    *does* hold id 1, and step 5's scoping would then show one person another
+    person's ledger. A sentinel cannot leak. The worst it can do is make
+    records invisible, which is loud, recoverable, and strictly better.
+
+    The assignment itself is `manage.py backfill_ownership`, because the
+    owner is identified by an email address in Django's settings and this
+    module cannot read either (Rule 3). `assign_owner` below is the SQL it
+    calls.
+
+    ## Which tables, and which not
+
+    Six tables own records directly. `goal_movements` and
+    `conversation_messages` do not: they reach their owner through their
+    parent, with `ON DELETE CASCADE` already keeping them attached. One join
+    to get wrong instead of three.
+
+    `budgets` — the original standing-limits table — gets nothing. Nothing
+    reads or writes it any more; `budget_plans` superseded it in v3 and the
+    only surviving reference is that migration's own copy-out. It stays
+    because Rule 4 forbids dropping a table that holds someone's data, not
+    because it is live.
+
+    ## The two unique indexes become per-owner
+
+    `idx_budget_plan_unique` and `idx_notification_key` are both unique on
+    columns that say nothing about who owns the row, so under multi-user they
+    would stop a second person from having a November food budget, or from
+    ever receiving a notification someone else had already received. Both are
+    *indexes*, created by earlier migrations — dropping and recreating one
+    destroys no data and is reversible, which is not what Rule 4's "no DROP"
+    is about. Today, with one account, the replacements behave identically.
+
+    Three constraints that are *inline table constraints* cannot be fixed
+    this way and are not fixed here —
+    `transactions.fingerprint UNIQUE`, `rules UNIQUE(pattern, category)` and
+    `notification_prefs`'s one-row CHECK. See
+    `docs/RELEASE_1_PHASE_1B_STEP_4.md` §3: each needs a new table and a
+    copy, which is Rule 4's own prescription and a change of a different
+    size from this one.
+    """
+    # Spelled out rather than read from `OWNED_TABLES`, because a migration
+    # has to mean the same thing forever. When v10 added two more owned
+    # tables to that constant, a v9 written against it started trying to
+    # ALTER tables that do not exist until the migration *after* it — on
+    # every upgrade from v8. A migration is a historical record; it may not
+    # depend on a value a later version can change.
+    tables = (
+        "transactions",
+        "rules",
+        "budget_plans",
+        "savings_goals",
+        "conversations",
+        "notifications",
+    )
+    for table in tables:
+        # Checked rather than assumed, because this step has to be safe to
+        # run twice. The runner stamps a version only after the step has
+        # committed — so that an interrupted migration is retried rather
+        # than skipped — and a bare ADD COLUMN on the retry would fail with
+        # "duplicate column" and leave the database stuck at version 8.
+        if "user_id" in conn.dialect.table_columns(conn, table):
+            continue
+        conn.execute(
+            f"ALTER TABLE {table} ADD COLUMN "
+            f"user_id INTEGER NOT NULL DEFAULT {UNASSIGNED_OWNER}"
+        )
+
+    # Indexes leading with user_id, because every query step 5 writes will
+    # filter on it first. An index on (date) alone would still be scanned in
+    # full for one account's month.
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_tx_owner_date ON transactions(user_id, date)"
+    )
+    # Rule precedence is (priority ASC, id ASC); the owner joins the front.
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_rule_owner ON rules(user_id, priority, id)"
+    )
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_budget_plan_owner ON budget_plans(user_id, month)"
+    )
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_goal_owner ON savings_goals(user_id)"
+    )
+    conn.execute(
+        """CREATE INDEX IF NOT EXISTS idx_conversation_owner
+               ON conversations(user_id, updated_at)"""
+    )
+    conn.execute(
+        """CREATE INDEX IF NOT EXISTS idx_notification_owner
+               ON notifications(user_id, created_at)"""
+    )
+
+    conn.execute("DROP INDEX IF EXISTS idx_budget_plan_unique")
+    conn.execute(
+        """CREATE UNIQUE INDEX IF NOT EXISTS idx_budget_plan_unique_owner
+               ON budget_plans (user_id, kind, COALESCE(category, ''),
+                                COALESCE(month, ''), currency)
+               WHERE is_active = 1"""
+    )
+    conn.execute("DROP INDEX IF EXISTS idx_notification_key")
+    conn.execute(
+        """CREATE UNIQUE INDEX IF NOT EXISTS idx_notification_key_owner
+               ON notifications(user_id, key)"""
+    )
+
+
+def _to_v10(conn: Connection) -> None:
+    """Make two single-user constraints per-account (decision D40).
+
+    v9 gave every table an owner, which was enough for *reading*: scoped
+    queries, and no account seeing another's records. It was not enough for
+    *writing*, because two constraints declared inside `CREATE TABLE` still
+    described a world with one user in it:
+
+    - `rules UNIQUE(pattern, category)` — a second account could not have a
+      categorization rule a first account already had. `INSERT OR IGNORE`
+      made that silent;
+    - `notification_prefs`'s `id INTEGER PRIMARY KEY CHECK (id = 1)` — one
+      row of preferences for the whole installation.
+
+    Neither can be altered additively: an inline constraint cannot be
+    dropped on SQLite, and dropping one anywhere would breach Rule 4. Rule 4
+    names the remedy itself — *"a migration that cannot be written that way
+    needs a new table and a copy"* — which is what v3 did when
+    `budget_plans` superseded `budgets`, and what this does twice.
+
+    Both originals stay. Nothing reads them after this, and they are not
+    dropped, because Rule 4 forbids dropping a table that holds someone's
+    data even once something better holds it too.
+
+    The third constraint in that family, `transactions.fingerprint UNIQUE`,
+    is **not** addressed here. It needed no new table: the fingerprint now
+    folds the owner in, so two accounts recording the same transaction no
+    longer compute the same hash. See `models.Transaction.fingerprint` and
+    `add_transaction`.
+    """
+    # --- rules -----------------------------------------------------------
+    conn.execute(
+        """CREATE TABLE IF NOT EXISTS categorization_rules (
+               id         INTEGER PRIMARY KEY AUTOINCREMENT,
+               user_id    INTEGER NOT NULL,
+               pattern    TEXT    NOT NULL,
+               category   TEXT    NOT NULL,
+               priority   INTEGER NOT NULL DEFAULT 100,
+               is_regex   INTEGER NOT NULL DEFAULT 0,
+               created_at TEXT    NOT NULL DEFAULT '',
+               UNIQUE(user_id, pattern, category)
+           )"""
+    )
+    conn.execute(
+        """CREATE INDEX IF NOT EXISTS idx_rule_owner_order
+               ON categorization_rules(user_id, priority, id)"""
+    )
+    # `OR IGNORE` because a migration step has to be safe to run twice: the
+    # version is stamped only after the step commits, so an interrupted
+    # upgrade retries it. A second copy would otherwise hit
+    # `UNIQUE(user_id, pattern, category)` and leave the database stuck.
+    #
+    # Ordered by the old id so precedence survives: ties on priority are
+    # broken by insertion order, and a reordered copy would quietly
+    # recategorize somebody's ledger.
+    conn.execute(
+        """INSERT OR IGNORE INTO categorization_rules
+               (user_id, pattern, category, priority, is_regex, created_at)
+           SELECT user_id, pattern, category, priority, is_regex, ''
+             FROM rules ORDER BY id"""
+    )
+
+    # --- notification preferences ---------------------------------------
+    conn.execute(
+        """CREATE TABLE IF NOT EXISTS notification_settings (
+               user_id               INTEGER PRIMARY KEY,
+               budget_alerts         INTEGER NOT NULL DEFAULT 1,
+               savings_milestones    INTEGER NOT NULL DEFAULT 1,
+               savings_reminders     INTEGER NOT NULL DEFAULT 0,
+               transaction_reminders INTEGER NOT NULL DEFAULT 0,
+               monthly_summary       INTEGER NOT NULL DEFAULT 0,
+               quiet_content         INTEGER NOT NULL DEFAULT 1,
+               reminder_minute       INTEGER NOT NULL DEFAULT 1200,
+               reminder_days         TEXT    NOT NULL DEFAULT '',
+               enabled               INTEGER NOT NULL DEFAULT 1,
+               updated_at            TEXT    NOT NULL DEFAULT ''
+           )"""
+    )
+    # The one existing row is this installation's only user's, so it is
+    # copied to whoever owns records here. More than one owner cannot
+    # happen yet — the owner gate is still up — but if it ever did, every
+    # one of them had been sharing that row, so every one of them keeps it.
+    existing = conn.execute(
+        "SELECT * FROM notification_prefs WHERE id = 1"
+    ).fetchone()
+    if existing is not None:
+        # An installation can have preferences and no records at all —
+        # somebody who set up notifications before writing anything down.
+        # `owners_present` is empty there, and copying to nobody would throw
+        # the settings away on upgrade, so the local default takes them, the
+        # same id `local_owner` gives a ledger with nothing in it.
+        #
+        # On a server whose owner account is not id 1 this puts the
+        # preferences on the wrong row and that account reads the defaults.
+        # That is a preference, recoverable by opening the settings screen;
+        # the alternative is losing it for certain.
+        recipients = sorted(owners_present(conn)) or [LOCAL_OWNER]
+        for owner in recipients:
+            conn.execute(
+                """INSERT INTO notification_settings
+                       (user_id, budget_alerts, savings_milestones,
+                        savings_reminders, transaction_reminders,
+                        monthly_summary, quiet_content, reminder_minute,
+                        reminder_days, enabled, updated_at)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                   ON CONFLICT(user_id) DO NOTHING""",
+                (
+                    owner,
+                    existing["budget_alerts"],
+                    existing["savings_milestones"],
+                    existing["savings_reminders"],
+                    existing["transaction_reminders"],
+                    existing["monthly_summary"],
+                    existing["quiet_content"],
+                    existing["reminder_minute"],
+                    existing["reminder_days"],
+                    existing["enabled"],
+                    existing["updated_at"],
+                ),
+            )
+
+
 MIGRATIONS = {
     2: _to_v2,
     3: _to_v3,
@@ -419,11 +747,146 @@ MIGRATIONS = {
     6: _to_v6,
     7: _to_v7,
     8: _to_v8,
+    9: _to_v9,
+    10: _to_v10,
 }
 
 
+# --- ownership ------------------------------------------------------------
+
+
+def validated_owner(owner_id: int) -> int:
+    """Validate an owner before it reaches a query.
+
+    Rule 5 says ownership is a required argument. This is the other half of
+    that: a required argument is only worth having if a meaningless value
+    cannot be passed to it. Zero is `UNASSIGNED_OWNER` — the sentinel v9
+    wrote into existing rows — and a query scoped to it would return
+    precisely the records that belong to nobody, which is the one result
+    that must never be mistaken for somebody's ledger.
+
+    Raising rather than returning nothing, because a caller that reached
+    here with no owner has a bug a few frames up, and an empty result would
+    hide it.
+    """
+    value = int(owner_id)
+    if value == UNASSIGNED_OWNER:
+        raise ValueError(
+            "owner_id 0 is the unassigned sentinel, not an account; "
+            "a query cannot be scoped to it"
+        )
+    if value < 0:
+        raise ValueError(f"owner_id must be a positive account id, got {value}")
+    return value
+
+
+#: Short alias for the call sites in this module. `validated_owner` is the
+#: name other modules use.
+_owner = validated_owner
+
+
+def count_unassigned(conn: Connection) -> dict[str, int]:
+    """How many rows in each owned table still have no owner.
+
+    What `backfill_ownership --dry-run` reports, and what step 5 must see
+    empty before scoping can be switched on: a row left at
+    `UNASSIGNED_OWNER` matches no account, so once queries are scoped it
+    stops being visible to anybody.
+    """
+    counts = {}
+    for table in OWNED_TABLES:
+        row = conn.execute(
+            f"SELECT COUNT(*) FROM {table} WHERE user_id = ?", (UNASSIGNED_OWNER,)
+        ).fetchone()
+        counts[table] = int(row[0])
+    return counts
+
+
+def assign_owner(conn: Connection, owner_id: int) -> dict[str, int]:
+    """Attribute every unowned row to [owner_id]. Returns rows changed.
+
+    Idempotent: it only touches rows still at `UNASSIGNED_OWNER`, so running
+    it twice changes nothing the second time, and it can never move a record
+    that already belongs to somebody.
+    """
+    if int(owner_id) == UNASSIGNED_OWNER:
+        raise ValueError("owner_id 0 means unassigned; it cannot own records")
+
+    changed = {}
+    with conn:
+        for table in OWNED_TABLES:
+            cursor = conn.execute(
+                f"UPDATE {table} SET user_id = ? WHERE user_id = ?",
+                (int(owner_id), UNASSIGNED_OWNER),
+            )
+            changed[table] = cursor.rowcount
+    return changed
+
+
+#: The owner a brand-new local ledger belongs to.
+#:
+#: Only ever used for a ledger with no records in it at all, where there is
+#: nothing to misattribute — which is what makes assuming an id safe here
+#: and not in v9's default (see `_to_v9`).
+LOCAL_OWNER = 1
+
+
+def owners_present(conn: Connection) -> set[int]:
+    """Every account id that owns at least one record here."""
+    found: set[int] = set()
+    for table in OWNED_TABLES:
+        for row in conn.execute(f"SELECT DISTINCT user_id FROM {table}").fetchall():
+            found.add(int(row[0]))
+    found.discard(UNASSIGNED_OWNER)
+    return found
+
+
+def local_owner(conn: Connection) -> int:
+    """Whose ledger this is, for the tools that have no sign-in.
+
+    The CLI and the dashboard work on a file, not on a session. They still
+    have to name an owner — Rule 5 has no exception for them — so they
+    resolve one from the data:
+
+    - **one owner in the file** is the ordinary case, and that is the answer;
+    - **no owners at all** means an empty ledger, where the first records
+      written cannot misattribute anything, so `LOCAL_OWNER` is used;
+    - **more than one owner** has no safe answer. A local tool cannot know
+      which person is sitting at the terminal, and picking one would show
+      them somebody else's money, so it refuses and says so.
+
+    Cached on the connection after the first call: it costs six queries and
+    cannot change under a single command.
+    """
+    if conn.local_owner_id is not None:
+        return conn.local_owner_id
+
+    found = owners_present(conn)
+    if len(found) > 1:
+        raise MultipleOwners(sorted(found))
+    conn.local_owner_id = found.pop() if found else LOCAL_OWNER
+    return conn.local_owner_id
+
+
+class MultipleOwners(Exception):
+    """This ledger holds more than one account's records.
+
+    Raised only by `local_owner`. The CLI and the dashboard turn it into a
+    sentence; nothing else should ever see it, because every other caller
+    knows who is asking.
+    """
+
+    def __init__(self, owners: list[int]) -> None:
+        self.owners = owners
+        super().__init__(
+            "this database holds records for more than one account "
+            f"({', '.join(str(o) for o in owners)}); "
+            "the CLI and the dashboard cannot tell which one is yours"
+        )
+
+
 @contextmanager
-def session(path: str | os.PathLike[str] | None = None) -> Iterator[sqlite3.Connection]:
+def session(path: str | os.PathLike[str] | None = None) -> Iterator[Connection]:
     conn = connect(path)
     try:
         yield conn
@@ -440,9 +903,10 @@ def utc_now() -> str:
 
 
 def add_transaction(
-    conn: sqlite3.Connection,
+    conn: Connection,
     tx: Transaction,
     *,
+    owner_id: int,
     fingerprint: str | None = None,
     now: str | None = None,
 ) -> int | None:
@@ -458,22 +922,47 @@ def add_transaction(
     A transaction that does not state a currency is stored in the legacy
     one, because an amount with no currency has always meant cents here.
     `LIFEPILOT_LEGACY_CURRENCY` sets which currency that is.
+
+    ## Two fingerprints, for one upgrade
+
+    The content hash folds the owner in since decision D40 (see
+    `Transaction.fingerprint`), which is what stops two accounts recording
+    the same transaction from colliding on `fingerprint UNIQUE`.
+
+    Rows stored before that keep the hash they were given, so the duplicate
+    check looks for **both shapes** — the owner-scoped one and the older
+    owner-less one, scoped to this account. Without that, re-importing a
+    file imported before the upgrade would insert every row a second time,
+    which is the exact failure the currency clause in `fingerprint` was
+    written to avoid.
+
+    The extra lookup is an indexed hit on a unique column, and it is skipped
+    entirely when the caller supplied its own key.
     """
     stamp = now or utc_now()
+    owner = _owner(owner_id)
+
+    if fingerprint is None:
+        fingerprint = tx.fingerprint(owner_id=owner)
+        before_ownership = tx.fingerprint()
+        if get_by_fingerprint(conn, before_ownership, owner_id=owner) is not None:
+            return None
+
     with conn:
         cur = conn.execute(
             """INSERT OR IGNORE INTO transactions
-                   (date, description, amount_cents, account, category, notes,
-                    fingerprint, currency, created_at, updated_at)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                   (user_id, date, description, amount_cents, account, category,
+                    notes, fingerprint, currency, created_at, updated_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
             (
+                owner,
                 tx.date.isoformat(),
                 tx.description,
                 tx.amount_cents,
                 tx.account,
                 tx.category,
                 tx.notes,
-                fingerprint or tx.fingerprint(),
+                fingerprint,
                 tx.currency or currencies.legacy_currency(),
                 tx.created_at or stamp,
                 tx.updated_at or stamp,
@@ -482,11 +971,13 @@ def add_transaction(
     return cur.lastrowid if cur.rowcount else None
 
 
-def add_transactions(conn: sqlite3.Connection, txs: Iterable[Transaction]) -> tuple[int, int]:
+def add_transactions(
+    conn: Connection, txs: Iterable[Transaction], *, owner_id: int
+) -> tuple[int, int]:
     """Bulk insert. Returns (inserted, skipped_as_duplicate)."""
     inserted = skipped = 0
     for tx in txs:
-        if add_transaction(conn, tx) is None:
+        if add_transaction(conn, tx, owner_id=owner_id) is None:
             skipped += 1
         else:
             inserted += 1
@@ -494,8 +985,9 @@ def add_transactions(conn: sqlite3.Connection, txs: Iterable[Transaction]) -> tu
 
 
 def list_transactions(
-    conn: sqlite3.Connection,
+    conn: Connection,
     *,
+    owner_id: int,
     start: str | None = None,
     end: str | None = None,
     category: str | None = None,
@@ -503,8 +995,8 @@ def list_transactions(
     search: str | None = None,
     limit: int | None = None,
 ) -> list[Transaction]:
-    sql = ["SELECT * FROM transactions WHERE 1=1"]
-    params: list[object] = []
+    sql = ["SELECT * FROM transactions WHERE user_id = ?"]
+    params: list[object] = [_owner(owner_id)]
     if start:
         sql.append("AND date >= ?")
         params.append(start)
@@ -528,24 +1020,66 @@ def list_transactions(
     return [Transaction.from_row(r) for r in rows]
 
 
-def set_category(conn: sqlite3.Connection, tx_id: int, category: str) -> bool:
+def set_category(conn: Connection, tx_id: int, category: str, *, owner_id: int) -> bool:
     with conn:
-        cur = conn.execute("UPDATE transactions SET category = ? WHERE id = ?", (category, tx_id))
+        cur = conn.execute(
+            "UPDATE transactions SET category = ? WHERE id = ? AND user_id = ?",
+            (category, tx_id, _owner(owner_id)),
+        )
     return cur.rowcount > 0
 
 
-def delete_transaction(conn: sqlite3.Connection, tx_id: int) -> bool:
+def delete_transaction(conn: Connection, tx_id: int, *, owner_id: int) -> bool:
     with conn:
-        cur = conn.execute("DELETE FROM transactions WHERE id = ?", (tx_id,))
+        cur = conn.execute(
+            "DELETE FROM transactions WHERE id = ? AND user_id = ?",
+            (tx_id, _owner(owner_id)),
+        )
     return cur.rowcount > 0
 
 
-def get_transaction(conn: sqlite3.Connection, tx_id: int) -> Transaction | None:
-    row = conn.execute("SELECT * FROM transactions WHERE id = ?", (tx_id,)).fetchone()
+def list_transaction_months(conn: Connection, *, owner_id: int) -> list[str]:
+    """Months that have at least one transaction, newest first.
+
+    Lives here rather than in the dashboard that asks for it: an interface
+    holding SQL is a second place for a query to drift from the schema, and
+    the layering says every statement belongs to this module or to the
+    reporting layer above it.
+    """
+    rows = conn.execute(
+        """SELECT DISTINCT substr(date, 1, 7) AS month FROM transactions
+            WHERE user_id = ? ORDER BY month DESC""",
+        (_owner(owner_id),),
+    ).fetchall()
+    return [row["month"] for row in rows]
+
+
+def list_transaction_categories(conn: Connection, *, owner_id: int) -> list[str]:
+    """Every category a stored transaction actually uses, alphabetically.
+
+    The categories *in the ledger*, which is not the same list as the
+    categories the app offers — a renamed category leaves rows behind, and a
+    filter built from this list can still reach them.
+    """
+    rows = conn.execute(
+        """SELECT DISTINCT category FROM transactions
+            WHERE user_id = ? ORDER BY category""",
+        (_owner(owner_id),),
+    ).fetchall()
+    return [row["category"] for row in rows]
+
+
+def get_transaction(conn: Connection, tx_id: int, *, owner_id: int) -> Transaction | None:
+    row = conn.execute(
+        "SELECT * FROM transactions WHERE id = ? AND user_id = ?",
+        (tx_id, _owner(owner_id)),
+    ).fetchone()
     return Transaction.from_row(row) if row else None
 
 
-def get_by_fingerprint(conn: sqlite3.Connection, fingerprint: str) -> Transaction | None:
+def get_by_fingerprint(
+    conn: Connection, fingerprint: str, *, owner_id: int
+) -> Transaction | None:
     """The row with this fingerprint, if any.
 
     What makes a retried write idempotent rather than a duplicate: the
@@ -553,16 +1087,18 @@ def get_by_fingerprint(conn: sqlite3.Connection, fingerprint: str) -> Transactio
     there instead of reporting a failure the client cannot act on.
     """
     row = conn.execute(
-        "SELECT * FROM transactions WHERE fingerprint = ?", (fingerprint,)
+        "SELECT * FROM transactions WHERE fingerprint = ? AND user_id = ?",
+        (fingerprint, _owner(owner_id)),
     ).fetchone()
     return Transaction.from_row(row) if row else None
 
 
 def update_transaction(
-    conn: sqlite3.Connection,
+    conn: Connection,
     tx_id: int,
     tx: Transaction,
     *,
+    owner_id: int,
     now: str | None = None,
 ) -> bool:
     """Replace the mutable fields of one row. Returns False if it is gone.
@@ -578,7 +1114,7 @@ def update_transaction(
             """UPDATE transactions
                   SET date = ?, description = ?, amount_cents = ?, account = ?,
                       category = ?, notes = ?, currency = ?, updated_at = ?
-                WHERE id = ?""",
+                WHERE id = ? AND user_id = ?""",
             (
                 tx.date.isoformat(),
                 tx.description,
@@ -589,6 +1125,7 @@ def update_transaction(
                 tx.currency or currencies.legacy_currency(),
                 now or utc_now(),
                 tx_id,
+                _owner(owner_id),
             ),
         )
     return cur.rowcount > 0
@@ -623,16 +1160,22 @@ DEFAULT_ORDERING = "-date"
 
 
 def query_transactions(
-    conn: sqlite3.Connection,
+    conn: Connection,
     query: TransactionQuery,
     *,
+    owner_id: int,
     limit: int | None = None,
     offset: int = 0,
     order: str = DEFAULT_ORDERING,
 ) -> list[Transaction]:
+    # The owner is added here rather than inside `TransactionQuery`, which
+    # stays a description of what the *user* asked for. A filter with an
+    # optional owner field would be exactly the defaultable scope Rule 5
+    # exists to forbid.
     clause, params = query.where()
+    params = [_owner(owner_id), *params]
     order_by = ORDERINGS.get(order, ORDERINGS[DEFAULT_ORDERING])
-    sql = f"SELECT * FROM transactions WHERE 1=1{clause} ORDER BY {order_by}"
+    sql = f"SELECT * FROM transactions WHERE user_id = ?{clause} ORDER BY {order_by}"
 
     if limit is not None:
         sql += " LIMIT ? OFFSET ?"
@@ -646,11 +1189,12 @@ def query_transactions(
 
 
 def count_transactions(
-    conn: sqlite3.Connection, query: TransactionQuery | None = None
+    conn: Connection, query: TransactionQuery | None = None, *, owner_id: int
 ) -> int:
     clause, params = (query or TransactionQuery()).where()
     row = conn.execute(
-        f"SELECT COUNT(*) AS n FROM transactions WHERE 1=1{clause}", params
+        f"SELECT COUNT(*) AS n FROM transactions WHERE user_id = ?{clause}",
+        [_owner(owner_id), *params],
     ).fetchone()
     return row["n"]
 
@@ -658,18 +1202,38 @@ def count_transactions(
 # --- rules ----------------------------------------------------------------
 
 
-def add_rule(conn: sqlite3.Connection, rule: Rule) -> int | None:
+def add_rule(conn: Connection, rule: Rule, *, owner_id: int) -> int | None:
+    """Add one rule, unless this account already has it.
+
+    `categorization_rules` since v10, whose uniqueness is
+    `(user_id, pattern, category)`. The original `rules` table was unique on
+    `(pattern, category)` alone, so a second account adding a rule a first
+    account already had was silently ignored — `INSERT OR IGNORE` against a
+    constraint that did not know who was asking (decision D40).
+    """
     with conn:
         cur = conn.execute(
-            """INSERT OR IGNORE INTO rules (pattern, category, priority, is_regex)
-               VALUES (?, ?, ?, ?)""",
-            (rule.pattern, rule.category, rule.priority, int(rule.is_regex)),
+            """INSERT OR IGNORE INTO categorization_rules
+                   (user_id, pattern, category, priority, is_regex, created_at)
+               VALUES (?, ?, ?, ?, ?, ?)""",
+            (
+                _owner(owner_id),
+                rule.pattern,
+                rule.category,
+                rule.priority,
+                int(rule.is_regex),
+                utc_now(),
+            ),
         )
     return cur.lastrowid if cur.rowcount else None
 
 
-def list_rules(conn: sqlite3.Connection) -> list[Rule]:
-    rows = conn.execute("SELECT * FROM rules ORDER BY priority ASC, id ASC").fetchall()
+def list_rules(conn: Connection, *, owner_id: int) -> list[Rule]:
+    rows = conn.execute(
+        """SELECT * FROM categorization_rules WHERE user_id = ?
+            ORDER BY priority ASC, id ASC""",
+        (_owner(owner_id),),
+    ).fetchall()
     return [
         Rule(
             id=r["id"],
@@ -682,9 +1246,12 @@ def list_rules(conn: sqlite3.Connection) -> list[Rule]:
     ]
 
 
-def delete_rule(conn: sqlite3.Connection, rule_id: int) -> bool:
+def delete_rule(conn: Connection, rule_id: int, *, owner_id: int) -> bool:
     with conn:
-        cur = conn.execute("DELETE FROM rules WHERE id = ?", (rule_id,))
+        cur = conn.execute(
+            "DELETE FROM categorization_rules WHERE id = ? AND user_id = ?",
+            (rule_id, _owner(owner_id)),
+        )
     return cur.rowcount > 0
 
 
@@ -697,24 +1264,26 @@ def delete_rule(conn: sqlite3.Connection, rule_id: int) -> bool:
 # interfaces read and write one set of budgets rather than two.
 
 
-def set_budget(conn: sqlite3.Connection, budget: Budget) -> None:
+def set_budget(conn: Connection, budget: Budget, *, owner_id: int) -> None:
     """Set the standing limit for a category. Replaces any existing one."""
     stamp = utc_now()
+    owner = _owner(owner_id)
     with conn:
         changed = conn.execute(
             """UPDATE budget_plans SET amount_minor = ?, updated_at = ?
-                WHERE kind = 'category' AND category = ? AND month IS NULL
-                  AND is_active = 1""",
-            (budget.monthly_cents, stamp, budget.category),
+                WHERE user_id = ? AND kind = 'category' AND category = ?
+                  AND month IS NULL AND is_active = 1""",
+            (budget.monthly_cents, stamp, owner, budget.category),
         ).rowcount
 
         if not changed:
             conn.execute(
                 """INSERT INTO budget_plans
-                       (kind, category, amount_minor, currency, period, month,
-                        created_at, updated_at)
-                   VALUES ('category', ?, ?, ?, 'monthly', NULL, ?, ?)""",
+                       (user_id, kind, category, amount_minor, currency, period,
+                        month, created_at, updated_at)
+                   VALUES (?, 'category', ?, ?, ?, 'monthly', NULL, ?, ?)""",
                 (
+                    owner,
                     budget.category,
                     budget.monthly_cents,
                     currencies.legacy_currency(),
@@ -724,24 +1293,27 @@ def set_budget(conn: sqlite3.Connection, budget: Budget) -> None:
             )
 
 
-def list_budgets(conn: sqlite3.Connection) -> list[Budget]:
+def list_budgets(conn: Connection, *, owner_id: int) -> list[Budget]:
     """The standing category limits, as the CLI has always listed them."""
     rows = conn.execute(
         """SELECT category, amount_minor FROM budget_plans
-            WHERE kind = 'category' AND month IS NULL AND is_active = 1
-            ORDER BY category"""
+            WHERE user_id = ? AND kind = 'category' AND month IS NULL
+              AND is_active = 1
+            ORDER BY category""",
+        (_owner(owner_id),),
     ).fetchall()
     return [
         Budget(category=r["category"], monthly_cents=r["amount_minor"]) for r in rows
     ]
 
 
-def delete_budget(conn: sqlite3.Connection, category: str) -> bool:
+def delete_budget(conn: Connection, category: str, *, owner_id: int) -> bool:
     with conn:
         cur = conn.execute(
             """DELETE FROM budget_plans
-                WHERE kind = 'category' AND category = ? AND month IS NULL""",
-            (category,),
+                WHERE user_id = ? AND kind = 'category' AND category = ?
+                  AND month IS NULL""",
+            (_owner(owner_id), category),
         )
     return cur.rowcount > 0
 
@@ -766,8 +1338,9 @@ def _plan_from(row) -> plans.BudgetPlan:
 
 
 def list_budget_plans(
-    conn: sqlite3.Connection,
+    conn: Connection,
     *,
+    owner_id: int,
     month: str | None = None,
     currency: str | None = None,
     kind: str | None = None,
@@ -781,8 +1354,8 @@ def list_budget_plans(
     carrying it. Which of the two wins is a domain question, answered by
     `budgets.resolve`.
     """
-    sql = ["SELECT * FROM budget_plans WHERE 1=1"]
-    params: list[object] = []
+    sql = ["SELECT * FROM budget_plans WHERE user_id = ?"]
+    params: list[object] = [_owner(owner_id)]
 
     if not include_inactive:
         sql.append("AND is_active = 1")
@@ -804,14 +1377,20 @@ def list_budget_plans(
     return [_plan_from(row) for row in conn.execute(" ".join(sql), params).fetchall()]
 
 
-def get_budget_plan(conn: sqlite3.Connection, plan_id: int) -> plans.BudgetPlan | None:
-    row = conn.execute("SELECT * FROM budget_plans WHERE id = ?", (plan_id,)).fetchone()
+def get_budget_plan(
+    conn: Connection, plan_id: int, *, owner_id: int
+) -> plans.BudgetPlan | None:
+    row = conn.execute(
+        "SELECT * FROM budget_plans WHERE id = ? AND user_id = ?",
+        (plan_id, _owner(owner_id)),
+    ).fetchone()
     return _plan_from(row) if row else None
 
 
 def find_budget_plan(
-    conn: sqlite3.Connection,
+    conn: Connection,
     *,
+    owner_id: int,
     kind: str,
     category: str | None,
     month: str | None,
@@ -824,17 +1403,19 @@ def find_budget_plan(
     """
     row = conn.execute(
         """SELECT * FROM budget_plans
-            WHERE kind = ? AND COALESCE(category, '') = COALESCE(?, '')
+            WHERE user_id = ? AND kind = ?
+              AND COALESCE(category, '') = COALESCE(?, '')
               AND COALESCE(month, '') = COALESCE(?, '') AND currency = ?
               AND is_active = 1""",
-        (kind, category, month, currency),
+        (_owner(owner_id), kind, category, month, currency),
     ).fetchone()
     return _plan_from(row) if row else None
 
 
 def add_budget_plan(
-    conn: sqlite3.Connection,
+    conn: Connection,
     *,
+    owner_id: int,
     kind: str,
     category: str | None,
     amount: int,
@@ -847,18 +1428,29 @@ def add_budget_plan(
     with conn:
         cur = conn.execute(
             """INSERT INTO budget_plans
-                   (kind, category, amount_minor, currency, period, month, note,
-                    is_active, created_at, updated_at)
-               VALUES (?, ?, ?, ?, 'monthly', ?, ?, 1, ?, ?)""",
-            (kind, category, amount, currency, month, note, stamp, stamp),
+                   (user_id, kind, category, amount_minor, currency, period,
+                    month, note, is_active, created_at, updated_at)
+               VALUES (?, ?, ?, ?, ?, 'monthly', ?, ?, 1, ?, ?)""",
+            (
+                _owner(owner_id),
+                kind,
+                category,
+                amount,
+                currency,
+                month,
+                note,
+                stamp,
+                stamp,
+            ),
         )
     return cur.lastrowid
 
 
 def update_budget_plan(
-    conn: sqlite3.Connection,
+    conn: Connection,
     plan_id: int,
     *,
+    owner_id: int,
     kind: str,
     category: str | None,
     amount: int,
@@ -872,19 +1464,32 @@ def update_budget_plan(
             """UPDATE budget_plans
                   SET kind = ?, category = ?, amount_minor = ?, currency = ?,
                       month = ?, note = ?, updated_at = ?
-                WHERE id = ?""",
-            (kind, category, amount, currency, month, note, now or utc_now(), plan_id),
+                WHERE id = ? AND user_id = ?""",
+            (
+                kind,
+                category,
+                amount,
+                currency,
+                month,
+                note,
+                now or utc_now(),
+                plan_id,
+                _owner(owner_id),
+            ),
         )
     return cur.rowcount > 0
 
 
-def delete_budget_plan(conn: sqlite3.Connection, plan_id: int) -> bool:
+def delete_budget_plan(conn: Connection, plan_id: int, *, owner_id: int) -> bool:
     with conn:
-        cur = conn.execute("DELETE FROM budget_plans WHERE id = ?", (plan_id,))
+        cur = conn.execute(
+            "DELETE FROM budget_plans WHERE id = ? AND user_id = ?",
+            (plan_id, _owner(owner_id)),
+        )
     return cur.rowcount > 0
 
 
-def budget_months(conn: sqlite3.Connection) -> list[str]:
+def budget_months(conn: Connection, *, owner_id: int) -> list[str]:
     """Months that have a budget written for them, newest first.
 
     Standing budgets are not in this list: they apply to every month, so
@@ -892,8 +1497,9 @@ def budget_months(conn: sqlite3.Connection) -> list[str]:
     """
     rows = conn.execute(
         """SELECT DISTINCT month FROM budget_plans
-            WHERE month IS NOT NULL AND is_active = 1
-            ORDER BY month DESC"""
+            WHERE user_id = ? AND month IS NOT NULL AND is_active = 1
+            ORDER BY month DESC""",
+        (_owner(owner_id),),
     ).fetchall()
     return [row["month"] for row in rows]
 
@@ -929,27 +1535,32 @@ def _movement_from(row) -> goals.GoalMovement:
 
 
 def list_savings_goals(
-    conn: sqlite3.Connection, *, currency: str | None = None
+    conn: Connection, *, owner_id: int, currency: str | None = None
 ) -> list[goals.SavingsGoal]:
     """Every goal, oldest first. Their order on screen is settled later,
     by how far along each one is."""
-    sql = "SELECT * FROM savings_goals"
-    params: list[object] = []
+    sql = "SELECT * FROM savings_goals WHERE user_id = ?"
+    params: list[object] = [_owner(owner_id)]
     if currency:
-        sql += " WHERE currency = ?"
+        sql += " AND currency = ?"
         params.append(currency)
     sql += " ORDER BY id"
 
     return [_goal_from(row) for row in conn.execute(sql, params).fetchall()]
 
 
-def get_savings_goal(conn: sqlite3.Connection, goal_id: int) -> goals.SavingsGoal | None:
-    row = conn.execute("SELECT * FROM savings_goals WHERE id = ?", (goal_id,)).fetchone()
+def get_savings_goal(
+    conn: Connection, goal_id: int, *, owner_id: int
+) -> goals.SavingsGoal | None:
+    row = conn.execute(
+        "SELECT * FROM savings_goals WHERE id = ? AND user_id = ?",
+        (goal_id, _owner(owner_id)),
+    ).fetchone()
     return _goal_from(row) if row else None
 
 
 def find_savings_goal_named(
-    conn: sqlite3.Connection, name: str, *, excluding: int | None = None
+    conn: Connection, name: str, *, owner_id: int, excluding: int | None = None
 ) -> goals.SavingsGoal | None:
     """A goal already called this, if there is one.
 
@@ -957,8 +1568,9 @@ def find_savings_goal_named(
     same goal to the person who typed them, and two cards with the same
     name is a list nobody can read.
     """
-    sql = "SELECT * FROM savings_goals WHERE LOWER(name) = LOWER(?)"
-    params: list[object] = [name]
+    sql = """SELECT * FROM savings_goals
+               WHERE user_id = ? AND LOWER(name) = LOWER(?)"""
+    params: list[object] = [_owner(owner_id), name]
     if excluding is not None:
         sql += " AND id <> ?"
         params.append(excluding)
@@ -968,8 +1580,9 @@ def find_savings_goal_named(
 
 
 def add_savings_goal(
-    conn: sqlite3.Connection,
+    conn: Connection,
     *,
+    owner_id: int,
     name: str,
     target: int,
     currency: str,
@@ -982,18 +1595,29 @@ def add_savings_goal(
     with conn:
         cur = conn.execute(
             """INSERT INTO savings_goals
-                   (name, target_minor, currency, icon, description, target_date,
-                    created_at, updated_at)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
-            (name, target, currency, icon, description, target_date, stamp, stamp),
+                   (user_id, name, target_minor, currency, icon, description,
+                    target_date, created_at, updated_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            (
+                _owner(owner_id),
+                name,
+                target,
+                currency,
+                icon,
+                description,
+                target_date,
+                stamp,
+                stamp,
+            ),
         )
     return cur.lastrowid
 
 
 def update_savings_goal(
-    conn: sqlite3.Connection,
+    conn: Connection,
     goal_id: int,
     *,
+    owner_id: int,
     name: str,
     target: int,
     currency: str,
@@ -1012,7 +1636,7 @@ def update_savings_goal(
             """UPDATE savings_goals
                   SET name = ?, target_minor = ?, currency = ?, icon = ?,
                       description = ?, target_date = ?, updated_at = ?
-                WHERE id = ?""",
+                WHERE id = ? AND user_id = ?""",
             (
                 name,
                 target,
@@ -1022,22 +1646,27 @@ def update_savings_goal(
                 target_date,
                 now or utc_now(),
                 goal_id,
+                _owner(owner_id),
             ),
         )
     return cur.rowcount > 0
 
 
-def delete_savings_goal(conn: sqlite3.Connection, goal_id: int) -> bool:
+def delete_savings_goal(conn: Connection, goal_id: int, *, owner_id: int) -> bool:
     """Remove a goal and, by cascade, its movements."""
     with conn:
-        cur = conn.execute("DELETE FROM savings_goals WHERE id = ?", (goal_id,))
+        cur = conn.execute(
+            "DELETE FROM savings_goals WHERE id = ? AND user_id = ?",
+            (goal_id, _owner(owner_id)),
+        )
     return cur.rowcount > 0
 
 
 def list_goal_movements(
-    conn: sqlite3.Connection,
+    conn: Connection,
     goal_id: int | None = None,
     *,
+    owner_id: int,
     kind: str | None = None,
     limit: int | None = None,
     offset: int = 0,
@@ -1046,18 +1675,26 @@ def list_goal_movements(
 
     Ties on the same day are broken by the order they were recorded in,
     newest on top, so a correction sits above what it corrects.
+
+    A movement carries no owner of its own: it is reached through the goal
+    it belongs to, which is where the join comes from. One place to get
+    ownership wrong instead of two.
     """
-    sql = ["SELECT * FROM goal_movements WHERE 1=1"]
-    params: list[object] = []
+    sql = [
+        """SELECT m.* FROM goal_movements m
+             JOIN savings_goals g ON g.id = m.goal_id
+            WHERE g.user_id = ?"""
+    ]
+    params: list[object] = [_owner(owner_id)]
 
     if goal_id is not None:
-        sql.append("AND goal_id = ?")
+        sql.append("AND m.goal_id = ?")
         params.append(goal_id)
     if kind:
-        sql.append("AND kind = ?")
+        sql.append("AND m.kind = ?")
         params.append(kind)
 
-    sql.append("ORDER BY date DESC, created_at DESC, id DESC")
+    sql.append("ORDER BY m.date DESC, m.created_at DESC, m.id DESC")
 
     if limit is not None:
         sql.append("LIMIT ? OFFSET ?")
@@ -1067,30 +1704,35 @@ def list_goal_movements(
 
 
 def count_goal_movements(
-    conn: sqlite3.Connection, goal_id: int, *, kind: str | None = None
+    conn: Connection, goal_id: int, *, owner_id: int, kind: str | None = None
 ) -> int:
-    sql = "SELECT COUNT(*) FROM goal_movements WHERE goal_id = ?"
-    params: list[object] = [goal_id]
+    sql = """SELECT COUNT(*) FROM goal_movements m
+               JOIN savings_goals g ON g.id = m.goal_id
+              WHERE g.user_id = ? AND m.goal_id = ?"""
+    params: list[object] = [_owner(owner_id), goal_id]
     if kind:
-        sql += " AND kind = ?"
+        sql += " AND m.kind = ?"
         params.append(kind)
     return conn.execute(sql, params).fetchone()[0]
 
 
-def goal_balance(conn: sqlite3.Connection, goal_id: int) -> int:
+def goal_balance(conn: Connection, goal_id: int, *, owner_id: int) -> int:
     """What the goal holds, floored at zero."""
     row = conn.execute(
-        """SELECT COALESCE(SUM(CASE WHEN kind = ? THEN amount_minor
-                                    ELSE -amount_minor END), 0)
-             FROM goal_movements WHERE goal_id = ?""",
-        (goals.CONTRIBUTION, goal_id),
+        """SELECT COALESCE(SUM(CASE WHEN m.kind = ? THEN m.amount_minor
+                                    ELSE -m.amount_minor END), 0)
+             FROM goal_movements m
+             JOIN savings_goals g ON g.id = m.goal_id
+            WHERE g.user_id = ? AND m.goal_id = ?""",
+        (goals.CONTRIBUTION, _owner(owner_id), goal_id),
     ).fetchone()
     return max(0, row[0])
 
 
 def add_goal_movement(
-    conn: sqlite3.Connection,
+    conn: Connection,
     *,
+    owner_id: int,
     goal_id: int,
     kind: str,
     amount: int,
@@ -1121,15 +1763,28 @@ def add_goal_movement(
     if conn.in_transaction:
         conn.commit()
 
-    conn.execute("BEGIN IMMEDIATE")
+    conn.begin_immediate()
     try:
+        # `FOR UPDATE` on PostgreSQL, nothing on SQLite — the two ways of
+        # saying "no other writer reads this goal's balance until I am
+        # finished". Without it the check below and the insert after it are
+        # a race on PostgreSQL: two withdrawals could both read the same
+        # balance and both pass.
+        # Scoped to the owner, which is what makes this the ownership
+        # check for the whole write: a goal belonging to somebody else is
+        # indistinguishable from one that does not exist, so the refusal
+        # the caller sees is "no such goal" and never "not yours".
         exists = conn.execute(
-            "SELECT 1 FROM savings_goals WHERE id = ?", (goal_id,)
+            "SELECT 1 FROM savings_goals WHERE id = ? AND user_id = ?"
+            + conn.dialect.for_update(),
+            (goal_id, _owner(owner_id)),
         ).fetchone()
         if exists is None:
             raise goals.InvalidGoal("goal", "goal.missing")
 
         if kind == goals.WITHDRAWAL:
+            # No join needed: the goal above is already known to be this
+            # owner's, so its movements are too.
             held = conn.execute(
                 """SELECT COALESCE(SUM(CASE WHEN kind = ? THEN amount_minor
                                             ELSE -amount_minor END), 0)
@@ -1151,9 +1806,9 @@ def add_goal_movement(
                VALUES (?, ?, ?, ?, ?, ?, ?)""",
             (goal_id, kind, amount, currency, date, note, stamp),
         )
-        conn.execute("COMMIT")
+        conn.commit()
     except BaseException:
-        conn.execute("ROLLBACK")
+        conn.rollback()
         raise
 
     return cur.lastrowid
@@ -1184,7 +1839,7 @@ def _message_from(row) -> dict:
 
 
 def list_conversations(
-    conn: sqlite3.Connection, *, limit: int | None = None
+    conn: Connection, *, owner_id: int, limit: int | None = None
 ) -> list[dict]:
     """Conversations, most recently used first.
 
@@ -1194,9 +1849,10 @@ def list_conversations(
     sql = """SELECT c.*, COUNT(m.id) AS message_count
                FROM conversations c
                JOIN conversation_messages m ON m.conversation_id = c.id
+              WHERE c.user_id = ?
               GROUP BY c.id
               ORDER BY c.updated_at DESC, c.id DESC"""
-    params: list[object] = []
+    params: list[object] = [_owner(owner_id)]
     if limit is not None:
         sql += " LIMIT ?"
         params.append(limit)
@@ -1204,56 +1860,67 @@ def list_conversations(
     return [_conversation_from(row) for row in conn.execute(sql, params).fetchall()]
 
 
-def get_conversation(conn: sqlite3.Connection, conversation_id: int) -> dict | None:
+def get_conversation(
+    conn: Connection, conversation_id: int, *, owner_id: int
+) -> dict | None:
     row = conn.execute(
         """SELECT c.*, (SELECT COUNT(*) FROM conversation_messages m
                          WHERE m.conversation_id = c.id) AS message_count
-             FROM conversations c WHERE c.id = ?""",
-        (conversation_id,),
+             FROM conversations c WHERE c.id = ? AND c.user_id = ?""",
+        (conversation_id, _owner(owner_id)),
     ).fetchone()
     return _conversation_from(row) if row else None
 
 
 def add_conversation(
-    conn: sqlite3.Connection, *, title: str, now: str | None = None
+    conn: Connection, *, owner_id: int, title: str, now: str | None = None
 ) -> int:
     stamp = now or utc_now()
     with conn:
         cur = conn.execute(
-            "INSERT INTO conversations (title, created_at, updated_at) VALUES (?, ?, ?)",
-            (title, stamp, stamp),
+            """INSERT INTO conversations (user_id, title, created_at, updated_at)
+               VALUES (?, ?, ?, ?)""",
+            (_owner(owner_id), title, stamp, stamp),
         )
     return cur.lastrowid
 
 
 def touch_conversation(
-    conn: sqlite3.Connection, conversation_id: int, *, now: str | None = None
+    conn: Connection, conversation_id: int, *, owner_id: int, now: str | None = None
 ) -> None:
     """Moves a conversation to the top of the history."""
     with conn:
         conn.execute(
-            "UPDATE conversations SET updated_at = ? WHERE id = ?",
-            (now or utc_now(), conversation_id),
+            "UPDATE conversations SET updated_at = ? WHERE id = ? AND user_id = ?",
+            (now or utc_now(), conversation_id, _owner(owner_id)),
         )
 
 
-def delete_conversation(conn: sqlite3.Connection, conversation_id: int) -> bool:
+def delete_conversation(
+    conn: Connection, conversation_id: int, *, owner_id: int
+) -> bool:
     """Removes a conversation and, by cascade, its messages."""
     with conn:
         cur = conn.execute(
-            "DELETE FROM conversations WHERE id = ?", (conversation_id,)
+            "DELETE FROM conversations WHERE id = ? AND user_id = ?",
+            (conversation_id, _owner(owner_id)),
         )
     return cur.rowcount > 0
 
 
 def list_messages(
-    conn: sqlite3.Connection, conversation_id: int, *, limit: int | None = None
+    conn: Connection, conversation_id: int, *, owner_id: int, limit: int | None = None
 ) -> list[dict]:
-    """A conversation's messages, oldest first — reading order."""
-    sql = """SELECT * FROM conversation_messages
-              WHERE conversation_id = ?
-              ORDER BY id"""
-    params: list[object] = [conversation_id]
+    """A conversation's messages, oldest first — reading order.
+
+    A message carries no owner: it is reached through its conversation,
+    which is what the join is for.
+    """
+    sql = """SELECT m.* FROM conversation_messages m
+               JOIN conversations c ON c.id = m.conversation_id
+              WHERE c.user_id = ? AND m.conversation_id = ?
+              ORDER BY m.id"""
+    params: list[object] = [_owner(owner_id), conversation_id]
     if limit is not None:
         sql += " LIMIT ?"
         params.append(limit)
@@ -1262,8 +1929,9 @@ def list_messages(
 
 
 def add_message(
-    conn: sqlite3.Connection,
+    conn: Connection,
     *,
+    owner_id: int,
     conversation_id: int,
     role: str,
     content: str,
@@ -1278,6 +1946,11 @@ def add_message(
     stale-context problem this feature must not have.
     """
     stamp = now or utc_now()
+    # The conversation is checked before anything is written to it: a
+    # message appended to somebody else's thread would be both a leak and
+    # a corruption, and it is cheaper to refuse than to detect.
+    if get_conversation(conn, conversation_id, owner_id=owner_id) is None:
+        raise ValueError(f"no conversation {conversation_id} for this account")
     with conn:
         cur = conn.execute(
             """INSERT INTO conversation_messages
@@ -1289,7 +1962,7 @@ def add_message(
 
 
 def count_messages_since(
-    conn: sqlite3.Connection, *, role: str, since: str
+    conn: Connection, *, owner_id: int, role: str, since: str
 ) -> int:
     """How many messages of [role] were recorded since [since].
 
@@ -1298,9 +1971,10 @@ def count_messages_since(
     from what actually happened.
     """
     row = conn.execute(
-        """SELECT COUNT(*) FROM conversation_messages
-            WHERE role = ? AND created_at >= ?""",
-        (role, since),
+        """SELECT COUNT(*) FROM conversation_messages m
+             JOIN conversations c ON c.id = m.conversation_id
+            WHERE c.user_id = ? AND m.role = ? AND m.created_at >= ?""",
+        (_owner(owner_id), role, since),
     ).fetchone()
     return row[0]
 
@@ -1345,15 +2019,16 @@ def _params_from(raw) -> dict:
 
 
 def list_notifications(
-    conn: sqlite3.Connection,
+    conn: Connection,
     *,
+    owner_id: int,
     unread_only: bool = False,
     limit: int | None = None,
     offset: int = 0,
 ) -> list[dict]:
     """Notices, newest first."""
-    sql = ["SELECT * FROM notifications WHERE dismissed = 0"]
-    params: list[object] = []
+    sql = ["SELECT * FROM notifications WHERE user_id = ? AND dismissed = 0"]
+    params: list[object] = [_owner(owner_id)]
 
     if unread_only:
         sql.append("AND is_read = 0")
@@ -1367,23 +2042,30 @@ def list_notifications(
     return [_notice_from(row) for row in conn.execute(" ".join(sql), params).fetchall()]
 
 
-def get_notification(conn: sqlite3.Connection, notice_id: int) -> dict | None:
+def get_notification(
+    conn: Connection, notice_id: int, *, owner_id: int
+) -> dict | None:
     row = conn.execute(
-        "SELECT * FROM notifications WHERE id = ? AND dismissed = 0", (notice_id,)
+        """SELECT * FROM notifications
+            WHERE id = ? AND user_id = ? AND dismissed = 0""",
+        (notice_id, _owner(owner_id)),
     ).fetchone()
     return _notice_from(row) if row else None
 
 
-def count_notifications(conn: sqlite3.Connection, *, unread_only: bool = False) -> int:
-    sql = "SELECT COUNT(*) FROM notifications WHERE dismissed = 0"
+def count_notifications(
+    conn: Connection, *, owner_id: int, unread_only: bool = False
+) -> int:
+    sql = "SELECT COUNT(*) FROM notifications WHERE user_id = ? AND dismissed = 0"
     if unread_only:
         sql += " AND is_read = 0"
-    return conn.execute(sql).fetchone()[0]
+    return conn.execute(sql, (_owner(owner_id),)).fetchone()[0]
 
 
 def add_notification(
-    conn: sqlite3.Connection,
+    conn: Connection,
     *,
+    owner_id: int,
     key: str,
     kind: str,
     title: str,
@@ -1410,10 +2092,11 @@ def add_notification(
     with conn:
         cur = conn.execute(
             """INSERT OR IGNORE INTO notifications
-                   (key, kind, title, body, quiet_title, quiet_body,
+                   (user_id, key, kind, title, body, quiet_title, quiet_body,
                     target, target_id, template, params, is_read, created_at)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)""",
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)""",
             (
+                _owner(owner_id),
                 key,
                 kind,
                 title,
@@ -1431,25 +2114,28 @@ def add_notification(
 
 
 def mark_notification_read(
-    conn: sqlite3.Connection, notice_id: int, *, is_read: bool = True
+    conn: Connection, notice_id: int, *, owner_id: int, is_read: bool = True
 ) -> bool:
     with conn:
         cur = conn.execute(
-            "UPDATE notifications SET is_read = ? WHERE id = ? AND dismissed = 0",
-            (1 if is_read else 0, notice_id),
+            """UPDATE notifications SET is_read = ?
+                WHERE id = ? AND user_id = ? AND dismissed = 0""",
+            (1 if is_read else 0, notice_id, _owner(owner_id)),
         )
     return cur.rowcount > 0
 
 
-def mark_all_notifications_read(conn: sqlite3.Connection) -> int:
+def mark_all_notifications_read(conn: Connection, *, owner_id: int) -> int:
     with conn:
         cur = conn.execute(
-            "UPDATE notifications SET is_read = 1 WHERE is_read = 0 AND dismissed = 0"
+            """UPDATE notifications SET is_read = 1
+                WHERE user_id = ? AND is_read = 0 AND dismissed = 0""",
+            (_owner(owner_id),),
         )
     return cur.rowcount
 
 
-def delete_notification(conn: sqlite3.Connection, notice_id: int) -> bool:
+def delete_notification(conn: Connection, notice_id: int, *, owner_id: int) -> bool:
     """Dismiss one notice.
 
     The row stays, carrying the key that stops the same notice being
@@ -1459,17 +2145,20 @@ def delete_notification(conn: sqlite3.Connection, notice_id: int) -> bool:
     """
     with conn:
         cur = conn.execute(
-            "UPDATE notifications SET dismissed = 1 WHERE id = ? AND dismissed = 0",
-            (notice_id,),
+            """UPDATE notifications SET dismissed = 1
+                WHERE id = ? AND user_id = ? AND dismissed = 0""",
+            (notice_id, _owner(owner_id)),
         )
     return cur.rowcount > 0
 
 
-def clear_notifications(conn: sqlite3.Connection) -> int:
+def clear_notifications(conn: Connection, *, owner_id: int) -> int:
     """Dismiss the whole inbox. Same reasoning as one."""
     with conn:
         cur = conn.execute(
-            "UPDATE notifications SET dismissed = 1 WHERE dismissed = 0"
+            """UPDATE notifications SET dismissed = 1
+                WHERE user_id = ? AND dismissed = 0""",
+            (_owner(owner_id),),
         )
     return cur.rowcount
 
@@ -1481,8 +2170,19 @@ def clear_notifications(conn: sqlite3.Connection) -> int:
 # device alarm stays on the device that fires it.
 
 
-def read_preferences(conn: sqlite3.Connection) -> dict | None:
-    row = conn.execute("SELECT * FROM notification_prefs WHERE id = 1").fetchone()
+def read_preferences(conn: Connection, *, owner_id: int) -> dict | None:
+    """One account's notification preferences, or None if never set.
+
+    `notification_settings` since v10, keyed by account. The original
+    `notification_prefs` held exactly one row — its primary key was
+    `CHECK (id = 1)` — so every account read and wrote the same settings,
+    and the first person to turn something off turned it off for everybody
+    (decision D40).
+    """
+    row = conn.execute(
+        "SELECT * FROM notification_settings WHERE user_id = ?",
+        (_owner(owner_id),),
+    ).fetchone()
     if row is None:
         return None
 
@@ -1508,8 +2208,9 @@ def read_preferences(conn: sqlite3.Connection) -> dict | None:
 
 
 def write_preferences(
-    conn: sqlite3.Connection,
+    conn: Connection,
     *,
+    owner_id: int,
     channels: dict,
     quiet_content: bool,
     reminder_minute: int,
@@ -1520,12 +2221,13 @@ def write_preferences(
     stamp = now or utc_now()
     with conn:
         conn.execute(
-            """INSERT INTO notification_prefs
-                   (id, budget_alerts, savings_milestones, savings_reminders,
-                    transaction_reminders, monthly_summary, quiet_content,
-                    reminder_minute, reminder_days, enabled, updated_at)
-               VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-               ON CONFLICT(id) DO UPDATE SET
+            """INSERT INTO notification_settings
+                   (user_id, budget_alerts, savings_milestones,
+                    savings_reminders, transaction_reminders, monthly_summary,
+                    quiet_content, reminder_minute, reminder_days, enabled,
+                    updated_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+               ON CONFLICT(user_id) DO UPDATE SET
                    budget_alerts = excluded.budget_alerts,
                    savings_milestones = excluded.savings_milestones,
                    savings_reminders = excluded.savings_reminders,
@@ -1537,6 +2239,7 @@ def write_preferences(
                    enabled = excluded.enabled,
                    updated_at = excluded.updated_at""",
             (
+                _owner(owner_id),
                 int(channels.get("budget_alerts", False)),
                 int(channels.get("savings_milestones", False)),
                 int(channels.get("savings_reminders", False)),

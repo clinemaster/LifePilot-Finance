@@ -48,11 +48,12 @@ class VoiceExtractionThrottle(UserRateThrottle):
     up a bill against a provider that charges per request. The rate is a
     setting so a deployment can lower it.
 
-    Keyed by the account's email rather than by `user.pk`, because this
-    service has no ORM and `AccountOwner` has no primary key. The email
-    is hashed into the cache key for the same reason it is kept out of
-    logs: a cache backend is not a place to leave an address lying
-    around.
+    Keyed by the account's email rather than by `user.pk`. The account now
+    has a primary key — step 3 gave it one — but the email is the better
+    key anyway: it is stable across a database restore, and it is what the
+    throttle meant all along. The email is hashed into the cache key for
+    the same reason it is kept out of logs: a cache backend is not a place
+    to leave an address lying around.
     """
 
     scope = "voice"

@@ -19,11 +19,11 @@ more about where that line sits.
 from __future__ import annotations
 
 import argparse
-import sqlite3
 import sys
 from datetime import date as Date
 
 from . import categorize, db, importers, phrases, refusals, reports, web, wording
+from .dialect import Connection
 from .models import UNCATEGORIZED, Budget, Rule, Transaction, parse_date
 from .money import format_money, parse_money
 
@@ -104,27 +104,29 @@ def _range_label(start: str | None, end: str | None, language: str) -> str:
 # --- commands -------------------------------------------------------------
 
 
-def cmd_init(args: argparse.Namespace, conn: sqlite3.Connection) -> int:
+def cmd_init(args: argparse.Namespace, conn: Connection) -> int:
     language = args.language
     path = db.resolve_db_path(args.db)
-    added = 0 if args.no_seed else categorize.seed_default_rules(conn)
+    added = 0 if args.no_seed else categorize.seed_default_rules(conn,
+                                                                 owner_id=db.local_owner(conn))
     print(_("cli.init.ready", language, path=path))
     if added:
         print(_("cli.init.seeded", language, count=added))
     return 0
 
 
-def cmd_add(args: argparse.Namespace, conn: sqlite3.Connection) -> int:
+def cmd_add(args: argparse.Namespace, conn: Connection) -> int:
     language = args.language
     tx = Transaction(
         date=parse_date(args.date) if args.date else Date.today(),
         description=args.description,
         amount_cents=parse_money(args.amount),
         account=args.account,
-        category=args.category or categorize.categorize(args.description, db.list_rules(conn)),
+        category=args.category or categorize.categorize(args.description, db.list_rules(conn,
+                                                                                        owner_id=db.local_owner(conn))),
         notes=args.notes or "",
     )
-    tx_id = db.add_transaction(conn, tx)
+    tx_id = db.add_transaction(conn, tx, owner_id=db.local_owner(conn))
     if tx_id is None:
         print(_("cli.add.duplicate", language))
         return 1
@@ -142,7 +144,7 @@ def cmd_add(args: argparse.Namespace, conn: sqlite3.Connection) -> int:
     return 0
 
 
-def cmd_import(args: argparse.Namespace, conn: sqlite3.Connection) -> int:
+def cmd_import(args: argparse.Namespace, conn: Connection) -> int:
     language = args.language
     try:
         result = importers.read_csv(
@@ -157,7 +159,7 @@ def cmd_import(args: argparse.Namespace, conn: sqlite3.Connection) -> int:
         print(_("cli.import.failed", language, message=exc), file=sys.stderr)
         return 2
 
-    rules = db.list_rules(conn)
+    rules = db.list_rules(conn, owner_id=db.local_owner(conn))
     for tx in result.transactions:
         tx.category = categorize.categorize(tx.description, rules)
 
@@ -189,7 +191,8 @@ def cmd_import(args: argparse.Namespace, conn: sqlite3.Connection) -> int:
         )
         return 0
 
-    inserted, skipped = db.add_transactions(conn, result.transactions)
+    inserted, skipped = db.add_transactions(conn, result.transactions,
+                                            owner_id=db.local_owner(conn))
     print(
         _("cli.import.imported", language, count=inserted, account=args.account)
     )
@@ -201,18 +204,16 @@ def cmd_import(args: argparse.Namespace, conn: sqlite3.Connection) -> int:
     return 0
 
 
-def cmd_list(args: argparse.Namespace, conn: sqlite3.Connection) -> int:
+def cmd_list(args: argparse.Namespace, conn: Connection) -> int:
     language = args.language
     start, end = _resolve_range(args)
-    txs = db.list_transactions(
-        conn,
+    txs = db.list_transactions(conn,
         start=start,
         end=end,
         category=args.category,
         account=args.account,
         search=args.search,
-        limit=args.limit,
-    )
+        limit=args.limit, owner_id=db.local_owner(conn))
     rows = [
         [
             str(tx.id),
@@ -254,9 +255,10 @@ def cmd_list(args: argparse.Namespace, conn: sqlite3.Connection) -> int:
     return 0
 
 
-def cmd_recategorize(args: argparse.Namespace, conn: sqlite3.Connection) -> int:
+def cmd_recategorize(args: argparse.Namespace, conn: Connection) -> int:
     language = args.language
-    changed = categorize.apply_rules(conn, only_uncategorized=not args.all)
+    changed = categorize.apply_rules(conn, only_uncategorized=not args.all,
+                                     owner_id=db.local_owner(conn))
     scope = _(
         "cli.recategorize.scope.all" if args.all else "cli.recategorize.scope.uncategorized",
         language,
@@ -265,9 +267,9 @@ def cmd_recategorize(args: argparse.Namespace, conn: sqlite3.Connection) -> int:
     return 0
 
 
-def cmd_set_category(args: argparse.Namespace, conn: sqlite3.Connection) -> int:
+def cmd_set_category(args: argparse.Namespace, conn: Connection) -> int:
     language = args.language
-    if not db.set_category(conn, args.id, args.category):
+    if not db.set_category(conn, args.id, args.category, owner_id=db.local_owner(conn)):
         print(_("cli.transaction.missing", language, id=args.id), file=sys.stderr)
         return 1
     print(
@@ -276,16 +278,16 @@ def cmd_set_category(args: argparse.Namespace, conn: sqlite3.Connection) -> int:
     return 0
 
 
-def cmd_delete(args: argparse.Namespace, conn: sqlite3.Connection) -> int:
+def cmd_delete(args: argparse.Namespace, conn: Connection) -> int:
     language = args.language
-    if not db.delete_transaction(conn, args.id):
+    if not db.delete_transaction(conn, args.id, owner_id=db.local_owner(conn)):
         print(_("cli.transaction.missing", language, id=args.id), file=sys.stderr)
         return 1
     print(_("cli.transaction.deleted", language, id=args.id))
     return 0
 
 
-def cmd_rules(args: argparse.Namespace, conn: sqlite3.Connection) -> int:
+def cmd_rules(args: argparse.Namespace, conn: Connection) -> int:
     language = args.language
     if args.rules_action == "list":
         rows = [
@@ -299,7 +301,7 @@ def cmd_rules(args: argparse.Namespace, conn: sqlite3.Connection) -> int:
                     language,
                 ),
             ]
-            for r in db.list_rules(conn)
+            for r in db.list_rules(conn, owner_id=db.local_owner(conn))
         ]
         print(
             _table(
@@ -325,7 +327,7 @@ def cmd_rules(args: argparse.Namespace, conn: sqlite3.Connection) -> int:
             priority=args.priority,
             is_regex=args.regex,
         )
-        rule_id = db.add_rule(conn, rule)
+        rule_id = db.add_rule(conn, rule, owner_id=db.local_owner(conn))
         if rule_id is None:
             print(_("cli.rule.duplicate", language))
             return 1
@@ -341,7 +343,7 @@ def cmd_rules(args: argparse.Namespace, conn: sqlite3.Connection) -> int:
         return 0
 
     if args.rules_action == "rm":
-        if not db.delete_rule(conn, args.id):
+        if not db.delete_rule(conn, args.id, owner_id=db.local_owner(conn)):
             print(_("cli.rule.missing", language, id=args.id), file=sys.stderr)
             return 1
         print(_("cli.rule.deleted", language, id=args.id))
@@ -349,17 +351,19 @@ def cmd_rules(args: argparse.Namespace, conn: sqlite3.Connection) -> int:
 
     if args.rules_action == "seed":
         print(
-            _("cli.rule.seeded", language, count=categorize.seed_default_rules(conn))
+            _("cli.rule.seeded", language, count=categorize.seed_default_rules(conn,
+                                                                               owner_id=db.local_owner(conn)))
         )
         return 0
 
     return 2
 
 
-def cmd_budget(args: argparse.Namespace, conn: sqlite3.Connection) -> int:
+def cmd_budget(args: argparse.Namespace, conn: Connection) -> int:
     language = args.language
     if args.budget_action == "list":
-        rows = [[b.category, format_money(b.monthly_cents)] for b in db.list_budgets(conn)]
+        rows = [[b.category, format_money(b.monthly_cents)] for b in db.list_budgets(conn,
+                                                                                     owner_id=db.local_owner(conn))]
         print(
             _table(
                 _columns(language, "cli.column.category", "cli.column.monthly"),
@@ -372,7 +376,8 @@ def cmd_budget(args: argparse.Namespace, conn: sqlite3.Connection) -> int:
 
     if args.budget_action == "set":
         cents = abs(parse_money(args.amount))
-        db.set_budget(conn, Budget(category=args.category, monthly_cents=cents))
+        db.set_budget(conn, Budget(category=args.category, monthly_cents=cents),
+                      owner_id=db.local_owner(conn))
         print(
             _(
                 "cli.budget.set",
@@ -384,7 +389,7 @@ def cmd_budget(args: argparse.Namespace, conn: sqlite3.Connection) -> int:
         return 0
 
     if args.budget_action == "rm":
-        if not db.delete_budget(conn, args.category):
+        if not db.delete_budget(conn, args.category, owner_id=db.local_owner(conn)):
             print(
                 _("cli.budget.missing", language, category=args.category),
                 file=sys.stderr,
@@ -406,12 +411,12 @@ def _figure(label: str, value: str) -> str:
     return f"  {label}  {value:>14}"
 
 
-def cmd_report(args: argparse.Namespace, conn: sqlite3.Connection) -> int:
+def cmd_report(args: argparse.Namespace, conn: Connection) -> int:
     language = args.language
 
     if args.report_action == "summary":
         start, end = _resolve_range(args)
-        s = reports.summary(conn, start=start, end=end)
+        s = reports.summary(conn, start=start, end=end, owner_id=db.local_owner(conn))
         width = max(
             len(_(code, language))
             for code in ("income", "expenses", "net", "saved")
@@ -441,7 +446,8 @@ def cmd_report(args: argparse.Namespace, conn: sqlite3.Connection) -> int:
 
     if args.report_action == "categories":
         start, end = _resolve_range(args)
-        totals = reports.by_category(conn, start=start, end=end, expenses_only=not args.income)
+        totals = reports.by_category(conn, start=start, end=end, expenses_only=not args.income,
+                                     owner_id=db.local_owner(conn))
         kind_label = _("income" if args.income else "spending", language)
         print(
             _(
@@ -468,7 +474,8 @@ def cmd_report(args: argparse.Namespace, conn: sqlite3.Connection) -> int:
         return 0
 
     if args.report_action == "trend":
-        trend = reports.monthly_trend(conn, months=args.months)
+        trend = reports.monthly_trend(conn, months=args.months,
+                                      owner_id=db.local_owner(conn))
         rows = [
             [
                 month,
@@ -497,7 +504,7 @@ def cmd_report(args: argparse.Namespace, conn: sqlite3.Connection) -> int:
     if args.report_action == "year":
         year = args.year or reports.current_year()
         start, end = reports.year_bounds(year)
-        s = reports.summary(conn, start=start, end=end)
+        s = reports.summary(conn, start=start, end=end, owner_id=db.local_owner(conn))
         width = max(
             len(_(code, language))
             for code in ("income", "spent", "net", "saved")
@@ -516,8 +523,8 @@ def cmd_report(args: argparse.Namespace, conn: sqlite3.Connection) -> int:
             )
         print(_("cli.report.transfers_excluded", language, count=s.count) + "\n")
 
-        series = reports.month_series(conn, year)
-        previous = reports.month_series(conn, year - 1)
+        series = reports.month_series(conn, year, owner_id=db.local_owner(conn))
+        previous = reports.month_series(conn, year - 1, owner_id=db.local_owner(conn))
         average = reports.month_average(series)
         biggest = max((m.expense_cents for m in series if m), default=0)
         rows = []
@@ -548,7 +555,7 @@ def cmd_report(args: argparse.Namespace, conn: sqlite3.Connection) -> int:
             )
         )
 
-        totals = reports.yearly_summaries(conn)
+        totals = reports.yearly_summaries(conn, owner_id=db.local_owner(conn))
         if len(totals) > 1:
             print("\n" + _("cli.report.all_years", language))
             print(
@@ -581,7 +588,7 @@ def cmd_report(args: argparse.Namespace, conn: sqlite3.Connection) -> int:
 
     if args.report_action == "budget":
         month = args.month or reports.current_month()
-        lines = reports.budget_report(conn, month)
+        lines = reports.budget_report(conn, month, owner_id=db.local_owner(conn))
         if not lines:
             print(_("cli.budget.none_set", language))
             return 0
@@ -623,7 +630,7 @@ def cmd_report(args: argparse.Namespace, conn: sqlite3.Connection) -> int:
     return 2
 
 
-def cmd_serve(args: argparse.Namespace, conn: sqlite3.Connection | None) -> int:
+def cmd_serve(args: argparse.Namespace, conn: Connection | None) -> int:
     return web.serve(
         host=args.host,
         port=args.port,

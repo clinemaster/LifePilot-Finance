@@ -567,6 +567,61 @@ CATALOGUE: dict[str, dict[str, str]] = {
         ENGLISH: "This server has no account owner configured.",
         SWAHILI: "Seva hii haina mmiliki wa akaunti aliyewekwa.",
     },
+    # A real account that exists and may not be used: deactivated, or
+    # deletion requested and the purge not yet run. Distinct from
+    # `auth.not_authorised` because the credential was right and the person
+    # can act on this one — there is something to restore.
+    # --- storing a file ---------------------------------------------------
+    #
+    # Phase 1B step 6. The engine stores no files — byte custody lives in
+    # `backend/` (Rule 3 as amended) — but a rule is worded once, here, and
+    # read at the edge in whichever language asked.
+    "storage.file.too_large": {
+        ENGLISH: "A file may be at most {megabytes} MB.",
+        SWAHILI: "Faili linaweza kuwa na ukubwa wa hadi MB {megabytes}.",
+    },
+    "storage.file.empty": {
+        ENGLISH: "That file is empty.",
+        SWAHILI: "Faili hilo ni tupu.",
+    },
+    "storage.file.type.unsupported": {
+        ENGLISH: "That kind of file cannot be stored here.",
+        SWAHILI: "Aina hiyo ya faili haiwezi kuhifadhiwa hapa.",
+    },
+    # The declared type and the actual bytes disagree. Worded as a problem
+    # with the file rather than an accusation: the ordinary cause is a
+    # client that guessed the type wrongly, not somebody probing.
+    "storage.file.content.mismatch": {
+        ENGLISH: "This file is not the kind of file it says it is.",
+        SWAHILI: "Faili hili si aina ya faili linavyodai kuwa.",
+    },
+    "storage.file.missing": {
+        ENGLISH: "That file has not finished uploading.",
+        SWAHILI: "Faili hilo halijakamilika kupakiwa.",
+    },
+    # A key that is malformed, and a key belonging to somebody else, say
+    # the same thing on purpose: a caller holding another account's key
+    # learns only that it is no good here.
+    "storage.key.malformed": {
+        ENGLISH: "That file reference is not valid.",
+        SWAHILI: "Kirejeo hicho cha faili si sahihi.",
+    },
+    "storage.link.expired": {
+        ENGLISH: "This link has expired. Open the file again.",
+        SWAHILI: "Muda wa kiungo hiki umeisha. Fungua faili tena.",
+    },
+    "storage.link.invalid": {
+        ENGLISH: "This link is not valid.",
+        SWAHILI: "Kiungo hiki si sahihi.",
+    },
+    "storage.unconfigured": {
+        ENGLISH: "File storage is not configured on this server.",
+        SWAHILI: "Hifadhi ya mafaili haijawekwa kwenye seva hii.",
+    },
+    "auth.account.inactive": {
+        ENGLISH: "This account is no longer active.",
+        SWAHILI: "Akaunti hii haitumiki tena.",
+    },
     "auth.not_authorised": {
         ENGLISH: "This account is not authorised.",
         SWAHILI: "Akaunti hii hairuhusiwi.",

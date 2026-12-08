@@ -7,6 +7,15 @@ import pytest
 from lifepilot import db
 from lifepilot.models import Transaction
 
+#: The account every record in these tests belongs to.
+#:
+#: Ownership is a required argument since Phase 1B step 5 (Rule 5), so a
+#: test has to name an owner like any other caller. One named constant
+#: rather than a bare 1 at two hundred call sites, and the cross-account
+#: tests in `test_isolation.py` pass their own ids instead.
+OWNER = 1
+
+
 URL = "/api/v1/transactions/"
 
 
@@ -25,7 +34,7 @@ def post(api, **overrides):
 
 def seed(ledger, *rows):
     for row in rows:
-        db.add_transaction(ledger, row)
+        db.add_transaction(ledger, row, owner_id=OWNER)
 
 
 def tx(day: int, cents: int, *, category="food", description="Thing", currency="TZS"):
@@ -441,12 +450,10 @@ class TestEditing:
         created = post(api).json()
         # Force a distinguishable timestamp: the stamp has second
         # resolution and a test is faster than that.
-        db.update_transaction(
-            ledger,
+        db.update_transaction(ledger,
             created["id"],
-            db.get_transaction(ledger, created["id"]),
-            now="2030-01-01T00:00:00+00:00",
-        )
+            db.get_transaction(ledger, created["id"], owner_id=OWNER),
+            now="2030-01-01T00:00:00+00:00", owner_id=OWNER)
 
         body = api.get(f"{URL}{created['id']}/").json()
 

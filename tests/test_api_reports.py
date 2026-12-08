@@ -7,6 +7,15 @@ import pytest
 from lifepilot import db
 from lifepilot.models import Transaction
 
+#: The account every record in these tests belongs to.
+#:
+#: Ownership is a required argument since Phase 1B step 5 (Rule 5), so a
+#: test has to name an owner like any other caller. One named constant
+#: rather than a bare 1 at two hundred call sites, and the cross-account
+#: tests in `test_isolation.py` pass their own ids instead.
+OWNER = 1
+
+
 DASHBOARD = "/api/v1/dashboard/summary/"
 SUMMARY = "/api/v1/reports/summary/"
 ANNUAL = "/api/v1/reports/annual/"
@@ -38,7 +47,7 @@ def tx(
 
 def seed(ledger, *rows):
     for row in rows:
-        db.add_transaction(ledger, row)
+        db.add_transaction(ledger, row, owner_id=OWNER)
 
 
 @pytest.fixture
@@ -614,7 +623,7 @@ class TestCurrencies:
         assert response.status_code == 400
 
     def test_a_single_currency_account_reports_no_others(self, api, ledger):
-        db.delete_transaction(ledger, 3)
+        db.delete_transaction(ledger, 3, owner_id=OWNER)
 
         body = get(api, SUMMARY, period="month", anchor="2026-11-09").json()
 

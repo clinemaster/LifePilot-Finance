@@ -14,7 +14,6 @@ from __future__ import annotations
 import json
 import os
 import socket
-import sqlite3
 import sys
 import threading
 import webbrowser
@@ -24,7 +23,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-from . import db, phrases, render, reports, wording
+from . import db, dialect, phrases, render, reports, wording
+from .dialect import Connection
 from .money import format_money
 
 STATIC_DIR = Path(__file__).parent / "static"
@@ -50,15 +50,12 @@ LOOPBACK = {"127.0.0.1", "::1", "localhost"}
 # --- data gathering -------------------------------------------------------
 
 
-def available_months(conn: sqlite3.Connection) -> list[str]:
+def available_months(conn: Connection) -> list[str]:
     """Months that actually have transactions, newest first."""
-    rows = conn.execute(
-        "SELECT DISTINCT substr(date, 1, 7) AS month FROM transactions ORDER BY month DESC"
-    ).fetchall()
-    return [row["month"] for row in rows]
+    return db.list_transaction_months(conn, owner_id=db.local_owner(conn))
 
 
-def resolve_month(conn: sqlite3.Connection, requested: str | None) -> tuple[str, list[str]]:
+def resolve_month(conn: Connection, requested: str | None) -> tuple[str, list[str]]:
     """Pick the month to show, and the list offered in the filter.
 
     A requested month is honoured even when empty, so the picker never silently
@@ -78,30 +75,34 @@ def resolve_month(conn: sqlite3.Connection, requested: str | None) -> tuple[str,
 
 
 def dashboard_html(
-    conn: sqlite3.Connection, requested: str | None, language: str = wording.ENGLISH
+    conn: Connection, requested: str | None, language: str = wording.ENGLISH
 ) -> str:
     month, months = resolve_month(conn, requested)
     start, end = reports.month_bounds(month)
 
     previous_key = render.previous_month(month)
     prev_start, prev_end = reports.month_bounds(previous_key)
-    previous = reports.summary(conn, start=prev_start, end=prev_end)
+    previous = reports.summary(conn, start=prev_start, end=prev_end,
+                               owner_id=db.local_owner(conn))
 
     return render.dashboard(
         month=month,
         months=months,
-        summary=reports.summary(conn, start=start, end=end),
+        summary=reports.summary(conn, start=start, end=end, owner_id=db.local_owner(conn)),
         previous=previous if previous.count else None,
-        categories=reports.by_category(conn, start=start, end=end),
-        trend=reports.monthly_trend(conn, months=TREND_MONTHS),
-        budgets=reports.budget_report(conn, month),
-        recent=db.list_transactions(conn, start=start, end=end, limit=RECENT_LIMIT),
+        categories=reports.by_category(conn, start=start, end=end,
+                                       owner_id=db.local_owner(conn)),
+        trend=reports.monthly_trend(conn, months=TREND_MONTHS,
+                                    owner_id=db.local_owner(conn)),
+        budgets=reports.budget_report(conn, month, owner_id=db.local_owner(conn)),
+        recent=db.list_transactions(conn, start=start, end=end, limit=RECENT_LIMIT,
+                                    owner_id=db.local_owner(conn)),
         language=language,
     )
 
 
 def transactions_html(
-    conn: sqlite3.Connection,
+    conn: Connection,
     requested: str | None,
     category: str,
     query: str,
@@ -109,28 +110,26 @@ def transactions_html(
 ) -> str:
     month, months = resolve_month(conn, requested)
     start, end = reports.month_bounds(month)
-    rows = conn.execute("SELECT DISTINCT category FROM transactions ORDER BY category").fetchall()
+    categories = db.list_transaction_categories(conn, owner_id=db.local_owner(conn))
     return render.transactions_page(
         month=month,
         months=months,
-        txs=db.list_transactions(
-            conn,
+        txs=db.list_transactions(conn,
             start=start,
             end=end,
             category=category or None,
             search=query or None,
-            limit=500,
-        ),
-        categories=[row["category"] for row in rows],
+            limit=500, owner_id=db.local_owner(conn)),
+        categories=categories,
         category=category,
         query=query,
         language=language,
     )
 
 
-def resolve_year(conn: sqlite3.Connection, requested: str | None) -> tuple[int, list[int]]:
+def resolve_year(conn: Connection, requested: str | None) -> tuple[int, list[int]]:
     """Pick the year to show, and the list offered in the filter."""
-    years = reports.available_years(conn)
+    years = reports.available_years(conn, owner_id=db.local_owner(conn))
     if requested:
         try:
             year = int(requested)
@@ -147,34 +146,35 @@ def resolve_year(conn: sqlite3.Connection, requested: str | None) -> tuple[int, 
 
 
 def year_html(
-    conn: sqlite3.Connection, requested: str | None, language: str = wording.ENGLISH
+    conn: Connection, requested: str | None, language: str = wording.ENGLISH
 ) -> str:
     year, years = resolve_year(conn, requested)
     start, end = reports.year_bounds(year)
-    series = reports.month_series(conn, year)
-    totals = reports.yearly_summaries(conn)
+    series = reports.month_series(conn, year, owner_id=db.local_owner(conn))
+    totals = reports.yearly_summaries(conn, owner_id=db.local_owner(conn))
     by_year = dict(totals)
     return render.year_page(
         year=year,
         years=years,
-        summary=reports.summary(conn, start=start, end=end),
+        summary=reports.summary(conn, start=start, end=end, owner_id=db.local_owner(conn)),
         previous=by_year.get(year - 1),
         series=series,
-        previous_series=reports.month_series(conn, year - 1),
+        previous_series=reports.month_series(conn, year - 1, owner_id=db.local_owner(conn)),
         average=reports.month_average(series),
-        categories=reports.by_category(conn, start=start, end=end),
+        categories=reports.by_category(conn, start=start, end=end,
+                                       owner_id=db.local_owner(conn)),
         language=language,
         totals=totals,
     )
 
 
-def year_json(conn: sqlite3.Connection, requested: str | None) -> dict:
+def year_json(conn: Connection, requested: str | None) -> dict:
     """Yearly trends as data: monthly series, the prior year, and year totals."""
     year, _ = resolve_year(conn, requested)
     start, end = reports.year_bounds(year)
-    series = reports.month_series(conn, year)
-    previous = reports.month_series(conn, year - 1)
-    summary = reports.summary(conn, start=start, end=end)
+    series = reports.month_series(conn, year, owner_id=db.local_owner(conn))
+    previous = reports.month_series(conn, year - 1, owner_id=db.local_owner(conn))
+    summary = reports.summary(conn, start=start, end=end, owner_id=db.local_owner(conn))
 
     def months(data):
         return [
@@ -205,21 +205,22 @@ def year_json(conn: sqlite3.Connection, requested: str | None) -> dict:
         "categories": [
             {"category": t.category, "total_cents": t.total_cents, "count": t.count,
              "share": round(t.share, 4)}
-            for t in reports.by_category(conn, start=start, end=end)
+            for t in reports.by_category(conn, start=start, end=end,
+                                         owner_id=db.local_owner(conn))
         ],
         "years": [
             {"year": y, "income_cents": v.income_cents, "expense_cents": v.expense_cents,
              "net_cents": v.net_cents, "transactions": v.count}
-            for y, v in reports.yearly_summaries(conn)
+            for y, v in reports.yearly_summaries(conn, owner_id=db.local_owner(conn))
         ],
     }
 
 
-def report_json(conn: sqlite3.Connection, requested: str | None) -> dict:
+def report_json(conn: Connection, requested: str | None) -> dict:
     """The same numbers the dashboard shows, for scripting against."""
     month, _ = resolve_month(conn, requested)
     start, end = reports.month_bounds(month)
-    summary = reports.summary(conn, start=start, end=end)
+    summary = reports.summary(conn, start=start, end=end, owner_id=db.local_owner(conn))
     return {
         "month": month,
         "summary": {
@@ -235,18 +236,20 @@ def report_json(conn: sqlite3.Connection, requested: str | None) -> dict:
         "categories": [
             {"category": t.category, "total_cents": t.total_cents, "count": t.count,
              "share": round(t.share, 4)}
-            for t in reports.by_category(conn, start=start, end=end)
+            for t in reports.by_category(conn, start=start, end=end,
+                                         owner_id=db.local_owner(conn))
         ],
         "trend": [
             {"month": m, "income_cents": s.income_cents, "expense_cents": s.expense_cents,
              "net_cents": s.net_cents}
-            for m, s in reports.monthly_trend(conn, months=TREND_MONTHS)
+            for m, s in reports.monthly_trend(conn, months=TREND_MONTHS,
+                                              owner_id=db.local_owner(conn))
         ],
         "budgets": [
             {"category": line.category, "budget_cents": line.budget_cents,
              "spent_cents": line.spent_cents, "remaining_cents": line.remaining_cents,
              "used_share": round(line.used_share, 4), "over_budget": line.over_budget}
-            for line in reports.budget_report(conn, month)
+            for line in reports.budget_report(conn, month, owner_id=db.local_owner(conn))
         ],
     }
 
@@ -383,7 +386,7 @@ class Handler(BaseHTTPRequestHandler):
                 status=HTTPStatus.NOT_FOUND,
                 body_wanted=body_wanted,
             )
-        except (sqlite3.Error, OSError, ValueError) as exc:
+        except (*dialect.DatabaseError, OSError, ValueError) as exc:
             self.log_message("error serving %s: %s", self.path, exc)
             self._respond_html(
                 render.error_page(
@@ -501,8 +504,11 @@ def serve(
         return phrases.written(code, language, **parts)
 
     resolved = db.resolve_db_path(db_path)
-    if not Path(resolved).exists():
-        print(said("serve.no_database", path=resolved), file=sys.stderr)
+    # A server is the only thing that can say whether a PostgreSQL URL is
+    # reachable, and it says so by failing to connect. Only a file can be
+    # checked for before opening it.
+    if not dialect.is_postgres_url(resolved) and not Path(resolved).exists():
+        print(said("serve.no_database", path=db.describe_target(resolved)), file=sys.stderr)
         return 2
 
     try:
