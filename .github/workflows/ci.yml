@@ -1,0 +1,175 @@
+# What has to pass before a change is trusted.
+#
+# Phase 1B step 7. `pytest` was the gate and nothing enforced it on push
+# (RELEASE_1_PHASE_1_REVIEW.md §12.5, risk A14) — which was a reasonable
+# trade for one developer on one pillar, and stopped being one once there
+# were three backend apps, two database engines and a cross-account
+# isolation suite whose whole value is that it always runs.
+#
+# ## Why PostgreSQL appears twice
+#
+# Risk R15 is that a query behaves differently on the two engines: passing
+# on SQLite in CI and wrong on PostgreSQL in production. Its mitigation is
+# running the engine suite against both, so that is what `postgres` does on
+# every push — the tests whose behaviour actually depends on the dialect,
+# in about five minutes.
+#
+# The whole suite on PostgreSQL takes **36 minutes**, because every test
+# that touches Django's tables migrates a fresh schema (step 3 §5.1). That
+# is too slow for every push and too valuable to drop, so it runs nightly
+# and on demand instead.
+#
+# A note on the optimisation that is *not* here: step 4 §8 named
+# `CREATE DATABASE … TEMPLATE` as the remedy for that 36 minutes. Measured,
+# it is **slower** — about 5.1 s per test against 2.0 s for migrating a
+# schema, because creating and dropping a database is expensive. The
+# recommendation was wrong and is not implemented; step 7's report has the
+# numbers.
+
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    # Nightly, for the full PostgreSQL run.
+    - cron: "0 2 * * *"
+  workflow_dispatch:
+
+# A second push to the same branch cancels the first: the only run anybody
+# reads is the one for the newest commit.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # Required, and with no safe default — the server refuses to start
+  # without them. These are test values and are not secrets.
+  LIFEPILOT_SECRET_KEY: ci-only-not-a-secret
+  LIFEPILOT_OWNER_EMAIL: amina.hassan@gmail.com
+  # English assertions must not depend on the runner's locale.
+  LIFEPILOT_LANGUAGE: en
+
+jobs:
+  python:
+    name: pytest (SQLite)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -e ".[dev]"
+      - run: pytest -q
+
+  postgres:
+    name: pytest (PostgreSQL, engine suite)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: lifepilot_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      LIFEPILOT_TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/lifepilot_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -e ".[dev]"
+      # The tests whose behaviour depends on the dialect: the engine's own,
+      # the dialect's, the migrations on both runners, and the isolation
+      # suite, which is the one that must never be allowed to rot.
+      - name: The engine, on the second dialect
+        run: |
+          pytest -q \
+            tests/test_db.py \
+            tests/test_models.py \
+            tests/test_reports.py \
+            tests/test_categorize.py \
+            tests/test_dialect.py \
+            tests/test_migrations.py \
+            tests/test_ownership.py \
+            tests/test_isolation.py \
+            tests/test_accounts.py \
+            tests/test_audit.py \
+            tests/test_storage.py
+
+  postgres-full:
+    name: pytest (PostgreSQL, everything)
+    # Nightly and on demand only: 36 minutes is too slow for a push and
+    # too valuable to drop.
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: lifepilot_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      LIFEPILOT_TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/lifepilot_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -e ".[dev]"
+      - run: pytest -q
+
+  core-install:
+    name: pip install -e . installs nothing
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      # Rule 3: the CLI and the dashboard stay dependency-free, and
+      # `dialect.py` imports psycopg lazily so a machine with no driver
+      # still runs them. A test asserts the lazy import; this asserts the
+      # install, which a test inside the suite cannot.
+      - run: pip install -e .
+      - name: The CLI works with no dependencies at all
+        run: |
+          python -m lifepilot init
+          python -m lifepilot add "Mamboz lunch" -12000 --date 2026-11-20 --category food
+          python -m lifepilot report summary
+          python -m lifepilot -L sw report summary
+
+  flutter:
+    name: flutter analyze and test
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      # Expected: 0 issues. `mobile/lib/l10n/generated/` is committed but
+      # excluded from analysis — review the ARBs, not the generator.
+      - run: flutter analyze
+      - run: flutter test
