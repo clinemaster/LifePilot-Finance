@@ -11,7 +11,7 @@
 > | Was | Is | Why |
 > |---|---|---|
 > | **FastAPI** in `src/lifepilot/api/` (§2, §10) | **Django REST Framework** in `backend/` | Chosen by the product owner. The framework is the only difference: DRF here has no ORM, no Django migrations, no user table and an empty `DATABASES` — it routes, authenticates, validates and serializes, and every read and write still goes through `services` → `db` → the one SQLite file. Rules 1–4 are unchanged and `backend/lifepilot_api/settings.py` explains the arrangement |
-> | **A static bearer token** as the only credential (§8) | **A verified Google ID token**, with the static token kept for scripts and off by default | Phase 12 gave the app real Google Sign-In, so the server can check an identity rather than a shared secret. Single-user is unchanged: the verified email must match the configured owner, which is why there is still no `user_id` (D4) |
+> | **A static bearer token** as the only credential (§8) | **A verified Google ID token**, with the static token kept for scripts and off by default | Phase 12 gave the app real Google Sign-In, so the server can check an identity rather than a shared secret. ~~Single-user is unchanged~~ — **reversed 2026-12-07 (D11)**: a verified token now resolves to an account row, and `user_id` exists on every owned table. One account is still admitted, which is a configuration (D50) |
 >
 > Still true, and now load-bearing: one financial engine in Python (Rule 1), integer minor
 > units across every boundary (Rule 2), a framework-free domain layer (Rule 3), and additive
@@ -148,6 +148,12 @@ This is what keeps the CLI working, keeps the 172 existing tests valid as a regr
 keeps the API replaceable. Request validation and serialization belong in `api/schemas.py`;
 translation between HTTP and domain objects belongs in `api/routers/`.
 
+> **Amended 2026-12-07 (D12).** The engine **may** import a database driver, declared as an
+> optional extra, so that one set of SQL runs on SQLite for the CLI, the dashboard and the tests
+> and on PostgreSQL when served. `dialect.py` imports psycopg lazily, so `pip install -e .`
+> still installs nothing — a CI job proves it. No web framework, no HTTP, and no byte custody:
+> storage, OCR and transcription live in `backend/`. Current wording is Rule 3 in `CLAUDE.md`.
+
 ### Rule 4 — Database changes are additive and versioned
 
 No `DROP`, no column type change, no rename of an existing column. New columns arrive with a
@@ -279,8 +285,8 @@ is a no-op rather than a duplicate.
 | Busy timeout? | **Yes, 5s** | Brief contention should retry, not error (D3) |
 | Connection pooling? | **No** | Connection-per-request is already the pattern and is correct for SQLite |
 | ORM? | **No** | `db.py` is 217 lines of clear SQL with full test coverage. An ORM would be a rewrite of working code for no gain |
-| Postgres? | **No** | Multi-user is not coming (decided 2026-11-26), which removes the only argument for it. The migration path exists if that changes |
-| Multi-user `user_id`? | **No — single user decided 2026-11-26** | The product is single-user, so no `user_id`, no query scoping, no identity migration. The additive path remains available if that ever changes, but is not to be built speculatively (D4) |
+| Postgres? | ~~**No**~~ **Yes, 2026-12-07 (D12)** | The premise failed: multi-user *is* coming (D11), which restored the argument. One set of SQL runs on both, behind the seam in `dialect.py`; SQLite stays for the CLI, the dashboard and the tests. See `docs/RELEASE_1_PHASE_1B_STEPS_1_2.md` |
+| Multi-user `user_id`? | ~~**No**~~ **Yes, 2026-12-07 (D11)** | Reversed. Every owned table carries `user_id` (migration v9), an existing ledger is attributed by `manage.py backfill_ownership` (D21), and every query is scoped to the calling account (step 5). The additive path this row described is the one that was taken |
 | Sync columns? | **Add `created_at` / `updated_at` when offline sync is built** | Required for `?since=` incremental sync (D7) |
 
 ### Backup — code resolved, data specified but not implemented
@@ -318,7 +324,7 @@ an open design question.
 | Transport | Plain HTTP on loopback | TLS at the proxy for anything off-machine; API binds loopback only. Home server decided 2026-11-26; how the phone reaches it from outside (VPN vs port-forward) is still open — see §5.2 |
 | Authentication | **None** (F2) | Bearer token required on all `/api/v1/*`; token from env/secret file, never committed; compared with `secrets.compare_digest` |
 | Mobile token storage | — | OS keystore via `flutter_secure_storage`; never in `SharedPreferences` or source |
-| Authorization | None needed (single user, decided 2026-11-26) | Authentication alone is sufficient: one token, one person. No roles, no per-row scoping |
+| Authorization | ~~None needed (single user)~~ **Per-row, 2026-12-07** | Authentication resolves a token to an account; authorisation is per record, enforced in the engine where ownership is a required argument (Rule 5). Another account's record is a 404, never a 403. Still no roles |
 | Input validation | argparse + CSV parsing | Schema validation at the API edge; domain validators (`parse_money`, `parse_date`) retained as the second line |
 | Output escaping | `render.esc` on every value | Unchanged for HTML. JSON needs no escaping, but Flutter must treat `description` as untrusted text and never render it as markup |
 | CSP | `default-src 'none'` | Unchanged — the existing policy is strong |
@@ -406,7 +412,7 @@ by uvicorn directly) so that a core-only install never tries to import FastAPI.
 | **Work lost — no backup** | Total loss of the project | Code: remote configured and pushed (F1). ✅ **Closed.** Data: `data/finance.db` is git-ignored and has no backup routine. **Open** |
 | **Web frontend rewritten "while we're here"** | Loses a tested, accessible, dependency-free UI | Explicitly out of scope; `web.py`/`render.py` are retained |
 | **Service relocation breaks the dashboard** | Regression in working software | The 172 tests must pass untouched after every relocation step |
-| **Scope creep into multi-user** | Large cost for a single-user product | ✅ **Settled 2026-11-26: single user.** Treat sharing, roles and per-user data as out of scope unless the decision is formally revisited |
+| **Scope creep into multi-user** | Large cost for a single-user product | ~~Settled 2026-11-26: single user.~~ **The decision was formally revisited on 2026-12-07 (D11)** and multi-user was built in Phase 1B. The cost this row anticipated was real and is recorded step by step in `docs/RELEASE_1_PHASE_1B_*`. Roles and sharing remain out of scope |
 
 ---
 

@@ -1,5 +1,15 @@
 # Existing Features Inventory
 
+> **Superseded in part, 2026-12-07.** This document records decisions as they
+> stood when it was written, and the single-user decision (D4) it rests on was
+> **reversed** by D11: LifePilot is multi-user underneath, with per-account
+> ownership on every table and every query. It is kept as the record of what
+> was decided and why, not as a description of the code. For the current
+> state see `CLAUDE.md` *One ORM table, and only one* and *Single-user by
+> configuration, multi-user underneath*, `docs/API_REFERENCE.md`
+> §Authentication, and the Phase 1B step reports in this folder.
+
+
 **Assessed:** 2026-11-25 · **Commit:** `9437392`
 **Companion documents:** `PHASE_1_PROJECT_ASSESSMENT.md` (findings F1–F3),
 `EXISTING_DATABASE_ASSESSMENT.md` (findings D1–D10)

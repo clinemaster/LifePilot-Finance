@@ -9,13 +9,23 @@ same `data/finance.db` the CLI and the web dashboard use.
 
 ## What it is, in one paragraph
 
-Django here is a web framework and nothing else: no ORM, no migrations, no
-admin, no sessions, no user table. `INSTALLED_APPS` is `rest_framework` and
-one app, and `DATABASES` is **empty**. Every read and write goes through
-`lifepilot.services` → `lifepilot.db` → SQLite, because LifePilot already has
-a schema, a migration runner and a financial engine, and architecture Rule 1
-says there is exactly one of each. `manage.py migrate` has nothing to do; the
-migrations that matter run when a connection is opened.
+Django here is a web framework plus one table. Every figure still comes from
+`lifepilot.services` → `lifepilot.db` → the database, because LifePilot
+already has a schema, a migration runner and a financial engine, and
+architecture Rule 1 says there is exactly one of each. There is no ORM model
+for a transaction, a budget or a goal, and there must never be one.
+
+The one exception, since Phase 1B step 3, is **accounts**. Identity is
+custody of a person's record rather than arithmetic over their money, and the
+engine could not hold it anyway — Rule 3 keeps `src/lifepilot/` free of
+frameworks. So `DATABASES` is now configured, `django.contrib.auth` is
+installed for `AUTH_USER_MODEL`, and `accounts.User` is a real ORM model with
+a real Django migration.
+
+That means **two migration systems over one database**, across disjoint
+tables: `db.migrate` owns the finance tables and `manage.py migrate` owns
+`accounts_user`. Setting up needs both — see *Install* below. Still absent:
+no admin, no sessions, no permission framework.
 
 ---
 
@@ -25,10 +35,24 @@ migrations that matter run when a connection is opened.
 python -m venv .venv
 .venv\Scripts\activate          # Windows; source .venv/bin/activate elsewhere
 pip install -e ".[api]"         # adds Django, DRF and google-auth
+pip install -e ".[postgres]"    # only if LIFEPILOT_DB is a postgresql:// URL
 ```
 
 `pip install -e .` on its own still gives you the CLI and the web dashboard
-with no dependencies at all. That property is deliberate.
+with no dependencies at all. That property is deliberate, and the database
+driver is a separate extra for the same reason: the engine imports it lazily,
+so a machine with no driver still runs everything that does not need one.
+
+Then create both halves of the schema:
+
+```bash
+lifepilot init                              # the finance tables
+cd backend && python manage.py migrate      # accounts_user
+```
+
+Order does not matter and both are idempotent. `lifepilot init` can be any
+command that opens a connection — the engine builds and migrates its own
+tables on connect — but running it explicitly makes the step visible.
 
 ## Configure
 
@@ -40,10 +64,12 @@ the server refuses to start or refuses every request without them.
 | `LIFEPILOT_SECRET_KEY` | **yes** (unless `LIFEPILOT_DEBUG`) | Django's signing key. `python -c "import secrets; print(secrets.token_urlsafe(50))"` |
 | `LIFEPILOT_OWNER_EMAIL` | **yes** | The one Google account allowed in. Without it every request is refused — a server that has not been told whose it is must not decide that the first caller owns it. |
 | `GOOGLE_SERVER_CLIENT_ID` | for Google sign-in | The **web** OAuth client id, the same one the app is built with. It is the audience an ID token is checked against; without it the Google path refuses everything. See `GOOGLE_SIGN_IN_SETUP.md`. |
-| `LIFEPILOT_DB` | no | Path to the SQLite file. Defaults to `data/finance.db` beside the repository. |
+| `LIFEPILOT_DB` | no | Where the data is: a path to a SQLite file, **or** a `postgresql://…` URL. Defaults to `data/finance.db` beside the repository. One setting for both the ledger and Django's connection, so the two cannot point at different databases. |
 | `LIFEPILOT_ALLOWED_HOSTS` | no | Comma-separated. Defaults to `127.0.0.1,localhost`. Add the home server's address. |
 | `LIFEPILOT_API_TOKEN` | no | A static bearer token for scripts. **Off unless set.** |
 | `LIFEPILOT_DEBUG` | no | Development only. Never on a server that answers from outside the machine. |
+| `LIFEPILOT_STORAGE_PROVIDER` | no | Where files go. `local` by default — a directory on this machine, no credentials. An unknown name is refused rather than defaulted. `docs/STORAGE.md`. |
+| `LIFEPILOT_STORAGE_ROOT` | no | Where `local` keeps them. `data/files/` by default, and git-ignored. |
 | `LIFEPILOT_LEGACY_CURRENCY` | no | Read once, by the schema v2 migration. See *Currencies* below. |
 | `LIFEPILOT_TIMEZONE` | no | Only used to decide what "today" is when a client does not say. Defaults to `Africa/Dar_es_Salaam`. See `REPORTING.md`. |
 | `LIFEPILOT_EXTRACTION_PROVIDER` | no | Which engine reads a spoken sentence. Defaults to `rules`, which runs in-process and needs no credential. See `VOICE.md`. |
@@ -122,10 +148,21 @@ one place it comes from.
 
 ### Migrations
 
-`db.migrate` runs when a connection is opened, keyed on SQLite's
-`PRAGMA user_version`. Every step is additive — new columns with defaults,
-new indexes — and the upgrade is tested against a database built by the
-previous version (`tests/test_migrations.py`).
+There are two runners, and they do not overlap.
+
+**The engine's**, for the finance tables: `db.migrate` runs when a connection
+is opened, keyed on the version the database reports — `PRAGMA user_version`
+on SQLite, a one-row `schema_version` table on PostgreSQL. Every step is
+additive — new columns with defaults, new indexes — and the upgrade is tested
+against a database built by the previous version
+(`tests/test_migrations.py`).
+
+**Django's**, for `accounts_user` only: ordinary `manage.py migrate`, run by
+hand when deploying. It also creates four tables nothing in this project
+reads (`auth_permission`, `auth_group`, `auth_group_permissions`,
+`django_content_type`) — they come with `django.contrib.auth`, which is
+installed for `AUTH_USER_MODEL`. That is the price of a conventional user
+model rather than a hand-rolled one (decision D13).
 
 | Version | Adds |
 |---|---|

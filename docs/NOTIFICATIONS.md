@@ -28,9 +28,9 @@ local notification for anything new.
 | Credential to protect | a server key | none |
 
 The middle row is the honest cost, and it is written here rather than
-left for someone to discover. For a single-user product on a home
-server, a credential that cannot leak is worth more than a notice that
-arrives four hours earlier.
+left for someone to discover. For one account on a home server, a credential
+that cannot leak is worth more than a notice that arrives four hours
+earlier.
 
 The device's own **reminders** are different: they are alarms the user
 asked for, scheduled on the phone, and they fire whether the app is
@@ -211,6 +211,18 @@ being switched off.
 A channel that is off is **never written**, not written-and-hidden: an
 inbox filling with things the user said they did not want is the same
 intrusion by a quieter route.
+
+### Preferences are per account
+
+They were not, until Phase 1B step 5a. The original table held **one row for
+the whole installation** — its primary key was `CHECK (id = 1)` — so the first
+person to turn a channel off turned it off for everybody. With one account
+that is invisible; with two it is somebody else changing your settings.
+
+A one-row table cannot be given an owner additively, so `notification_settings`
+replaced it: keyed by account, with the existing row copied across on upgrade.
+The original stays, read by nothing, because Rule 4 forbids dropping a table
+that holds someone's data. That was decision D40.
 
 ---
 

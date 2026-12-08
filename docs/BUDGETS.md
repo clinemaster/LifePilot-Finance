@@ -43,9 +43,18 @@ the only copy of something is one nobody can undo.
 | `is_active` | kept for deactivation without deletion |
 | `created_at`, `updated_at` | ISO-8601 UTC |
 
-There is no `user` column. LifePilot is single-user (decision D4): the
-door is `api/authentication.py`, which only opens for the configured
-account, and there is nobody else to scope a query against.
+There is a `user_id` column, and every query here is scoped to it.
+
+That was not true until Phase 1B: the table had no owner, because the product
+had one account and `api/authentication.py` was the whole of authorisation.
+It is now a required argument rather than a filter — `db` and `services` will
+not run a read or a write without being told whose it is — so a caller that
+forgets raises rather than returning somebody else's records. The rule is
+Rule 5 in `CLAUDE.md`; `tests/test_isolation.py` holds it per endpoint.
+
+A server still admits one account (`LIFEPILOT_OWNER_EMAIL`), which is a
+configuration rather than a property of this table. `docs/API_REFERENCE.md`
+§Authentication is the contract.
 
 ### Standing budgets, and why `month` is nullable
 

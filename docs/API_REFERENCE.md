@@ -40,18 +40,39 @@ Two kinds of token are accepted:
 
 | Token | For | Notes |
 |---|---|---|
-| A **Google ID token** | the app | Verified on every request against Google's keys: signature, expiry, issuer and **audience** (`GOOGLE_SERVER_CLIENT_ID`). The verified email must match `LIFEPILOT_OWNER_EMAIL`. |
+| A **Google ID token** | the app | Verified on every request against Google's keys: signature, expiry, issuer and **audience** (`GOOGLE_SERVER_CLIENT_ID`). The verified email must match `LIFEPILOT_OWNER_EMAIL` — see *One account per installation* below. |
 | A **static token** | scripts on the home server | Only when `LIFEPILOT_API_TOKEN` is set, which it is not by default. Compared with a constant-time comparison. |
 
-LifePilot is a single-user product, so authentication and authorisation are
-the same step: a correctly signed token for somebody else's Google account is
-refused. There is no `owner` column and no per-row scoping, because there is
-nobody else to scope against.
+### Authentication and authorisation are two steps now
 
-A missing, expired, malformed or wrong-account credential is **401** with
+They used to be one. A verified token now resolves to an **account** — a row,
+created on first sign-in — and every query the server runs is scoped to that
+account. Which records a caller may see is not decided at the door; it is
+decided by the engine, where every function that touches a stored record takes
+its owner as a required argument.
+
+The consequence a client notices: **another account's record is a 404, never a
+403.** A 403 would confirm the record exists.
+
+A missing, expired, malformed or unauthorised credential is **401** with
 `{"detail": "..."}`. The message is deliberately the same for "bad token" and
 "valid token, wrong account": telling a stranger which it was confirms whose
 server they found.
+
+### One account per installation
+
+`LIFEPILOT_OWNER_EMAIL` still admits exactly one account, so in practice a
+server serves one person. That is a **configuration**, not a limitation of the
+schema or the queries — it is decision D50, taken deliberately once the
+multi-user work was finished, because registration policy is a product
+question. Removing that one check opens registration; an allow-list of several
+addresses goes in the same place.
+
+What this means for a client: nothing to send and nothing to handle. **No
+request body carries a user id, and none may** — the account comes from the
+credential. There are no account endpoints in this version (§*What this
+version does not have*), and a client that invented a `user_id` field would be
+ignored, which a test asserts.
 
 ---
 
@@ -1059,3 +1080,18 @@ client ids and stack traces stay in the log.
 
 No CSV upload, no incremental sync endpoint, and no exchange rates.
 Amounts are never converted between currencies — see rule 3 above.
+
+**No account endpoints.** There is nothing to read or change a profile, nothing
+to export or delete an account, and no way to see an account's own audit
+trail. Accounts exist on the server — a verified token resolves to one, and
+every record belongs to one — but none of that is in the contract yet, and a
+client needs none of it: the account comes from the credential.
+
+**No file endpoints.** The storage seam exists
+(`backend/lifepilot_api/storage.py`, `docs/STORAGE.md`) and can keep a
+document, hand out a signed expiring link and refuse a file that lies about
+its type. Nothing is routed to it: uploads and downloads arrive with Smart
+Wallet.
+
+Both are deliberate. A contract that described endpoints the server does not
+serve would be worse than one that is short.

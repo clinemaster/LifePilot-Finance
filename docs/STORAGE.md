@@ -1,0 +1,162 @@
+# Storing files
+
+How a document, a scan or an audio file is kept, and who may fetch it.
+`backend/lifepilot_api/storage.py` is the code; this is why it is shaped that way.
+
+**Nothing uploads anything yet.** This is the seam and one implementation of it, built in
+Phase 1B step 6 so that Smart Wallet, Notepad and the Meeting Recorder all store bytes the
+same way rather than three ways. The views that receive an upload and serve a download arrive
+with Smart Wallet (Release 1, Phase 4).
+
+---
+
+## The three rules
+
+From decision D16, and they are the whole reason this module exists rather than each feature
+writing files itself.
+
+**1. Bytes never go in the database.** A row holds metadata and a key. A 4 MB scan in a column
+makes every backup, every query plan and every migration worse, and it is the one mistake that
+is expensive to undo once a thousand documents are in.
+
+**2. Fetching is a signed, expiring URL.** Never a view streaming bytes through a WSGI worker:
+that occupies the worker for the length of the transfer, which on a Tanzanian mobile connection
+is a long time to hold one of a handful of workers.
+
+**3. The store is private.** No public-read, ever, on something holding somebody's NIDA card.
+
+---
+
+## One seam, two stores
+
+Shaped like `api.extraction` and `api.assistant`: a Protocol, named classes, a `PROVIDERS` map
+and a `provider()` factory that fails loudly on a name it does not know. Which store is in use
+is `LIFEPILOT_STORAGE_PROVIDER`, and nothing above this module knows the answer.
+
+| Provider | State | Notes |
+|---|---|---|
+| `local` | **The default, and complete** | A directory on this machine. No credentials, no account, nothing to provision |
+| `s3` | **Not implemented** | The Protocol says what it will have to do. Blocked on Q4 — hosting and region — which has a data-protection half as well as a latency one (`RELEASE_1_PHASE_1_REVIEW.md` §11.9) |
+
+`s3` is **absent from the map rather than stubbed**. A name the server accepted and then failed
+on would break somebody's upload; an unknown name fails on the first call instead.
+
+`local` is not a toy. It is what the upload flow is built and reviewed against and what the
+tests run on. What it cannot do is survive the machine, which is why a deployment holding real
+documents should not use it.
+
+---
+
+## Keys
+
+A key is `"{owner}/{random}"`, 16 random bytes, **generated here and never supplied by a
+caller**. Three consequences:
+
+- **No client string reaches the filesystem.** A caller cannot propose a name, so `../` cannot
+  be smuggled through one and a filename cannot collide with or overwrite another.
+- **The key says whose it is**, so every operation checks the owner it was given against the
+  owner in the key. Defence in depth: the primary check is that the caller found the key in a
+  row it owns, but a bug there becomes a refusal rather than a cross-account read.
+- **Containment is checked against the owner's own directory**, not merely the root. That
+  distinction is load-bearing — see below.
+
+### The hole a root-level check leaves
+
+`"4/../9/secret"` starts with `4/`, so it passes the owner-prefix check. It also resolves to
+somewhere inside the storage root, so a check that only asks *"is this under the root?"*
+admits it — and hands account 4 a file belonging to account 9.
+
+The directory a key may resolve into is the one named by the owner it claims. Both checks are
+in `LocalFileStorage._path`, which is the only place a key becomes a path.
+
+---
+
+## What may be stored
+
+| Type | Ceiling | Why |
+|---|---|---|
+| `image/jpeg`, `image/png`, `image/heic` | 10 MB | A photograph from a phone |
+| `application/pdf` | 25 MB | A scanned multi-page document is legitimately larger |
+
+Anything else is refused. The list is short on purpose: every format admitted is a parser
+somebody has to trust, and a wallet needs photographs and PDFs.
+
+**The declared type is a claim, not evidence.** A client that says `image/jpeg` and sends a zip
+is either broken or probing, and the difference does not matter here. So:
+
+- the **type and size are checked when the ticket is issued**, so a client learns before
+  spending a minute of somebody's mobile data;
+- the **bytes are counted as they land**, because the ticket's size came from the client;
+- the **first bytes are sniffed** against the declared type, because at ticket time there were
+  no bytes to look at.
+
+A file that fails any of those leaves nothing behind: uploads are written to a `.part` name and
+moved into place only once they are whole.
+
+---
+
+## Links
+
+`django.core.signing.TimestampSigner`, salted `lifepilot.storage`. Constant-time comparison, an
+expiry that is checked rather than merely encoded, no new dependency, and a salt that stops a
+token signed elsewhere in the project being replayed here.
+
+**A link is a capability, not a secret.** The token carries the key in plain sight — Django's
+signer signs a value, it does not hide one — and that is fine, because the key is not the
+secret. What grants access is a signature that cannot be produced without `SECRET_KEY` and
+stops being honoured after five minutes. Anyone holding the URL can fetch the file until it
+expires, which is exactly what a share link is, and why the expiry is short.
+
+Expiry and tampering are told apart, because they mean different things to a reader: one means
+*open it again*, the other means *this did not come from us*.
+
+---
+
+## The upload ticket
+
+Two steps, so bytes never pass through the API (decision D18):
+
+```
+1. the client asks        → a ticket: key, upload URL, method, ceiling, expiry
+2. the client PUTs bytes  → straight to the store
+3. the client confirms    → the row is written, OCR is queued
+```
+
+The local provider's upload URL points at its own endpoint, so the client flow is identical in
+development and production and the mock repositories in the Flutter app stay honest.
+
+The cost is an orphan when a client abandons between 2 and 3, which is what `upload_state` and
+a scheduled sweep are for (`RELEASE_1_PHASE_1_REVIEW.md` §7.3).
+
+---
+
+## Configuration
+
+| Variable | Required | Meaning |
+|---|---|---|
+| `LIFEPILOT_STORAGE_PROVIDER` | no | `local` by default. An unknown name is refused rather than defaulted |
+| `LIFEPILOT_STORAGE_ROOT` | no | Where `local` keeps files. `data/files/` by default, and **git-ignored** — a photograph of somebody's NIDA card is no more committable than their transactions |
+
+Files are written `0600` in `0700` directories: a document should not be world-readable even on
+a machine only one person uses.
+
+---
+
+## Deleting
+
+`forget_everything_for(owner_id)` removes an account's whole directory. Strategy §7 promises
+deletion, which has to mean the bytes are gone rather than merely unreferenced — a row deleted
+while its file stays is a deletion that did not happen.
+
+---
+
+## What is deliberately not here
+
+- **Encryption at rest.** A property of the store and the deployment. `local` relies on the
+  filesystem; `s3` will set it on the bucket. Named in `RELEASE_1_PHASE_1_REVIEW.md` §11.4 as a
+  launch requirement.
+- **Malware scanning.** Out of scope, and stated so rather than implied. See §11.6 of the
+  review for the threats that *are* handled here.
+- **Any HTTP endpoint.** Step 6 is the seam. The views arrive with Smart Wallet.
+- **Image or PDF processing.** Thumbnails, page counts and OCR are Phase 4's, and they are
+  asynchronous (decision D15) because they are slow and must be idempotent.

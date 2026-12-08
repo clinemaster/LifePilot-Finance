@@ -1,5 +1,15 @@
 # Existing Database Assessment
 
+> **Superseded in part, 2026-12-07.** This document records decisions as they
+> stood when it was written, and the single-user decision (D4) it rests on was
+> **reversed** by D11: LifePilot is multi-user underneath, with per-account
+> ownership on every table and every query. It is kept as the record of what
+> was decided and why, not as a description of the code. For the current
+> state see `CLAUDE.md` *One ORM table, and only one* and *Single-user by
+> configuration, multi-user underneath*, `docs/API_REFERENCE.md`
+> §Authentication, and the Phase 1B step reports in this folder.
+
+
 **Assessed:** 2026-11-25 · **Commit:** `9437392`
 **Source of truth:** `src/lifepilot/db.py`
 **Companion documents:** `PHASE_1_PROJECT_ASSESSMENT.md` (findings F1–F3), `EXISTING_FEATURES_INVENTORY.md` (services S1–S27), `PROPOSED_SYSTEM_ARCHITECTURE.md` (Rules 1–4)
@@ -172,6 +182,11 @@ but no constraint currently depends on it.
 name. Do not convert the columns to integer FKs — that is a breaking change and buys little for
 a single-user ledger.
 
+> **Note, 2026-12-07.** The ledger is no longer single-user (D11), so the last clause of that
+> reasoning no longer applies. The recommendation itself still stands on its other grounds: the
+> conversion is breaking, and Rule 4 forbids it.
+
+
 ---
 
 ## 4. Financial calculation inventory
@@ -316,7 +331,7 @@ browser at once:
 | **Journal mode** | `delete` — writers block readers and vice versa for the duration of a write | `PRAGMA journal_mode = WAL` in `db.connect()`. Readers no longer block the writer. One-time, persistent per file, non-breaking |
 | **Busy timeout** | Not set — a locked database raises `sqlite3.OperationalError` immediately | `sqlite3.connect(path, timeout=5.0)` so brief write contention retries instead of erroring |
 | **Thread safety** | Already handled — `web.py` opens a connection inside each request, never shares one across threads | Keep this contract in the API (one connection per request via dependency injection) |
-| **Write volume** | Single user, interactive; writes are rare and small | SQLite is the right engine. Revisit only if genuine multi-user concurrency is introduced |
+| **Write volume** | Single user, interactive; writes are rare and small | SQLite is the right engine. Revisit only if genuine multi-user concurrency is introduced — **which happened: D12 chose PostgreSQL for the served API, with SQLite kept for the CLI, the dashboard and the tests behind a dialect seam** |
 
 ---
 
@@ -327,7 +342,7 @@ browser at once:
 | D1 | No migration runner despite a version stamp | **Medium** | Add one before any schema change (Phase 2 Step 1) |
 | D2 | `journal_mode = delete` | **Medium** | Switch to WAL when the API lands |
 | D3 | No `busy_timeout` | Low | Pass `timeout=5.0` on connect |
-| D4 | No `user_id` on any table | ~~High~~ **Closed 2026-11-26** | Single user decided. The absence of `user_id` is now correct by design, not a gap — no identity migration is needed |
+| D4 | No `user_id` on any table | ~~High~~ ~~Closed 2026-11-26~~ **Reopened and resolved 2026-12-07** | Closed as "correct by design" when the product was single-user. **Reversed by D11.** Every owned table now carries `user_id` (migration v9), an existing ledger is attributed by `manage.py backfill_ownership` (D21), and every query is scoped to the calling account (step 5). The identity migration this row said was unnecessary is `docs/RELEASE_1_PHASE_1B_STEP_4.md` |
 | D5 | Categories/accounts are free-text with no registry | Low–Medium | Optional additive `categories` table; do not convert to FKs |
 | D6 | No currency column | Low | Add with a default when multi-currency is actually needed |
 | D7 | No `created_at` / `updated_at` | Low | Needed for incremental mobile sync (`?since=`); add additively |

@@ -169,10 +169,25 @@ and a question that is itself an instruction.
 
 ## 7. User isolation
 
-Single-user (decision D4): the door is `api/authentication.py`, which
-opens only for the configured account. There is no user id in any
-request body, and a test posts `user`, `user_id` and `owner` to prove
+Every figure the assistant quotes comes from a query scoped to the asking
+account. The tools do not choose the account: `gather` is handed an owner and
+passes it to each tool, and each tool passes it to `services`, where it is a
+required argument.
+
+That chain is worth one sentence of detail, because it is the one place the
+scoping could have gone wrong invisibly. `gather` calls its tools **through a
+variable** — `tool(conn, …)` over a registry — so no search for a function
+name finds those call sites. Had the owner been an optional filter instead of
+a required argument, the assistant would have been the one surface that
+quietly answered about somebody else's money. It is required, so forgetting it
+raises.
+
+**There is no user id in any request body, and none is read.** The account
+comes from the credential; a test posts `user`, `user_id` and `owner` to prove
 sending them changes nothing.
+
+A server still admits one account (`LIFEPILOT_OWNER_EMAIL`), which is a
+configuration rather than a property of this feature.
 
 The assistant cannot execute SQL, run code, read the filesystem or reach
 environment variables. It calls nine functions with one argument each:

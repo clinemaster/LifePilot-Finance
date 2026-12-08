@@ -1,5 +1,15 @@
 # REST API Design Proposal
 
+> **Superseded in part, 2026-12-07.** This document records decisions as they
+> stood when it was written, and the single-user decision (D4) it rests on was
+> **reversed** by D11: LifePilot is multi-user underneath, with per-account
+> ownership on every table and every query. It is kept as the record of what
+> was decided and why, not as a description of the code. For the current
+> state see `CLAUDE.md` *One ORM table, and only one* and *Single-user by
+> configuration, multi-user underneath*, `docs/API_REFERENCE.md`
+> §Authentication, and the Phase 1B step reports in this folder.
+
+
 **Status:** proposal for review — **no API code has been written**
 **Date:** 2026-11-25 · **Baseline commit:** `9437392`
 **Companion documents:** `EXISTING_FEATURES_INVENTORY.md` (services S1–S27),
