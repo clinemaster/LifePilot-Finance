@@ -91,6 +91,12 @@ jobs:
       # The tests whose behaviour depends on the dialect: the engine's own,
       # the dialect's, the migrations on both runners, and the isolation
       # suite, which is the one that must never be allowed to rot.
+      #
+      # `test_cli` and `test_web` are here for a reason worth keeping. They
+      # drive real ledgers, but they built their own paths instead of taking
+      # `ledger_path`, so setting the URL did nothing to them and the CLI and
+      # the dashboard had never executed a statement on PostgreSQL. The fix
+      # was in the fixtures; listing them here is what stops it recurring.
       - name: The engine, on the second dialect
         run: |
           pytest -q \
@@ -104,7 +110,9 @@ jobs:
             tests/test_isolation.py \
             tests/test_accounts.py \
             tests/test_audit.py \
-            tests/test_storage.py
+            tests/test_storage.py \
+            tests/test_cli.py \
+            tests/test_web.py
 
   postgres-full:
     name: pytest (PostgreSQL, everything)

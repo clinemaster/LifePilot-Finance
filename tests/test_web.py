@@ -22,8 +22,11 @@ OWNER = 1
 
 
 @pytest.fixture
-def populated_db(tmp_path):
-    path = tmp_path / "web.db"
+def populated_db(ledger_path):
+    # `ledger_path` rather than a path built here: it carries a file or a
+    # PostgreSQL URL depending on the environment, so the dashboard runs
+    # on both engines. Nothing below treats it as a filesystem path.
+    path = ledger_path
     with db.session(path) as conn:
         db.add_transactions(
             conn,
@@ -193,8 +196,8 @@ def test_resolve_month_offers_every_month_with_data(populated_db):
         assert "2024-03" in months  # the requested month is never silently dropped
 
 
-def test_resolve_month_on_an_empty_database(tmp_path):
-    with db.session(tmp_path / "empty.db") as conn:
+def test_resolve_month_on_an_empty_database(ledger_path):
+    with db.session(ledger_path) as conn:
         month, months = web.resolve_month(conn, None)
         assert month in months
         assert len(months) == 1
@@ -204,9 +207,9 @@ def test_resolve_month_on_an_empty_database(tmp_path):
 
 
 @pytest.fixture
-def two_years(tmp_path):
+def two_years(ledger_path):
     """Two full-ish years, so year-over-year has something to compare."""
-    path = tmp_path / "years.db"
+    path = ledger_path
     rows = []
     for year, pay, rent in ((2025, 300000, -100000), (2026, 320000, -110000)):
         for month in range(1, 13 if year == 2025 else 7):
@@ -296,7 +299,7 @@ def test_resolve_year(two_years):
         assert year == 2019 and 2019 in years
 
 
-def test_resolve_year_on_an_empty_database(tmp_path):
-    with db.session(tmp_path / "empty.db") as conn:
+def test_resolve_year_on_an_empty_database(ledger_path):
+    with db.session(ledger_path) as conn:
         year, years = web.resolve_year(conn, None)
         assert year in years

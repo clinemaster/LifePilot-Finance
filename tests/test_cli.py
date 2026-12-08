@@ -4,8 +4,15 @@ from lifepilot.cli import main
 
 
 @pytest.fixture
-def db_path(tmp_path):
-    return str(tmp_path / "test.db")
+def db_path(ledger_path):
+    """The ledger this test drives, as the CLI's `--db` takes it.
+
+    `ledger_path` rather than a path built here, so that setting
+    `$LIFEPILOT_TEST_DATABASE_URL` puts the CLI on PostgreSQL too. It
+    carries either a file or a URL and `db.connect` dispatches on which,
+    so nothing in `cli.py` has to know.
+    """
+    return str(ledger_path)
 
 
 def run(db_path, *args):
