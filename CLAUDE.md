@@ -4,18 +4,24 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-A single-user personal finance tracker with **one financial engine (Python) and four
-interfaces over one SQLite file**: a CLI, a server-rendered web dashboard, a Django REST
-API, and a Flutter Android app. `README.md` is the user-facing tour; `docs/` holds the
-design records.
+A personal finance tracker with **one financial engine (Python) and four interfaces over
+one database**: a CLI, a server-rendered web dashboard, a Django REST API, and a Flutter
+Android app. SQLite when run locally, PostgreSQL when served — same engine, same SQL.
+`README.md` is the user-facing tour; `docs/` holds the design records.
 
 ```
 src/lifepilot/        the engine — standard library only
 backend/              Django REST Framework over the engine (optional extra)
+  api/                HTTP: views, auth, serializers, the provider seams
+  accounts/           identity — the one ORM model that owns records
+  audit/              what happened to somebody's records, append-only
 mobile/               Flutter app — presentation only
-tests/                pytest: domain, CLI, web, and the API
+tests/                pytest: domain, CLI, web, the API, and cross-account isolation
 docs/                 architecture, API contract, per-feature design records
 ```
+
+It is single-user *by configuration* and multi-user underneath — a distinction that is
+load-bearing when adding a feature, described below.
 
 ## Commands
 
@@ -39,7 +45,12 @@ lifepilot -L sw report summary          # any command, in Kiswahili
 python -m lifepilot --help              # without installing
 ```
 
-There is no linter or formatter configured, and no CI. `pytest` is the gate.
+There is no linter or formatter configured. `pytest` is the gate, and since Phase 1B
+step 7 `.github/workflows/ci.yml` enforces it: the suite on SQLite, the dialect-dependent
+tests on PostgreSQL, `flutter analyze` + `flutter test`, and a job that installs
+`pip install -e .` and drives the CLI to prove the core install still needs nothing. The
+*whole* suite on PostgreSQL takes ~36 minutes (every test touching Django's tables
+migrates a fresh schema), so it runs nightly and on demand, not per push.
 
 ### Backend
 
@@ -50,10 +61,20 @@ curl http://127.0.0.1:8000/api/v1/health/
 
 `LIFEPILOT_SECRET_KEY` and `LIFEPILOT_OWNER_EMAIL` have no safe defaults — without them
 the server refuses to start or refuses every request. `docs/BACKEND_SETUP.md` has the full
-environment table. `manage.py migrate` creates `accounts_user` (and four inert
-`django.contrib.auth` tables); the finance tables are the engine's own runner's job and
-arrive when a connection is opened. Setting up needs both — see *One ORM table, and only
-one*.
+environment table. `manage.py migrate` creates `accounts_user` and `audit_auditentry`
+(plus inert `django.contrib.auth`/`contenttypes` tables); the finance tables are the
+engine's own runner's job and arrive when a connection is opened. Setting up needs both —
+see *Two ORM tables, and only two*.
+
+```bash
+python manage.py backfill_ownership --dry-run   # report, change nothing
+python manage.py backfill_ownership             # attribute pre-ownership rows
+```
+
+Only for a ledger that predates migration v9, which defaulted `user_id` to
+`db.UNASSIGNED_OWNER`. The migration states the question; the command answers it, because
+only Django's side knows which address is the owner. It may **only** touch rows belonging
+to nobody — `tests/test_ownership.py` is that property.
 
 ### Mobile
 
@@ -77,10 +98,11 @@ flutter run --dart-define=GOOGLE_SERVER_CLIENT_ID=<web client id>  # real Google
 To actually launch it on an emulator here, use the `run-mobile-app` skill — the emulator
 and `adb` on this machine need non-obvious handling and will otherwise waste ~10 minutes.
 
-## The four architectural rules
+## The five architectural rules
 
-From `docs/PROPOSED_SYSTEM_ARCHITECTURE.md` §3. These are the load-bearing constraints;
-breaking one is a defect, not a style disagreement.
+Rules 1–4 are from `docs/PROPOSED_SYSTEM_ARCHITECTURE.md` §3; Rule 5 was added by
+`docs/RELEASE_1_PHASE_1_REVIEW.md` §14 and is enforced from Phase 1B step 5. These are the
+load-bearing constraints; breaking one is a defect, not a style disagreement.
 
 1. **One financial engine, in Python.** All aggregation, categorization and budget
    evaluation lives in `reports.py`, `categorize.py`, `budgets.py`, `savings.py`. If a
@@ -104,8 +126,15 @@ breaking one is a defect, not a style disagreement.
    `db.py` (`SCHEMA_VERSION`, `MIGRATIONS`, keyed on the version the database reports:
    `PRAGMA user_version` on SQLite, a `schema_version` row on PostgreSQL), and
    `tests/test_migrations.py` upgrades a database *built by the previous version* — a
-   fresh database only proves the schema parses. `accounts_user` goes through Django's
-   runner instead; the two never touch each other's tables.
+   fresh database only proves the schema parses. Django's own tables go through Django's
+   runner instead; the two runners never touch each other's tables.
+5. **Ownership is a required argument, not a filter.** Every engine function reading or
+   writing a stored record takes the owner as a **required keyword argument** — never an
+   optional parameter, never a default, never a field on a query object that could be left
+   unset. A missing owner is a `TypeError` at the call site, not a query that quietly
+   returns somebody else's rows. `tests/test_isolation.py` drives two accounts and walks
+   the engine with `inspect`, so a function added later is covered without anybody
+   remembering to cover it.
 
 ## Layering
 
@@ -123,30 +152,42 @@ A new rule belongs in the engine layer, not in an interface. `services.py` exist
 API and the CLI do not each re-derive "which month did they mean, and what goes on the
 dashboard".
 
-`db.py` holds 83 of the engine's statements; `reports.py` (10) and `categorize.py` (3) hold
-the rest, because there their SQL *is* the aggregation logic. An **interface** holding SQL is
-a defect, and none do. Every statement runs through `dialect.Connection`, so it works on
-both engines wherever it is written.
+Nearly all of the engine's SQL is in `db.py`. `reports.py` and `categorize.py` hold the
+rest, because there the SQL *is* the aggregation logic, and `dialect.py` holds the handful
+of statements that exist only because the two engines differ. An **interface** holding SQL
+is a defect, and none do — `grep` the interfaces for `SELECT` before adding one. Every
+statement runs through `dialect.Connection`, so it works on both engines wherever it is
+written.
 
-### One ORM table, and only one
+### Two ORM tables, and only two
 
 Every figure goes `backend/api/ → lifepilot.services → lifepilot.db → the database`. **There
 is no ORM model for a transaction, a budget or a goal, and there must never be one** — the
 schema, the migration runner and the engine already exist and Rule 1 says there is one of
 each.
 
-The single exception, since Phase 1B step 3, is `accounts.User`. Identity is custody of a
-person's record rather than arithmetic over their money, and the engine could not hold it
-anyway because Rule 3 keeps `src/lifepilot/` framework-free. So `DATABASES` is configured
-(derived from `LIFEPILOT_DB` by `backend/lifepilot_api/database.py`, which is why a
-PostgreSQL URL and a SQLite path both work), `django.contrib.auth` is installed for
-`AUTH_USER_MODEL`, and there are **two migration runners over one database** across disjoint
-tables. Still absent: no admin, no sessions, no permission framework; `IsAccountOwner` is
-still the only permission class.
+There are exactly two exceptions, and both are custody rather than arithmetic — which is
+the test for whether a third would be allowed:
 
-API tests therefore now need Django's tables. They still need no `pytest-django`:
-`tests/conftest.py` builds one SQLite template per session and copies it per test, and on
-PostgreSQL migrates a throwaway schema per test.
+- **`accounts.User`** (step 3). Identity is custody of a person's record, and the engine
+  could not hold it anyway because Rule 3 keeps `src/lifepilot/` framework-free.
+- **`audit.AuditEntry`** (step 7). What happened to somebody's records, append-only:
+  `save()` refuses to rewrite an existing row, and there is no update or delete API. A row
+  is an event type from a closed list, the account, optionally a target kind and id,
+  optionally the caller's address, and a time. **There is deliberately no free-text
+  column** — a `details` field is where somebody eventually puts an amount, a document
+  number or an OCR excerpt, and an audit trail that accumulates the data it is auditing is
+  a second copy of the thing that needed protecting. Record events through
+  `audit.trail`'s verbs, which never fail the request they are auditing.
+
+So `DATABASES` is configured (derived from `LIFEPILOT_DB` by
+`backend/lifepilot_api/database.py`, which is why a PostgreSQL URL and a SQLite path both
+work), `django.contrib.auth` is installed for `AUTH_USER_MODEL`, and there are **two
+migration runners over one database** across disjoint tables. Still absent: no admin, no
+sessions, no permission framework; `IsAccountOwner` is still the only permission class.
+
+API tests therefore now need Django's tables — which `tests/conftest.py` provides without
+`pytest-django`; see *Other things worth knowing*.
 
 Auth: a Google ID token is verified as before (signature, expiry, issuer, audience) and
 resolves to an `accounts.User` row, created on first sign-in. `LIFEPILOT_OWNER_EMAIL` still
@@ -266,7 +307,9 @@ all followed. Read the code before trusting them:
 - `PROPOSED_SYSTEM_ARCHITECTURE.md` §10 proposes FastAPI under `src/lifepilot/api/`. What
   shipped is Django REST Framework in `backend/`. Its §3 rules are current and binding.
 - `API_REFERENCE.md`, `BACKEND_SETUP.md`, `LOCALIZATION.md`, `REPORTING.md`, `BUDGETS.md`,
-  `SAVINGS.md`, `VOICE.md`, `ASSISTANT.md`, `NOTIFICATIONS.md` describe what exists.
+  `SAVINGS.md`, `VOICE.md`, `ASSISTANT.md`, `NOTIFICATIONS.md`, `STORAGE.md` describe what
+  exists. The `RELEASE_1_PHASE_1B_STEP_*.md` records are per-step design records: what was
+  built, and which decision (`D<n>`) it honours.
 
 ## Other things worth knowing
 
@@ -275,15 +318,40 @@ all followed. Read the code before trusting them:
   network access. Keep it that way: no JavaScript dependency (every chart has a "Table"
   toggle holding the same values as text), no outbound requests, descriptions HTML-escaped
   and tooltips built with `textContent`.
-- **Voice extraction and the assistant sit behind provider seams**
-  (`backend/api/extraction.py`; `LIFEPILOT_EXTRACTION_PROVIDER`, `LIFEPILOT_ASSISTANT_PROVIDER`).
-  The default `rules` provider runs in-process and needs no credential. Whatever words an
-  answer, the *figures* are always calculated from the ledger.
-- **`.gitignore` is deliberately broad about ledgers and secrets** — `data/*.db.*` and
-  `data/*backup*` exist because a pre-migration backup of a ledger is still a ledger.
-  Don't narrow those patterns.
+- **Voice extraction, the assistant and file storage sit behind provider seams**, all
+  three shaped the same way on purpose — a Protocol, named classes, a `PROVIDERS` map, and
+  a `provider()` factory that fails loudly rather than quietly falling back
+  (`backend/api/extraction.py`, `backend/api/assistant.py`,
+  `backend/lifepilot_api/storage.py`; `LIFEPILOT_EXTRACTION_PROVIDER`,
+  `LIFEPILOT_ASSISTANT_PROVIDER`, `LIFEPILOT_STORAGE_PROVIDER`). Every default runs
+  in-process and needs no credential. Whatever words an answer, the *figures* are always
+  calculated from the ledger.
+- **Storage is a seam only — nothing uploads anything yet** (`docs/STORAGE.md`). Three
+  rules it exists to enforce: bytes never go in the database (a row holds metadata and a
+  key), fetching is a signed expiring URL rather than a view streaming through a WSGI
+  worker, and the store is private. Keys are generated server-side as `"{owner}/{random}"`,
+  never supplied by a caller, so no client string ever reaches the filesystem. `s3` is
+  declared in the Protocol and not implemented.
+- **`.gitignore` is deliberately broad about ledgers, stored files and secrets** —
+  `data/*.db.*` and `data/*backup*` exist because a pre-migration backup of a ledger is
+  still a ledger; `data/files/` is a whole directory rather than a list of extensions
+  because a format nobody anticipated is still somebody's identity document; `.env`,
+  `*.env` and `api_token*` cover the files credentials actually get put in. Don't narrow
+  those patterns.
 - Tests pin `LIFEPILOT_LANGUAGE=en` per test so English assertions don't depend on the
   machine's locale; `tests/test_phrases.py` asks for Kiswahili explicitly.
+- **No `pytest-django`.** `tests/conftest.py` builds one SQLite template per session and
+  copies it per test; on PostgreSQL (`LIFEPILOT_TEST_DATABASE_URL`) it migrates a throwaway
+  schema per test and drops it in a `finally` — `tests/test_harness.py` tests the sweep that
+  cleans up after a killed run, because a sweep that drops a live schema loses somebody's
+  test run.
+- The suites that exist to catch a whole *class* of mistake, rather than one case:
+  `test_isolation.py` (cross-account leakage, by walking the engine), `test_ownership.py`
+  (the backfill may only touch unowned rows), `test_migrations.py` (upgrade from the
+  previous version's database), `test_dialect.py` (the two engines agree),
+  `test_phrases.py` / `test_api_refusals.py` / `test/l10n/translations_test.dart` (both
+  languages, including dead keys). Breaking one of these is usually a real defect rather
+  than a test needing an update.
 - `mobile/lib/l10n/generated/` is committed but excluded from `flutter analyze` — review
   the ARBs, not the generator's output.
 - Review affordances for states that are hard to reach (sign-in cancelled/failed, the empty
