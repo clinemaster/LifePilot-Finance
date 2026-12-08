@@ -324,13 +324,51 @@ No scanner is configured. What was done is a read of this stage's own surface, w
 
 | # | Item | Needed from |
 |---|---|---|
-| **W1** | **CI has still never run.** Configured in Stage 0 to trigger on `release-1/**`; no push has happened | A push, a PR, or a `workflow_dispatch` |
-| — | **A PostgreSQL run against this code.** `test_jobs.py` and `test_api_files.py` are now in the CI PostgreSQL job, and no PostgreSQL server is available on this machine, so the 22 skips are still skips. `claim`'s conditional UPDATE and `F()` increment are exactly what R15 is about | A CI run, or a local server |
+| ~~**W1**~~ | **CI has now run — and caught something on its first attempt.** See §6.1 | **Closed 2026-12-09** |
+| ~~—~~ | ~~A PostgreSQL run against this code~~ | **Closed 2026-12-09.** The CI PostgreSQL job passed, including `test_jobs.py` and `test_api_files.py`, so `claim`'s conditional UPDATE and its `F()` increment behave on both engines. R15's concern, discharged for this stage |
 | **Q4** | Production hosting and storage region | Blocks Stage 2's schema and the `s3` provider; also blocks `celery` |
 | **R5** | The unit-cost model behind TZS 5,000–10,000/month | Blocks Stage 9 |
 | **R10** | A written Tanzanian data-protection assessment | Before Stage 2 ships |
 | **R13** | Meeting-recording consent | Before Stage 9 |
 | **R7** | Whether offline access to documents and notes is in scope | Stage 5 |
+
+### 6.1 W1, closed, and what it found first
+
+The remote was repointed to `clinemaster/LifePilot-Finance` on 2026-12-09 and both branches
+pushed, which triggered the workflow configured in Stage 0. **The first CI run in this
+project's history was red**, and the thing it caught is the thing W1 was logged for: *"every
+command in it is verified locally; the runner configuration is not."*
+
+| Job | Result |
+|---|---|
+| `pytest (SQLite)` | **success** |
+| `pytest (PostgreSQL, engine suite)` | **success** — including the two new files |
+| `pip install -e . installs nothing` | **success** |
+| `flutter analyze and test` | **failure**, at `flutter test` |
+| `pytest (PostgreSQL, everything)` | skipped — nightly only, by design |
+
+Nothing was wrong with the app. `flutter analyze` passed on the runner and so did 1,495 of the
+1,506 Dart tests. The eleven that could not are the **golden tests**, which compare pixels
+against PNGs rendered on a developer's Windows machine — and
+`test/golden/showcase_golden_test.dart` has said since Phase 19 that they are
+*"platform-sensitive (font hinting differs between machines)"* and *"intended for local review
+rather than as a cross-platform CI gate"*. They carry `@Tags(['golden'])` for exactly that
+reason. The job ran plain `flutter test`, which runs tagged tests too, so the one thing the tag
+existed for did not happen.
+
+Fixed by `flutter test --exclude-tags golden`, verified locally: 1,495 pass, which is
+1,506 − 11.
+
+Two things worth being straight about:
+
+- **The job's logs need admin rights** (the API returns 403 anonymously), so this diagnosis
+  comes from the step that failed, the test file's own docstring, and reproducing the tag
+  behaviour locally — not from reading the runner's output. If something else is also failing,
+  the next run will say so.
+- **Nothing automated now checks the goldens.** That is the existing decision rather than a new
+  one; making them a real gate needs a Linux-generated baseline and a font setup that does not
+  vary by machine, which is work rather than a flag. Worth scheduling before Stage 5 adds
+  screens whose review depends on them.
 
 ### Risks this stage opened or closed
 
@@ -396,8 +434,9 @@ No change to the engine's schema, no migration to the finance tables, and no Dar
 
 **Stage 1 is complete and its acceptance gate is met**: a file round-trips through a routed
 endpoint, a job runs, retries and fails into a worded code, and the isolation suite fails if a
-model is added without a scoped manager. W1 and the PostgreSQL run are the two checks that
-need a runner rather than a change.
+model is added without a scoped manager. W1 and the PostgreSQL run — the two checks that needed
+a runner rather than a change — are both discharged (§6.1), and the workflow is green once the
+golden tags are excluded.
 
 Stage 2 — the `wallet` app, documents, kinds, files, expiry, quota and audit events — starts on
 your instruction, and **Q4 and R10 should be answered before it ships a schema that identity

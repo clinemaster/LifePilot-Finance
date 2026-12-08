@@ -219,6 +219,11 @@ Two consequences worth recording rather than leaving to be discovered:
    If this reflects a product rename rather than just a repository name, the package name and
    application ID should be changed deliberately and **before** any store release, because
    both are painful to change afterwards.
+
+   > **Resolved 2026-12-09, the other way round.** `origin` was repointed to
+   > `clinemaster/LifePilot-Finance`, so the *repository* changed rather than the package.
+   > Nothing in the app has to be renamed. This note is the only edit to this dated
+   > assessment; its body is left as it was written (D64).
 2. **The database is still not backed up by this.** `.gitignore` correctly excludes
    `data/*.db`, so pushing protects the code and never the financial data. A separate backup
    routine for the SQLite file remains outstanding — see

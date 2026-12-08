@@ -292,12 +292,22 @@ is a no-op rather than a duplicate.
 ### Backup — code resolved, data specified but not implemented
 
 F1 is **resolved as of 2026-11-25**: a reachable remote is configured
-(`clinemaster/PesPlan-Finance`) and the history is pushed, so the code now has an off-machine
-copy. The data half is not:
+(~~`clinemaster/PesPlan-Finance`~~ — **repointed 2026-12-09 to
+`clinemaster/LifePilot-Finance`**, which is what the project is actually called; see the note
+below) and the history is pushed, so the code now has an off-machine copy. The data half is
+not:
 
 - **Code:** working remote + `git push`. ✅ Done.
 - **Data:** the database is correctly git-ignored (D9), which means **git will never back up
   financial data.** Pushing code is not a data backup.
+
+> **The remote, 2026-12-09.** `origin` now points at `clinemaster/LifePilot-Finance`, which
+> closes the first of the two consequences `PHASE_1_PROJECT_ASSESSMENT.md` §(remote) recorded:
+> the repository name no longer disagrees with the Dart package (`lifepilot_finance`) and the
+> Android application id (`com.lifepilot.lifepilot_finance`), so **nothing has to be renamed
+> before a store release**. The old remote keeps the commits it already had and receives no
+> further pushes; it is no longer the off-machine copy, which is worth knowing if anybody goes
+> looking for one there. The data half of F1 is unaffected and still open.
 
 Now that the deployment is settled (2026-11-26: home server), the data backup can be specified
 rather than deferred. The shape it should take:

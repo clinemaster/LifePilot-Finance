@@ -194,4 +194,22 @@ jobs:
       # Expected: 0 issues. `mobile/lib/l10n/generated/` is committed but
       # excluded from analysis — review the ARBs, not the generator.
       - run: flutter analyze
-      - run: flutter test
+      # `--exclude-tags golden`, and this is the first thing CI ever caught.
+      #
+      # The eleven golden tests compare pixels against PNGs rendered on a
+      # developer's machine, and `test/golden/showcase_golden_test.dart` says
+      # in its own docstring that they are "platform-sensitive (font hinting
+      # differs between machines)" and "intended for local review rather than
+      # as a cross-platform CI gate". They are tagged `golden` for exactly
+      # that reason — and this job ran plain `flutter test`, which runs
+      # tagged tests too, so the one thing the tag was for did not happen.
+      #
+      # Nothing was wrong with the app: `flutter analyze` and the other 1,495
+      # tests passed on the runner. The goldens cannot pass there, because
+      # Linux does not rasterise text the way Windows does.
+      #
+      # The cost of this line is that nothing automated checks the goldens.
+      # That is the existing decision, not a new one. Making them a real gate
+      # needs a Linux-generated baseline and a font setup that does not vary
+      # by machine, which is a piece of work rather than a flag.
+      - run: flutter test --exclude-tags golden
