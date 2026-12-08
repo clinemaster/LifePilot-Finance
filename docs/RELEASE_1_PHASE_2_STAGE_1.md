@@ -356,15 +356,26 @@ rather than as a cross-platform CI gate"*. They carry `@Tags(['golden'])` for ex
 reason. The job ran plain `flutter test`, which runs tagged tests too, so the one thing the tag
 existed for did not happen.
 
-Fixed by `flutter test --exclude-tags golden`, verified locally: 1,495 pass, which is
-1,506 − 11.
+Fixed by `flutter test --exclude-tags golden`, verified locally (1,495 pass, which is
+1,506 − 11) and then on the runner:
+
+| Job | Run 1 (`fdc3da4`) | Run 2 (`d864da5`) |
+|---|---|---|
+| `pytest (SQLite)` | success | **success** |
+| `pytest (PostgreSQL, engine suite)` | success | **success** |
+| `pip install -e . installs nothing` | success | **success** |
+| `flutter analyze and test` | **failure** | **success** |
+| `pytest (PostgreSQL, everything)` | skipped | skipped — nightly, by design |
+
+**Run 2 is green.** CI is now a real gate rather than a file nobody had executed.
 
 Two things worth being straight about:
 
-- **The job's logs need admin rights** (the API returns 403 anonymously), so this diagnosis
-  comes from the step that failed, the test file's own docstring, and reproducing the tag
-  behaviour locally — not from reading the runner's output. If something else is also failing,
-  the next run will say so.
+- **The job's logs need admin rights** (the API returns 403 anonymously), so the diagnosis
+  came from the step that failed, the test file's own docstring, and reproducing the tag
+  behaviour locally — not from reading the runner's output. **The next run settled it:** with
+  the tag excluded, `flutter analyze and test` passed, so the goldens were the whole of it and
+  nothing else was failing underneath.
 - **Nothing automated now checks the goldens.** That is the existing decision rather than a new
   one; making them a real gate needs a Linux-generated baseline and a font setup that does not
   vary by machine, which is work rather than a flag. Worth scheduling before Stage 5 adds
