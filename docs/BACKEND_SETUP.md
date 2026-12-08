@@ -9,7 +9,7 @@ same `data/finance.db` the CLI and the web dashboard use.
 
 ## What it is, in one paragraph
 
-Django here is a web framework plus three tables. Every figure still comes from
+Django here is a web framework plus five tables. Every figure still comes from
 `lifepilot.services` → `lifepilot.db` → the database, because LifePilot
 already has a schema, a migration runner and a financial engine, and
 architecture Rule 1 says there is exactly one of each. There is no ORM model
@@ -17,14 +17,16 @@ for a transaction, a budget or a goal, and there must never be one.
 
 The exceptions hold identity, custody and operational state, never a
 financial record: `accounts.User` since Phase 1B step 3, `audit.AuditEntry`
-since step 7, and `jobs.ProcessingJob` since Phase 2 Stage 1. None of them
+since step 7, `jobs.ProcessingJob` since Phase 2 Stage 1, and
+`wallet.Document` with `wallet.DocumentFile` since Stage 2 — a document *is*
+a file, which is byte custody by decision D67's test. None of them
 could live in the engine anyway — Rule 3 keeps `src/lifepilot/` free of
 frameworks. So `DATABASES` is configured and `django.contrib.auth` is
 installed for `AUTH_USER_MODEL`.
 
 That means **two migration systems over one database**, across disjoint
 tables: `db.migrate` owns the finance tables and `manage.py migrate` owns
-`accounts_*`, `audit_*` and `jobs_*`. Setting up needs both — see *Install*
+`accounts_*`, `audit_*`, `jobs_*` and `wallet_*`. Setting up needs both — see *Install*
 below. Still absent: no admin, no sessions, no permission framework.
 
 Every one of those ORM tables that holds somebody's records uses
@@ -77,6 +79,8 @@ the server refuses to start or refuses every request without them.
 | `LIFEPILOT_DEFAULT_RATE` | no | Requests per account per minute, for every endpoint that does not set a stricter ceiling of its own. Defaults to `180/min` — far above what a person produces, far below what a loop or a stolen credential does. See `backend/api/throttling.py`. |
 | `LIFEPILOT_JOB_RUNNER` | no | Where background work runs: `inline` (the default — in the request that asked for it, which is what the tests use), or `thread` (a daemon thread plus `manage.py run_jobs`). `celery` is deliberately absent until Q4 answers where this deploys. `backend/jobs/runner.py`. |
 | `LIFEPILOT_FILES_RATE` | no | Upload and download requests per caller per minute. Defaults to `60/min`. Stricter than the floor: moving bytes is the most expensive thing per request. |
+| `LIFEPILOT_FIELD_KEYS` | for document numbers | The keys a document number is encrypted with, newest first: `k2:<key>,k1:<key>`. The first encrypts; the rest only decrypt, which is what makes rotation a configuration change. Generate one with `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"`. **Unset means a document number cannot be stored** and the endpoint says so — see `docs/WALLET.md`. |
+| `LIFEPILOT_STORAGE_QUOTA_BYTES` | no | What one account may store. Defaults to 100 MB. A cost ceiling, not a product tier. |
 | `LIFEPILOT_STORAGE_PROVIDER` | no | Where files go. `local` by default — a directory on this machine, no credentials. An unknown name is refused rather than defaulted. `docs/STORAGE.md`. |
 | `LIFEPILOT_STORAGE_ROOT` | no | Where `local` keeps them. `data/files/` by default, and git-ignored. |
 | `LIFEPILOT_LEGACY_CURRENCY` | no | Read once, by the schema v2 migration. See *Currencies* below. |

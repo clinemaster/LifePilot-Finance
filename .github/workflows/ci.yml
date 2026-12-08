@@ -104,6 +104,12 @@ jobs:
       # UPDATE and an `F()` expression being atomic, which is exactly the
       # kind of thing R15 is about, and the upload path writes real bytes.
       #
+      # The wallet joined in Stage 2 for a sharper reason: its document list
+      # orders by a **nullable** date, and `NULL` sorts before everything on
+      # one engine and after it on the other. A list of things to renew that
+      # opens with a birth certificate is the wrong list, and only running
+      # both engines says which one does that.
+      #
       # `test_cli` and `test_web` are here for a reason worth keeping. They
       # drive real ledgers, but they built their own paths instead of taking
       # `ledger_path`, so setting the URL did nothing to them and the CLI and
@@ -126,7 +132,9 @@ jobs:
             tests/test_cli.py \
             tests/test_web.py \
             tests/test_jobs.py \
-            tests/test_api_files.py
+            tests/test_api_files.py \
+            tests/test_wallet.py \
+            tests/test_api_documents.py
 
   postgres-full:
     name: pytest (PostgreSQL, everything)

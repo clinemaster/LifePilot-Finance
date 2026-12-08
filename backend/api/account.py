@@ -14,14 +14,19 @@ precisely so that a second device restores what was chosen on the first
 instead of asking again, and nothing could read them. That is this endpoint's
 first job and the reason it comes before the features that will extend it.
 
-## What is deliberately not here yet
+## `storage` arrived in Stage 2, as promised
 
-**Storage usage and entitlements.** `RELEASE_1_PHASE_1_REVIEW.md` §8.3 puts
-`storage` and `entitlements` in this payload, computed server-side and
-authoritative — and there is nothing to compute them from until Smart Wallet
-has a `document_file` table in Stage 2. A field that always answers zero is
-worse than an absent one: a client caches it, renders a quota meter at 0%,
-and nobody notices it is a placeholder. They arrive in Stage 2, additively.
+Stage 1 left it out because there was nothing to compute it from, and said a
+field answering zero for a release is worse than an absent one — a client
+caches it, draws a quota meter at 0%, and nobody notices it is a placeholder.
+Stage 2 gave it documents to measure, so it is here now, computed
+server-side and authoritative (§8.3): *"a client that decides locally whether
+a feature is paid for is a client that can be edited."*
+
+**`entitlements` is still absent**, for the reason `storage` was: nothing in
+this product bills, no plan exists, and a `{"ocr": false}` that is false
+because the feature is unbuilt rather than unpaid-for would be a lie a client
+would cache. It arrives with the subscription phase.
 
 **Export and deletion.** `POST /account/export/` and `DELETE /account/` are
 strategy §7's data rights and both are real features rather than endpoints —
@@ -52,6 +57,7 @@ from rest_framework.views import APIView
 from audit import trail
 from audit.models import Event
 from lifepilot import currencies
+from wallet import quota
 
 from .errors import refusal, refused
 from .serializers import Refusing
@@ -76,6 +82,7 @@ def profile(user) -> dict:
     that carries one too, which `API_REFERENCE.md` promises will never be
     read.
     """
+    documents, files = quota.counts_for(user)
     return {
         "email": user.email,
         "display_name": user.display_name,
@@ -88,6 +95,14 @@ def profile(user) -> dict:
             user.last_seen_at.isoformat(timespec="seconds")
             if user.last_seen_at
             else None
+        ),
+        # Computed and authoritative. The app draws a meter from it and
+        # decides nothing.
+        "storage": quota.payload(
+            used=quota.used_by(user),
+            limit=quota.configured_quota(),
+            document_count=documents,
+            file_count=files,
         ),
     }
 

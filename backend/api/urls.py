@@ -16,6 +16,7 @@ from . import (
     analytics,
     assistant_views,
     budgets,
+    documents,
     files,
     jobs_views,
     notifications,
@@ -56,6 +57,42 @@ urlpatterns = [
         name="file-upload",
     ),
     path("files/<path:token>/", files.FileDownload.as_view(), name="file-download"),
+    # Smart Wallet. The closed kind list is served like `/categories/` is,
+    # with the label already in the reader's language.
+    path(
+        "document-kinds/", documents.DocumentKinds.as_view(), name="document-kinds"
+    ),
+    path("documents/", documents.DocumentList.as_view(), name="documents"),
+    path(
+        "documents/<int:pk>/",
+        documents.DocumentDetail.as_view(),
+        name="document-detail",
+    ),
+    path(
+        "documents/<int:pk>/activity/",
+        documents.DocumentActivity.as_view(),
+        name="document-activity",
+    ),
+    path(
+        "documents/<int:pk>/files/",
+        documents.DocumentFiles.as_view(),
+        name="document-files",
+    ),
+    path(
+        "documents/<int:pk>/files/<int:file_id>/confirm/",
+        documents.DocumentFileConfirm.as_view(),
+        name="document-file-confirm",
+    ),
+    path(
+        "documents/<int:pk>/files/<int:file_id>/download/",
+        documents.DocumentFileDownload.as_view(),
+        name="document-file-download",
+    ),
+    path(
+        "documents/<int:pk>/files/<int:file_id>/",
+        documents.DocumentFileDetail.as_view(),
+        name="document-file-detail",
+    ),
     # "Is it done yet?", with one answer for every kind of slow work.
     path("jobs/", jobs_views.JobList.as_view(), name="jobs"),
     path("jobs/<int:pk>/", jobs_views.JobDetail.as_view(), name="job-detail"),

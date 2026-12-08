@@ -26,8 +26,20 @@ dev = [
     "djangorestframework>=3.15",
     "google-auth>=2.35",
     "psycopg[binary]>=3.1",
+    "cryptography>=42.0",
 ]
-api = ["django>=5.0", "djangorestframework>=3.15", "google-auth>=2.35"]
+# `cryptography` is here because a document number is encrypted at rest
+# (decision D76) and the standard library has no AEAD cipher. It was already
+# present transitively, which is not the same as declared: an install that
+# resolved it differently would have broken the wallet and nothing would have
+# said why. Not in core `dependencies` — the CLI and the dashboard encrypt
+# nothing, and `pip install -e .` still installs nothing.
+api = [
+    "django>=5.0",
+    "djangorestframework>=3.15",
+    "google-auth>=2.35",
+    "cryptography>=42.0",
+]
 postgres = ["psycopg[binary]>=3.1"]
 
 [project.scripts]

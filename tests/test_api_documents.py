@@ -1,0 +1,776 @@
+"""Smart Wallet over HTTP: documents, their files, and what is derived.
+
+These drive the real flow — create a document, ticket a file, PUT the bytes
+through the real upload endpoint, confirm, download — because the property
+worth holding is that the steps fit together. The seam's own rules are
+`test_storage.py`'s and the wallet's own rules are `test_wallet.py`'s; what
+is here is what HTTP adds, and what two accounts cannot do to each other is
+`test_isolation.py`'s.
+"""
+
+from __future__ import annotations
+
+import pytest
+
+DOCUMENTS = "/api/v1/documents/"
+KINDS = "/api/v1/document-kinds/"
+ACCOUNT = "/api/v1/account/"
+
+JPEG = b"\xff\xd8\xff\xe0" + b"\x00" * 64
+PDF = b"%PDF-1.7\n" + b"\x00" * 64
+
+#: A NIDA number is twenty digits in four groups. Invented, and shaped like
+#: a real one so the masking test is about something.
+NUMBER = "19920411-12345-00001-23"
+
+
+@pytest.fixture
+def store(tmp_path, ledger_path, settings_override):
+    """A local store and a field key, rooted in this test's own directory."""
+    from lifepilot_api import fieldcrypt
+    from lifepilot_api import storage as module
+
+    with settings_override(
+        LIFEPILOT_STORAGE_PROVIDER="local",
+        LIFEPILOT_STORAGE_ROOT=str(tmp_path / "files"),
+        LIFEPILOT_FIELD_KEYS=f"k1:{fieldcrypt.generate_key()}",
+    ):
+        yield module
+
+
+@pytest.fixture
+def wallet(api, store):
+    """An authenticated client against a server that can store and encrypt."""
+    return api
+
+
+def make(client, **overrides):
+    body = {"kind": "driving_licence", "title": "Driving licence"}
+    body.update(overrides)
+    return client.post(DOCUMENTS, body, format="json")
+
+
+def a_document(client, **overrides) -> int:
+    created = make(client, **overrides)
+    assert created.status_code == 201, created.json()
+    return created.json()["id"]
+
+
+def upload(client, document_id, body=JPEG, content_type="image/jpeg", **extra):
+    """Ticket, PUT the bytes, confirm. The whole flow, as a client does it."""
+    from rest_framework.test import APIClient
+
+    ticket = client.post(
+        f"{DOCUMENTS}{document_id}/files/",
+        {"content_type": content_type, "byte_size": len(body), **extra},
+        format="json",
+    )
+    assert ticket.status_code == 201, ticket.json()
+    issued = ticket.json()
+
+    # The upload endpoint takes no credential: the signed token is the
+    # capability. A bare client is how a real one behaves against S3.
+    sent = APIClient().put(
+        issued["upload_url"], data=body, content_type=content_type
+    )
+    assert sent.status_code == 201, sent.content
+
+    confirmed = client.post(
+        f"{DOCUMENTS}{document_id}/files/{issued['id']}/confirm/"
+    )
+    return issued, confirmed
+
+
+# --- the kinds ------------------------------------------------------------
+
+
+def test_the_kinds_are_served_with_their_labels(wallet):
+    body = wallet.get(KINDS).json()
+
+    ids = [row["id"] for row in body["results"]]
+    assert "nida" in ids
+    assert "driving_licence" in ids
+    assert all(row["label"] for row in body["results"])
+
+
+def test_the_kind_labels_are_in_the_language_asked_for(wallet):
+    english = wallet.get(KINDS).json()["results"]
+    swahili = wallet.get(KINDS, HTTP_ACCEPT_LANGUAGE="sw").json()["results"]
+
+    by_id = {row["id"]: row["label"] for row in english}
+    translated = {row["id"]: row["label"] for row in swahili}
+
+    assert by_id["driving_licence"] == "Driving licence"
+    assert translated["driving_licence"] == "Leseni ya udereva"
+
+
+# --- creating -------------------------------------------------------------
+
+
+def test_a_document_is_created_with_what_it_was_given(wallet):
+    created = make(
+        wallet,
+        kind="nida",
+        title="My national ID",
+        issuing_authority="NIDA",
+        issued_on="2022-04-11",
+        expires_on="2032-04-10",
+        notes="In the blue folder",
+    )
+
+    assert created.status_code == 201
+    body = created.json()
+    assert body["kind"] == "nida"
+    assert body["kind_label"] == "National ID (NIDA)"
+    assert body["title"] == "My national ID"
+    assert body["issuing_authority"] == "NIDA"
+    assert body["issued_on"] == "2022-04-11"
+    assert body["expires_on"] == "2032-04-10"
+    assert body["notes"] == "In the blue folder"
+    assert body["file_count"] == 0
+    assert body["byte_size"] == 0
+
+
+def test_a_document_needs_a_name_it_can_be_recognised_by(wallet):
+    refused = make(wallet, title="   ")
+
+    assert refused.status_code == 400
+    assert "recognise" in refused.json()["title"][0]
+
+
+def test_the_title_refusal_is_in_the_readers_language(wallet):
+    refused = wallet.post(
+        DOCUMENTS, {"title": ""}, format="json", HTTP_ACCEPT_LANGUAGE="sw"
+    )
+
+    assert "jina" in refused.json()["title"][0]
+
+
+def test_a_kind_this_server_does_not_know_is_refused_by_name(wallet):
+    refused = make(wallet, kind="fishing_permit")
+
+    assert refused.status_code == 400
+    assert "fishing_permit" in refused.json()["kind"][0]
+
+
+def test_a_document_with_no_kind_is_filed_under_other(wallet):
+    """Somebody photographing a letter should not have to classify it before
+    the scan is safe."""
+    created = wallet.post(DOCUMENTS, {"title": "A letter"}, format="json")
+
+    assert created.json()["kind"] == "other"
+
+
+def test_a_document_cannot_expire_before_it_was_issued(wallet):
+    refused = make(wallet, issued_on="2027-04-10", expires_on="2022-04-11")
+
+    assert refused.status_code == 400
+    assert "expires_on" in refused.json()
+
+
+def test_a_reminder_window_has_a_ceiling(wallet):
+    refused = make(wallet, remind_days_before=5000)
+
+    assert refused.status_code == 400
+    assert "730" in refused.json()["remind_days_before"][0]
+
+
+# --- the number -----------------------------------------------------------
+
+
+def test_a_number_comes_back_masked_and_never_in_full(wallet):
+    body = make(wallet, document_number=NUMBER).json()
+
+    assert body["document_number"] == "••••0123"
+    assert body["has_number"] is True
+    assert body["number_revealed"] is False
+    assert NUMBER not in str(body)
+
+
+def test_a_number_is_never_in_a_list_payload(wallet):
+    """*"A number that appears in every list payload is a number in every
+    client cache."*"""
+    a_document(wallet, document_number=NUMBER)
+
+    listed = wallet.get(DOCUMENTS).json()
+
+    assert listed["results"][0]["document_number"] == "••••0123"
+    assert NUMBER not in str(listed)
+
+
+def test_a_list_cannot_be_made_to_reveal_a_number(wallet):
+    """`?reveal=true` is a detail-endpoint parameter. A list that honoured
+    it would undo the rule above in one query string."""
+    a_document(wallet, document_number=NUMBER)
+
+    listed = wallet.get(f"{DOCUMENTS}?reveal=true").json()
+
+    assert NUMBER not in str(listed)
+
+
+def test_revealing_a_number_shows_it_and_records_that_it_was_shown(wallet):
+    document_id = a_document(wallet, document_number=NUMBER)
+
+    revealed = wallet.get(f"{DOCUMENTS}{document_id}/?reveal=true").json()
+
+    assert revealed["document_number"] == NUMBER
+    assert revealed["number_revealed"] is True
+
+    history = wallet.get(f"{DOCUMENTS}{document_id}/activity/").json()
+    assert "document_revealed" in [row["event"] for row in history["results"]]
+
+
+def test_a_document_with_no_number_records_no_reveal(wallet):
+    """An entry for a reveal that showed nothing would make the trail say
+    something that did not happen."""
+    document_id = a_document(wallet)
+
+    shown = wallet.get(f"{DOCUMENTS}{document_id}/?reveal=true").json()
+
+    assert shown["document_number"] == ""
+    assert shown["has_number"] is False
+    history = wallet.get(f"{DOCUMENTS}{document_id}/activity/").json()
+    assert "document_revealed" not in [row["event"] for row in history["results"]]
+
+
+def test_a_number_can_be_cleared(wallet):
+    document_id = a_document(wallet, document_number=NUMBER)
+
+    cleared = wallet.patch(
+        f"{DOCUMENTS}{document_id}/", {"document_number": ""}, format="json"
+    ).json()
+
+    assert cleared["has_number"] is False
+    assert cleared["document_number"] == ""
+
+
+def test_with_no_key_the_document_is_not_saved_at_all(api, ledger_path, settings_override):
+    """Saving it without the number would mean the client thinks it stored
+    one, and finds out otherwise the day somebody needs it."""
+    with settings_override(LIFEPILOT_FIELD_KEYS=""):
+        refused = make(api, document_number=NUMBER)
+
+        assert refused.status_code == 503
+        assert "safely" in refused.json()["detail"]
+        assert api.get(DOCUMENTS).json()["count"] == 0
+
+
+def test_without_a_number_a_server_with_no_key_works_normally(
+    api, ledger_path, settings_override
+):
+    """A document with no number is an ordinary document."""
+    with settings_override(LIFEPILOT_FIELD_KEYS=""):
+        assert make(api).status_code == 201
+
+
+# --- what the server derives ----------------------------------------------
+
+
+def test_the_expiry_figures_come_from_the_server(wallet):
+    """Rule 1 generalised: a Dart file subtracting two dates to colour a
+    badge is the same defect as one adding two `*Cents` values."""
+    document_id = a_document(wallet, expires_on="2026-12-20")
+
+    body = wallet.get(f"{DOCUMENTS}{document_id}/?today=2026-11-29").json()
+
+    assert body["days_until_expiry"] == 21
+    assert body["expiry_state"] == "expiring_soon"
+
+
+def test_a_document_that_never_expires_says_so_rather_than_zero(wallet):
+    document_id = a_document(wallet)
+
+    body = wallet.get(f"{DOCUMENTS}{document_id}/").json()
+
+    assert body["days_until_expiry"] is None
+    assert body["expiry_state"] == "unknown"
+
+
+def test_an_expired_document_keeps_the_sign_of_its_lateness(wallet):
+    document_id = a_document(wallet, expires_on="2026-10-30")
+
+    body = wallet.get(f"{DOCUMENTS}{document_id}/?today=2026-11-29").json()
+
+    assert body["days_until_expiry"] == -30
+    assert body["expiry_state"] == "expired"
+
+
+def test_the_reminder_window_is_the_documents_own(wallet):
+    """Thirty days is right for a licence and a year for a passport, and the
+    person holding them knows which."""
+    soon = a_document(wallet, expires_on="2027-06-01", remind_days_before=365)
+    later = a_document(wallet, expires_on="2027-06-01", remind_days_before=30)
+
+    assert (
+        wallet.get(f"{DOCUMENTS}{soon}/?today=2026-11-29").json()["expiry_state"]
+        == "expiring_soon"
+    )
+    assert (
+        wallet.get(f"{DOCUMENTS}{later}/?today=2026-11-29").json()["expiry_state"]
+        == "valid"
+    )
+
+
+# --- listing --------------------------------------------------------------
+
+
+def test_a_list_tells_nothing_yet_from_nothing_matches(wallet):
+    """`count` and `total_count` together, which is what lets a client use
+    different words and offer a different way out."""
+    a_document(wallet, kind="nida", title="National ID")
+
+    nothing_matches = wallet.get(f"{DOCUMENTS}?kind=passport").json()
+
+    assert nothing_matches["count"] == 0
+    assert nothing_matches["total_count"] == 1
+
+
+def test_a_second_search_word_narrows(wallet):
+    a_document(wallet, title="Driving licence 2027")
+    a_document(wallet, title="Insurance 2027", kind="insurance")
+
+    assert wallet.get(f"{DOCUMENTS}?search=2027").json()["count"] == 2
+    assert wallet.get(f"{DOCUMENTS}?search=2027 driving").json()["count"] == 1
+
+
+def test_a_search_reaches_the_authority_and_the_notes(wallet):
+    a_document(wallet, title="A card", issuing_authority="TRA")
+    a_document(wallet, title="Another", notes="in the blue folder")
+
+    assert wallet.get(f"{DOCUMENTS}?search=TRA").json()["count"] == 1
+    assert wallet.get(f"{DOCUMENTS}?search=folder").json()["count"] == 1
+
+
+def test_an_expiry_filter_finds_what_needs_renewing(wallet):
+    a_document(wallet, title="Soon", expires_on="2026-12-10")
+    a_document(wallet, title="Late", expires_on="2026-10-10")
+    a_document(wallet, title="Far", expires_on="2030-01-01")
+    a_document(wallet, title="Never")
+
+    found = wallet.get(
+        f"{DOCUMENTS}?expiring_within_days=30&today=2026-11-29"
+    ).json()
+
+    titles = {row["title"] for row in found["results"]}
+    # Already expired is included: it needs renewing more than the rest.
+    assert titles == {"Soon", "Late"}
+
+
+def test_a_kind_filter_the_server_does_not_know_is_a_400(wallet):
+    assert wallet.get(f"{DOCUMENTS}?kind=telepathy").status_code == 400
+
+
+def test_an_unknown_ordering_lists_what_it_will_take(wallet):
+    refused = wallet.get(f"{DOCUMENTS}?ordering=sideways")
+
+    assert refused.status_code == 400
+    assert "expires_on" in refused.json()["ordering"][0]
+
+
+def test_documents_can_be_ordered_by_what_expires_soonest(wallet):
+    a_document(wallet, title="Later", expires_on="2027-01-01")
+    a_document(wallet, title="Sooner", expires_on="2026-12-01")
+
+    listed = wallet.get(f"{DOCUMENTS}?ordering=expires_on").json()
+
+    assert [row["title"] for row in listed["results"]][:2] == ["Sooner", "Later"]
+
+
+# --- changing and deleting ------------------------------------------------
+
+
+def test_a_document_can_be_changed_and_stays_changed(wallet):
+    document_id = a_document(wallet)
+
+    changed = wallet.patch(
+        f"{DOCUMENTS}{document_id}/",
+        {"title": "Renewed licence", "expires_on": "2031-04-10"},
+        format="json",
+    )
+
+    assert changed.status_code == 200
+    assert changed.json()["title"] == "Renewed licence"
+    assert wallet.get(f"{DOCUMENTS}{document_id}/").json()["expires_on"] == "2031-04-10"
+
+
+def test_changing_a_document_is_recorded(wallet):
+    document_id = a_document(wallet)
+    wallet.patch(f"{DOCUMENTS}{document_id}/", {"title": "New"}, format="json")
+
+    history = wallet.get(f"{DOCUMENTS}{document_id}/activity/").json()
+
+    assert "document_updated" in [row["event"] for row in history["results"]]
+
+
+def test_a_patch_cannot_put_the_dates_the_wrong_way_round(wallet):
+    document_id = a_document(wallet, issued_on="2022-04-11", expires_on="2027-04-10")
+
+    refused = wallet.patch(
+        f"{DOCUMENTS}{document_id}/", {"expires_on": "2020-01-01"}, format="json"
+    )
+
+    assert refused.status_code == 400
+
+
+def test_a_deleted_document_is_hidden_rather_than_destroyed(wallet):
+    """*"Someone who deletes their passport scan by mistake has a worse day
+    than someone who cannot find it."*"""
+    document_id = a_document(wallet)
+
+    assert wallet.delete(f"{DOCUMENTS}{document_id}/").status_code == 204
+
+    assert wallet.get(DOCUMENTS).json()["count"] == 0
+    recovered = wallet.get(f"{DOCUMENTS}?include_deleted=true").json()
+    assert recovered["count"] == 1
+    assert recovered["results"][0]["deleted_at"] is not None
+
+
+def test_a_deleted_document_is_still_readable_by_id(wallet):
+    """So a recovery screen can show what it is about to bring back."""
+    document_id = a_document(wallet)
+    wallet.delete(f"{DOCUMENTS}{document_id}/")
+
+    assert wallet.get(f"{DOCUMENTS}{document_id}/").status_code == 200
+
+
+def test_deleting_is_recorded(wallet):
+    document_id = a_document(wallet)
+    wallet.delete(f"{DOCUMENTS}{document_id}/")
+
+    history = wallet.get(f"{DOCUMENTS}{document_id}/activity/").json()
+
+    assert "document_deleted" in [row["event"] for row in history["results"]]
+
+
+def test_a_document_that_was_never_there_is_a_404(wallet):
+    assert wallet.get(f"{DOCUMENTS}9999/").status_code == 404
+    assert wallet.patch(f"{DOCUMENTS}9999/", {}, format="json").status_code == 404
+    assert wallet.delete(f"{DOCUMENTS}9999/").status_code == 404
+
+
+# --- files ----------------------------------------------------------------
+
+
+def test_a_file_round_trips_through_the_real_upload_endpoint(wallet):
+    document_id = a_document(wallet)
+
+    issued, confirmed = upload(wallet, document_id)
+
+    assert confirmed.status_code == 200
+    body = confirmed.json()
+    assert body["upload_state"] == "stored"
+    assert body["byte_size"] == len(JPEG)
+    assert len(body["checksum_sha256"]) == 64
+    # Nothing has read it: confirming an upload does not start OCR.
+    assert body["ocr_state"] == "none"
+
+    link = wallet.get(f"{DOCUMENTS}{document_id}/files/{issued['id']}/download/")
+    assert link.status_code == 200
+    assert link.json()["url"].startswith("/api/v1/files/")
+
+
+def test_a_ticket_says_where_to_put_the_bytes(wallet):
+    document_id = a_document(wallet)
+
+    ticket = wallet.post(
+        f"{DOCUMENTS}{document_id}/files/",
+        {"content_type": "image/jpeg", "byte_size": 68},
+        format="json",
+    ).json()
+
+    assert ticket["upload_url"].startswith("/api/v1/files/upload/")
+    assert ticket["method"] == "PUT"
+    assert ticket["max_bytes"] > 0
+    assert ticket["upload_state"] == "ticketed"
+
+
+def test_the_document_counts_only_files_that_are_really_there(wallet):
+    """A ticket is a promise, not a file."""
+    document_id = a_document(wallet)
+    wallet.post(
+        f"{DOCUMENTS}{document_id}/files/",
+        {"content_type": "image/jpeg", "byte_size": 68},
+        format="json",
+    )
+
+    assert wallet.get(f"{DOCUMENTS}{document_id}/").json()["file_count"] == 0
+
+    upload(wallet, document_id)
+
+    body = wallet.get(f"{DOCUMENTS}{document_id}/").json()
+    assert body["file_count"] == 1
+    assert body["byte_size"] == len(JPEG)
+
+
+def test_the_figures_on_a_file_are_the_stores_and_not_the_clients(wallet):
+    """The ticket's size came from the client, so confirm measures what
+    actually landed — a client could otherwise declare one byte and upload
+    nine, and be charged for one."""
+    document_id = a_document(wallet)
+
+    _, confirmed = upload(wallet, document_id, body=PDF, content_type="application/pdf")
+
+    assert confirmed.json()["byte_size"] == len(PDF)
+
+
+def test_a_file_that_did_not_arrive_whole_is_refused(wallet):
+    document_id = a_document(wallet)
+    from rest_framework.test import APIClient
+
+    ticket = wallet.post(
+        f"{DOCUMENTS}{document_id}/files/",
+        {
+            "content_type": "image/jpeg",
+            "byte_size": len(JPEG),
+            "checksum_sha256": "0" * 64,
+        },
+        format="json",
+    ).json()
+    APIClient().put(ticket["upload_url"], data=JPEG, content_type="image/jpeg")
+
+    refused = wallet.post(
+        f"{DOCUMENTS}{document_id}/files/{ticket['id']}/confirm/"
+    )
+
+    assert refused.status_code == 400
+    assert "whole" in refused.json()["checksum_sha256"][0]
+
+
+def test_confirming_before_the_bytes_arrive_is_a_409(wallet):
+    document_id = a_document(wallet)
+
+    ticket = wallet.post(
+        f"{DOCUMENTS}{document_id}/files/",
+        {"content_type": "image/jpeg", "byte_size": 68},
+        format="json",
+    ).json()
+
+    refused = wallet.post(
+        f"{DOCUMENTS}{document_id}/files/{ticket['id']}/confirm/"
+    )
+
+    assert refused.status_code == 409
+    assert "not been uploaded" in refused.json()["detail"]
+
+
+def test_confirming_twice_is_not_an_error(wallet):
+    """The ordinary consequence of a client retrying."""
+    document_id = a_document(wallet)
+    issued, first = upload(wallet, document_id)
+
+    again = wallet.post(f"{DOCUMENTS}{document_id}/files/{issued['id']}/confirm/")
+
+    assert again.status_code == 200
+    assert again.json()["byte_size"] == first.json()["byte_size"]
+
+
+def test_a_type_the_store_will_not_take_is_refused_at_ticket_time(wallet):
+    """Before a client spends a minute of somebody's mobile data."""
+    document_id = a_document(wallet)
+
+    refused = wallet.post(
+        f"{DOCUMENTS}{document_id}/files/",
+        {"content_type": "application/x-dosexec", "byte_size": 68},
+        format="json",
+    )
+
+    assert refused.status_code == 400
+    assert "cannot be stored" in refused.json()["detail"]
+
+
+def test_a_document_may_not_become_an_album(wallet):
+    document_id = a_document(wallet)
+    from wallet.quota import MAX_FILES_PER_DOCUMENT
+
+    for _ in range(MAX_FILES_PER_DOCUMENT):
+        assert wallet.post(
+            f"{DOCUMENTS}{document_id}/files/",
+            {"content_type": "image/jpeg", "byte_size": 68},
+            format="json",
+        ).status_code == 201
+
+    refused = wallet.post(
+        f"{DOCUMENTS}{document_id}/files/",
+        {"content_type": "image/jpeg", "byte_size": 68},
+        format="json",
+    )
+
+    assert refused.status_code == 400
+    assert str(MAX_FILES_PER_DOCUMENT) in refused.json()["content_type"][0]
+
+
+def test_an_upload_past_the_account_quota_is_refused_with_what_is_left(
+    wallet, settings_override
+):
+    document_id = a_document(wallet)
+
+    with settings_override(LIFEPILOT_STORAGE_QUOTA_BYTES=100):
+        refused = wallet.post(
+            f"{DOCUMENTS}{document_id}/files/",
+            {"content_type": "image/jpeg", "byte_size": 5_000_000},
+            format="json",
+        )
+
+    assert refused.status_code == 400
+    assert "space" in refused.json()["byte_size"][0]
+
+
+def test_the_quota_counts_what_is_stored(wallet):
+    document_id = a_document(wallet)
+    upload(wallet, document_id)
+
+    storage = wallet.get(ACCOUNT).json()["storage"]
+
+    assert storage["used_bytes"] == len(JPEG)
+    assert storage["file_count"] == 1
+    assert storage["document_count"] == 1
+    assert storage["remaining_bytes"] == storage["quota_bytes"] - len(JPEG)
+
+
+def test_a_deleted_document_stops_counting_against_the_quota(wallet):
+    """Otherwise deleting a document would fail to free anything, which is
+    the sort of thing that makes a quota feel arbitrary."""
+    document_id = a_document(wallet)
+    upload(wallet, document_id)
+    wallet.delete(f"{DOCUMENTS}{document_id}/")
+
+    assert wallet.get(ACCOUNT).json()["storage"]["used_bytes"] == 0
+
+
+def test_downloading_is_recorded(wallet):
+    """The number and the image are different things to lose, and an owner
+    asking "what has been taken out of my wallet" means both."""
+    document_id = a_document(wallet)
+    issued, _ = upload(wallet, document_id)
+
+    wallet.get(f"{DOCUMENTS}{document_id}/files/{issued['id']}/download/")
+
+    history = wallet.get(f"{DOCUMENTS}{document_id}/activity/").json()
+    assert "document_downloaded" in [row["event"] for row in history["results"]]
+
+
+def test_a_link_is_not_offered_for_a_file_that_is_not_there(wallet):
+    document_id = a_document(wallet)
+    ticket = wallet.post(
+        f"{DOCUMENTS}{document_id}/files/",
+        {"content_type": "image/jpeg", "byte_size": 68},
+        format="json",
+    ).json()
+
+    refused = wallet.get(
+        f"{DOCUMENTS}{document_id}/files/{ticket['id']}/download/"
+    )
+
+    assert refused.status_code == 409
+
+
+def test_deleting_a_file_takes_the_bytes_with_it(wallet):
+    """A row deleted while its file stays is storage somebody is charged for
+    and cannot see."""
+    document_id = a_document(wallet)
+    issued, _ = upload(wallet, document_id)
+
+    from rest_framework.test import APIClient
+
+    link = wallet.get(
+        f"{DOCUMENTS}{document_id}/files/{issued['id']}/download/"
+    ).json()["url"]
+    fetched = APIClient().get(link)
+    assert fetched.status_code == 200
+    # Read it and let go, which is what a real client's connection does.
+    # A `FileResponse` left open holds the file, and on Windows the store
+    # then cannot unlink it — see
+    # `test_a_delete_during_a_download_does_not_become_a_500`.
+    b"".join(fetched.streaming_content)
+    fetched.close()
+
+    assert wallet.delete(
+        f"{DOCUMENTS}{document_id}/files/{issued['id']}/"
+    ).status_code == 204
+
+    assert wallet.get(f"{DOCUMENTS}{document_id}/files/").json()["count"] == 0
+    assert APIClient().get(link).status_code == 404
+    assert wallet.get(ACCOUNT).json()["storage"]["used_bytes"] == 0
+
+
+def test_a_delete_during_a_download_does_not_become_a_500(wallet):
+    """Found by a test on Windows, and worth keeping on every platform.
+
+    A `FileResponse` holds the file open until it has been streamed, and a
+    filesystem that will not unlink an open file turns the owner's delete
+    into a 500 — which tells them nothing happened, while leaving a row
+    they believe is gone.
+
+    The remedy is not to delete the row anyway: that would leave bytes
+    nothing points at, which is storage they are charged for and cannot
+    see. The row is marked `orphaned` instead, so it leaves the document
+    and the sweep reconciles the bytes.
+    """
+    document_id = a_document(wallet)
+    issued, _ = upload(wallet, document_id)
+
+    from rest_framework.test import APIClient
+
+    link = wallet.get(
+        f"{DOCUMENTS}{document_id}/files/{issued['id']}/download/"
+    ).json()["url"]
+    holding = APIClient().get(link)  # deliberately not consumed or closed
+
+    removed = wallet.delete(f"{DOCUMENTS}{document_id}/files/{issued['id']}/")
+
+    assert removed.status_code == 204
+    # Gone from the owner's view either way, and not counted against them.
+    assert wallet.get(f"{DOCUMENTS}{document_id}/files/").json()["count"] == 0
+    assert wallet.get(f"{DOCUMENTS}{document_id}/").json()["file_count"] == 0
+    assert wallet.get(ACCOUNT).json()["storage"]["used_bytes"] == 0
+
+    holding.close()
+
+
+def test_a_file_that_was_never_there_is_a_404(wallet):
+    document_id = a_document(wallet)
+
+    assert wallet.post(
+        f"{DOCUMENTS}{document_id}/files/9999/confirm/"
+    ).status_code == 404
+    assert wallet.get(
+        f"{DOCUMENTS}{document_id}/files/9999/download/"
+    ).status_code == 404
+    assert wallet.delete(
+        f"{DOCUMENTS}{document_id}/files/9999/"
+    ).status_code == 404
+
+
+# --- the document's own history -------------------------------------------
+
+
+def test_a_documents_history_starts_with_its_creation(wallet):
+    document_id = a_document(wallet)
+
+    history = wallet.get(f"{DOCUMENTS}{document_id}/activity/").json()
+
+    assert [row["event"] for row in history["results"]] == ["document_created"]
+    assert history["results"][0]["label"] == "Document created"
+
+
+def test_a_history_holds_no_content(wallet):
+    """There is deliberately no free-text column to leak — see
+    `audit/models.py` for why that absence is the design."""
+    document_id = a_document(wallet, title="My passport", document_number=NUMBER)
+    wallet.get(f"{DOCUMENTS}{document_id}/?reveal=true")
+
+    history = wallet.get(f"{DOCUMENTS}{document_id}/activity/").json()
+
+    assert "My passport" not in str(history)
+    assert NUMBER not in str(history)
+    assert set(history["results"][0]) == {"event", "label", "source_address", "at"}
+
+
+def test_one_documents_history_is_not_anothers(wallet):
+    first = a_document(wallet, title="First")
+    second = a_document(wallet, title="Second")
+    wallet.patch(f"{DOCUMENTS}{first}/", {"title": "Changed"}, format="json")
+
+    history = wallet.get(f"{DOCUMENTS}{second}/activity/").json()
+
+    assert [row["event"] for row in history["results"]] == ["document_created"]

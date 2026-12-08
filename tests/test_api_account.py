@@ -31,6 +31,8 @@ def test_the_profile_is_what_onboarding_collected(api, owner_email):
         "preferred_language",
         "created_at",
         "last_seen_at",
+        # Stage 2. See `test_storage_arrived_as_stage_1_promised`.
+        "storage",
     }
 
 
@@ -48,18 +50,40 @@ def test_the_defaults_are_the_launch_markets(api):
     assert body["preferred_currency"] == "TZS"
 
 
-def test_storage_and_entitlements_are_not_here_yet(api):
-    """Deliberate, and asserted so that Stage 2 adds them on purpose.
+def test_storage_arrived_as_stage_1_promised(api):
+    """This test is the other half of the one it replaced.
 
-    A field that always answers zero is worse than an absent one: a client
-    caches it, renders a quota meter at 0%, and nobody notices it is a
-    placeholder. There is nothing to compute them from until Smart Wallet
-    has a `document_file` table.
+    Stage 1 asserted `storage` was **absent**, deliberately, so that adding
+    it would be a decision somebody made rather than a drift nobody noticed.
+    Stage 2 gave it documents to measure, so this is the same property from
+    the other side: the block is here, and every figure in it is the
+    server's.
     """
-    body = api.get(ACCOUNT).json()
+    storage = api.get(ACCOUNT).json()["storage"]
 
-    assert "storage" not in body
-    assert "entitlements" not in body
+    assert set(storage) == {
+        "used_bytes",
+        "quota_bytes",
+        "remaining_bytes",
+        "portion_used",
+        "document_count",
+        "file_count",
+    }
+    # An account with nothing in it: zero used, the whole allowance left.
+    assert storage["used_bytes"] == 0
+    assert storage["quota_bytes"] > 0
+    assert storage["remaining_bytes"] == storage["quota_bytes"]
+    assert storage["portion_used"] == 0.0
+
+
+def test_entitlements_are_still_not_here(api):
+    """And for the reason `storage` was not, until it could be true.
+
+    Nothing in this product bills and no plan exists, so an
+    `{"ocr": false}` would be false because the feature is unbuilt rather
+    than unpaid-for — a distinction a client cannot see and would cache.
+    """
+    assert "entitlements" not in api.get(ACCOUNT).json()
 
 
 def test_an_unauthenticated_caller_gets_nothing(anon):

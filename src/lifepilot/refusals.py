@@ -686,6 +686,69 @@ CATALOGUE: dict[str, dict[str, str]] = {
         ENGLISH: "A country is two letters, like TZ.",
         SWAHILI: "Nchi ni herufi mbili, kama TZ.",
     },
+    # --- the wallet -----------------------------------------------------
+    #
+    # Phase 2 Stage 2. A document is the first thing this product stores
+    # that is not about money, and every rule about one is worded here for
+    # the same reason every financial rule is: the rule is enforced once,
+    # in the app that owns it, and read at the edge in whichever language
+    # asked.
+    "wallet.document.unknown": {
+        ENGLISH: "No such document.",
+        SWAHILI: "Hati hiyo haipo.",
+    },
+    "wallet.document.kind.unknown": {
+        ENGLISH: "That is not a kind of document LifePilot knows: {kind}.",
+        SWAHILI: "Hiyo si aina ya hati ambayo LifePilot inaijua: {kind}.",
+    },
+    "wallet.document.title.required": {
+        ENGLISH: "A document needs a name you will recognise it by.",
+        SWAHILI: "Hati inahitaji jina utakaloitambua kwalo.",
+    },
+    "wallet.document.files.too_many": {
+        ENGLISH: "A document may hold at most {count} files.",
+        SWAHILI: "Hati inaweza kuwa na mafaili {count} pekee.",
+    },
+    # Worded as a question about the dates rather than an accusation about
+    # one of them: a client cannot know which of the two the user mistyped.
+    "wallet.document.expiry.before_issue": {
+        ENGLISH: "A document cannot expire before it was issued.",
+        SWAHILI: "Hati haiwezi kuisha kabla ya kutolewa.",
+    },
+    "wallet.document.remind.too_long": {
+        ENGLISH: "A reminder may be at most {days} days before expiry.",
+        SWAHILI: "Ukumbusho unaweza kuwa siku {days} kabla ya kuisha, si zaidi.",
+    },
+    "wallet.file.unknown": {
+        ENGLISH: "No such file on this document.",
+        SWAHILI: "Faili hilo halipo kwenye hati hii.",
+    },
+    # The bytes arrived and are not the bytes the client said it was
+    # sending. Phrased as a transfer problem because that is the ordinary
+    # cause — a dropped connection, not somebody substituting a file.
+    "wallet.file.checksum.mismatch": {
+        ENGLISH: "This file did not arrive whole. Send it again.",
+        SWAHILI: "Faili hili halikufika likiwa kamili. Lipakie tena.",
+    },
+    "wallet.file.not_stored": {
+        ENGLISH: "That file has not been uploaded yet.",
+        SWAHILI: "Faili hilo halijapakiwa bado.",
+    },
+    "wallet.quota.exceeded": {
+        ENGLISH: "There is not enough space left. You have {megabytes} MB free.",
+        SWAHILI: "Nafasi iliyobaki haitoshi. Umebaki na MB {megabytes}.",
+    },
+    # The document number cannot be stored because this server has no key
+    # for it. Named as a server problem, because it is one, and the rest of
+    # the document saves regardless.
+    "wallet.number.unavailable": {
+        ENGLISH: "This server cannot keep document numbers safely, so it will not keep this one.",
+        SWAHILI: "Seva hii haiwezi kutunza namba za hati kwa usalama, hivyo haitatunza hii.",
+    },
+    "wallet.number.unreadable": {
+        ENGLISH: "This document number cannot be read on this server.",
+        SWAHILI: "Namba ya hati hii haiwezi kusomwa kwenye seva hii.",
+    },
     "auth.account.inactive": {
         ENGLISH: "This account is no longer active.",
         SWAHILI: "Akaunti hii haitumiki tena.",

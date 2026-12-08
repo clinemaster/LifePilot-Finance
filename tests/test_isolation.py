@@ -657,6 +657,7 @@ READ_ENDPOINTS = [
     "/api/v1/savings-goals/",
     "/api/v1/notifications/",
     "/api/v1/assistant/conversations/",
+    "/api/v1/documents/",
     "/api/v1/reports/summary/?month=2026-11",
     "/api/v1/dashboard/summary/?today=2026-11-29",
     "/api/v1/budgets/summary/?year=2026&month=11",
@@ -688,6 +689,14 @@ def both_have_records(two_accounts):
             format="json",
         )
         assert goal.status_code == 201, goal.json()
+        # Stage 2: a document too, so the sweep over `/documents/` has
+        # something of each account's to confuse.
+        document = client.post(
+            "/api/v1/documents/",
+            {"kind": "nida", "title": f"{marker} national ID"},
+            format="json",
+        )
+        assert document.status_code == 201, document.json()
     return amina, juma
 
 
@@ -932,6 +941,14 @@ DETAIL_ENDPOINTS = {
     "assistant/conversations/<int:pk>/",
     "jobs/<int:pk>/",
     "jobs/<int:pk>/retry/",
+    # Phase 2 Stage 2. Each of these is driven as two accounts by the
+    # wallet tests at the end of this file.
+    "documents/<int:pk>/",
+    "documents/<int:pk>/activity/",
+    "documents/<int:pk>/files/",
+    "documents/<int:pk>/files/<int:file_id>/",
+    "documents/<int:pk>/files/<int:file_id>/confirm/",
+    "documents/<int:pk>/files/<int:file_id>/download/",
 }
 
 #: Paths that hold no account's records, with the reason each one is here.
@@ -941,6 +958,7 @@ NOT_ACCOUNT_SCOPED = {
     # The closed, shipped catalogues. The same for everybody.
     "categories/": "a code enum",
     "currencies/": "a code enum",
+    "document-kinds/": "a code enum",
     # The caller's own account, by definition: there is no id to confuse.
     "account/": "the caller",
     "account/activity/": "the caller",
@@ -1120,3 +1138,171 @@ def test_an_activity_trail_holds_only_the_callers_own_events(two_accounts):
         # would have been visible rather than coincidentally equal.
         assert mine < AuditEntry.objects.count()
         assert {row["event"] for row in rows} <= {"signed_in", "account_created"}
+
+
+# --- the wallet, over HTTP -----------------------------------------------
+#
+# Phase 2 Stage 2. A document is the first thing in this product whose leak
+# would matter more than a figure: an identity document is the thing itself,
+# not a number about somebody's week. Every endpoint is driven as two
+# accounts, because `DETAIL_ENDPOINTS` above claims they are — and a
+# classification nothing checks is worse than no classification.
+
+
+@pytest.fixture
+def both_have_documents(two_accounts):
+    """One document each, with a file ticketed on it, created over HTTP."""
+    amina, juma = two_accounts
+    documents = {}
+    files = {}
+
+    for client, marker in ((amina, "Amina"), (juma, "Juma")):
+        created = client.post(
+            "/api/v1/documents/",
+            {
+                "kind": "driving_licence",
+                "title": f"{marker} licence",
+                "issuing_authority": f"{marker} authority",
+                "expires_on": "2027-04-10",
+            },
+            format="json",
+        )
+        assert created.status_code == 201, created.json()
+        documents[marker] = created.json()["id"]
+
+        ticket = client.post(
+            f"/api/v1/documents/{documents[marker]}/files/",
+            {"content_type": "image/jpeg", "byte_size": 68},
+            format="json",
+        )
+        assert ticket.status_code == 201, ticket.json()
+        files[marker] = ticket.json()["id"]
+
+    return amina, juma, documents, files
+
+
+def test_a_document_belonging_to_someone_else_is_a_404(both_have_documents):
+    """404 and never 403: a 403 would confirm the document exists, which is
+    the one thing somebody guessing ids wants to learn."""
+    amina, juma, documents, _ = both_have_documents
+    mine = documents["Amina"]
+
+    assert amina.get(f"/api/v1/documents/{mine}/").status_code == 200
+    assert juma.get(f"/api/v1/documents/{mine}/").status_code == 404
+    assert juma.patch(
+        f"/api/v1/documents/{mine}/", {"title": "theirs now"}, format="json"
+    ).status_code == 404
+    assert juma.delete(f"/api/v1/documents/{mine}/").status_code == 404
+
+    # And it is untouched.
+    assert amina.get(f"/api/v1/documents/{mine}/").json()["title"] == "Amina licence"
+
+
+def test_another_accounts_document_cannot_be_revealed(both_have_documents):
+    """The number is the part worth stealing, so the reveal path gets its
+    own test rather than riding on the detail one."""
+    amina, juma, documents, _ = both_have_documents
+    mine = documents["Amina"]
+
+    assert juma.get(f"/api/v1/documents/{mine}/?reveal=true").status_code == 404
+
+
+def test_another_accounts_document_history_is_a_404(both_have_documents):
+    amina, juma, documents, _ = both_have_documents
+
+    assert juma.get(
+        f"/api/v1/documents/{documents['Amina']}/activity/"
+    ).status_code == 404
+
+
+def test_another_accounts_files_are_a_404(both_have_documents):
+    """Every one of the five file endpoints, because each is a separate
+    lookup and one of them forgetting the owner is the whole risk."""
+    amina, juma, documents, files = both_have_documents
+    mine, mine_file = documents["Amina"], files["Amina"]
+
+    assert juma.get(f"/api/v1/documents/{mine}/files/").status_code == 404
+    assert juma.post(
+        f"/api/v1/documents/{mine}/files/",
+        {"content_type": "image/jpeg", "byte_size": 68},
+        format="json",
+    ).status_code == 404
+    assert juma.post(
+        f"/api/v1/documents/{mine}/files/{mine_file}/confirm/"
+    ).status_code == 404
+    assert juma.get(
+        f"/api/v1/documents/{mine}/files/{mine_file}/download/"
+    ).status_code == 404
+    assert juma.delete(
+        f"/api/v1/documents/{mine}/files/{mine_file}/"
+    ).status_code == 404
+
+
+def test_a_file_id_from_another_account_is_not_found_on_your_own_document(
+    both_have_documents
+):
+    """The join is the thing being tested.
+
+    Both accounts own a document and a file. Asking for *your* document with
+    *their* file id must not find it — a lookup that filtered only on the
+    file id would, and would then serve a signed URL for somebody else's
+    scan under a document the caller legitimately owns.
+    """
+    amina, juma, documents, files = both_have_documents
+
+    assert juma.get(
+        f"/api/v1/documents/{documents['Juma']}/files/{files['Amina']}/download/"
+    ).status_code == 404
+    assert juma.delete(
+        f"/api/v1/documents/{documents['Juma']}/files/{files['Amina']}/"
+    ).status_code == 404
+
+    # Amina's file is still there.
+    assert amina.get(
+        f"/api/v1/documents/{documents['Amina']}/files/"
+    ).json()["count"] == 1
+
+
+def test_each_account_sees_only_its_own_documents(both_have_documents):
+    amina, juma, documents, _ = both_have_documents
+
+    for client, marker in ((amina, "Amina"), (juma, "Juma")):
+        body = client.get("/api/v1/documents/").json()
+        assert body["count"] == 1
+        assert body["total_count"] == 1
+        assert body["results"][0]["title"] == f"{marker} licence"
+
+
+def test_a_search_does_not_reach_across_accounts(both_have_documents):
+    """The filter is applied to a queryset that was already scoped, and this
+    is what proves the order of those two things."""
+    amina, juma, _, _ = both_have_documents
+
+    found = juma.get("/api/v1/documents/?search=Amina").json()
+
+    assert found["count"] == 0
+    assert found["results"] == []
+
+
+def test_an_expiry_filter_does_not_reach_across_accounts(both_have_documents):
+    amina, juma, _, _ = both_have_documents
+
+    found = juma.get(
+        "/api/v1/documents/?expiring_within_days=36500&today=2026-11-29"
+    ).json()
+
+    assert found["count"] == 1
+    assert found["results"][0]["title"] == "Juma licence"
+
+
+def test_the_storage_figures_are_each_accounts_own(both_have_documents):
+    """A quota that counted everybody's bytes would refuse an upload because
+    somebody else had been busy."""
+    amina, juma, documents, files = both_have_documents
+
+    for client in (amina, juma):
+        storage = client.get("/api/v1/account/").json()["storage"]
+        # One document each, and no *stored* files: a ticket is not bytes.
+        assert storage["document_count"] == 1
+        assert storage["used_bytes"] == 0
+        assert storage["file_count"] == 0

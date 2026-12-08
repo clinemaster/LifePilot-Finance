@@ -98,6 +98,28 @@ def for_owner(user_id: int, *, limit: int = 100):
     )
 
 
+def for_target(
+    user_id: int, target_kind: str, target_id: object, *, limit: int = 100
+):
+    """One record's history, within one account's own trail.
+
+    Phase 2 Stage 2, for *"what has happened to this document"*. Scoped by
+    the account **as well as** the target, so a caller that guessed somebody
+    else's document id learns nothing: the filter would match no rows of
+    theirs, which is the same answer as a document that never existed.
+
+    `target_id` is coerced the way `record` coerces it, because the column
+    is text and a caller holds an int.
+    """
+    return list(
+        AuditEntry.objects.filter(
+            user_id=int(user_id),
+            target_kind=target_kind,
+            target_id=str(target_id),
+        ).order_by("-at", "-id")[:limit]
+    )
+
+
 def forget_everything_for(user_id: int) -> int:
     """Remove an account's entries. Returns how many.
 

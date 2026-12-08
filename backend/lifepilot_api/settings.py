@@ -97,6 +97,11 @@ INSTALLED_APPS = [
     # is OCR in Stage 3. See `jobs/models.py` for why the contract was built
     # before its first customer.
     "jobs",
+    # Phase 2 Stage 2. The first feature tables that are not about money:
+    # a document somebody keeps, and the scans that are it. Byte custody
+    # lives in a Django app rather than in the engine (decision D67),
+    # because a document *is* a file and `src/lifepilot/` is framework-free.
+    "wallet",
     "api",
 ]
 
@@ -199,6 +204,35 @@ LIFEPILOT_STORAGE_ROOT = os.environ.get(
 # executor replaceable until Q4 says where this runs. A name this server
 # accepted and then could not honour would lose somebody's work.
 LIFEPILOT_JOB_RUNNER = os.environ.get("LIFEPILOT_JOB_RUNNER", "inline").strip().lower()
+
+# --- the wallet -----------------------------------------------------------
+
+#: What one account may store, in bytes.
+#:
+#: A cost ceiling rather than a product tier: nothing here bills, and the
+#: subscription phase decides what this becomes. 100 MB is roughly forty
+#: phone photographs or a dozen scanned PDFs. See `wallet/quota.py`.
+LIFEPILOT_STORAGE_QUOTA_BYTES = int(
+    os.environ.get("LIFEPILOT_STORAGE_QUOTA_BYTES", str(100 * 1024 * 1024))
+)
+
+#: The keys a document number is encrypted with, newest first (decision
+#: D76). `id:key` pairs, comma-separated:
+#:
+#:     LIFEPILOT_FIELD_KEYS="k2:<urlsafe-base64>,k1:<urlsafe-base64>"
+#:
+#: The first key encrypts; the rest only decrypt, which is what makes
+#: rotation a configuration change rather than a flag day. Generate one with
+#:
+#:     python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
+#:
+#: **Unset means a document number cannot be stored**, and the endpoint says
+#: so. The alternatives were storing it in plain text — the thing encryption
+#: is for — or deriving a key from `SECRET_KEY`, which would make rotating
+#: `SECRET_KEY` silently destroy every stored number. Refusing is the only
+#: option that does not lose something quietly. A document with no number is
+#: an ordinary document, so the wallet works without this.
+LIFEPILOT_FIELD_KEYS = os.environ.get("LIFEPILOT_FIELD_KEYS", "")
 
 # --- voice extraction -----------------------------------------------------
 #

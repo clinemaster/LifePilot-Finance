@@ -73,10 +73,20 @@ class Event(models.TextChoices):
     SIGN_IN_REFUSED = "sign_in_refused", "Sign-in refused"
     ACCOUNT_CREATED = "account_created", "Account created"
 
-    # Smart Wallet (Release 1, Phase 4) — not yet raised.
+    # Smart Wallet. Named in step 7 before the feature existed; **raised as
+    # of Phase 2 Stage 2**, except the three share events, which wait for
+    # the sharing endpoints in Stage 4.
     DOCUMENT_CREATED = "document_created", "Document created"
+    DOCUMENT_UPDATED = "document_updated", "Document changed"
     DOCUMENT_REVEALED = "document_revealed", "Document number revealed"
     DOCUMENT_DELETED = "document_deleted", "Document deleted"
+
+    #: A scan was fetched. Worth its own event rather than folding into
+    #: `revealed`: the number and the image are different things to lose,
+    #: and an owner asking "what has been taken out of my wallet" means
+    #: both.
+    DOCUMENT_DOWNLOADED = "document_downloaded", "Document file downloaded"
+
     SHARE_CREATED = "share_created", "Share link created"
     SHARE_RESOLVED = "share_resolved", "Share link opened"
     SHARE_REVOKED = "share_revoked", "Share link revoked"

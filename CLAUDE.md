@@ -13,8 +13,10 @@ Android app. SQLite when run locally, PostgreSQL when served — same engine, sa
 src/lifepilot/        the engine — standard library only
 backend/              Django REST Framework over the engine (optional extra)
   api/                HTTP: views, auth, serializers, the provider seams
-  accounts/           identity — the one ORM model that owns records
+  accounts/           identity — the ORM model every record belongs to
   audit/              what happened to somebody's records, append-only
+  jobs/               one row per slow thing: OCR, transcription, minutes, sweeps
+  wallet/             documents and their scans — the rules, and two tables
 mobile/               Flutter app — presentation only
 tests/                pytest: domain, CLI, web, the API, and cross-account isolation
 docs/                 architecture, API contract, per-feature design records
@@ -205,6 +207,14 @@ computes a figure.
   refusal code, worded at the edge. Ask for work through `jobs.queue`'s verbs, never by
   writing the model.
 
+- **`wallet.Document`** and **`wallet.DocumentFile`** (Phase 2 Stage 2). A document
+  somebody keeps and the scans that are it. Byte custody, which is decision D67's test
+  for whether something belongs here. The *rules* are not in the models:
+  `wallet/kinds.py` and `wallet/expiry.py` import no Django, so the awkward cases are
+  tested as tables. A document number is encrypted (`lifepilot_api/fieldcrypt.py`,
+  D76), masked in every response, and revealed only on `?reveal=true` with an audit
+  entry. See `docs/WALLET.md`.
+
 **Ownership in the ORM is not free the way it is in the engine.** Rule 5 is enforced by the
 interpreter in `src/lifepilot/`; `Document.objects.filter(id=pk)` with the owner forgotten
 compiles and returns somebody else's record. So every owner-holding ORM model uses
@@ -341,8 +351,8 @@ all followed. Read the code before trusting them:
 - `PROPOSED_SYSTEM_ARCHITECTURE.md` §10 proposes FastAPI under `src/lifepilot/api/`. What
   shipped is Django REST Framework in `backend/`. Its §3 rules are current and binding.
 - `API_REFERENCE.md`, `BACKEND_SETUP.md`, `LOCALIZATION.md`, `REPORTING.md`, `BUDGETS.md`,
-  `SAVINGS.md`, `VOICE.md`, `ASSISTANT.md`, `NOTIFICATIONS.md`, `STORAGE.md` describe what
-  exists. The `RELEASE_1_PHASE_1B_STEP_*.md` records are per-step design records: what was
+  `SAVINGS.md`, `VOICE.md`, `ASSISTANT.md`, `NOTIFICATIONS.md`, `STORAGE.md`, `WALLET.md`
+  describe what exists. The `RELEASE_1_PHASE_1B_STEP_*.md` records are per-step design records: what was
   built, and which decision (`D<n>`) it honours.
 
 ## Other things worth knowing

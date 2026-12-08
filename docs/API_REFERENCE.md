@@ -1120,10 +1120,29 @@ unsupported currency is the engine's own `currency.unsupported`; a language
 other than `en` or `sw` is `account.language.unsupported`. A body with nothing
 in it returns the profile unchanged rather than a 400.
 
-**Not here yet, deliberately:** `storage` and `entitlements`. Both are
-computed server-side and authoritative, and there is nothing to compute them
-from until documents exist. They arrive additively with Smart Wallet, which is
-better than a field that answers zero for a release and gets cached as true.
+`storage` arrived with Smart Wallet, as promised, and is computed
+server-side and authoritative:
+
+```json
+"storage": {
+  "used_bytes": 2184310,
+  "quota_bytes": 104857600,
+  "remaining_bytes": 102673290,
+  "portion_used": 0.0208,
+  "document_count": 7,
+  "file_count": 9
+}
+```
+
+The numbers travel as well as the fraction, so a client that wants to say
+"2 MB of 100 MB" can and one that only wants a bar does not have to compute
+anything. `used_bytes` counts **stored** files on documents that are not in
+the bin.
+
+**`entitlements` is still not here**, for the reason `storage` was not:
+nothing in this product bills and no plan exists, so an `{"ocr": false}` would
+be false because the feature is unbuilt rather than unpaid-for — a distinction
+a client cannot see and would cache.
 
 ---
 
@@ -1268,6 +1287,250 @@ of it so that the flow they complete is built and tested once.
 
 ---
 
+## `GET /api/v1/document-kinds/`
+
+The closed set of document kinds, with the label already in the reader's
+language. The same arrangement as `/categories/`: the **id** is the stable
+machine value a client switches on, the **label** is for showing.
+
+```json
+{
+  "results": [
+    {"id": "nida", "label": "National ID (NIDA)"},
+    {"id": "nssf", "label": "NSSF card"},
+    {"id": "passport", "label": "Passport"},
+    {"id": "driving_licence", "label": "Driving licence"},
+    {"id": "staff_id", "label": "Staff ID"},
+    {"id": "academic_certificate", "label": "Academic certificate"},
+    {"id": "professional_certificate", "label": "Professional certificate"},
+    {"id": "insurance", "label": "Insurance document"},
+    {"id": "other", "label": "Other document"}
+  ]
+}
+```
+
+Not a table and not configurable: it ships with the application and has to be
+the same on both sides. A kind is never removed.
+
+---
+
+## `GET /api/v1/documents/`
+
+### Query parameters
+
+| Parameter | Example | Meaning |
+|---|---|---|
+| `kind` | `driving_licence` | One kind. An id the server does not know is a **400**. |
+| `search` | `licence 2027` | Every word must appear in the title, the issuing authority or the notes. A second word narrows. **The number is not searched** — it is encrypted, and a server that could search it could read every one of them to answer a query. |
+| `expiring_within_days` | `30` | What needs renewing. **Includes what has already expired**: somebody asking about the next month wants the licence that expired last week more than the one expiring next month. |
+| `include_deleted` | `true` | Soft-deleted documents too, for a recovery screen. |
+| `today` | `2026-11-29` | The device's date, so "expires today" means the user's day. |
+| `limit`, `offset` | `50` | Default 50, capped at 200. |
+| `ordering` | `expires_on` | One of `created_at`, `-created_at`, `title`, `-title`, `expires_on`, `-expires_on`. Default `-created_at`. |
+
+### Response
+
+The same envelope as every other list: `count` is the filtered total,
+`total_count` the unfiltered one, and the two together are what let a client
+tell *"you have added nothing yet"* from *"nothing matches"*.
+
+---
+
+## The document object
+
+```json
+{
+  "id": 12,
+  "kind": "driving_licence",
+  "kind_label": "Driving licence",
+  "title": "Driving licence",
+  "document_number": "••••7781",
+  "has_number": true,
+  "number_revealed": false,
+  "issuing_authority": "TRA",
+  "issued_on": "2022-04-11",
+  "expires_on": "2027-04-10",
+  "remind_days_before": 30,
+  "days_until_expiry": 497,
+  "expiry_state": "valid",
+  "file_count": 2,
+  "byte_size": 2184310,
+  "notes": "",
+  "created_at": "2026-12-09T09:14:00+00:00",
+  "updated_at": "2026-12-09T09:14:00+00:00",
+  "deleted_at": null
+}
+```
+
+- `days_until_expiry` and `expiry_state` are **computed server-side**. The app
+  must not subtract dates to decide a badge colour — that is the same defect
+  as adding two `*Cents` values. `expiry_state` is one of `unknown` (no expiry
+  date), `valid`, `expiring_soon`, `expired`. `days_until_expiry` is `null`
+  when there is no date and **negative** once it has passed.
+- `document_number` is **masked in every response by default**, and masked in
+  a list payload *always* — `?reveal=true` is a detail-endpoint parameter and
+  a list ignores it.
+- `has_number` says whether there is one to reveal, so a client does not have
+  to parse bullets, and so a server with no key can say *there is a number
+  here and this server cannot show it*.
+- `file_count` and `byte_size` count **stored** files only. A ticket is a
+  promise, not a file.
+
+---
+
+## `POST /api/v1/documents/`
+
+```json
+{
+  "kind": "driving_licence",
+  "title": "Driving licence",
+  "document_number": "0000007781",
+  "issuing_authority": "TRA",
+  "issued_on": "2022-04-11",
+  "expires_on": "2027-04-10",
+  "remind_days_before": 30,
+  "notes": ""
+}
+```
+
+Only `title` is required. `kind` defaults to `other` — somebody photographing
+a letter should not have to classify it before the scan is safe, and a kind is
+one tap to correct.
+
+| Refusal | When |
+|---|---|
+| `title` | Blank or whitespace |
+| `kind` | Not one of `/document-kinds/` |
+| `expires_on` | Earlier than `issued_on`. Equal is allowed: a one-day permit is a real thing |
+| `remind_days_before` | More than 730 days |
+| **503** `{"detail": …}` | A number was sent and this server has no encryption key. **The document is not saved at all** — saving it without the number would mean the client believed it had stored one |
+
+`PATCH` takes the same fields, any subset. Sending `"document_number": ""`
+**clears** it, which is how somebody removes a number they would rather not
+have stored.
+
+`DELETE` is **soft** and answers **204**. The document leaves every list but
+is still readable by id, so a recovery screen can show what it is about to
+bring back, and `?include_deleted=true` finds it.
+
+---
+
+## `GET /api/v1/documents/{id}/?reveal=true`
+
+The full number, decrypted, and **an audit entry recording that it was
+shown**. The entry is written only when a number was actually produced.
+
+A **503** means this server cannot read the number — no key, or a key that no
+longer opens this row. That is distinct from `has_number: false`, which means
+there is nothing to show.
+
+---
+
+## `GET /api/v1/documents/{id}/activity/`
+
+This document's own history: `document_created`, `document_updated`,
+`document_revealed`, `document_downloaded`, `document_deleted`. Newest first,
+`limit` up to 200.
+
+```json
+{
+  "count": 2,
+  "limit": 50,
+  "results": [
+    {
+      "event": "document_revealed",
+      "label": "Document number revealed",
+      "source_address": null,
+      "at": "2026-12-09T09:20:00+00:00"
+    }
+  ]
+}
+```
+
+`event` is the machine value and `label` is the English; the app writes the
+Kiswahili from the first, the way it does for a notification. There is **no
+free-text field** — no title, no number, nothing about the document itself —
+because an audit trail that accumulates the data it is auditing is a second
+copy of the thing that needed protecting.
+
+---
+
+## Files on a document
+
+| Method | Path | Purpose |
+|---|---|---|
+| `GET` | `/documents/{id}/files/` | The files on it. Orphans are not listed |
+| `POST` | `/documents/{id}/files/` | Begin an upload — returns a ticket |
+| `POST` | `/documents/{id}/files/{file_id}/confirm/` | Finish it |
+| `GET` | `/documents/{id}/files/{file_id}/download/` | A signed, expiring URL |
+| `DELETE` | `/documents/{id}/files/{file_id}/` | **204**. Bytes first |
+
+### The ticket
+
+```
+POST /documents/12/files/
+{ "content_type": "image/jpeg", "byte_size": 1844310, "checksum_sha256": "…" }
+
+201 {
+  "id": 88,
+  "upload_url": "/api/v1/files/upload/…",
+  "method": "PUT",
+  "max_bytes": 10485760,
+  "expires_at": "2026-12-09T09:19:00+00:00",
+  "upload_state": "ticketed",
+  ...
+}
+```
+
+Then `PUT` the bytes to `upload_url` — **with no credential**, because the
+signed token is the capability — and `POST .../confirm/`.
+
+`checksum_sha256` is optional and is compared against the bytes that actually
+land, which is how a client learns its upload arrived whole.
+
+### What confirm does
+
+Measures the stored file and writes **its** figures to the row, rather than
+believing the ticket: the ticket's size came from the client, and the quota is
+charged from this. A client could otherwise declare one megabyte, upload nine,
+and be billed for one.
+
+| Status | When |
+|---|---|
+| 200 | Confirmed. Also what a second confirm returns — a retry is not an error |
+| 409 | The bytes have not arrived. The row stays `ticketed` for the sweep |
+| 400 | `checksum_sha256` does not match what landed |
+
+### Ceilings
+
+| Limit | Value | Refusal |
+|---|---|---|
+| Per-file size and type | See `docs/STORAGE.md` | `storage.file.*`, as a `{"detail": …}` 400 |
+| Files per document | 10 | `wallet.document.files.too_many` |
+| Account storage | `LIFEPILOT_STORAGE_QUOTA_BYTES` | `wallet.quota.exceeded`, which names the megabytes left |
+
+All three are checked **when the ticket is issued**, so a client learns before
+spending a minute of somebody's mobile data.
+
+### Downloading
+
+```json
+{
+  "url": "/api/v1/files/…",
+  "content_type": "image/jpeg",
+  "byte_size": 1844310,
+  "expires_in_seconds": 300
+}
+```
+
+A link rather than the bytes: streaming a scan through a WSGI worker occupies
+it for the length of a mobile transfer. The link expires, and fetching it is
+recorded as `document_downloaded`.
+
+**409** for a file whose bytes never arrived.
+
+---
+
 ## What this version does not have
 
 No CSV upload, no incremental sync endpoint, and no exchange rates.
@@ -1284,9 +1547,13 @@ the tables they are about.
 reason: nothing to compute them from until documents exist. Both arrive
 additively.
 
-**No document, note or recording endpoints.** The storage seam is routed (see
-the two `files/` endpoints above) and background work has a contract and a
-status endpoint, but no feature stores a row yet. Smart Wallet is the first.
+**No OCR and no document sharing.** Smart Wallet stores documents and their
+files as of Stage 2; `ocr_state` sits at `none` because nothing has been asked
+to read anything, and there are no share endpoints at all. Neither is stubbed
+— OCR arrives in Stage 3 and sharing in Stage 4.
+
+**No note or recording endpoints.** Notepad and the Meeting Recorder are later
+stages. Nothing of either exists.
 
 These are deliberate. A contract that described endpoints the server does not
 serve would be worse than one that is short.
