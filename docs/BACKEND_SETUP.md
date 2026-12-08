@@ -68,6 +68,7 @@ the server refuses to start or refuses every request without them.
 | `LIFEPILOT_ALLOWED_HOSTS` | no | Comma-separated. Defaults to `127.0.0.1,localhost`. Add the home server's address. |
 | `LIFEPILOT_API_TOKEN` | no | A static bearer token for scripts. **Off unless set.** |
 | `LIFEPILOT_DEBUG` | no | Development only. Never on a server that answers from outside the machine. |
+| `LIFEPILOT_DEFAULT_RATE` | no | Requests per account per minute, for every endpoint that does not set a stricter ceiling of its own. Defaults to `180/min` — far above what a person produces, far below what a loop or a stolen credential does. See `backend/api/throttling.py`. |
 | `LIFEPILOT_STORAGE_PROVIDER` | no | Where files go. `local` by default — a directory on this machine, no credentials. An unknown name is refused rather than defaulted. `docs/STORAGE.md`. |
 | `LIFEPILOT_STORAGE_ROOT` | no | Where `local` keeps them. `data/files/` by default, and git-ignored. |
 | `LIFEPILOT_LEGACY_CURRENCY` | no | Read once, by the schema v2 migration. See *Currencies* below. |

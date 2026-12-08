@@ -19,6 +19,7 @@ answers it, where both halves are in scope.
 ## Running it
 
     python manage.py backfill_ownership --dry-run   # report, change nothing
+    python manage.py backfill_ownership --check     # fail if any row is unowned
     python manage.py backfill_ownership             # assign
 
 Idempotent: only rows still at the sentinel are touched, so a second run
@@ -28,6 +29,20 @@ somebody.
 **Step 5 depends on this having been run.** Once queries are scoped to the
 calling account, a row left at the sentinel belongs to nobody and stops
 being visible to anybody.
+
+## `--check`, and why a deployment wants it (T13)
+
+The failure this guards against is silent and total: an upgraded ledger whose
+backfill never ran has every row at the sentinel, every query scoped to a real
+account matches none of them, and the owner opens the app to **an empty
+ledger**. Nothing errors. Nothing is lost either — the rows are all still
+there — but the person holding the phone cannot tell those two situations
+apart, and "my data is gone" is the worst thing this product can say.
+
+`--check` is that situation, detected before anybody sees it: it writes the
+same report as `--dry-run` and then **exits non-zero**, so a deployment script
+can run it as a gate rather than reading its output. A deploy that fails here
+has one obvious remedy, which is to run the command without the flag.
 """
 
 from __future__ import annotations
@@ -49,6 +64,15 @@ class Command(BaseCommand):
             help="Report what would change and write nothing.",
         )
         parser.add_argument(
+            "--check",
+            action="store_true",
+            help=(
+                "Report and change nothing, but exit non-zero if any record "
+                "is still unowned. For a deployment gate — see the module "
+                "docstring."
+            ),
+        )
+        parser.add_argument(
             "--email",
             default="",
             help=(
@@ -58,22 +82,28 @@ class Command(BaseCommand):
         )
 
     def handle(self, *args, **options):
+        checking = options["check"]
+
         address = (options["email"] or settings.LIFEPILOT_OWNER_EMAIL or "").strip().lower()
-        if not address:
+        if not address and not checking:
             raise CommandError(
                 "No owner to attribute records to. Set LIFEPILOT_OWNER_EMAIL, "
                 "or pass --email."
             )
 
         users = get_user_model()
-        owner = users.objects.filter(email=address).first()
+        # Not looked up under --check: a check reads the ledger and has no
+        # use for an account, so it must work on a deployment whose owner
+        # setting is absent as well as on one whose backfill is pending.
+        owner = None if checking else users.objects.filter(email=address).first()
 
         with db.session(settings.LIFEPILOT_DB) as conn:
             pending = db.count_unassigned(conn)
             total = sum(pending.values())
 
             self.stdout.write(f"Database: {db.describe_target(settings.LIFEPILOT_DB)}")
-            self.stdout.write(f"Owner:    {address}")
+            if address:
+                self.stdout.write(f"Owner:    {address}")
 
             if total == 0:
                 self.stdout.write(
@@ -82,6 +112,15 @@ class Command(BaseCommand):
                 return
 
             self._report("Unowned records", pending)
+
+            if checking:
+                # Non-zero, so a deployment script can gate on this rather
+                # than parse the report above.
+                raise CommandError(
+                    f"{total} record(s) belong to nobody. The ledger will read "
+                    "empty for every account until `manage.py "
+                    "backfill_ownership` has been run."
+                )
 
             if options["dry_run"]:
                 self.stdout.write(

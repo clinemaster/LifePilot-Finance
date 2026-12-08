@@ -155,6 +155,7 @@ class FakeBackend {
   ApiClient apiClient({
     String token = 'id-token-1',
     Duration timeout = const Duration(seconds: 15),
+    Future<bool> Function()? reissueCredential,
   }) {
     final store = InMemoryCredentialStore();
     if (token.isNotEmpty) store.write(CredentialVault.idTokenKey, token);
@@ -164,6 +165,7 @@ class FakeBackend {
       vault: CredentialVault(store),
       client: client,
       timeout: timeout,
+      reissueCredential: reissueCredential,
     );
   }
 }
@@ -307,9 +309,15 @@ class StubServer {
     );
   });
 
+  /// A client pointed at this stub.
+  ///
+  /// [reissueCredential] is what the client does about a 401. Left null by
+  /// default, because most of these tests are about one request and a
+  /// client that silently retried would make them describe two.
   ApiClient apiClient({
     String token = 'id-token-1',
     Duration timeout = const Duration(seconds: 15),
+    Future<bool> Function()? reissueCredential,
   }) {
     final store = InMemoryCredentialStore();
     if (token.isNotEmpty) store.write(CredentialVault.idTokenKey, token);
@@ -319,6 +327,7 @@ class StubServer {
       vault: CredentialVault(store),
       client: client,
       timeout: timeout,
+      reissueCredential: reissueCredential,
     );
   }
 }

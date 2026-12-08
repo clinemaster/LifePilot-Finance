@@ -6,9 +6,13 @@ no arithmetic and no financial rule — those belong to the layers below, and
 a view that starts doing any of them is the beginning of the second engine
 this architecture exists to prevent.
 
-Nothing filters by user, because there is one user: the door is
-`api.authentication`, which only opens for the configured account. See
-`api/permissions.py`.
+Every read and write names whose records it wants. `owner_id=request.user.pk`
+is passed to `services` and `db` as a **required** keyword argument (Rule 5),
+so a view that forgot it would raise rather than return somebody else's rows.
+The scoping is not here and not in a queryset filter beside here — it is in the
+engine, which is the only place a new endpoint cannot forget it. See
+`api/permissions.py` for the division, and `tests/test_isolation.py` for the
+property.
 """
 
 from __future__ import annotations

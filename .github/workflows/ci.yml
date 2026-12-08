@@ -30,7 +30,14 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    # `release-1/**` as well as `main`, because W1 — "CI has never run" —
+    # stayed open through all of Phase 1B for a dull reason: the work
+    # happened on a release branch, and nothing here was watching one. A
+    # workflow that only guards `main` is a workflow that first runs on the
+    # merge, which is the latest possible moment to learn that it does not
+    # pass. The concurrency group below means a second push cancels the
+    # first, so this costs one run per branch rather than one per commit.
+    branches: [main, "release-1/**"]
   pull_request:
   schedule:
     # Nightly, for the full PostgreSQL run.

@@ -7,6 +7,8 @@ import 'package:http/http.dart' as http;
 import '../config/api_config.dart';
 import '../l10n/locale_providers.dart';
 import '../../features/onboarding/data/credential_vault.dart';
+import '../../features/onboarding/domain/session_restore.dart';
+import '../../features/onboarding/presentation/providers/auth_providers.dart';
 import '../storage/credential_store.dart';
 
 /// Everything that can go wrong between tapping Save and hearing back.
@@ -83,6 +85,23 @@ final class ApiBroken extends ApiFailure {
 /// (Phase 12), so a copy held in memory here would be the stale one by the
 /// time it mattered. A keystore read is a few milliseconds against a
 /// network round trip.
+///
+/// ## Why a 401 is retried once
+///
+/// A Google ID token lasts about an hour, and the app refreshes it at launch
+/// and not again. For the request pattern this started with — short
+/// idempotent reads — a 401 mapped to "your sign-in has expired" was an
+/// honest answer and cost the user one tap.
+///
+/// It stops being honest once a request is expensive to lose. A credential
+/// that expires part-way through a 10 MB upload on a weak connection takes
+/// the whole transfer with it, and the user did nothing wrong and has no way
+/// to tell. So on a 401 the client asks the provider for a fresh credential
+/// without showing anybody anything, and if it gets one, sends the request
+/// again — **once**. A second 401 is a real one.
+///
+/// Only a 401. A 403 is an answer about permission, and asking for a new
+/// credential would not change it.
 class ApiClient {
   ApiClient({
     required this.config,
@@ -90,8 +109,10 @@ class ApiClient {
     http.Client? client,
     this.timeout = const Duration(seconds: 15),
     String Function()? language,
+    Future<bool> Function()? reissueCredential,
   }) : _client = client ?? http.Client(),
-       _language = language ?? _english;
+       _language = language ?? _english,
+       _reissue = reissueCredential;
 
   final ApiConfig config;
   final CredentialVault vault;
@@ -105,6 +126,25 @@ class ApiClient {
   /// request is in the new language rather than the one after a
   /// restart.
   final String Function() _language;
+
+  /// Asks the sign-in provider for a fresh credential, silently.
+  ///
+  /// A callback rather than the auth repository itself, so this file stays
+  /// free of anything Google-shaped and a test can describe a reissue that
+  /// succeeds, one that fails, and a build that has none at all. True means
+  /// a new credential is in the keystore and the request is worth repeating.
+  ///
+  /// Null for a client with no provider behind it — a build using the
+  /// development token, and every test that does not ask for one.
+  final Future<bool> Function()? _reissue;
+
+  /// The reissue currently in flight, if any.
+  ///
+  /// The dashboard fires half a dozen requests at once, so one expired
+  /// credential produces half a dozen simultaneous 401s. They need one
+  /// reissue between them, not six: whoever arrives first starts it and the
+  /// rest wait for the same answer.
+  Future<bool>? _reissuing;
 
   static String _english() => 'en';
 
@@ -170,12 +210,49 @@ class ApiClient {
   }
 
   /// Runs one request and turns whatever comes back into data or a failure.
+  ///
+  /// The request is a closure rather than a built request because it may be
+  /// sent twice — and because it re-reads the credential each time it runs,
+  /// which is what makes the second attempt carry the new one.
   Future<Map<String, dynamic>> _send(
     Future<http.Response> Function() request,
   ) async {
-    final http.Response response;
+    var response = await _attempt(request);
+
+    if (response.statusCode == 401 && await _reissued()) {
+      response = await _attempt(request);
+    }
+
+    return _resultOf(response);
+  }
+
+  /// Asks for a fresh credential, at most one ask at a time.
+  Future<bool> _reissued() {
+    final reissue = _reissue;
+    if (reissue == null) return Future.value(false);
+    return _reissuing ??= _runReissue(reissue);
+  }
+
+  Future<bool> _runReissue(Future<bool> Function() reissue) async {
     try {
-      response = await request().timeout(timeout);
+      return await reissue();
+    } on Object {
+      // A reissue that throws leaves the original 401 standing, which is
+      // the right outcome: the user is told their sign-in expired, which
+      // is true, instead of seeing a crash from a background refresh they
+      // never asked for.
+      return false;
+    } finally {
+      _reissuing = null;
+    }
+  }
+
+  /// Sends the request once, or fails the way an unreachable host does.
+  Future<http.Response> _attempt(
+    Future<http.Response> Function() request,
+  ) async {
+    try {
+      return await request().timeout(timeout);
     } on TimeoutException {
       // A server that is reachable but not answering is, to the person
       // holding the phone, the same as one that is not there.
@@ -186,7 +263,10 @@ class ApiClient {
       // are fit to show.
       throw const ApiUnreachable();
     }
+  }
 
+  /// Turns one answered request into data, or throws the right failure.
+  Map<String, dynamic> _resultOf(http.Response response) {
     final status = response.statusCode;
 
     if (status == 204 || response.body.isEmpty) {
@@ -269,6 +349,14 @@ final apiClientProvider = Provider<ApiClient?>((ref) {
     // client — and every repository holding it — on a language change,
     // for a header it can just as well look up when it sends.
     language: () => ref.read(effectiveLanguageProvider).code,
+    // What to do about an expired credential. Read lazily — inside the
+    // callback, not here — so a build that never sees a 401 never
+    // constructs the sign-in provider, and the mock build's repository
+    // answers `needsUser`, which is a refusal to retry rather than a
+    // pretence that it refreshed something.
+    reissueCredential: () async =>
+        await ref.read(authRepositoryProvider).restoreSession() ==
+        SessionRestore.refreshed,
   );
   ref.onDispose(client.close);
   return client;

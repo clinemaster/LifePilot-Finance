@@ -68,8 +68,13 @@ see *Two ORM tables, and only two*.
 
 ```bash
 python manage.py backfill_ownership --dry-run   # report, change nothing
+python manage.py backfill_ownership --check     # exit non-zero if any row is unowned
 python manage.py backfill_ownership             # attribute pre-ownership rows
 ```
+
+`--check` is the deployment gate (T13): a ledger whose backfill never ran answers every
+scoped query with nothing, so the owner opens the app to an empty ledger and nothing
+anywhere says why. It reads only, needs no owner configured, and fails the deploy instead.
 
 Only for a ledger that predates migration v9, which defaulted `user_id` to
 `db.UNASSIGNED_OWNER`. The migration states the question; the command answers it, because

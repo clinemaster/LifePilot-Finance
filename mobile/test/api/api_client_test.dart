@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lifepilot_finance/core/api/api_client.dart';
 import 'package:lifepilot_finance/core/config/api_config.dart';
@@ -207,6 +209,186 @@ void main() {
         backend.apiClient().get('/transactions/'),
         throwsA(isA<ApiUnreachable>()),
       );
+    });
+  });
+
+  group('an expired credential', () {
+    test('is reissued once and the request is sent again', () async {
+      // The case this exists for is a long upload that 401s part-way: the
+      // user loses the whole transfer, having done nothing wrong.
+      final backend = StubServer();
+      backend.answers({'detail': 'expired'}, status: 401);
+
+      var asked = 0;
+      final client = backend.apiClient(
+        reissueCredential: () async {
+          asked++;
+          // A real reissue writes a fresh token to the keystore; here the
+          // observable consequence is that the server now accepts it.
+          backend.answers({'ok': true});
+          return true;
+        },
+      );
+
+      expect(await client.get('/transactions/'), {'ok': true});
+      expect(asked, 1);
+      expect(backend.requests, hasLength(2));
+    });
+
+    test('carries the new credential on the second attempt', () async {
+      final store = InMemoryCredentialStore();
+      await store.write(CredentialVault.idTokenKey, 'stale');
+
+      final backend = StubServer()..answers({'detail': 'expired'}, status: 401);
+
+      final client = ApiClient(
+        config: const ApiConfig(baseUrl: 'https://ledger.example'),
+        vault: CredentialVault(store),
+        client: backend.client,
+        reissueCredential: () async {
+          await store.write(CredentialVault.idTokenKey, 'fresh');
+          backend.answers({'ok': true});
+          return true;
+        },
+      );
+
+      await client.get('/transactions/');
+
+      expect(
+        backend.requests.map((r) => r.headers['Authorization']),
+        ['Bearer stale', 'Bearer fresh'],
+      );
+    });
+
+    test('is retried only once, so a real 401 still reaches the user', () async {
+      final backend = StubServer();
+      backend.answers({'detail': 'expired'}, status: 401);
+
+      var asked = 0;
+      final client = backend.apiClient(
+        reissueCredential: () async {
+          asked++;
+          return true;
+        },
+      );
+
+      await expectLater(
+        client.get('/transactions/'),
+        throwsA(isA<ApiUnauthorized>()),
+      );
+      expect(asked, 1);
+      expect(backend.requests, hasLength(2));
+    });
+
+    test('is not retried when the provider cannot reissue', () async {
+      // `SessionRestore.needsUser` — nothing is wrong, there is simply
+      // nothing to do until the user signs in again.
+      final backend = StubServer();
+      backend.answers({'detail': 'expired'}, status: 401);
+
+      final client = backend.apiClient(reissueCredential: () async => false);
+
+      await expectLater(
+        client.get('/transactions/'),
+        throwsA(isA<ApiUnauthorized>()),
+      );
+      expect(backend.requests, hasLength(1));
+    });
+
+    test('is not retried when a reissue throws', () async {
+      final backend = StubServer();
+      backend.answers({'detail': 'expired'}, status: 401);
+
+      final client = backend.apiClient(
+        reissueCredential: () async => throw Exception('keystore is gone'),
+      );
+
+      await expectLater(
+        client.get('/transactions/'),
+        throwsA(isA<ApiUnauthorized>()),
+      );
+      expect(backend.requests, hasLength(1));
+    });
+
+    test('is not reissued for a 403, which is about permission', () async {
+      final backend = StubServer();
+      backend.answers({'detail': 'no'}, status: 403);
+
+      var asked = 0;
+      final client = backend.apiClient(
+        reissueCredential: () async {
+          asked++;
+          return true;
+        },
+      );
+
+      await expectLater(
+        client.get('/transactions/'),
+        throwsA(isA<ApiUnauthorized>()),
+      );
+      expect(asked, 0);
+      expect(backend.requests, hasLength(1));
+    });
+
+    test('is asked for once when several requests 401 together', () async {
+      // The dashboard fires half a dozen at once. One expired credential
+      // needs one reissue, not six sign-in calls.
+      final backend = StubServer();
+      backend.answers({'detail': 'expired'}, status: 401);
+
+      var asked = 0;
+      final client = backend.apiClient(
+        reissueCredential: () async {
+          asked++;
+          await Future<void>.delayed(const Duration(milliseconds: 10));
+          backend.answers({'ok': true});
+          return true;
+        },
+      );
+
+      await Future.wait([
+        client.get('/transactions/'),
+        client.get('/budgets/'),
+        client.get('/savings-goals/'),
+      ]);
+
+      expect(asked, 1);
+    });
+
+    test('a write is replayed in full, body and all', () async {
+      final backend = StubServer();
+      backend.answers({'detail': 'expired'}, status: 401);
+
+      final client = backend.apiClient(
+        reissueCredential: () async {
+          backend.answers({'id': 7});
+          return true;
+        },
+      );
+
+      await client.post('/transactions/', {'amount_minor': -12000});
+
+      expect(backend.requests, hasLength(2));
+      expect(
+        backend.requests.map((r) => jsonDecode(r.body)),
+        [
+          {'amount_minor': -12000},
+          {'amount_minor': -12000},
+        ],
+      );
+    });
+
+    test('a client with no provider behind it does not retry', () async {
+      // A development-token build, and every test that does not ask for
+      // a reissue: the behaviour before this existed, unchanged.
+      final backend = StubServer();
+      backend.answers({'detail': 'expired'}, status: 401);
+
+      await expectLater(
+        backend.apiClient().get('/transactions/'),
+        throwsA(isA<ApiUnauthorized>()),
+      );
+      expect(backend.requests, hasLength(1));
     });
   });
 

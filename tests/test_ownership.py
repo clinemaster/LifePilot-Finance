@@ -263,3 +263,62 @@ def test_an_explicit_email_overrides_the_setting(ledger, ledger_path):
 
     account = get_user_model().objects.get()
     assert account.email == "juma.said@gmail.com"
+
+
+# --- the deployment check (T13) -------------------------------------------
+#
+# The failure being guarded against is silent: an upgraded ledger whose
+# backfill never ran answers every scoped query with nothing, so the owner
+# opens the app to an empty ledger and no error anywhere says why.
+
+
+def test_the_check_fails_when_records_belong_to_nobody(ledger, ledger_path):
+    from django.core.management.base import CommandError
+
+    an_upgraded_ledger(ledger)
+
+    with pytest.raises(CommandError, match="belong to nobody"):
+        run("--check")
+
+
+def test_the_check_passes_once_the_backfill_has_run(ledger, ledger_path):
+    an_upgraded_ledger(ledger)
+    run()
+
+    assert "Nothing to do" in run("--check")
+
+
+def test_the_check_passes_on_a_fresh_ledger(ledger, ledger_path):
+    """Nothing predates ownership, so there is nothing to attribute."""
+    assert "Nothing to do" in run("--check")
+
+
+def test_the_check_changes_nothing(ledger, ledger_path):
+    from django.core.management.base import CommandError
+    from django.contrib.auth import get_user_model
+
+    an_upgraded_ledger(ledger)
+
+    with pytest.raises(CommandError):
+        run("--check")
+
+    assert db.count_unassigned(ledger)["transactions"] == 2
+    # And in particular it does not create the owner account the way a real
+    # run does: a check that had a side effect would not be a check.
+    assert get_user_model().objects.count() == 0
+
+
+def test_the_check_works_without_a_configured_owner(ledger, ledger_path, settings_override):
+    """A deployment gate has to run before the owner setting is in place.
+
+    Reading the ledger needs no account, and refusing to answer "has the
+    backfill run?" because nobody has been named yet would make the check
+    useless on exactly the deployment most likely to need it.
+    """
+    from django.core.management.base import CommandError
+
+    an_upgraded_ledger(ledger)
+
+    with settings_override(LIFEPILOT_OWNER_EMAIL=""):
+        with pytest.raises(CommandError, match="belong to nobody"):
+            run("--check")

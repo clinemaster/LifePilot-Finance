@@ -139,9 +139,18 @@ DATABASES["default"] = database.django_database(LIFEPILOT_DB)
 #: path refuses every request rather than accepting unverified tokens.
 GOOGLE_SERVER_CLIENT_ID = os.environ.get("GOOGLE_SERVER_CLIENT_ID", "")
 
-#: The one account allowed in. LifePilot is a single-user product (decision
-#: D4), so authorisation is this line: a verified token for any other Google
-#: account is a valid token for the wrong person.
+#: The one account admitted, by configuration rather than by schema.
+#:
+#: Decision D4 — "no users table, because LifePilot is single-user" — was
+#: reversed by D11, and Phase 1B made the product multi-user underneath: every
+#: owned table carries `user_id` and every query is scoped to the calling
+#: account. What is left is a *registration policy*, which is a product
+#: question (D50): this address is the only one `permitted_to_sign_in` lets
+#: through, and an allow-list of several goes in the same function.
+#:
+#: Unset still refuses every request, which is the right failure — a server
+#: that has not been told whose it is must not decide that the first caller
+#: owns it.
 LIFEPILOT_OWNER_EMAIL = os.environ.get("LIFEPILOT_OWNER_EMAIL", "").strip().lower()
 
 #: An optional static bearer token, for scripts and `curl` on the home
@@ -209,6 +218,16 @@ LIFEPILOT_ASSISTANT_DAILY_LIMIT = int(
     os.environ.get("LIFEPILOT_ASSISTANT_DAILY_LIMIT", "50")
 )
 
+# --- the floor under every endpoint ---------------------------------------
+#
+# Requests per account per minute, for every view that does not set a
+# stricter one of its own. Until Stage 0 there was no default throttle at
+# all, so only `voice` and `assistant` were limited and everything else was
+# open (finding A8). See `api/throttling.py` for what the number is for —
+# in short, it is far above what a person produces and far below what a
+# loop or a stolen credential does.
+LIFEPILOT_DEFAULT_RATE = os.environ.get("LIFEPILOT_DEFAULT_RATE", "180/min")
+
 #: Credentials for a model provider, when one is configured. Read here
 #: and never sent to any client.
 LIFEPILOT_AI_API_KEY = os.environ.get("LIFEPILOT_AI_API_KEY", "")
@@ -231,7 +250,12 @@ REST_FRAMEWORK = {
     "DEFAULT_PARSER_CLASSES": ["rest_framework.parsers.JSONParser"],
     "UNAUTHENTICATED_USER": None,
     "EXCEPTION_HANDLER": "api.errors.exception_handler",
+    # A floor under every endpoint. A view wanting a stricter ceiling sets
+    # `throttle_classes` of its own, which replaces this rather than adding
+    # to it — `voice` and `assistant` both do.
+    "DEFAULT_THROTTLE_CLASSES": ["api.throttling.AccountRateThrottle"],
     "DEFAULT_THROTTLE_RATES": {
+        "account": LIFEPILOT_DEFAULT_RATE,
         "voice": LIFEPILOT_VOICE_RATE,
         "assistant": LIFEPILOT_ASSISTANT_RATE,
     },

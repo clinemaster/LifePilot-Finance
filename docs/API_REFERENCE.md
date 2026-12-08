@@ -1074,6 +1074,20 @@ bodies above are the English. See **Languages** for how.
 Messages are written for the person holding the phone. Provider jargon,
 client ids and stack traces stay in the log.
 
+### A 429 can come from any endpoint
+
+It used to come from two — `/voice/transactions/extract/` and
+`/assistant/chat/`, both of which can cost money per request and both of which
+keep their own lower ceilings. Every other endpoint now has a floor under it as
+well: **180 requests per account per minute** by default, configurable per
+deployment.
+
+A client using the app normally will not meet it — a dashboard load is half a
+dozen requests — so this changes nothing a user sees. What it changes for a
+client author is that **every** call should be able to render a 429, not only
+the two that could before. The body carries the wait in seconds, in the
+reader's language, like any other refusal.
+
 ---
 
 ## What this version does not have
