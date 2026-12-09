@@ -716,12 +716,21 @@ class MockWalletRepository implements WalletRepository {
   String _checksum() =>
       List.generate(64, (_) => '0123456789abcdef'[_random.nextInt(16)]).join();
 
-  /// Shaped like a storage key: two segments, so a client that cannot cope
-  /// with a `/` in a token fails here rather than in production. That bug
-  /// was real once — see Stage 4.
-  String _token() =>
-      '${_random.nextInt(1 << 32).toRadixString(36)}/'
-      '${_random.nextInt(1 << 32).toRadixString(36)}';
+  /// Shaped like `secrets.token_urlsafe(32)`: 43 characters of URL-safe
+  /// base64, and **no slash**.
+  ///
+  /// The shape matters because the route that resolves one is
+  /// `<str:token>` rather than `<path:token>`, deliberately — a greedy
+  /// pattern there would swallow anything. A mock handing out a token with
+  /// a `/` in it would be a mock whose links cannot be resolved by the
+  /// server it claims to play.
+  String _token() => List.generate(
+    43,
+    (_) => _tokenAlphabet[_random.nextInt(_tokenAlphabet.length)],
+  ).join();
+
+  static const String _tokenAlphabet =
+      'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
 
   /// What a reading of this document would say.
   ///

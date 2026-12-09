@@ -641,13 +641,17 @@ void main() {
       expect(listed.single.path, isNull);
     });
 
-    test('the token looks like a storage key, slash included', () async {
+    test('the token is shaped like the one the server makes', () async {
       final repository = mock(seed: [held(id: '1', files: [file(id: 'f1')])]);
 
-      // A real one contains a `/`, which is what `<path:token>` on the
-      // server exists for. A client that cannot carry one fails here.
+      // `secrets.token_urlsafe(32)`: 43 URL-safe base64 characters and no
+      // slash, because the route that resolves one is `<str:token>`. A
+      // mock handing out a slash would be a mock whose links the server
+      // could not resolve.
       final made = await repository.share('1', duration: ShareDuration.anHour);
-      expect(made.token, contains('/'));
+      expect(made.token, hasLength(43));
+      expect(made.token, isNot(contains('/')));
+      expect(made.token, matches(RegExp(r'^[A-Za-z0-9_-]+$')));
     });
 
     test('a document with no scans cannot be shared', () async {
