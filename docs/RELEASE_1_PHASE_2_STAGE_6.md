@@ -18,7 +18,7 @@ it:
 | Gate | Where it is held |
 |---|---|
 | **Folder cycle refused** | `test_api_notes.py::TestFolderCycles` — a folder inside itself, inside its own child, inside a grandchild, and the tree left untouched after each refusal. `test_notes.py::TestCycles` holds the same rule without a database |
-| **A second search word narrows on both engines** | `test_api_notes.py::TestSearch::test_a_second_word_narrows`. The suite runs on SQLite by default and on PostgreSQL with `LIFEPILOT_TEST_DATABASE_URL`, which is how "both" is checked rather than asserted |
+| **A second search word narrows on both engines** | `test_api_notes.py::TestSearch::test_a_second_word_narrows`. **Both engines were run**, not deferred: all 102 HTTP tests pass against PostgreSQL 17 as well as SQLite, and `tests/test_notes.py` and `tests/test_api_notes.py` are now in `ci.yml`'s PostgreSQL job for the two reasons that put the wallet there — `icontains` is `ILIKE` on one engine and `LIKE` on the other, and the reminder ordering asks for nulls last |
 | **Soft delete hides without destroying** | `TestDeletingANote::test_it_hides_without_destroying` plus the restore, and `TestDeletingAFolder` for the harder half — a folder whose contents **move up** rather than going with it |
 
 ---
@@ -232,6 +232,7 @@ one.
 | Check | Result |
 |---|---|
 | `pytest` | 1,925 passing, 22 skipped (was 1,742) |
+| `pytest` on **PostgreSQL 17** | `test_api_notes.py` 102/102, `test_notes.py` and `test_isolation.py` clean. The search, the nulls-last ordering, the folded-tag constraint and the `LIKE`-wildcard escaping all behave the same on both |
 | `manage.py check` | No issues |
 | `manage.py makemigrations --check` | Nothing further to generate |
 | Both languages complete, no dead codes | `test_api_refusals.py`, `test_phrases.py` passing |

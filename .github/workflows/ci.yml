@@ -110,6 +110,13 @@ jobs:
       # opens with a birth certificate is the wrong list, and only running
       # both engines says which one does that.
       #
+      # The notepad joined in Stage 6 for two reasons of its own. Its
+      # search is `icontains`, which is `ILIKE` on one engine and `LIKE` on
+      # the other, and the gate for that stage is that a second word
+      # narrows on **both**. And its reminder ordering asks for nulls last
+      # explicitly, which is the same nullable-date trap the wallet's list
+      # has.
+      #
       # `test_cli` and `test_web` are here for a reason worth keeping. They
       # drive real ledgers, but they built their own paths instead of taking
       # `ledger_path`, so setting the URL did nothing to them and the CLI and
@@ -136,7 +143,9 @@ jobs:
             tests/test_wallet.py \
             tests/test_api_documents.py \
             tests/test_api_ocr.py \
-            tests/test_api_shares.py
+            tests/test_api_shares.py \
+            tests/test_notes.py \
+            tests/test_api_notes.py
 
   postgres-full:
     name: pytest (PostgreSQL, everything)
