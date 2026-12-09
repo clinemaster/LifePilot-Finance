@@ -969,6 +969,14 @@ CATALOGUE: dict[str, dict[str, str]] = {
         ENGLISH: "Nothing in this recording reads as a decision or an action.",
         SWAHILI: "Hakuna kitu katika rekodi hii kinachoonekana kama uamuzi au hatua.",
     },
+    # Distinct from the one above, and the difference matters to a client:
+    # *nobody has asked* is an offer to make, and *the engine looked and
+    # found nothing* is not. One code answering both left the app unable
+    # to tell which button to draw.
+    "meetings.minutes.none": {
+        ENGLISH: "No minutes have been drafted for this recording yet.",
+        SWAHILI: "Hakuna muhtasari uliandikwa kwa rekodi hii bado.",
+    },
     "meetings.minutes.unavailable": {
         ENGLISH: "This server cannot draft minutes yet.",
         SWAHILI: "Seva hii haiwezi kuandika muhtasari bado.",

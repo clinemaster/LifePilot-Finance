@@ -1,0 +1,982 @@
+import 'dart:typed_data';
+
+import '../../../core/l10n/strings.dart';
+import '../domain/language_hint.dart';
+import '../domain/meetings_repository.dart';
+import '../domain/minutes.dart';
+import '../domain/recording.dart';
+import '../domain/transcript.dart';
+
+/// Which awkward state a mock build is playing.
+///
+/// Every list in this app has an error state, and a mock that cannot reach
+/// one means every screen is reviewed against behaviour that does not ship.
+/// `MockNotesScenario` learned that in Stage 7; this has it from the start.
+enum MockMeetingsScenario {
+  normal,
+
+  /// The list will not load. The error state nobody could reach before.
+  loadingFails,
+
+  /// Every transcription refuses with *this server cannot transcribe yet* —
+  /// which is what a real deployment with no Whisper binary does, and the
+  /// most likely thing a reviewer will meet.
+  transcriptionUnavailable,
+
+  /// The recording holds no speech. A 409 that means *stop asking*.
+  nothingSpoken,
+
+  /// The day's allowance is spent.
+  outOfAllowance,
+
+  /// Nothing in the transcript reads as a decision or an action.
+  nothingToDraft,
+
+  /// The upload fails after the ticket. Reachable only with a fake
+  /// recorder, and the reason the recorder controller has a retry.
+  uploadFails,
+}
+
+/// One recording, as a test or a seed describes it.
+class HeldRecording {
+  HeldRecording({
+    required this.id,
+    this.title = 'Board meeting',
+    this.source = RecordingSource.device,
+    DateTime? startedAt,
+    this.durationMs = 25 * 60 * 1000,
+    this.languageHint = LanguageHint.mixed,
+    DateTime? consentAt,
+    this.stored = true,
+    this.transcriptionState = TranscriptionState.none,
+    this.said,
+    this.minutesState,
+    this.deletedAt,
+  }) : startedAt = startedAt ?? DateTime(2026, 12, 9, 14, 30),
+       consentAcknowledgedAt =
+           consentAt ?? startedAt ?? DateTime(2026, 12, 9, 14, 29);
+
+  final String id;
+  String title;
+  final RecordingSource source;
+  final DateTime startedAt;
+  int durationMs;
+  LanguageHint languageHint;
+  final DateTime consentAcknowledgedAt;
+  bool stored;
+  TranscriptionState transcriptionState;
+
+  /// What was said, as `(startMs, endMs, text, speaker)`.
+  ///
+  /// Given rather than generated so a test can put a decision in a meeting
+  /// and see it come out as one — which is what makes the drafting worth
+  /// testing at all.
+  List<(int, int, String, String)>? said;
+
+  /// `draft`, `approved`, or null for a meeting nobody has drafted.
+  String? minutesState;
+
+  DateTime? deletedAt;
+}
+
+/// The meetings server, played locally.
+///
+/// ## What it is for
+///
+/// The same thing every other mock here is for: the module stays
+/// reviewable without a backend, and every state worth seeing is
+/// reachable. For this module that matters more than usual, because the
+/// states are expensive to reach for real — a transcription needs a
+/// Whisper binary, and a 429 needs ten of them in a day.
+///
+/// ## It plays the refusals too
+///
+/// Including their **codes**, because the screens act on four of them. A
+/// mock that answered every failure with the same thing would mean the
+/// *keep polling* and *stop asking* paths were never reviewed, and those
+/// are the two a user actually notices.
+///
+/// ## Where the numbers come from
+///
+/// The ceilings below mirror the server's, and
+/// `tests/test_api_recordings.py` reads this file to keep them in step — a
+/// mock quietly disagreeing with the server is worse than no mock, because
+/// every screen is then reviewed against behaviour that does not ship.
+class MockMeetingsRepository implements MeetingsRepository {
+  MockMeetingsRepository({
+    required this.now,
+    required this.strings,
+    this.delay = const Duration(milliseconds: 220),
+    this.scenario = MockMeetingsScenario.normal,
+    List<HeldRecording>? recordings,
+  }) {
+    _held.addAll(recordings ?? _seeded());
+  }
+
+  final DateTime Function() now;
+  final AppStrings strings;
+  final Duration delay;
+
+  MockMeetingsScenario scenario;
+
+  // --- the server's own numbers -------------------------------------------
+
+  /// `lifepilot_api.storage.MAX_DURATION_MS` — decision D72.
+  static const int maxDurationMs = 90 * 60 * 1000;
+
+  /// `lifepilot_api.storage.MAX_BYTES`, the audio half.
+  static const Map<String, int> maxFileBytes = {
+    'audio/mp4': 150 * 1024 * 1024,
+    'audio/wav': 150 * 1024 * 1024,
+  };
+
+  /// `meetings.limits.MAX_RECORDINGS_PER_ACCOUNT`.
+  static const int maxRecordings = 1000;
+
+  /// `meetings.limits.MAX_SEGMENT_CHARACTERS`.
+  static const int maxSegmentCharacters = 2000;
+
+  /// `meetings.limits.MAX_ITEM_CHARACTERS`.
+  static const int maxItemCharacters = 300;
+
+  /// `meetings.limits.MAX_TITLE`.
+  static const int maxTitle = 160;
+
+  /// `LIFEPILOT_TRANSCRIPTION_DAILY_LIMIT` and its minutes twin.
+  static const int dailyLimit = 10;
+
+  static Set<String> get acceptedTypes => maxFileBytes.keys.toSet();
+
+  final List<HeldRecording> _held = [];
+  final Map<String, Minutes> _minutes = {};
+  final Map<String, List<TranscriptSegment>> _segments = {};
+
+  /// Recordings a drafting job has already run on and written nothing for.
+  ///
+  /// The server knows this from the job row — a `SUCCEEDED` minutes job
+  /// with no `Minutes` to show for it is *nothing in this reads as a
+  /// decision*, and it answers 409 rather than the 404 that means nobody
+  /// has asked. Without remembering it here, the mock offered **Draft the
+  /// minutes** again the moment a draft came back empty, which is the one
+  /// thing that screen must never do: the answer will not change, and the
+  /// button would spend somebody's allowance to say so twice.
+  final Set<String> _foundNothing = {};
+  int _nextId = 100;
+
+  /// What was asked of it, for a test that wants to know an upload happened
+  /// rather than only that a screen changed.
+  final List<String> asked = [];
+
+  // --- recordings ---------------------------------------------------------
+
+  @override
+  Future<RecordingPage> recordings({
+    int limit = 50,
+    int offset = 0,
+    String search = '',
+    TranscriptionState? state,
+  }) async {
+    await _wait();
+    _failIfAsked();
+
+    final live = _held.where((one) => one.deletedAt == null).toList()
+      ..sort((a, b) => b.startedAt.compareTo(a.startedAt));
+
+    var found = live;
+    final words = search.trim().toLowerCase();
+    if (words.isNotEmpty) {
+      // Titles only, which is what the server searches — see
+      // `docs/MEETINGS.md` section 8 on why a transcript is not searched.
+      found = found
+          .where((one) => one.title.toLowerCase().contains(words))
+          .toList();
+    }
+    if (state != null) {
+      found = found.where((one) => one.transcriptionState == state).toList();
+    }
+
+    final page = found.skip(offset).take(limit).toList();
+
+    return RecordingPage(
+      recordings: [for (final one in page) _recordingOf(one)],
+      count: found.length,
+      total: live.length,
+      nextOffset: offset + limit < found.length ? offset + limit : null,
+    );
+  }
+
+  @override
+  Future<Recording> recording(String id) async {
+    await _wait();
+    return _recordingOf(_find(id));
+  }
+
+  @override
+  Future<Recording> register({
+    required bool consentAcknowledged,
+    String title = '',
+    required int durationMs,
+    required LanguageHint languageHint,
+    RecordingSource source = RecordingSource.device,
+    DateTime? startedAt,
+  }) async {
+    await _wait();
+
+    // The server's first check, and in the same order: a recording that
+    // was going to be refused for want of consent must not be refused for
+    // anything else first.
+    if (!consentAcknowledged) {
+      throw MeetingsUnavailable(
+        strings.meetConsentRequired,
+        code: 'meetings.consent.required',
+      );
+    }
+
+    if (_held.where((one) => one.deletedAt == null).length >= maxRecordings) {
+      throw MeetingsUnavailable(
+        strings.meetTooManyRecordings(maxRecordings),
+        code: 'meetings.recording.too_many',
+      );
+    }
+
+    final began = startedAt ?? now();
+    final held = HeldRecording(
+      id: '${_nextId++}',
+      title: title.trim().isEmpty ? _defaultTitle(began) : title.trim(),
+      source: source,
+      startedAt: began,
+      durationMs: durationMs,
+      languageHint: languageHint,
+      // The server stamps this, which is the whole point of it, so the
+      // mock does too — and never from a value a caller passed.
+      consentAt: now(),
+      stored: false,
+    );
+
+    _held.add(held);
+    asked.add('register:${held.id}');
+    return _recordingOf(held);
+  }
+
+  @override
+  Future<Recording> rename(
+    String id, {
+    String? title,
+    LanguageHint? hint,
+  }) async {
+    await _wait();
+    final held = _find(id);
+
+    if (title != null) {
+      final settled = title.trim();
+      held.title = settled.isEmpty ? _defaultTitle(held.startedAt) : settled;
+    }
+    if (hint != null) held.languageHint = hint;
+
+    return _recordingOf(held);
+  }
+
+  @override
+  Future<void> delete(String id) async {
+    await _wait();
+    _find(id).deletedAt = now();
+  }
+
+  // --- the audio ----------------------------------------------------------
+
+  @override
+  Future<AudioTicket> ticketFor(
+    String id, {
+    required String contentType,
+    required int byteSize,
+    required int durationMs,
+  }) async {
+    await _wait();
+    final held = _find(id);
+
+    if (held.stored) {
+      throw MeetingsUnavailable(
+        strings.meetAudioAlreadyStored,
+        code: 'meetings.audio.already_stored',
+      );
+    }
+
+    // Ninety minutes, checked **here**: before any bytes move, which is
+    // the only moment refusing is cheap.
+    if (durationMs > maxDurationMs) {
+      throw MeetingsUnavailable(
+        strings.meetTooLong(maxDurationMs ~/ 60000),
+        code: 'storage.file.duration.too_long',
+      );
+    }
+    if (durationMs <= 0) {
+      throw MeetingsUnavailable(
+        strings.meetNothingRecorded,
+        code: 'storage.file.empty',
+      );
+    }
+
+    final ceiling = maxFileBytes[contentType];
+    if (ceiling == null) {
+      throw MeetingsUnavailable(
+        strings.meetNotAudio(contentType),
+        code: 'meetings.audio.type.unsupported',
+      );
+    }
+    if (byteSize > ceiling) {
+      throw MeetingsUnavailable(
+        strings.meetAudioTooBig(ceiling ~/ (1024 * 1024)),
+        code: 'storage.file.too_large',
+      );
+    }
+
+    held.durationMs = durationMs;
+    return AudioTicket(
+      recordingId: id,
+      uploadUrl: '/files/upload/mock-${held.id}/',
+      contentType: contentType,
+      maxBytes: ceiling,
+    );
+  }
+
+  @override
+  Future<void> upload(AudioTicket ticket, Uint8List bytes) async {
+    await _wait();
+    asked.add('upload:${ticket.recordingId}:${bytes.length}');
+
+    if (scenario == MockMeetingsScenario.uploadFails) {
+      throw MeetingsUnavailable(strings.meetUploadFailed);
+    }
+  }
+
+  @override
+  Future<Recording> confirm(String id) async {
+    await _wait();
+    final held = _find(id);
+    held.stored = true;
+    asked.add('confirm:$id');
+    return _recordingOf(held);
+  }
+
+  @override
+  Future<String> audioUrl(String id) async {
+    await _wait();
+    final held = _find(id);
+    if (!held.stored) {
+      throw MeetingsUnavailable(
+        strings.meetAudioMissing,
+        code: 'meetings.audio.not_stored',
+      );
+    }
+    return 'https://example.invalid/mock-audio/${held.id}.m4a';
+  }
+
+  // --- transcription ------------------------------------------------------
+
+  @override
+  Future<Recording> transcribe(String id) async {
+    await _wait();
+    final held = _find(id);
+
+    if (!held.stored) {
+      throw MeetingsUnavailable(
+        strings.meetAudioMissing,
+        code: 'meetings.audio.not_stored',
+      );
+    }
+
+    asked.add('transcribe:$id');
+
+    switch (scenario) {
+      case MockMeetingsScenario.transcriptionUnavailable:
+        held.transcriptionState = TranscriptionState.failed;
+        throw MeetingsUnavailable(
+          strings.meetTranscribeUnavailable,
+          code: 'meetings.transcription.unavailable',
+        );
+      case MockMeetingsScenario.outOfAllowance:
+        throw MeetingsUnavailable(
+          strings.meetTranscribeLimit(dailyLimit),
+          code: MeetingCode.transcriptionLimit,
+        );
+      case MockMeetingsScenario.nothingSpoken:
+        held.transcriptionState = TranscriptionState.unsupported;
+        return _recordingOf(held);
+      default:
+        break;
+    }
+
+    // The inline runner, played: by the time this returns the work is
+    // done, which is what the default `LIFEPILOT_JOB_RUNNER` does.
+    held.transcriptionState = TranscriptionState.done;
+    _segments[id] = _transcriptOf(held);
+    return _recordingOf(held);
+  }
+
+  @override
+  Future<TranscriptPage> transcript(
+    String id, {
+    int limit = 500,
+    int offset = 0,
+  }) async {
+    await _wait();
+    final held = _find(id);
+    final rows = _segments[id];
+
+    if (rows == null) {
+      // The four answers, and the codes that tell them apart. A client
+      // that could not would either spin forever or give up on something
+      // that is coming.
+      if (held.transcriptionState.isWorking) {
+        throw MeetingsUnavailable(
+          strings.meetTranscribePending,
+          code: MeetingCode.transcriptionPending,
+        );
+      }
+      if (held.transcriptionState == TranscriptionState.unsupported) {
+        throw MeetingsUnavailable(
+          strings.meetNothingSpoken,
+          code: MeetingCode.nothingSpoken,
+        );
+      }
+      if (held.transcriptionState == TranscriptionState.failed) {
+        throw MeetingsUnavailable(
+          strings.meetTranscribeFailed,
+          code: 'meetings.transcription.failed',
+        );
+      }
+      throw MeetingsUnavailable(
+        strings.meetNotTranscribedYet,
+        code: 'meetings.transcription.nothing',
+      );
+    }
+
+    final page = rows.skip(offset).take(limit).toList();
+
+    return TranscriptPage(
+      recordingId: id,
+      transcriptId: 't$id',
+      segments: page,
+      count: rows.length,
+      language: held.languageHint == LanguageHint.english ? 'en' : 'sw',
+      provider: 'local',
+      characterCount: rows.fold(0, (sum, one) => sum + one.text.length),
+      wasEdited: rows.any((one) => one.isEdited),
+      nextOffset: offset + limit < rows.length ? offset + limit : null,
+    );
+  }
+
+  @override
+  Future<TranscriptSegment> editSegment(
+    String transcriptId,
+    int index,
+    String text,
+  ) async {
+    await _wait();
+
+    final id = transcriptId.startsWith('t')
+        ? transcriptId.substring(1)
+        : transcriptId;
+    final rows = _segments[id];
+    if (rows == null) {
+      throw MeetingsUnavailable(
+        strings.meetTranscriptMissing,
+        code: 'meetings.transcript.unknown',
+      );
+    }
+
+    final at = rows.indexWhere((one) => one.index == index);
+    if (at < 0) {
+      throw MeetingsUnavailable(
+        strings.meetSegmentMissing,
+        code: 'meetings.transcript.segment.unknown',
+      );
+    }
+
+    // The server's two refusals, in the server's order.
+    final settled = text.split(RegExp(r'\s+')).where((w) => w.isNotEmpty).join(' ');
+    if (settled.isEmpty) {
+      throw MeetingsUnavailable(
+        strings.meetSegmentEmpty,
+        code: 'meetings.transcript.segment.empty',
+      );
+    }
+    if (settled.length > maxSegmentCharacters) {
+      throw MeetingsUnavailable(
+        strings.meetSegmentTooLong(maxSegmentCharacters),
+        code: 'meetings.transcript.segment.too_long',
+      );
+    }
+
+    final changed = rows[at].copyWith(text: settled, isEdited: true);
+    rows[at] = changed;
+    asked.add('editSegment:$id:$index');
+    return changed;
+  }
+
+  // --- minutes ------------------------------------------------------------
+
+  @override
+  Future<Minutes?> draftMinutes(String recordingId) async {
+    await _wait();
+    final held = _find(recordingId);
+
+    final existing = _minutes[recordingId];
+    if (existing != null) return existing;
+
+    if (_segments[recordingId] == null) {
+      throw MeetingsUnavailable(
+        strings.meetNeedsTranscriptFirst,
+        code: MeetingCode.noTranscript,
+      );
+    }
+
+    if (scenario == MockMeetingsScenario.outOfAllowance) {
+      throw MeetingsUnavailable(
+        strings.meetMinutesLimit(dailyLimit),
+        code: MeetingCode.minutesLimit,
+      );
+    }
+
+    asked.add('draft:$recordingId');
+
+    final drafted = _draftFrom(recordingId, _segments[recordingId]!);
+    if (drafted == null || scenario == MockMeetingsScenario.nothingToDraft) {
+      // Nothing was written, which is what the server does: the job
+      // succeeded and the answer is *there are no minutes in this*. Noted
+      // down, because that is what the job row would have recorded.
+      _foundNothing.add(recordingId);
+      return null;
+    }
+
+    _minutes[recordingId] = drafted;
+    held.minutesState = 'draft';
+    return drafted;
+  }
+
+  @override
+  Future<Minutes> minutes(String recordingId) async {
+    await _wait();
+    final held = _find(recordingId);
+    final found = _minutes[recordingId];
+
+    if (found == null) {
+      if (scenario == MockMeetingsScenario.nothingToDraft ||
+          _foundNothing.contains(recordingId)) {
+        throw MeetingsUnavailable(
+          strings.meetNothingToDraft,
+          code: MeetingCode.nothingToDraft,
+        );
+      }
+      if (_segments[recordingId] == null) {
+        throw MeetingsUnavailable(
+          strings.meetNeedsTranscriptFirst,
+          code: MeetingCode.noTranscript,
+        );
+      }
+      throw MeetingsUnavailable(
+        strings.meetNoMinutesYet,
+        // Not `.nothing`, which means *the engine looked and found
+        // nothing*. Nobody has asked yet, and that is an offer to make.
+        code: 'meetings.minutes.none',
+      );
+    }
+
+    // Keeps the row and the summary in step, the way the server does by
+    // reading one table twice.
+    held.minutesState = found.state;
+    return found;
+  }
+
+  @override
+  Future<Minutes> editMinutes(
+    String minutesId, {
+    String? body,
+    List<ItemEdit> items = const [],
+  }) async {
+    await _wait();
+
+    final entry = _minutesEntry(minutesId);
+    var found = entry.value;
+
+    if (found.isApproved) {
+      throw MeetingsUnavailable(
+        strings.meetAlreadyApproved,
+        code: 'meetings.minutes.already_approved',
+      );
+    }
+
+    if (body != null) found = found.copyWith(body: body);
+
+    var changed = [...found.items];
+    for (final edit in items) {
+      final at = changed.indexWhere((one) => one.id == edit.id);
+      if (at < 0) {
+        throw MeetingsUnavailable(
+          strings.meetItemMissing,
+          code: 'meetings.minutes.item.unknown',
+        );
+      }
+
+      if (edit.text != null) {
+        final settled = edit.text!
+            .split(RegExp(r'\s+'))
+            .where((w) => w.isNotEmpty)
+            .join(' ');
+        if (settled.isEmpty) {
+          throw MeetingsUnavailable(
+            strings.meetItemEmpty,
+            code: 'meetings.minutes.item.empty',
+          );
+        }
+        if (settled.length > maxItemCharacters) {
+          throw MeetingsUnavailable(
+            strings.meetItemTooLong(maxItemCharacters),
+            code: 'meetings.minutes.item.too_long',
+          );
+        }
+      }
+
+      changed[at] = changed[at].copyWith(
+        text: edit.text,
+        kind: edit.kind,
+        responsibleName: edit.responsibleName,
+        dueOn: edit.dueOn,
+        clearDue: edit.clearDue,
+        state: edit.state,
+        isEdited: true,
+      );
+    }
+
+    found = found.copyWith(items: changed, counts: _countsOf(changed));
+    _minutes[entry.key] = found;
+    asked.add('editMinutes:$minutesId');
+    return found;
+  }
+
+  @override
+  Future<Approval> approve(String minutesId) async {
+    await _wait();
+
+    final entry = _minutesEntry(minutesId);
+    final found = entry.value;
+
+    if (found.isApproved) {
+      // The same approval, not a second one. The note it made is the
+      // answer, which is what makes a retry safe.
+      return Approval(
+        minutes: found,
+        noteId: found.noteId ?? '',
+        wasAlreadyApproved: true,
+      );
+    }
+
+    final approved = found.copyWith(
+      state: 'approved',
+      approvedAt: now(),
+      noteId: 'n${entry.key}',
+    );
+    _minutes[entry.key] = approved;
+    _find(entry.key).minutesState = 'approved';
+    asked.add('approve:$minutesId');
+
+    return Approval(
+      minutes: approved,
+      noteId: approved.noteId!,
+      wasAlreadyApproved: false,
+    );
+  }
+
+  @override
+  Future<String> export(
+    String recordingId, {
+    ExportFormat format = ExportFormat.markdown,
+    bool withTranscript = false,
+  }) async {
+    await _wait();
+    final held = _find(recordingId);
+    final found = _minutes[recordingId];
+    asked.add('export:$recordingId:${format.wire}');
+
+    // Deliberately **not** the server's renderer reimplemented: this is a
+    // stand-in document so a reviewer can see the share sheet work, and a
+    // second renderer here would be a second document to keep in step.
+    // `docs/MEETINGS.md` section 16 is the real one.
+    final lines = <String>[
+      '# ${held.title}',
+      '',
+      '${strings.meetHeld}: ${held.startedAt}',
+      '',
+      if (found == null)
+        strings.meetNothingDrafted
+      else ...[
+        if (found.body.trim().isNotEmpty) ...[found.body, ''],
+        for (final kind in ItemKind.readingOrder)
+          if (found.ofKind(kind).isNotEmpty) ...[
+            '## ${kind.heading(strings)}',
+            '',
+            for (final item in found.ofKind(kind))
+              '- ${item.text} [${item.source.startMs}]',
+            '',
+          ],
+      ],
+      if (withTranscript) ...[
+        '## ${strings.meetTranscript}',
+        '',
+        for (final one in _segments[recordingId] ?? const <TranscriptSegment>[])
+          '[${one.startMs}] ${one.text}',
+      ],
+    ];
+
+    return '${lines.join('\n').trimRight()}\n';
+  }
+
+  // --- building what it hands back ----------------------------------------
+
+  Recording _recordingOf(HeldRecording held) {
+    final rows = _segments[held.id];
+    final drafted = _minutes[held.id];
+
+    return Recording(
+      id: held.id,
+      title: held.title,
+      source: held.source,
+      startedAt: held.startedAt,
+      durationMs: held.durationMs,
+      languageHint: held.languageHint,
+      consentAcknowledgedAt: held.consentAcknowledgedAt,
+      transcriptionState: held.transcriptionState,
+      hasAudio: held.stored,
+      uploadState: held.stored
+          ? AudioUploadState.stored
+          : AudioUploadState.ticketed,
+      contentType: held.stored ? 'audio/mp4' : '',
+      byteSize: held.stored ? 18204416 : 0,
+      transcript: rows == null
+          ? null
+          : TranscriptSummary(
+              id: 't${held.id}',
+              language: held.languageHint == LanguageHint.english ? 'en' : 'sw',
+              provider: 'local',
+              segmentCount: rows.length,
+              characterCount: rows.fold(0, (sum, one) => sum + one.text.length),
+              wasEdited: rows.any((one) => one.isEdited),
+            ),
+      minutes: drafted == null
+          ? null
+          : MinutesSummary(
+              id: drafted.id,
+              state: drafted.state,
+              provider: drafted.provider,
+              language: drafted.language,
+              total: drafted.counts.total,
+              openActions: drafted.counts.openActions,
+              generatedAt: drafted.generatedAt,
+              approvedAt: drafted.approvedAt,
+              noteId: drafted.noteId,
+            ),
+      createdAt: held.startedAt,
+      updatedAt: held.startedAt,
+      deletedAt: held.deletedAt,
+    );
+  }
+
+  List<TranscriptSegment> _transcriptOf(HeldRecording held) {
+    final said = held.said ?? _defaultSaid;
+
+    return [
+      for (var index = 0; index < said.length; index++)
+        TranscriptSegment(
+          index: index,
+          startMs: said[index].$1,
+          endMs: said[index].$2,
+          durationMs: said[index].$2 - said[index].$1,
+          text: said[index].$3,
+          speakerLabel: said[index].$4,
+        ),
+    ];
+  }
+
+  /// A meeting with one of each kind in it, plus ordinary talk.
+  static const List<(int, int, String, String)> _defaultSaid = [
+    (0, 4000, 'Habari za asubuhi, tuanze kikao.', ''),
+    (4000, 9000, 'So we agreed to use the Ubungo supplier.', ''),
+    (9000, 14000, 'Action for Juma to send the quotation.', ''),
+    (14000, 19000, 'The problem is the permit may not arrive in time.', ''),
+    (19000, 23000, 'Asanteni sana, tuonane wiki ijayo.', ''),
+  ];
+
+  /// The extractive drafter, played — cues in both languages, and every
+  /// item citing the segment it **is**.
+  ///
+  /// A short list rather than `meetings/cues.py` transcribed: this exists
+  /// so a reviewer sees items with citations on a screen, and the server's
+  /// list is the authority. `test/meetings/architecture_test.dart` is what
+  /// stops a screen growing its own.
+  Minutes? _draftFrom(String recordingId, List<TranscriptSegment> rows) {
+    const decisions = ['we agreed', 'we decided', 'tumeamua', 'tumekubaliana'];
+    const actions = ['action for', 'will send', 'nitafuatilia', 'atatuma'];
+    const risks = ['the problem is', 'the risk is', 'tatizo ni', 'changamoto ni'];
+
+    final items = <MinutesItem>[];
+    var nextId = 1;
+
+    for (final row in rows) {
+      final said = row.text.toLowerCase();
+      // Action before decision, which is the server's precedence: an
+      // action with nobody assigned is the thing that gets forgotten.
+      final kind = actions.any(said.contains)
+          ? ItemKind.action
+          : decisions.any(said.contains)
+          ? ItemKind.decision
+          : risks.any(said.contains)
+          ? ItemKind.risk
+          : null;
+      if (kind == null) continue;
+
+      items.add(
+        MinutesItem(
+          id: 'i${recordingId}_${nextId++}',
+          kind: kind,
+          text: row.text,
+          responsibleName: kind == ItemKind.action ? _nameIn(row.text) : '',
+          source: ItemSource(
+            segmentIndex: row.index,
+            startMs: row.startMs,
+            endMs: row.endMs,
+            speakerLabel: row.speakerLabel,
+            text: row.text,
+          ),
+        ),
+      );
+    }
+
+    if (items.isEmpty) return null;
+
+    items.sort(
+      (a, b) => ItemKind.readingOrder
+          .indexOf(a.kind)
+          .compareTo(ItemKind.readingOrder.indexOf(b.kind)),
+    );
+
+    return Minutes(
+      id: 'm$recordingId',
+      recordingId: recordingId,
+      state: 'draft',
+      // Empty, like the server's: only somebody who was there can say
+      // what the meeting was about.
+      body: '',
+      counts: _countsOf(items),
+      items: items,
+      provider: 'local',
+      model: 'extractive',
+      language: 'sw',
+      generatedAt: now(),
+    );
+  }
+
+  static String _nameIn(String text) {
+    const markers = ['action for', 'assigned to', 'jukumu la', 'hatua ya'];
+    final said = text.toLowerCase();
+
+    for (final marker in markers) {
+      final at = said.indexOf(marker);
+      if (at < 0) continue;
+      final after = text.substring(at + marker.length).trim().split(' ');
+      final named = after
+          .take(2)
+          .map((word) => word.replaceAll(RegExp(r'[,.;:!?]'), ''))
+          .where((word) => word.isNotEmpty && word[0] == word[0].toUpperCase())
+          .toList();
+      if (named.isNotEmpty) return named.join(' ');
+    }
+    return '';
+  }
+
+  static MinutesCounts _countsOf(List<MinutesItem> items) => MinutesCounts(
+    decision: items.where((one) => one.kind == ItemKind.decision).length,
+    action: items.where((one) => one.kind == ItemKind.action).length,
+    risk: items.where((one) => one.kind == ItemKind.risk).length,
+    total: items.length,
+    openActions: items
+        .where((one) => one.kind == ItemKind.action && one.state == ItemState.open)
+        .length,
+  );
+
+  // --- the small shared pieces --------------------------------------------
+
+  HeldRecording _find(String id) {
+    for (final one in _held) {
+      if (one.id == id) return one;
+    }
+    throw MeetingsUnavailable(
+      strings.meetRecordingMissing,
+      code: 'meetings.recording.unknown',
+    );
+  }
+
+  MapEntry<String, Minutes> _minutesEntry(String minutesId) {
+    for (final entry in _minutes.entries) {
+      if (entry.value.id == minutesId) return entry;
+    }
+    throw MeetingsUnavailable(
+      strings.meetMinutesMissing,
+      code: 'meetings.minutes.unknown',
+    );
+  }
+
+  String _defaultTitle(DateTime began) {
+    // The server's shape exactly — an identifier, the same in both
+    // languages, because a localised name would be a word written by the
+    // server. Held to it by `tests/test_api_recordings.py`.
+    final day =
+        '${began.year.toString().padLeft(4, '0')}-'
+        '${began.month.toString().padLeft(2, '0')}-'
+        '${began.day.toString().padLeft(2, '0')}';
+    final clock =
+        '${began.hour.toString().padLeft(2, '0')}:'
+        '${began.minute.toString().padLeft(2, '0')}';
+    return 'Meeting $day $clock';
+  }
+
+  Future<void> _wait() =>
+      delay == Duration.zero ? Future.value() : Future.delayed(delay);
+
+  void _failIfAsked() {
+    if (scenario == MockMeetingsScenario.loadingFails) {
+      throw MeetingsUnavailable(strings.meetLoadFailed);
+    }
+  }
+
+  List<HeldRecording> _seeded() {
+    final today = now();
+
+    return [
+      HeldRecording(
+        id: '1',
+        title: 'Bridge project kick-off',
+        startedAt: today.subtract(const Duration(days: 1, hours: 3)),
+        durationMs: 47 * 60 * 1000,
+        languageHint: LanguageHint.mixed,
+        transcriptionState: TranscriptionState.none,
+      ),
+      HeldRecording(
+        id: '2',
+        title: 'NSSF registration call',
+        startedAt: today.subtract(const Duration(days: 6)),
+        durationMs: 18 * 60 * 1000,
+        languageHint: LanguageHint.swahili,
+        transcriptionState: TranscriptionState.none,
+      ),
+      HeldRecording(
+        id: '3',
+        title: 'Supplier review',
+        startedAt: today.subtract(const Duration(days: 14)),
+        durationMs: 62 * 60 * 1000,
+        languageHint: LanguageHint.english,
+        source: RecordingSource.upload,
+        transcriptionState: TranscriptionState.none,
+      ),
+    ];
+  }
+}

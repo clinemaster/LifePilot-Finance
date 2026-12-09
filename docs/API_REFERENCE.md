@@ -769,6 +769,22 @@ in-process reader.
 
 ### Refusals
 
+Every refusal with no field to blame — a 404, a 409, a provider that is
+down — carries a **`code`** beside its sentence as of Phase 2 Stage 11:
+
+```json
+{"detail": "This recording is still being transcribed.",
+ "code": "meetings.transcription.pending"}
+```
+
+The sentence is what to show. The code is for the handful of refusals a
+client has to *act* on differently rather than word differently — a
+transcript that is not ready means keep polling, one that never will means
+stop and offer nothing. Reading prose to tell those apart means holding a
+copy of the server's catalogue, which is what the code replaces.
+
+A field-keyed 400 carries no code: it names the field instead.
+
 ```json
 400 {"transcription": ["There is nothing here to read."]}
 400 {"language": ["This reads English and Kiswahili. fr is not one of them."]}
@@ -2291,7 +2307,13 @@ apart:
 | **409** + `Retry-After: 5` | `meetings.minutes.pending` — being drafted, or failed with retries left |
 | **409** | `meetings.minutes.nothing` — the job ran and nothing in the recording reads as a decision or an action. Retrying will not help |
 | **409** | the job is out of attempts, carrying **its own** failure code |
-| **404** | never asked for |
+| **404** | `meetings.minutes.none` — never asked for |
+
+The last two rows are **two codes and not one** because a client acts on
+them differently: *never asked for* is an offer to make and *the job
+looked and found nothing* is not. `meetings.minutes.nothing` answered both
+until Stage 11, which left a client unable to tell whether to draw the
+button.
 
 ### The minutes object
 

@@ -1,4 +1,356 @@
 {
+  "organizeMeetings": "Meetings",
+  "organizeMeetingsWhy": "Record a meeting, read what was said, keep what was decided.",
+  "meetCount": "{count, plural, =0{No meetings yet} =1{1 meeting} other{{count} meetings}}",
+  "@meetCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "meetTitle": "Meetings",
+  "meetOneTitle": "Meeting",
+  "meetSearchHint": "Search meetings",
+  "meetRecordMeeting": "Record a meeting",
+  "meetBackToRecording": "Back to the recording",
+  "meetNoneYet": "No meetings yet",
+  "meetNoneYetWhy": "Record one and LifePilot can transcribe it and draft the minutes.",
+  "meetNoneFound": "No meetings match",
+  "meetNoneFoundWhy": "Only the names are searched, not what was said.",
+  "meetLoadFailed": "We could not load your meetings just now.",
+  "meetLoadOneFailed": "We could not load this meeting.",
+  "meetRecorderTitle": "Record a meeting",
+  "meetBeforeYouStart": "Before you start",
+  "meetBeforeYouStartWhy": "Recording a meeting means recording the people in it. LifePilot will ask you to confirm that everyone has been told.",
+  "meetWhatIsItAbout": "What is it about?",
+  "meetTitleHint": "Board meeting, site visit, NSSF call",
+  "meetWhichLanguage": "Which language?",
+  "meetWhichLanguageWhy": "This is what the transcriber is told. Pick both if the meeting switches.",
+  "meetStartRecording": "Start recording",
+  "meetRecordingNow": "Recording",
+  "meetPaused": "Paused",
+  "meetPause": "Pause",
+  "meetResume": "Resume",
+  "meetStopAndSave": "Stop and save",
+  "meetDiscard": "Discard",
+  "meetDiscardTitle": "Discard this recording?",
+  "meetDiscardWhy": "The audio will not be kept and nothing will be saved.",
+  "meetOfNinetyMinutes": "Up to {count} minutes",
+  "@meetOfNinetyMinutes": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "meetEveryoneCanSee": "Keep the phone where everyone can see it is recording.",
+  "meetSaving": "Saving the recording",
+  "meetSavingWhy": "{length} of audio is on its way to LifePilot. Keep the app open.",
+  "@meetSavingWhy": {
+    "placeholders": {
+      "length": {
+        "type": "String"
+      }
+    }
+  },
+  "meetSaveFailed": "The recording did not save",
+  "meetSaveFailedWhy": "We could not reach LifePilot.",
+  "meetStillHeld": "The recording is still here. Closing the app will lose it.",
+  "meetConsentTitle": "Has everyone been told?",
+  "meetConsentLead": "Before recording starts, tell the people in the meeting. Here is what happens to it:",
+  "meetConsentWhat": "The whole meeting is recorded as audio, from now until you stop.",
+  "meetConsentWhere": "It is uploaded to your LifePilot account and kept there.",
+  "meetConsentWho": "Only you can hear it. Nobody else can open it unless you send it to them.",
+  "meetConsentDelete": "You can delete it at any time, and the audio goes with it.",
+  "meetConsentAsk": "Confirm that everyone in the meeting has been told it is being recorded.",
+  "meetConsentConfirm": "Everyone has been told — start recording",
+  "meetConsentRequired": "Everyone in the meeting has to be told it is being recorded. Confirm you have done that before recording starts.",
+  "meetConsentRecordedAt": "You confirmed everyone was told on {date} at {time}.",
+  "@meetConsentRecordedAt": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      },
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "meetMicDenied": "LifePilot cannot use the microphone, so it cannot record.",
+  "meetMicAllow": "Allow the microphone",
+  "meetMicBlocked": "The microphone is blocked for LifePilot. You can allow it in Settings.",
+  "meetOpenSettings": "Open Settings",
+  "meetNoMicrophone": "This phone has no microphone LifePilot can use.",
+  "meetMicUnavailable": "The microphone could not be started.",
+  "meetNothingRecorded": "Nothing was recorded.",
+  "meetLanguageEnglish": "English",
+  "meetLanguageEnglishWhy": "The whole meeting is in English.",
+  "meetLanguageSwahili": "Kiswahili",
+  "meetLanguageSwahiliWhy": "The whole meeting is in Kiswahili.",
+  "meetLanguageMixed": "Both",
+  "meetLanguageMixedWhy": "The meeting moves between Kiswahili and English.",
+  "meetLanguageUnknown": "Not sure",
+  "meetLanguageUnknownWhy": "Let the transcriber work it out.",
+  "meetLanguageNotRecorded": "not recorded",
+  "meetRecordedHere": "Recorded here",
+  "meetUploaded": "Uploaded",
+  "meetNotTranscribed": "Not transcribed",
+  "meetNotTranscribedYet": "This meeting has not been transcribed yet.",
+  "meetTranscribeWaiting": "Waiting to transcribe",
+  "meetTranscribeRunning": "Transcribing",
+  "meetTranscribed": "Transcribed",
+  "meetTranscribeFailed": "Could not transcribe",
+  "meetNothingSpoken": "No speech found",
+  "meetTranscribeWhy": "LifePilot can write down what was said. It takes a few minutes.",
+  "meetTranscribeWaitingWhy": "This takes a few minutes for a long meeting.",
+  "meetTranscribeFailedWhy": "Something went wrong. Trying again may work.",
+  "meetNothingSpokenWhy": "There is no speech in this recording, so there is nothing to write down.",
+  "meetTranscribe": "Transcribe",
+  "meetTranscribePending": "This recording is still being transcribed.",
+  "meetTranscribeUnavailable": "This server cannot transcribe recordings yet.",
+  "meetTranscribeLimit": "You have transcribed {count} recordings today, which is today's limit.",
+  "@meetTranscribeLimit": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "meetWhatWasSaid": "What was said",
+  "meetWhatWasDecided": "What was decided",
+  "meetTheAudio": "The audio",
+  "meetReadTranscript": "Read the transcript",
+  "meetTranscriptSummary": "{count, plural, =1{1 part, in {language}} other{{count} parts, in {language}}}",
+  "@meetTranscriptSummary": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "language": {
+        "type": "String"
+      }
+    }
+  },
+  "meetTranscriptTruncated": "This transcript was cut short, so the end is missing.",
+  "meetAudioStored": "Audio saved",
+  "meetAudioSize": "About {megabytes} MB",
+  "@meetAudioSize": {
+    "placeholders": {
+      "megabytes": {
+        "type": "int"
+      }
+    }
+  },
+  "meetGetAudio": "Get a link",
+  "meetAudioLink": "A link to the audio",
+  "meetAudioLinkWhy": "This link works for a few minutes and only for you.",
+  "meetAudioMissing": "The audio has not arrived",
+  "meetAudioMissingWhy": "Nothing was uploaded for this meeting, so there is nothing to transcribe.",
+  "meetAudioAlreadyStored": "This recording already has audio.",
+  "meetUploadFailed": "The audio could not be uploaded.",
+  "meetTooLong": "A recording can be {count} minutes at most.",
+  "@meetTooLong": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "meetAudioTooBig": "A recording can be {megabytes} MB at most.",
+  "@meetAudioTooBig": {
+    "placeholders": {
+      "megabytes": {
+        "type": "int"
+      }
+    }
+  },
+  "meetNotAudio": "A recording has to be audio. {kind} is not.",
+  "@meetNotAudio": {
+    "placeholders": {
+      "kind": {
+        "type": "String"
+      }
+    }
+  },
+  "meetTooManyRecordings": "You already have {count} recordings, which is the limit.",
+  "@meetTooManyRecordings": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "meetRecordingMissing": "That recording is not in your account.",
+  "meetLengthHours": "{hours} h {minutes}",
+  "@meetLengthHours": {
+    "placeholders": {
+      "hours": {
+        "type": "int"
+      },
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "meetLengthMinutes": "{count, plural, =1{1 min} other{{count} min}}",
+  "@meetLengthMinutes": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "meetLengthSeconds": "{count, plural, =1{1 sec} other{{count} sec}}",
+  "@meetLengthSeconds": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "meetTranscript": "Transcript",
+  "meetNoTranscript": "No transcript",
+  "meetTranscriptLoadFailed": "We could not load the transcript.",
+  "meetTapToCorrect": "Tap any part to correct what it says.",
+  "meetCorrectThis": "What was said",
+  "meetEdited": "edited",
+  "meetMoreOfTranscript": "Show more",
+  "meetSegmentEmpty": "A part of a transcript cannot be left empty.",
+  "meetSegmentTooLong": "One part can be {count} characters at most.",
+  "@meetSegmentTooLong": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "meetTranscriptMissing": "That transcript is not in your account.",
+  "meetSegmentMissing": "That part of the transcript does not exist.",
+  "meetMinutes": "Minutes",
+  "meetMinutesLoadFailed": "We could not load the minutes.",
+  "meetNoMinutesYet": "No minutes yet",
+  "meetDraftWhy": "LifePilot can pick out the decisions, the actions and the open questions, and show you where each one was said.",
+  "meetDraftMinutes": "Draft the minutes",
+  "meetOpenMinutes": "Open the minutes",
+  "meetDrafting": "Drafting the minutes",
+  "meetDraftingWhy": "This takes a moment.",
+  "meetNeedsTranscriptFirst": "Transcribe the recording first — the minutes come from the transcript.",
+  "meetNeedsTranscriptTitle": "Transcribe it first",
+  "meetOpenRecording": "Back to the meeting",
+  "meetNothingToDraft": "Nothing in this recording reads as a decision or an action.",
+  "meetMinutesLimit": "You have drafted minutes for {count} recordings today, which is today's limit.",
+  "@meetMinutesLimit": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "meetMinutesMissing": "Those minutes are not in your account.",
+  "meetDraftTitle": "A draft",
+  "meetDraftNote": "LifePilot picked these out of the transcript. Read them, fix what is wrong, and add anything it missed to the summary.",
+  "meetSummary": "Summary",
+  "meetSummaryLabel": "What was this meeting about?",
+  "meetSummaryHint": "In your own words",
+  "meetSummarySaved": "Summary saved",
+  "meetNoSummary": "No summary was written.",
+  "meetKindDecision": "Decision",
+  "meetKindAction": "Action",
+  "meetKindRisk": "Open question",
+  "meetDecisions": "Decisions",
+  "meetActions": "Action items",
+  "meetRisks": "Open questions",
+  "meetStateOpen": "Open",
+  "meetStateDone": "Done",
+  "meetStateDropped": "Dropped",
+  "meetItemText": "What it says",
+  "meetWho": "Who",
+  "meetWhoWhy": "A name as it was said in the meeting. LifePilot does not look it up.",
+  "meetWhoIs": "Who: {name}",
+  "@meetWhoIs": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "meetDueBy": "By {date}",
+  "@meetDueBy": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "meetItemEmpty": "An item cannot be left empty.",
+  "meetItemTooLong": "One item can be {count} characters at most.",
+  "@meetItemTooLong": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "meetItemMissing": "That item is not in these minutes.",
+  "meetNoItems": "Nothing was picked out of this transcript.",
+  "meetMinutesSummary": "{count, plural, =0{No items} =1{1 item} other{{count} items}}",
+  "@meetMinutesSummary": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "meetMinutesApproved": "Approved",
+  "meetMinutesDraftWithOpen": "{count, plural, =0{Draft} =1{Draft · 1 open} other{Draft · {count} open}}",
+  "@meetMinutesDraftWithOpen": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "meetReviewDraft": "Review the draft",
+  "meetReadApproved": "Read the minutes",
+  "meetApprove": "Approve",
+  "meetApproveTitle": "Approve these minutes?",
+  "meetApproveWhy": "{count, plural, =1{The 1 item and your summary will be saved to your notes, and these minutes can no longer be changed.} other{The {count} items and your summary will be saved to your notes, and these minutes can no longer be changed.}}",
+  "@meetApproveWhy": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "meetApproved": "Approved",
+  "meetApprovedOn": "Approved on {date}",
+  "@meetApprovedOn": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "meetApproveFailed": "We could not approve these minutes.",
+  "meetAlreadyApproved": "These minutes have already been approved and cannot be changed.",
+  "meetOpenNote": "Open in Notes",
+  "meetExport": "Export",
+  "meetExportFormat": "As",
+  "meetExportMarkdown": "Markdown",
+  "meetExportText": "Plain text",
+  "meetIncludeTranscript": "Include the whole transcript",
+  "meetIncludeTranscriptWhy": "Off by default: an export is easy to forward, and a transcript holds everything everyone said.",
+  "meetExportReady": "Here is the record of the meeting.",
+  "meetExportCopyWhy": "Press and hold to select and copy.",
+  "meetExportFailed": "We could not build the export.",
+  "meetHeld": "Held",
+  "meetNothingDrafted": "Nothing was drafted from this recording yet.",
+  "meetRename": "Rename",
+  "meetChangeLanguage": "Change the language",
+  "meetChangeLanguageWhy": "This is what the next transcription is told. Change it and transcribe again if the words came back wrong.",
+  "meetDeleteRecording": "Delete the recording",
+  "meetDeleteWhy": "The meeting, its transcript and its minutes go to the bin. The audio is deleted with them.",
   "@@locale": "en",
   "appTitle": "LifePilot Finance",
   "appTagline": "Your money, made simple",

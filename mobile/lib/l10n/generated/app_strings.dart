@@ -98,6 +98,1098 @@ abstract class AppStrings {
     Locale('sw'),
   ];
 
+  /// No description provided for @organizeMeetings.
+  ///
+  /// In en, this message translates to:
+  /// **'Meetings'**
+  String get organizeMeetings;
+
+  /// No description provided for @organizeMeetingsWhy.
+  ///
+  /// In en, this message translates to:
+  /// **'Record a meeting, read what was said, keep what was decided.'**
+  String get organizeMeetingsWhy;
+
+  /// No description provided for @meetCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =0{No meetings yet} =1{1 meeting} other{{count} meetings}}'**
+  String meetCount(int count);
+
+  /// No description provided for @meetTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Meetings'**
+  String get meetTitle;
+
+  /// No description provided for @meetOneTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Meeting'**
+  String get meetOneTitle;
+
+  /// No description provided for @meetSearchHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Search meetings'**
+  String get meetSearchHint;
+
+  /// No description provided for @meetRecordMeeting.
+  ///
+  /// In en, this message translates to:
+  /// **'Record a meeting'**
+  String get meetRecordMeeting;
+
+  /// No description provided for @meetBackToRecording.
+  ///
+  /// In en, this message translates to:
+  /// **'Back to the recording'**
+  String get meetBackToRecording;
+
+  /// No description provided for @meetNoneYet.
+  ///
+  /// In en, this message translates to:
+  /// **'No meetings yet'**
+  String get meetNoneYet;
+
+  /// No description provided for @meetNoneYetWhy.
+  ///
+  /// In en, this message translates to:
+  /// **'Record one and LifePilot can transcribe it and draft the minutes.'**
+  String get meetNoneYetWhy;
+
+  /// No description provided for @meetNoneFound.
+  ///
+  /// In en, this message translates to:
+  /// **'No meetings match'**
+  String get meetNoneFound;
+
+  /// No description provided for @meetNoneFoundWhy.
+  ///
+  /// In en, this message translates to:
+  /// **'Only the names are searched, not what was said.'**
+  String get meetNoneFoundWhy;
+
+  /// No description provided for @meetLoadFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'We could not load your meetings just now.'**
+  String get meetLoadFailed;
+
+  /// No description provided for @meetLoadOneFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'We could not load this meeting.'**
+  String get meetLoadOneFailed;
+
+  /// No description provided for @meetRecorderTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Record a meeting'**
+  String get meetRecorderTitle;
+
+  /// No description provided for @meetBeforeYouStart.
+  ///
+  /// In en, this message translates to:
+  /// **'Before you start'**
+  String get meetBeforeYouStart;
+
+  /// No description provided for @meetBeforeYouStartWhy.
+  ///
+  /// In en, this message translates to:
+  /// **'Recording a meeting means recording the people in it. LifePilot will ask you to confirm that everyone has been told.'**
+  String get meetBeforeYouStartWhy;
+
+  /// No description provided for @meetWhatIsItAbout.
+  ///
+  /// In en, this message translates to:
+  /// **'What is it about?'**
+  String get meetWhatIsItAbout;
+
+  /// No description provided for @meetTitleHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Board meeting, site visit, NSSF call'**
+  String get meetTitleHint;
+
+  /// No description provided for @meetWhichLanguage.
+  ///
+  /// In en, this message translates to:
+  /// **'Which language?'**
+  String get meetWhichLanguage;
+
+  /// No description provided for @meetWhichLanguageWhy.
+  ///
+  /// In en, this message translates to:
+  /// **'This is what the transcriber is told. Pick both if the meeting switches.'**
+  String get meetWhichLanguageWhy;
+
+  /// No description provided for @meetStartRecording.
+  ///
+  /// In en, this message translates to:
+  /// **'Start recording'**
+  String get meetStartRecording;
+
+  /// No description provided for @meetRecordingNow.
+  ///
+  /// In en, this message translates to:
+  /// **'Recording'**
+  String get meetRecordingNow;
+
+  /// No description provided for @meetPaused.
+  ///
+  /// In en, this message translates to:
+  /// **'Paused'**
+  String get meetPaused;
+
+  /// No description provided for @meetPause.
+  ///
+  /// In en, this message translates to:
+  /// **'Pause'**
+  String get meetPause;
+
+  /// No description provided for @meetResume.
+  ///
+  /// In en, this message translates to:
+  /// **'Resume'**
+  String get meetResume;
+
+  /// No description provided for @meetStopAndSave.
+  ///
+  /// In en, this message translates to:
+  /// **'Stop and save'**
+  String get meetStopAndSave;
+
+  /// No description provided for @meetDiscard.
+  ///
+  /// In en, this message translates to:
+  /// **'Discard'**
+  String get meetDiscard;
+
+  /// No description provided for @meetDiscardTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Discard this recording?'**
+  String get meetDiscardTitle;
+
+  /// No description provided for @meetDiscardWhy.
+  ///
+  /// In en, this message translates to:
+  /// **'The audio will not be kept and nothing will be saved.'**
+  String get meetDiscardWhy;
+
+  /// No description provided for @meetOfNinetyMinutes.
+  ///
+  /// In en, this message translates to:
+  /// **'Up to {count} minutes'**
+  String meetOfNinetyMinutes(int count);
+
+  /// No description provided for @meetEveryoneCanSee.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep the phone where everyone can see it is recording.'**
+  String get meetEveryoneCanSee;
+
+  /// No description provided for @meetSaving.
+  ///
+  /// In en, this message translates to:
+  /// **'Saving the recording'**
+  String get meetSaving;
+
+  /// No description provided for @meetSavingWhy.
+  ///
+  /// In en, this message translates to:
+  /// **'{length} of audio is on its way to LifePilot. Keep the app open.'**
+  String meetSavingWhy(String length);
+
+  /// No description provided for @meetSaveFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'The recording did not save'**
+  String get meetSaveFailed;
+
+  /// No description provided for @meetSaveFailedWhy.
+  ///
+  /// In en, this message translates to:
+  /// **'We could not reach LifePilot.'**
+  String get meetSaveFailedWhy;
+
+  /// No description provided for @meetStillHeld.
+  ///
+  /// In en, this message translates to:
+  /// **'The recording is still here. Closing the app will lose it.'**
+  String get meetStillHeld;
+
+  /// No description provided for @meetConsentTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Has everyone been told?'**
+  String get meetConsentTitle;
+
+  /// No description provided for @meetConsentLead.
+  ///
+  /// In en, this message translates to:
+  /// **'Before recording starts, tell the people in the meeting. Here is what happens to it:'**
+  String get meetConsentLead;
+
+  /// No description provided for @meetConsentWhat.
+  ///
+  /// In en, this message translates to:
+  /// **'The whole meeting is recorded as audio, from now until you stop.'**
+  String get meetConsentWhat;
+
+  /// No description provided for @meetConsentWhere.
+  ///
+  /// In en, this message translates to:
+  /// **'It is uploaded to your LifePilot account and kept there.'**
+  String get meetConsentWhere;
+
+  /// No description provided for @meetConsentWho.
+  ///
+  /// In en, this message translates to:
+  /// **'Only you can hear it. Nobody else can open it unless you send it to them.'**
+  String get meetConsentWho;
+
+  /// No description provided for @meetConsentDelete.
+  ///
+  /// In en, this message translates to:
+  /// **'You can delete it at any time, and the audio goes with it.'**
+  String get meetConsentDelete;
+
+  /// No description provided for @meetConsentAsk.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm that everyone in the meeting has been told it is being recorded.'**
+  String get meetConsentAsk;
+
+  /// No description provided for @meetConsentConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Everyone has been told — start recording'**
+  String get meetConsentConfirm;
+
+  /// No description provided for @meetConsentRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Everyone in the meeting has to be told it is being recorded. Confirm you have done that before recording starts.'**
+  String get meetConsentRequired;
+
+  /// No description provided for @meetConsentRecordedAt.
+  ///
+  /// In en, this message translates to:
+  /// **'You confirmed everyone was told on {date} at {time}.'**
+  String meetConsentRecordedAt(String date, String time);
+
+  /// No description provided for @meetMicDenied.
+  ///
+  /// In en, this message translates to:
+  /// **'LifePilot cannot use the microphone, so it cannot record.'**
+  String get meetMicDenied;
+
+  /// No description provided for @meetMicAllow.
+  ///
+  /// In en, this message translates to:
+  /// **'Allow the microphone'**
+  String get meetMicAllow;
+
+  /// No description provided for @meetMicBlocked.
+  ///
+  /// In en, this message translates to:
+  /// **'The microphone is blocked for LifePilot. You can allow it in Settings.'**
+  String get meetMicBlocked;
+
+  /// No description provided for @meetOpenSettings.
+  ///
+  /// In en, this message translates to:
+  /// **'Open Settings'**
+  String get meetOpenSettings;
+
+  /// No description provided for @meetNoMicrophone.
+  ///
+  /// In en, this message translates to:
+  /// **'This phone has no microphone LifePilot can use.'**
+  String get meetNoMicrophone;
+
+  /// No description provided for @meetMicUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'The microphone could not be started.'**
+  String get meetMicUnavailable;
+
+  /// No description provided for @meetNothingRecorded.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing was recorded.'**
+  String get meetNothingRecorded;
+
+  /// No description provided for @meetLanguageEnglish.
+  ///
+  /// In en, this message translates to:
+  /// **'English'**
+  String get meetLanguageEnglish;
+
+  /// No description provided for @meetLanguageEnglishWhy.
+  ///
+  /// In en, this message translates to:
+  /// **'The whole meeting is in English.'**
+  String get meetLanguageEnglishWhy;
+
+  /// No description provided for @meetLanguageSwahili.
+  ///
+  /// In en, this message translates to:
+  /// **'Kiswahili'**
+  String get meetLanguageSwahili;
+
+  /// No description provided for @meetLanguageSwahiliWhy.
+  ///
+  /// In en, this message translates to:
+  /// **'The whole meeting is in Kiswahili.'**
+  String get meetLanguageSwahiliWhy;
+
+  /// No description provided for @meetLanguageMixed.
+  ///
+  /// In en, this message translates to:
+  /// **'Both'**
+  String get meetLanguageMixed;
+
+  /// No description provided for @meetLanguageMixedWhy.
+  ///
+  /// In en, this message translates to:
+  /// **'The meeting moves between Kiswahili and English.'**
+  String get meetLanguageMixedWhy;
+
+  /// No description provided for @meetLanguageUnknown.
+  ///
+  /// In en, this message translates to:
+  /// **'Not sure'**
+  String get meetLanguageUnknown;
+
+  /// No description provided for @meetLanguageUnknownWhy.
+  ///
+  /// In en, this message translates to:
+  /// **'Let the transcriber work it out.'**
+  String get meetLanguageUnknownWhy;
+
+  /// No description provided for @meetLanguageNotRecorded.
+  ///
+  /// In en, this message translates to:
+  /// **'not recorded'**
+  String get meetLanguageNotRecorded;
+
+  /// No description provided for @meetRecordedHere.
+  ///
+  /// In en, this message translates to:
+  /// **'Recorded here'**
+  String get meetRecordedHere;
+
+  /// No description provided for @meetUploaded.
+  ///
+  /// In en, this message translates to:
+  /// **'Uploaded'**
+  String get meetUploaded;
+
+  /// No description provided for @meetNotTranscribed.
+  ///
+  /// In en, this message translates to:
+  /// **'Not transcribed'**
+  String get meetNotTranscribed;
+
+  /// No description provided for @meetNotTranscribedYet.
+  ///
+  /// In en, this message translates to:
+  /// **'This meeting has not been transcribed yet.'**
+  String get meetNotTranscribedYet;
+
+  /// No description provided for @meetTranscribeWaiting.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting to transcribe'**
+  String get meetTranscribeWaiting;
+
+  /// No description provided for @meetTranscribeRunning.
+  ///
+  /// In en, this message translates to:
+  /// **'Transcribing'**
+  String get meetTranscribeRunning;
+
+  /// No description provided for @meetTranscribed.
+  ///
+  /// In en, this message translates to:
+  /// **'Transcribed'**
+  String get meetTranscribed;
+
+  /// No description provided for @meetTranscribeFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not transcribe'**
+  String get meetTranscribeFailed;
+
+  /// No description provided for @meetNothingSpoken.
+  ///
+  /// In en, this message translates to:
+  /// **'No speech found'**
+  String get meetNothingSpoken;
+
+  /// No description provided for @meetTranscribeWhy.
+  ///
+  /// In en, this message translates to:
+  /// **'LifePilot can write down what was said. It takes a few minutes.'**
+  String get meetTranscribeWhy;
+
+  /// No description provided for @meetTranscribeWaitingWhy.
+  ///
+  /// In en, this message translates to:
+  /// **'This takes a few minutes for a long meeting.'**
+  String get meetTranscribeWaitingWhy;
+
+  /// No description provided for @meetTranscribeFailedWhy.
+  ///
+  /// In en, this message translates to:
+  /// **'Something went wrong. Trying again may work.'**
+  String get meetTranscribeFailedWhy;
+
+  /// No description provided for @meetNothingSpokenWhy.
+  ///
+  /// In en, this message translates to:
+  /// **'There is no speech in this recording, so there is nothing to write down.'**
+  String get meetNothingSpokenWhy;
+
+  /// No description provided for @meetTranscribe.
+  ///
+  /// In en, this message translates to:
+  /// **'Transcribe'**
+  String get meetTranscribe;
+
+  /// No description provided for @meetTranscribePending.
+  ///
+  /// In en, this message translates to:
+  /// **'This recording is still being transcribed.'**
+  String get meetTranscribePending;
+
+  /// No description provided for @meetTranscribeUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'This server cannot transcribe recordings yet.'**
+  String get meetTranscribeUnavailable;
+
+  /// No description provided for @meetTranscribeLimit.
+  ///
+  /// In en, this message translates to:
+  /// **'You have transcribed {count} recordings today, which is today\'s limit.'**
+  String meetTranscribeLimit(int count);
+
+  /// No description provided for @meetWhatWasSaid.
+  ///
+  /// In en, this message translates to:
+  /// **'What was said'**
+  String get meetWhatWasSaid;
+
+  /// No description provided for @meetWhatWasDecided.
+  ///
+  /// In en, this message translates to:
+  /// **'What was decided'**
+  String get meetWhatWasDecided;
+
+  /// No description provided for @meetTheAudio.
+  ///
+  /// In en, this message translates to:
+  /// **'The audio'**
+  String get meetTheAudio;
+
+  /// No description provided for @meetReadTranscript.
+  ///
+  /// In en, this message translates to:
+  /// **'Read the transcript'**
+  String get meetReadTranscript;
+
+  /// No description provided for @meetTranscriptSummary.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 part, in {language}} other{{count} parts, in {language}}}'**
+  String meetTranscriptSummary(int count, String language);
+
+  /// No description provided for @meetTranscriptTruncated.
+  ///
+  /// In en, this message translates to:
+  /// **'This transcript was cut short, so the end is missing.'**
+  String get meetTranscriptTruncated;
+
+  /// No description provided for @meetAudioStored.
+  ///
+  /// In en, this message translates to:
+  /// **'Audio saved'**
+  String get meetAudioStored;
+
+  /// No description provided for @meetAudioSize.
+  ///
+  /// In en, this message translates to:
+  /// **'About {megabytes} MB'**
+  String meetAudioSize(int megabytes);
+
+  /// No description provided for @meetGetAudio.
+  ///
+  /// In en, this message translates to:
+  /// **'Get a link'**
+  String get meetGetAudio;
+
+  /// No description provided for @meetAudioLink.
+  ///
+  /// In en, this message translates to:
+  /// **'A link to the audio'**
+  String get meetAudioLink;
+
+  /// No description provided for @meetAudioLinkWhy.
+  ///
+  /// In en, this message translates to:
+  /// **'This link works for a few minutes and only for you.'**
+  String get meetAudioLinkWhy;
+
+  /// No description provided for @meetAudioMissing.
+  ///
+  /// In en, this message translates to:
+  /// **'The audio has not arrived'**
+  String get meetAudioMissing;
+
+  /// No description provided for @meetAudioMissingWhy.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing was uploaded for this meeting, so there is nothing to transcribe.'**
+  String get meetAudioMissingWhy;
+
+  /// No description provided for @meetAudioAlreadyStored.
+  ///
+  /// In en, this message translates to:
+  /// **'This recording already has audio.'**
+  String get meetAudioAlreadyStored;
+
+  /// No description provided for @meetUploadFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'The audio could not be uploaded.'**
+  String get meetUploadFailed;
+
+  /// No description provided for @meetTooLong.
+  ///
+  /// In en, this message translates to:
+  /// **'A recording can be {count} minutes at most.'**
+  String meetTooLong(int count);
+
+  /// No description provided for @meetAudioTooBig.
+  ///
+  /// In en, this message translates to:
+  /// **'A recording can be {megabytes} MB at most.'**
+  String meetAudioTooBig(int megabytes);
+
+  /// No description provided for @meetNotAudio.
+  ///
+  /// In en, this message translates to:
+  /// **'A recording has to be audio. {kind} is not.'**
+  String meetNotAudio(String kind);
+
+  /// No description provided for @meetTooManyRecordings.
+  ///
+  /// In en, this message translates to:
+  /// **'You already have {count} recordings, which is the limit.'**
+  String meetTooManyRecordings(int count);
+
+  /// No description provided for @meetRecordingMissing.
+  ///
+  /// In en, this message translates to:
+  /// **'That recording is not in your account.'**
+  String get meetRecordingMissing;
+
+  /// No description provided for @meetLengthHours.
+  ///
+  /// In en, this message translates to:
+  /// **'{hours} h {minutes}'**
+  String meetLengthHours(int hours, int minutes);
+
+  /// No description provided for @meetLengthMinutes.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 min} other{{count} min}}'**
+  String meetLengthMinutes(int count);
+
+  /// No description provided for @meetLengthSeconds.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 sec} other{{count} sec}}'**
+  String meetLengthSeconds(int count);
+
+  /// No description provided for @meetTranscript.
+  ///
+  /// In en, this message translates to:
+  /// **'Transcript'**
+  String get meetTranscript;
+
+  /// No description provided for @meetNoTranscript.
+  ///
+  /// In en, this message translates to:
+  /// **'No transcript'**
+  String get meetNoTranscript;
+
+  /// No description provided for @meetTranscriptLoadFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'We could not load the transcript.'**
+  String get meetTranscriptLoadFailed;
+
+  /// No description provided for @meetTapToCorrect.
+  ///
+  /// In en, this message translates to:
+  /// **'Tap any part to correct what it says.'**
+  String get meetTapToCorrect;
+
+  /// No description provided for @meetCorrectThis.
+  ///
+  /// In en, this message translates to:
+  /// **'What was said'**
+  String get meetCorrectThis;
+
+  /// No description provided for @meetEdited.
+  ///
+  /// In en, this message translates to:
+  /// **'edited'**
+  String get meetEdited;
+
+  /// No description provided for @meetMoreOfTranscript.
+  ///
+  /// In en, this message translates to:
+  /// **'Show more'**
+  String get meetMoreOfTranscript;
+
+  /// No description provided for @meetSegmentEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'A part of a transcript cannot be left empty.'**
+  String get meetSegmentEmpty;
+
+  /// No description provided for @meetSegmentTooLong.
+  ///
+  /// In en, this message translates to:
+  /// **'One part can be {count} characters at most.'**
+  String meetSegmentTooLong(int count);
+
+  /// No description provided for @meetTranscriptMissing.
+  ///
+  /// In en, this message translates to:
+  /// **'That transcript is not in your account.'**
+  String get meetTranscriptMissing;
+
+  /// No description provided for @meetSegmentMissing.
+  ///
+  /// In en, this message translates to:
+  /// **'That part of the transcript does not exist.'**
+  String get meetSegmentMissing;
+
+  /// No description provided for @meetMinutes.
+  ///
+  /// In en, this message translates to:
+  /// **'Minutes'**
+  String get meetMinutes;
+
+  /// No description provided for @meetMinutesLoadFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'We could not load the minutes.'**
+  String get meetMinutesLoadFailed;
+
+  /// No description provided for @meetNoMinutesYet.
+  ///
+  /// In en, this message translates to:
+  /// **'No minutes yet'**
+  String get meetNoMinutesYet;
+
+  /// No description provided for @meetDraftWhy.
+  ///
+  /// In en, this message translates to:
+  /// **'LifePilot can pick out the decisions, the actions and the open questions, and show you where each one was said.'**
+  String get meetDraftWhy;
+
+  /// No description provided for @meetDraftMinutes.
+  ///
+  /// In en, this message translates to:
+  /// **'Draft the minutes'**
+  String get meetDraftMinutes;
+
+  /// No description provided for @meetOpenMinutes.
+  ///
+  /// In en, this message translates to:
+  /// **'Open the minutes'**
+  String get meetOpenMinutes;
+
+  /// No description provided for @meetDrafting.
+  ///
+  /// In en, this message translates to:
+  /// **'Drafting the minutes'**
+  String get meetDrafting;
+
+  /// No description provided for @meetDraftingWhy.
+  ///
+  /// In en, this message translates to:
+  /// **'This takes a moment.'**
+  String get meetDraftingWhy;
+
+  /// No description provided for @meetNeedsTranscriptFirst.
+  ///
+  /// In en, this message translates to:
+  /// **'Transcribe the recording first — the minutes come from the transcript.'**
+  String get meetNeedsTranscriptFirst;
+
+  /// No description provided for @meetNeedsTranscriptTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Transcribe it first'**
+  String get meetNeedsTranscriptTitle;
+
+  /// No description provided for @meetOpenRecording.
+  ///
+  /// In en, this message translates to:
+  /// **'Back to the meeting'**
+  String get meetOpenRecording;
+
+  /// No description provided for @meetNothingToDraft.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing in this recording reads as a decision or an action.'**
+  String get meetNothingToDraft;
+
+  /// No description provided for @meetMinutesLimit.
+  ///
+  /// In en, this message translates to:
+  /// **'You have drafted minutes for {count} recordings today, which is today\'s limit.'**
+  String meetMinutesLimit(int count);
+
+  /// No description provided for @meetMinutesMissing.
+  ///
+  /// In en, this message translates to:
+  /// **'Those minutes are not in your account.'**
+  String get meetMinutesMissing;
+
+  /// No description provided for @meetDraftTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'A draft'**
+  String get meetDraftTitle;
+
+  /// No description provided for @meetDraftNote.
+  ///
+  /// In en, this message translates to:
+  /// **'LifePilot picked these out of the transcript. Read them, fix what is wrong, and add anything it missed to the summary.'**
+  String get meetDraftNote;
+
+  /// No description provided for @meetSummary.
+  ///
+  /// In en, this message translates to:
+  /// **'Summary'**
+  String get meetSummary;
+
+  /// No description provided for @meetSummaryLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'What was this meeting about?'**
+  String get meetSummaryLabel;
+
+  /// No description provided for @meetSummaryHint.
+  ///
+  /// In en, this message translates to:
+  /// **'In your own words'**
+  String get meetSummaryHint;
+
+  /// No description provided for @meetSummarySaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Summary saved'**
+  String get meetSummarySaved;
+
+  /// No description provided for @meetNoSummary.
+  ///
+  /// In en, this message translates to:
+  /// **'No summary was written.'**
+  String get meetNoSummary;
+
+  /// No description provided for @meetKindDecision.
+  ///
+  /// In en, this message translates to:
+  /// **'Decision'**
+  String get meetKindDecision;
+
+  /// No description provided for @meetKindAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Action'**
+  String get meetKindAction;
+
+  /// No description provided for @meetKindRisk.
+  ///
+  /// In en, this message translates to:
+  /// **'Open question'**
+  String get meetKindRisk;
+
+  /// No description provided for @meetDecisions.
+  ///
+  /// In en, this message translates to:
+  /// **'Decisions'**
+  String get meetDecisions;
+
+  /// No description provided for @meetActions.
+  ///
+  /// In en, this message translates to:
+  /// **'Action items'**
+  String get meetActions;
+
+  /// No description provided for @meetRisks.
+  ///
+  /// In en, this message translates to:
+  /// **'Open questions'**
+  String get meetRisks;
+
+  /// No description provided for @meetStateOpen.
+  ///
+  /// In en, this message translates to:
+  /// **'Open'**
+  String get meetStateOpen;
+
+  /// No description provided for @meetStateDone.
+  ///
+  /// In en, this message translates to:
+  /// **'Done'**
+  String get meetStateDone;
+
+  /// No description provided for @meetStateDropped.
+  ///
+  /// In en, this message translates to:
+  /// **'Dropped'**
+  String get meetStateDropped;
+
+  /// No description provided for @meetItemText.
+  ///
+  /// In en, this message translates to:
+  /// **'What it says'**
+  String get meetItemText;
+
+  /// No description provided for @meetWho.
+  ///
+  /// In en, this message translates to:
+  /// **'Who'**
+  String get meetWho;
+
+  /// No description provided for @meetWhoWhy.
+  ///
+  /// In en, this message translates to:
+  /// **'A name as it was said in the meeting. LifePilot does not look it up.'**
+  String get meetWhoWhy;
+
+  /// No description provided for @meetWhoIs.
+  ///
+  /// In en, this message translates to:
+  /// **'Who: {name}'**
+  String meetWhoIs(String name);
+
+  /// No description provided for @meetDueBy.
+  ///
+  /// In en, this message translates to:
+  /// **'By {date}'**
+  String meetDueBy(String date);
+
+  /// No description provided for @meetItemEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'An item cannot be left empty.'**
+  String get meetItemEmpty;
+
+  /// No description provided for @meetItemTooLong.
+  ///
+  /// In en, this message translates to:
+  /// **'One item can be {count} characters at most.'**
+  String meetItemTooLong(int count);
+
+  /// No description provided for @meetItemMissing.
+  ///
+  /// In en, this message translates to:
+  /// **'That item is not in these minutes.'**
+  String get meetItemMissing;
+
+  /// No description provided for @meetNoItems.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing was picked out of this transcript.'**
+  String get meetNoItems;
+
+  /// No description provided for @meetMinutesSummary.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =0{No items} =1{1 item} other{{count} items}}'**
+  String meetMinutesSummary(int count);
+
+  /// No description provided for @meetMinutesApproved.
+  ///
+  /// In en, this message translates to:
+  /// **'Approved'**
+  String get meetMinutesApproved;
+
+  /// No description provided for @meetMinutesDraftWithOpen.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =0{Draft} =1{Draft · 1 open} other{Draft · {count} open}}'**
+  String meetMinutesDraftWithOpen(int count);
+
+  /// No description provided for @meetReviewDraft.
+  ///
+  /// In en, this message translates to:
+  /// **'Review the draft'**
+  String get meetReviewDraft;
+
+  /// No description provided for @meetReadApproved.
+  ///
+  /// In en, this message translates to:
+  /// **'Read the minutes'**
+  String get meetReadApproved;
+
+  /// No description provided for @meetApprove.
+  ///
+  /// In en, this message translates to:
+  /// **'Approve'**
+  String get meetApprove;
+
+  /// No description provided for @meetApproveTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Approve these minutes?'**
+  String get meetApproveTitle;
+
+  /// No description provided for @meetApproveWhy.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{The 1 item and your summary will be saved to your notes, and these minutes can no longer be changed.} other{The {count} items and your summary will be saved to your notes, and these minutes can no longer be changed.}}'**
+  String meetApproveWhy(int count);
+
+  /// No description provided for @meetApproved.
+  ///
+  /// In en, this message translates to:
+  /// **'Approved'**
+  String get meetApproved;
+
+  /// No description provided for @meetApprovedOn.
+  ///
+  /// In en, this message translates to:
+  /// **'Approved on {date}'**
+  String meetApprovedOn(String date);
+
+  /// No description provided for @meetApproveFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'We could not approve these minutes.'**
+  String get meetApproveFailed;
+
+  /// No description provided for @meetAlreadyApproved.
+  ///
+  /// In en, this message translates to:
+  /// **'These minutes have already been approved and cannot be changed.'**
+  String get meetAlreadyApproved;
+
+  /// No description provided for @meetOpenNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Open in Notes'**
+  String get meetOpenNote;
+
+  /// No description provided for @meetExport.
+  ///
+  /// In en, this message translates to:
+  /// **'Export'**
+  String get meetExport;
+
+  /// No description provided for @meetExportFormat.
+  ///
+  /// In en, this message translates to:
+  /// **'As'**
+  String get meetExportFormat;
+
+  /// No description provided for @meetExportMarkdown.
+  ///
+  /// In en, this message translates to:
+  /// **'Markdown'**
+  String get meetExportMarkdown;
+
+  /// No description provided for @meetExportText.
+  ///
+  /// In en, this message translates to:
+  /// **'Plain text'**
+  String get meetExportText;
+
+  /// No description provided for @meetIncludeTranscript.
+  ///
+  /// In en, this message translates to:
+  /// **'Include the whole transcript'**
+  String get meetIncludeTranscript;
+
+  /// No description provided for @meetIncludeTranscriptWhy.
+  ///
+  /// In en, this message translates to:
+  /// **'Off by default: an export is easy to forward, and a transcript holds everything everyone said.'**
+  String get meetIncludeTranscriptWhy;
+
+  /// No description provided for @meetExportReady.
+  ///
+  /// In en, this message translates to:
+  /// **'Here is the record of the meeting.'**
+  String get meetExportReady;
+
+  /// No description provided for @meetExportCopyWhy.
+  ///
+  /// In en, this message translates to:
+  /// **'Press and hold to select and copy.'**
+  String get meetExportCopyWhy;
+
+  /// No description provided for @meetExportFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'We could not build the export.'**
+  String get meetExportFailed;
+
+  /// No description provided for @meetHeld.
+  ///
+  /// In en, this message translates to:
+  /// **'Held'**
+  String get meetHeld;
+
+  /// No description provided for @meetNothingDrafted.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing was drafted from this recording yet.'**
+  String get meetNothingDrafted;
+
+  /// No description provided for @meetRename.
+  ///
+  /// In en, this message translates to:
+  /// **'Rename'**
+  String get meetRename;
+
+  /// No description provided for @meetChangeLanguage.
+  ///
+  /// In en, this message translates to:
+  /// **'Change the language'**
+  String get meetChangeLanguage;
+
+  /// No description provided for @meetChangeLanguageWhy.
+  ///
+  /// In en, this message translates to:
+  /// **'This is what the next transcription is told. Change it and transcribe again if the words came back wrong.'**
+  String get meetChangeLanguageWhy;
+
+  /// No description provided for @meetDeleteRecording.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete the recording'**
+  String get meetDeleteRecording;
+
+  /// No description provided for @meetDeleteWhy.
+  ///
+  /// In en, this message translates to:
+  /// **'The meeting, its transcript and its minutes go to the bin. The audio is deleted with them.'**
+  String get meetDeleteWhy;
+
   /// No description provided for @appTitle.
   ///
   /// In en, this message translates to:

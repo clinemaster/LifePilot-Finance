@@ -19,6 +19,11 @@ import '../../features/savings/presentation/screens/goals_screen.dart';
 import '../../features/transactions/domain/transaction_draft.dart';
 import '../../features/notes/presentation/screens/folders_screen.dart';
 import '../../features/notes/presentation/screens/note_editor_screen.dart';
+import '../../features/meetings/presentation/screens/minutes_screen.dart';
+import '../../features/meetings/presentation/screens/recorder_screen.dart';
+import '../../features/meetings/presentation/screens/recording_detail_screen.dart';
+import '../../features/meetings/presentation/screens/recordings_screen.dart';
+import '../../features/meetings/presentation/screens/transcript_screen.dart';
 import '../../features/notes/presentation/screens/notes_screen.dart';
 import '../../features/organize/presentation/screens/organize_screen.dart';
 import '../../features/voice/presentation/screens/voice_entry_screen.dart';
@@ -358,6 +363,33 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: Routes.noteEditorPattern,
         builder: (context, state) =>
             NoteEditorScreen(noteId: state.pathParameters['id']!),
+      ),
+
+      // Module C, Phase 2 Stage 11. `recorder` before the detail
+      // pattern, because `/recordings/new` would otherwise match `:id`.
+      GoRoute(
+        path: Routes.recordings,
+        builder: (context, state) => const RecordingsScreen(),
+      ),
+      GoRoute(
+        path: Routes.recorder,
+        builder: (context, state) => const RecorderScreen(),
+      ),
+      GoRoute(
+        path: Routes.transcriptPattern,
+        builder: (context, state) =>
+            TranscriptScreen(recordingId: state.pathParameters['id']!),
+      ),
+      GoRoute(
+        path: Routes.minutesPattern,
+        builder: (context, state) =>
+            MinutesScreen(recordingId: state.pathParameters['id']!),
+      ),
+      // Last of the recording paths, for the reason the note one is last.
+      GoRoute(
+        path: Routes.recordingDetailPattern,
+        builder: (context, state) =>
+            RecordingDetailScreen(recordingId: state.pathParameters['id']!),
       ),
 
       GoRoute(

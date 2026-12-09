@@ -10,6 +10,680 @@ class AppStringsSw extends AppStrings {
   AppStringsSw([String locale = 'sw']) : super(locale);
 
   @override
+  String get organizeMeetings => 'Mikutano';
+
+  @override
+  String get organizeMeetingsWhy =>
+      'Rekodi mkutano, soma yaliyosemwa, weka yaliyoamuliwa.';
+
+  @override
+  String meetCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Mikutano $count',
+      one: 'Mkutano 1',
+      zero: 'Hakuna mikutano bado',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get meetTitle => 'Mikutano';
+
+  @override
+  String get meetOneTitle => 'Mkutano';
+
+  @override
+  String get meetSearchHint => 'Tafuta mikutano';
+
+  @override
+  String get meetRecordMeeting => 'Rekodi mkutano';
+
+  @override
+  String get meetBackToRecording => 'Rudi kwenye kurekodi';
+
+  @override
+  String get meetNoneYet => 'Hakuna mikutano bado';
+
+  @override
+  String get meetNoneYetWhy =>
+      'Rekodi mmoja na LifePilot anaweza kuinakili na kuandika muhtasari.';
+
+  @override
+  String get meetNoneFound => 'Hakuna mkutano unaolingana';
+
+  @override
+  String get meetNoneFoundWhy => 'Majina tu yanatafutwa, si yaliyosemwa.';
+
+  @override
+  String get meetLoadFailed => 'Hatukuweza kupakia mikutano yako sasa.';
+
+  @override
+  String get meetLoadOneFailed => 'Hatukuweza kupakia mkutano huu.';
+
+  @override
+  String get meetRecorderTitle => 'Rekodi mkutano';
+
+  @override
+  String get meetBeforeYouStart => 'Kabla ya kuanza';
+
+  @override
+  String get meetBeforeYouStartWhy =>
+      'Kurekodi mkutano ni kurekodi watu waliomo. LifePilot atakuomba uthibitishe kuwa kila mtu ameambiwa.';
+
+  @override
+  String get meetWhatIsItAbout => 'Ni kuhusu nini?';
+
+  @override
+  String get meetTitleHint => 'Mkutano wa bodi, ziara ya eneo, simu ya NSSF';
+
+  @override
+  String get meetWhichLanguage => 'Lugha ipi?';
+
+  @override
+  String get meetWhichLanguageWhy =>
+      'Hii ni anayoambiwa anayenakili. Chagua zote mbili kama mkutano unabadilisha.';
+
+  @override
+  String get meetStartRecording => 'Anza kurekodi';
+
+  @override
+  String get meetRecordingNow => 'Inarekodi';
+
+  @override
+  String get meetPaused => 'Imesitishwa';
+
+  @override
+  String get meetPause => 'Sitisha';
+
+  @override
+  String get meetResume => 'Endelea';
+
+  @override
+  String get meetStopAndSave => 'Simamisha na hifadhi';
+
+  @override
+  String get meetDiscard => 'Tupa';
+
+  @override
+  String get meetDiscardTitle => 'Utupe rekodi hii?';
+
+  @override
+  String get meetDiscardWhy =>
+      'Sauti haitahifadhiwa na hakuna kitakachookolewa.';
+
+  @override
+  String meetOfNinetyMinutes(int count) {
+    return 'Hadi dakika $count';
+  }
+
+  @override
+  String get meetEveryoneCanSee =>
+      'Weka simu mahali ambapo kila mtu anaona inarekodi.';
+
+  @override
+  String get meetSaving => 'Inahifadhi rekodi';
+
+  @override
+  String meetSavingWhy(String length) {
+    return 'Sauti ya $length inakwenda LifePilot. Acha programu ikiwa wazi.';
+  }
+
+  @override
+  String get meetSaveFailed => 'Rekodi haikuhifadhiwa';
+
+  @override
+  String get meetSaveFailedWhy => 'Hatukuweza kufikia LifePilot.';
+
+  @override
+  String get meetStillHeld =>
+      'Rekodi bado ipo hapa. Kufunga programu kutaipoteza.';
+
+  @override
+  String get meetConsentTitle => 'Kila mtu ameambiwa?';
+
+  @override
+  String get meetConsentLead =>
+      'Kabla kurekodi kuanza, waambie watu waliomo kwenye mkutano. Hivi ndivyo inavyotokea:';
+
+  @override
+  String get meetConsentWhat =>
+      'Mkutano wote unarekodiwa kama sauti, kuanzia sasa hadi usimamishe.';
+
+  @override
+  String get meetConsentWhere =>
+      'Inapakiwa kwenye akaunti yako ya LifePilot na kuhifadhiwa hapo.';
+
+  @override
+  String get meetConsentWho =>
+      'Wewe tu unaweza kuisikiliza. Hakuna mwingine anayeweza kuifungua isipokuwa umtumie.';
+
+  @override
+  String get meetConsentDelete =>
+      'Unaweza kuifuta wakati wowote, na sauti inafutwa nayo.';
+
+  @override
+  String get meetConsentAsk =>
+      'Thibitisha kuwa kila mtu kwenye mkutano ameambiwa kuwa unarekodiwa.';
+
+  @override
+  String get meetConsentConfirm => 'Kila mtu ameambiwa — anza kurekodi';
+
+  @override
+  String get meetConsentRequired =>
+      'Kila mtu kwenye mkutano anapaswa kuambiwa kuwa unarekodiwa. Thibitisha umefanya hivyo kabla kurekodi kuanza.';
+
+  @override
+  String meetConsentRecordedAt(String date, String time) {
+    return 'Ulithibitisha kila mtu aliambiwa tarehe $date saa $time.';
+  }
+
+  @override
+  String get meetMicDenied =>
+      'LifePilot hawezi kutumia kipaza sauti, hivyo hawezi kurekodi.';
+
+  @override
+  String get meetMicAllow => 'Ruhusu kipaza sauti';
+
+  @override
+  String get meetMicBlocked =>
+      'Kipaza sauti kimezuiwa kwa LifePilot. Unaweza kuiruhusu kwenye Mipangilio.';
+
+  @override
+  String get meetOpenSettings => 'Fungua Mipangilio';
+
+  @override
+  String get meetNoMicrophone =>
+      'Simu hii haina kipaza sauti ambacho LifePilot anaweza kutumia.';
+
+  @override
+  String get meetMicUnavailable => 'Kipaza sauti hakikuweza kuanzishwa.';
+
+  @override
+  String get meetNothingRecorded => 'Hakuna kilichorekodiwa.';
+
+  @override
+  String get meetLanguageEnglish => 'Kiingereza';
+
+  @override
+  String get meetLanguageEnglishWhy => 'Mkutano wote ni kwa Kiingereza.';
+
+  @override
+  String get meetLanguageSwahili => 'Kiswahili';
+
+  @override
+  String get meetLanguageSwahiliWhy => 'Mkutano wote ni kwa Kiswahili.';
+
+  @override
+  String get meetLanguageMixed => 'Zote mbili';
+
+  @override
+  String get meetLanguageMixedWhy =>
+      'Mkutano unabadilisha kati ya Kiswahili na Kiingereza.';
+
+  @override
+  String get meetLanguageUnknown => 'Sijui';
+
+  @override
+  String get meetLanguageUnknownWhy => 'Acha anayenakili aamue.';
+
+  @override
+  String get meetLanguageNotRecorded => 'haijarekodiwa';
+
+  @override
+  String get meetRecordedHere => 'Ilirekodiwa hapa';
+
+  @override
+  String get meetUploaded => 'Ilipakiwa';
+
+  @override
+  String get meetNotTranscribed => 'Haijanakiliwa';
+
+  @override
+  String get meetNotTranscribedYet => 'Mkutano huu haujanakiliwa bado.';
+
+  @override
+  String get meetTranscribeWaiting => 'Inasubiri kunakiliwa';
+
+  @override
+  String get meetTranscribeRunning => 'Inanakiliwa';
+
+  @override
+  String get meetTranscribed => 'Imenakiliwa';
+
+  @override
+  String get meetTranscribeFailed => 'Haikuweza kunakiliwa';
+
+  @override
+  String get meetNothingSpoken => 'Hakuna maneno yaliyopatikana';
+
+  @override
+  String get meetTranscribeWhy =>
+      'LifePilot anaweza kuandika yaliyosemwa. Inachukua dakika kadhaa.';
+
+  @override
+  String get meetTranscribeWaitingWhy =>
+      'Hii inachukua dakika kadhaa kwa mkutano mrefu.';
+
+  @override
+  String get meetTranscribeFailedWhy =>
+      'Kitu kilikwama. Kujaribu tena kunaweza kufanikiwa.';
+
+  @override
+  String get meetNothingSpokenWhy =>
+      'Hakuna maneno katika rekodi hii, hivyo hakuna cha kuandika.';
+
+  @override
+  String get meetTranscribe => 'Nakili';
+
+  @override
+  String get meetTranscribePending => 'Rekodi hii bado inanakiliwa.';
+
+  @override
+  String get meetTranscribeUnavailable =>
+      'Seva hii haiwezi kunakili rekodi bado.';
+
+  @override
+  String meetTranscribeLimit(int count) {
+    return 'Umenakili rekodi $count leo, ambayo ni kikomo cha leo.';
+  }
+
+  @override
+  String get meetWhatWasSaid => 'Yaliyosemwa';
+
+  @override
+  String get meetWhatWasDecided => 'Yaliyoamuliwa';
+
+  @override
+  String get meetTheAudio => 'Sauti';
+
+  @override
+  String get meetReadTranscript => 'Soma nakala';
+
+  @override
+  String meetTranscriptSummary(int count, String language) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Sehemu $count, kwa $language',
+      one: 'Sehemu 1, kwa $language',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get meetTranscriptTruncated =>
+      'Nakala hii ilikatwa, hivyo mwisho haupo.';
+
+  @override
+  String get meetAudioStored => 'Sauti imehifadhiwa';
+
+  @override
+  String meetAudioSize(int megabytes) {
+    return 'Takriban MB $megabytes';
+  }
+
+  @override
+  String get meetGetAudio => 'Pata kiungo';
+
+  @override
+  String get meetAudioLink => 'Kiungo cha sauti';
+
+  @override
+  String get meetAudioLinkWhy =>
+      'Kiungo hiki hufanya kazi kwa dakika kadhaa na kwa wewe tu.';
+
+  @override
+  String get meetAudioMissing => 'Sauti haijafika';
+
+  @override
+  String get meetAudioMissingWhy =>
+      'Hakuna kilichopakiwa kwa mkutano huu, hivyo hakuna cha kunakili.';
+
+  @override
+  String get meetAudioAlreadyStored => 'Rekodi hii ina sauti tayari.';
+
+  @override
+  String get meetUploadFailed => 'Sauti haikuweza kupakiwa.';
+
+  @override
+  String meetTooLong(int count) {
+    return 'Rekodi inaweza kuwa dakika $count kwa upeo.';
+  }
+
+  @override
+  String meetAudioTooBig(int megabytes) {
+    return 'Rekodi inaweza kuwa MB $megabytes kwa upeo.';
+  }
+
+  @override
+  String meetNotAudio(String kind) {
+    return 'Rekodi inapaswa kuwa sauti. $kind si sauti.';
+  }
+
+  @override
+  String meetTooManyRecordings(int count) {
+    return 'Una rekodi $count, ambayo ni kikomo.';
+  }
+
+  @override
+  String get meetRecordingMissing => 'Rekodi hiyo haipo katika akaunti yako.';
+
+  @override
+  String meetLengthHours(int hours, int minutes) {
+    return 'saa $hours dk $minutes';
+  }
+
+  @override
+  String meetLengthMinutes(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'dk $count',
+      one: 'dk 1',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String meetLengthSeconds(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'sek $count',
+      one: 'sek 1',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get meetTranscript => 'Nakala';
+
+  @override
+  String get meetNoTranscript => 'Hakuna nakala';
+
+  @override
+  String get meetTranscriptLoadFailed => 'Hatukuweza kupakia nakala.';
+
+  @override
+  String get meetTapToCorrect => 'Gusa sehemu yoyote kusahihisha inayosema.';
+
+  @override
+  String get meetCorrectThis => 'Yaliyosemwa';
+
+  @override
+  String get meetEdited => 'imesahihishwa';
+
+  @override
+  String get meetMoreOfTranscript => 'Onyesha zaidi';
+
+  @override
+  String get meetSegmentEmpty => 'Sehemu ya nakala haiwezi kuachwa wazi.';
+
+  @override
+  String meetSegmentTooLong(int count) {
+    return 'Sehemu moja inaweza kuwa herufi $count kwa upeo.';
+  }
+
+  @override
+  String get meetTranscriptMissing => 'Nakala hiyo haipo katika akaunti yako.';
+
+  @override
+  String get meetSegmentMissing => 'Sehemu hiyo ya nakala haipo.';
+
+  @override
+  String get meetMinutes => 'Muhtasari';
+
+  @override
+  String get meetMinutesLoadFailed => 'Hatukuweza kupakia muhtasari.';
+
+  @override
+  String get meetNoMinutesYet => 'Hakuna muhtasari bado';
+
+  @override
+  String get meetDraftWhy =>
+      'LifePilot anaweza kuchagua maamuzi, hatua na masuala yaliyosalia, na kukuonyesha wapi kila moja ilisemwa.';
+
+  @override
+  String get meetDraftMinutes => 'Andika muhtasari';
+
+  @override
+  String get meetOpenMinutes => 'Fungua muhtasari';
+
+  @override
+  String get meetDrafting => 'Inaandika muhtasari';
+
+  @override
+  String get meetDraftingWhy => 'Hii inachukua kidogo.';
+
+  @override
+  String get meetNeedsTranscriptFirst =>
+      'Nakili rekodi kwanza — muhtasari unatoka kwenye nakala.';
+
+  @override
+  String get meetNeedsTranscriptTitle => 'Nakili kwanza';
+
+  @override
+  String get meetOpenRecording => 'Rudi kwenye mkutano';
+
+  @override
+  String get meetNothingToDraft =>
+      'Hakuna kitu katika rekodi hii kinachoonekana kama uamuzi au hatua.';
+
+  @override
+  String meetMinutesLimit(int count) {
+    return 'Umeandika muhtasari wa rekodi $count leo, ambayo ni kikomo cha leo.';
+  }
+
+  @override
+  String get meetMinutesMissing => 'Muhtasari huo haupo katika akaunti yako.';
+
+  @override
+  String get meetDraftTitle => 'Rasimu';
+
+  @override
+  String get meetDraftNote =>
+      'LifePilot aliyachagua haya kutoka kwenye nakala. Yasome, sahihisha yaliyokosewa, na ongeza aliyoyaacha kwenye muhtasari.';
+
+  @override
+  String get meetSummary => 'Muhtasari';
+
+  @override
+  String get meetSummaryLabel => 'Mkutano huu ulikuwa kuhusu nini?';
+
+  @override
+  String get meetSummaryHint => 'Kwa maneno yako';
+
+  @override
+  String get meetSummarySaved => 'Muhtasari umehifadhiwa';
+
+  @override
+  String get meetNoSummary => 'Hakuna muhtasari uliandikwa.';
+
+  @override
+  String get meetKindDecision => 'Uamuzi';
+
+  @override
+  String get meetKindAction => 'Hatua';
+
+  @override
+  String get meetKindRisk => 'Suala lililosalia';
+
+  @override
+  String get meetDecisions => 'Maamuzi';
+
+  @override
+  String get meetActions => 'Hatua za kuchukua';
+
+  @override
+  String get meetRisks => 'Masuala yaliyosalia';
+
+  @override
+  String get meetStateOpen => 'Wazi';
+
+  @override
+  String get meetStateDone => 'Imefanyika';
+
+  @override
+  String get meetStateDropped => 'Imeachwa';
+
+  @override
+  String get meetItemText => 'Inayosema';
+
+  @override
+  String get meetWho => 'Nani';
+
+  @override
+  String get meetWhoWhy =>
+      'Jina kama lilivyosemwa kwenye mkutano. LifePilot hatafuti ni nani.';
+
+  @override
+  String meetWhoIs(String name) {
+    return 'Nani: $name';
+  }
+
+  @override
+  String meetDueBy(String date) {
+    return 'Ifikapo $date';
+  }
+
+  @override
+  String get meetItemEmpty => 'Kipengele hakiwezi kuachwa wazi.';
+
+  @override
+  String meetItemTooLong(int count) {
+    return 'Kipengele kimoja kinaweza kuwa herufi $count kwa upeo.';
+  }
+
+  @override
+  String get meetItemMissing => 'Kipengele hicho hakipo katika muhtasari huu.';
+
+  @override
+  String get meetNoItems => 'Hakuna kilichochaguliwa kutoka nakala hii.';
+
+  @override
+  String meetMinutesSummary(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Vipengele $count',
+      one: 'Kipengele 1',
+      zero: 'Hakuna vipengele',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get meetMinutesApproved => 'Imeidhinishwa';
+
+  @override
+  String meetMinutesDraftWithOpen(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Rasimu · $count wazi',
+      one: 'Rasimu · 1 wazi',
+      zero: 'Rasimu',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get meetReviewDraft => 'Pitia rasimu';
+
+  @override
+  String get meetReadApproved => 'Soma muhtasari';
+
+  @override
+  String get meetApprove => 'Idhinisha';
+
+  @override
+  String get meetApproveTitle => 'Uidhinishe muhtasari huu?';
+
+  @override
+  String meetApproveWhy(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other:
+          'Vipengele $count na muhtasari wako vitahifadhiwa kwenye madokezo yako, na muhtasari huu hautaweza kubadilishwa.',
+      one: 'Kipengele 1 na muhtasari wako vitahifadhiwa kwenye madokezo yako, na muhtasari huu hautaweza kubadilishwa.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get meetApproved => 'Imeidhinishwa';
+
+  @override
+  String meetApprovedOn(String date) {
+    return 'Iliidhinishwa tarehe $date';
+  }
+
+  @override
+  String get meetApproveFailed => 'Hatukuweza kuidhinisha muhtasari huu.';
+
+  @override
+  String get meetAlreadyApproved =>
+      'Muhtasari huu umeidhinishwa tayari na hauwezi kubadilishwa.';
+
+  @override
+  String get meetOpenNote => 'Fungua kwenye Madokezo';
+
+  @override
+  String get meetExport => 'Hamisha';
+
+  @override
+  String get meetExportFormat => 'Kama';
+
+  @override
+  String get meetExportMarkdown => 'Markdown';
+
+  @override
+  String get meetExportText => 'Maandishi tu';
+
+  @override
+  String get meetIncludeTranscript => 'Jumuisha nakala yote';
+
+  @override
+  String get meetIncludeTranscriptWhy =>
+      'Imezimwa kwa chaguo-msingi: kuhamisha ni rahisi kutuma mbele, na nakala ina kila kitu kila mtu alisema.';
+
+  @override
+  String get meetExportReady => 'Hii ni kumbukumbu ya mkutano.';
+
+  @override
+  String get meetExportCopyWhy => 'Bonyeza na ushikilie kuchagua na kunakili.';
+
+  @override
+  String get meetExportFailed => 'Hatukuweza kuunda hamisho.';
+
+  @override
+  String get meetHeld => 'Ilifanyika';
+
+  @override
+  String get meetNothingDrafted =>
+      'Hakuna kilichoandikwa kutoka rekodi hii bado.';
+
+  @override
+  String get meetRename => 'Badilisha jina';
+
+  @override
+  String get meetChangeLanguage => 'Badilisha lugha';
+
+  @override
+  String get meetChangeLanguageWhy =>
+      'Hii ni anayoambiwa anayenakili mara ijayo. Ibadilishe na unakili tena kama maneno yalirudi vibaya.';
+
+  @override
+  String get meetDeleteRecording => 'Futa rekodi';
+
+  @override
+  String get meetDeleteWhy =>
+      'Mkutano, nakala yake na muhtasari wake vinakwenda kwenye tupio. Sauti inafutwa navyo.';
+
+  @override
   String get appTitle => 'LifePilot Finance';
 
   @override

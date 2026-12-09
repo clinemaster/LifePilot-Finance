@@ -10,6 +10,684 @@ class AppStringsEn extends AppStrings {
   AppStringsEn([String locale = 'en']) : super(locale);
 
   @override
+  String get organizeMeetings => 'Meetings';
+
+  @override
+  String get organizeMeetingsWhy =>
+      'Record a meeting, read what was said, keep what was decided.';
+
+  @override
+  String meetCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count meetings',
+      one: '1 meeting',
+      zero: 'No meetings yet',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get meetTitle => 'Meetings';
+
+  @override
+  String get meetOneTitle => 'Meeting';
+
+  @override
+  String get meetSearchHint => 'Search meetings';
+
+  @override
+  String get meetRecordMeeting => 'Record a meeting';
+
+  @override
+  String get meetBackToRecording => 'Back to the recording';
+
+  @override
+  String get meetNoneYet => 'No meetings yet';
+
+  @override
+  String get meetNoneYetWhy =>
+      'Record one and LifePilot can transcribe it and draft the minutes.';
+
+  @override
+  String get meetNoneFound => 'No meetings match';
+
+  @override
+  String get meetNoneFoundWhy =>
+      'Only the names are searched, not what was said.';
+
+  @override
+  String get meetLoadFailed => 'We could not load your meetings just now.';
+
+  @override
+  String get meetLoadOneFailed => 'We could not load this meeting.';
+
+  @override
+  String get meetRecorderTitle => 'Record a meeting';
+
+  @override
+  String get meetBeforeYouStart => 'Before you start';
+
+  @override
+  String get meetBeforeYouStartWhy =>
+      'Recording a meeting means recording the people in it. LifePilot will ask you to confirm that everyone has been told.';
+
+  @override
+  String get meetWhatIsItAbout => 'What is it about?';
+
+  @override
+  String get meetTitleHint => 'Board meeting, site visit, NSSF call';
+
+  @override
+  String get meetWhichLanguage => 'Which language?';
+
+  @override
+  String get meetWhichLanguageWhy =>
+      'This is what the transcriber is told. Pick both if the meeting switches.';
+
+  @override
+  String get meetStartRecording => 'Start recording';
+
+  @override
+  String get meetRecordingNow => 'Recording';
+
+  @override
+  String get meetPaused => 'Paused';
+
+  @override
+  String get meetPause => 'Pause';
+
+  @override
+  String get meetResume => 'Resume';
+
+  @override
+  String get meetStopAndSave => 'Stop and save';
+
+  @override
+  String get meetDiscard => 'Discard';
+
+  @override
+  String get meetDiscardTitle => 'Discard this recording?';
+
+  @override
+  String get meetDiscardWhy =>
+      'The audio will not be kept and nothing will be saved.';
+
+  @override
+  String meetOfNinetyMinutes(int count) {
+    return 'Up to $count minutes';
+  }
+
+  @override
+  String get meetEveryoneCanSee =>
+      'Keep the phone where everyone can see it is recording.';
+
+  @override
+  String get meetSaving => 'Saving the recording';
+
+  @override
+  String meetSavingWhy(String length) {
+    return '$length of audio is on its way to LifePilot. Keep the app open.';
+  }
+
+  @override
+  String get meetSaveFailed => 'The recording did not save';
+
+  @override
+  String get meetSaveFailedWhy => 'We could not reach LifePilot.';
+
+  @override
+  String get meetStillHeld =>
+      'The recording is still here. Closing the app will lose it.';
+
+  @override
+  String get meetConsentTitle => 'Has everyone been told?';
+
+  @override
+  String get meetConsentLead =>
+      'Before recording starts, tell the people in the meeting. Here is what happens to it:';
+
+  @override
+  String get meetConsentWhat =>
+      'The whole meeting is recorded as audio, from now until you stop.';
+
+  @override
+  String get meetConsentWhere =>
+      'It is uploaded to your LifePilot account and kept there.';
+
+  @override
+  String get meetConsentWho =>
+      'Only you can hear it. Nobody else can open it unless you send it to them.';
+
+  @override
+  String get meetConsentDelete =>
+      'You can delete it at any time, and the audio goes with it.';
+
+  @override
+  String get meetConsentAsk =>
+      'Confirm that everyone in the meeting has been told it is being recorded.';
+
+  @override
+  String get meetConsentConfirm => 'Everyone has been told — start recording';
+
+  @override
+  String get meetConsentRequired =>
+      'Everyone in the meeting has to be told it is being recorded. Confirm you have done that before recording starts.';
+
+  @override
+  String meetConsentRecordedAt(String date, String time) {
+    return 'You confirmed everyone was told on $date at $time.';
+  }
+
+  @override
+  String get meetMicDenied =>
+      'LifePilot cannot use the microphone, so it cannot record.';
+
+  @override
+  String get meetMicAllow => 'Allow the microphone';
+
+  @override
+  String get meetMicBlocked =>
+      'The microphone is blocked for LifePilot. You can allow it in Settings.';
+
+  @override
+  String get meetOpenSettings => 'Open Settings';
+
+  @override
+  String get meetNoMicrophone =>
+      'This phone has no microphone LifePilot can use.';
+
+  @override
+  String get meetMicUnavailable => 'The microphone could not be started.';
+
+  @override
+  String get meetNothingRecorded => 'Nothing was recorded.';
+
+  @override
+  String get meetLanguageEnglish => 'English';
+
+  @override
+  String get meetLanguageEnglishWhy => 'The whole meeting is in English.';
+
+  @override
+  String get meetLanguageSwahili => 'Kiswahili';
+
+  @override
+  String get meetLanguageSwahiliWhy => 'The whole meeting is in Kiswahili.';
+
+  @override
+  String get meetLanguageMixed => 'Both';
+
+  @override
+  String get meetLanguageMixedWhy =>
+      'The meeting moves between Kiswahili and English.';
+
+  @override
+  String get meetLanguageUnknown => 'Not sure';
+
+  @override
+  String get meetLanguageUnknownWhy => 'Let the transcriber work it out.';
+
+  @override
+  String get meetLanguageNotRecorded => 'not recorded';
+
+  @override
+  String get meetRecordedHere => 'Recorded here';
+
+  @override
+  String get meetUploaded => 'Uploaded';
+
+  @override
+  String get meetNotTranscribed => 'Not transcribed';
+
+  @override
+  String get meetNotTranscribedYet =>
+      'This meeting has not been transcribed yet.';
+
+  @override
+  String get meetTranscribeWaiting => 'Waiting to transcribe';
+
+  @override
+  String get meetTranscribeRunning => 'Transcribing';
+
+  @override
+  String get meetTranscribed => 'Transcribed';
+
+  @override
+  String get meetTranscribeFailed => 'Could not transcribe';
+
+  @override
+  String get meetNothingSpoken => 'No speech found';
+
+  @override
+  String get meetTranscribeWhy =>
+      'LifePilot can write down what was said. It takes a few minutes.';
+
+  @override
+  String get meetTranscribeWaitingWhy =>
+      'This takes a few minutes for a long meeting.';
+
+  @override
+  String get meetTranscribeFailedWhy =>
+      'Something went wrong. Trying again may work.';
+
+  @override
+  String get meetNothingSpokenWhy =>
+      'There is no speech in this recording, so there is nothing to write down.';
+
+  @override
+  String get meetTranscribe => 'Transcribe';
+
+  @override
+  String get meetTranscribePending =>
+      'This recording is still being transcribed.';
+
+  @override
+  String get meetTranscribeUnavailable =>
+      'This server cannot transcribe recordings yet.';
+
+  @override
+  String meetTranscribeLimit(int count) {
+    return 'You have transcribed $count recordings today, which is today\'s limit.';
+  }
+
+  @override
+  String get meetWhatWasSaid => 'What was said';
+
+  @override
+  String get meetWhatWasDecided => 'What was decided';
+
+  @override
+  String get meetTheAudio => 'The audio';
+
+  @override
+  String get meetReadTranscript => 'Read the transcript';
+
+  @override
+  String meetTranscriptSummary(int count, String language) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count parts, in $language',
+      one: '1 part, in $language',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get meetTranscriptTruncated =>
+      'This transcript was cut short, so the end is missing.';
+
+  @override
+  String get meetAudioStored => 'Audio saved';
+
+  @override
+  String meetAudioSize(int megabytes) {
+    return 'About $megabytes MB';
+  }
+
+  @override
+  String get meetGetAudio => 'Get a link';
+
+  @override
+  String get meetAudioLink => 'A link to the audio';
+
+  @override
+  String get meetAudioLinkWhy =>
+      'This link works for a few minutes and only for you.';
+
+  @override
+  String get meetAudioMissing => 'The audio has not arrived';
+
+  @override
+  String get meetAudioMissingWhy =>
+      'Nothing was uploaded for this meeting, so there is nothing to transcribe.';
+
+  @override
+  String get meetAudioAlreadyStored => 'This recording already has audio.';
+
+  @override
+  String get meetUploadFailed => 'The audio could not be uploaded.';
+
+  @override
+  String meetTooLong(int count) {
+    return 'A recording can be $count minutes at most.';
+  }
+
+  @override
+  String meetAudioTooBig(int megabytes) {
+    return 'A recording can be $megabytes MB at most.';
+  }
+
+  @override
+  String meetNotAudio(String kind) {
+    return 'A recording has to be audio. $kind is not.';
+  }
+
+  @override
+  String meetTooManyRecordings(int count) {
+    return 'You already have $count recordings, which is the limit.';
+  }
+
+  @override
+  String get meetRecordingMissing => 'That recording is not in your account.';
+
+  @override
+  String meetLengthHours(int hours, int minutes) {
+    return '$hours h $minutes';
+  }
+
+  @override
+  String meetLengthMinutes(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count min',
+      one: '1 min',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String meetLengthSeconds(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count sec',
+      one: '1 sec',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get meetTranscript => 'Transcript';
+
+  @override
+  String get meetNoTranscript => 'No transcript';
+
+  @override
+  String get meetTranscriptLoadFailed => 'We could not load the transcript.';
+
+  @override
+  String get meetTapToCorrect => 'Tap any part to correct what it says.';
+
+  @override
+  String get meetCorrectThis => 'What was said';
+
+  @override
+  String get meetEdited => 'edited';
+
+  @override
+  String get meetMoreOfTranscript => 'Show more';
+
+  @override
+  String get meetSegmentEmpty => 'A part of a transcript cannot be left empty.';
+
+  @override
+  String meetSegmentTooLong(int count) {
+    return 'One part can be $count characters at most.';
+  }
+
+  @override
+  String get meetTranscriptMissing => 'That transcript is not in your account.';
+
+  @override
+  String get meetSegmentMissing =>
+      'That part of the transcript does not exist.';
+
+  @override
+  String get meetMinutes => 'Minutes';
+
+  @override
+  String get meetMinutesLoadFailed => 'We could not load the minutes.';
+
+  @override
+  String get meetNoMinutesYet => 'No minutes yet';
+
+  @override
+  String get meetDraftWhy =>
+      'LifePilot can pick out the decisions, the actions and the open questions, and show you where each one was said.';
+
+  @override
+  String get meetDraftMinutes => 'Draft the minutes';
+
+  @override
+  String get meetOpenMinutes => 'Open the minutes';
+
+  @override
+  String get meetDrafting => 'Drafting the minutes';
+
+  @override
+  String get meetDraftingWhy => 'This takes a moment.';
+
+  @override
+  String get meetNeedsTranscriptFirst =>
+      'Transcribe the recording first — the minutes come from the transcript.';
+
+  @override
+  String get meetNeedsTranscriptTitle => 'Transcribe it first';
+
+  @override
+  String get meetOpenRecording => 'Back to the meeting';
+
+  @override
+  String get meetNothingToDraft =>
+      'Nothing in this recording reads as a decision or an action.';
+
+  @override
+  String meetMinutesLimit(int count) {
+    return 'You have drafted minutes for $count recordings today, which is today\'s limit.';
+  }
+
+  @override
+  String get meetMinutesMissing => 'Those minutes are not in your account.';
+
+  @override
+  String get meetDraftTitle => 'A draft';
+
+  @override
+  String get meetDraftNote =>
+      'LifePilot picked these out of the transcript. Read them, fix what is wrong, and add anything it missed to the summary.';
+
+  @override
+  String get meetSummary => 'Summary';
+
+  @override
+  String get meetSummaryLabel => 'What was this meeting about?';
+
+  @override
+  String get meetSummaryHint => 'In your own words';
+
+  @override
+  String get meetSummarySaved => 'Summary saved';
+
+  @override
+  String get meetNoSummary => 'No summary was written.';
+
+  @override
+  String get meetKindDecision => 'Decision';
+
+  @override
+  String get meetKindAction => 'Action';
+
+  @override
+  String get meetKindRisk => 'Open question';
+
+  @override
+  String get meetDecisions => 'Decisions';
+
+  @override
+  String get meetActions => 'Action items';
+
+  @override
+  String get meetRisks => 'Open questions';
+
+  @override
+  String get meetStateOpen => 'Open';
+
+  @override
+  String get meetStateDone => 'Done';
+
+  @override
+  String get meetStateDropped => 'Dropped';
+
+  @override
+  String get meetItemText => 'What it says';
+
+  @override
+  String get meetWho => 'Who';
+
+  @override
+  String get meetWhoWhy =>
+      'A name as it was said in the meeting. LifePilot does not look it up.';
+
+  @override
+  String meetWhoIs(String name) {
+    return 'Who: $name';
+  }
+
+  @override
+  String meetDueBy(String date) {
+    return 'By $date';
+  }
+
+  @override
+  String get meetItemEmpty => 'An item cannot be left empty.';
+
+  @override
+  String meetItemTooLong(int count) {
+    return 'One item can be $count characters at most.';
+  }
+
+  @override
+  String get meetItemMissing => 'That item is not in these minutes.';
+
+  @override
+  String get meetNoItems => 'Nothing was picked out of this transcript.';
+
+  @override
+  String meetMinutesSummary(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count items',
+      one: '1 item',
+      zero: 'No items',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get meetMinutesApproved => 'Approved';
+
+  @override
+  String meetMinutesDraftWithOpen(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Draft · $count open',
+      one: 'Draft · 1 open',
+      zero: 'Draft',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get meetReviewDraft => 'Review the draft';
+
+  @override
+  String get meetReadApproved => 'Read the minutes';
+
+  @override
+  String get meetApprove => 'Approve';
+
+  @override
+  String get meetApproveTitle => 'Approve these minutes?';
+
+  @override
+  String meetApproveWhy(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other:
+          'The $count items and your summary will be saved to your notes, and these minutes can no longer be changed.',
+      one: 'The 1 item and your summary will be saved to your notes, and these minutes can no longer be changed.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get meetApproved => 'Approved';
+
+  @override
+  String meetApprovedOn(String date) {
+    return 'Approved on $date';
+  }
+
+  @override
+  String get meetApproveFailed => 'We could not approve these minutes.';
+
+  @override
+  String get meetAlreadyApproved =>
+      'These minutes have already been approved and cannot be changed.';
+
+  @override
+  String get meetOpenNote => 'Open in Notes';
+
+  @override
+  String get meetExport => 'Export';
+
+  @override
+  String get meetExportFormat => 'As';
+
+  @override
+  String get meetExportMarkdown => 'Markdown';
+
+  @override
+  String get meetExportText => 'Plain text';
+
+  @override
+  String get meetIncludeTranscript => 'Include the whole transcript';
+
+  @override
+  String get meetIncludeTranscriptWhy =>
+      'Off by default: an export is easy to forward, and a transcript holds everything everyone said.';
+
+  @override
+  String get meetExportReady => 'Here is the record of the meeting.';
+
+  @override
+  String get meetExportCopyWhy => 'Press and hold to select and copy.';
+
+  @override
+  String get meetExportFailed => 'We could not build the export.';
+
+  @override
+  String get meetHeld => 'Held';
+
+  @override
+  String get meetNothingDrafted =>
+      'Nothing was drafted from this recording yet.';
+
+  @override
+  String get meetRename => 'Rename';
+
+  @override
+  String get meetChangeLanguage => 'Change the language';
+
+  @override
+  String get meetChangeLanguageWhy =>
+      'This is what the next transcription is told. Change it and transcribe again if the words came back wrong.';
+
+  @override
+  String get meetDeleteRecording => 'Delete the recording';
+
+  @override
+  String get meetDeleteWhy =>
+      'The meeting, its transcript and its minutes go to the bin. The audio is deleted with them.';
+
+  @override
   String get appTitle => 'LifePilot Finance';
 
   @override

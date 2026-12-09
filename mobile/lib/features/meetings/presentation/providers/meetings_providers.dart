@@ -1,0 +1,257 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../../core/api/api_client.dart';
+import '../../../../core/l10n/locale_providers.dart';
+import '../../../../core/time/clock.dart';
+import '../../data/api_meetings_repository.dart';
+import '../../data/device_audio_recorder.dart';
+import '../../data/fake_audio_recorder.dart';
+import '../../data/mock_meetings_repository.dart';
+import '../../domain/audio_recorder.dart';
+import '../../domain/language_hint.dart';
+import '../../domain/meetings_repository.dart';
+import '../../domain/minutes.dart';
+import '../../domain/recording.dart';
+
+/// Swaps the microphone out, the same way `DOCUMENT_PICKER` does the
+/// camera and `SPEECH_PROVIDER` the recogniser.
+///
+/// ```
+/// flutter run --dart-define=AUDIO_RECORDER=fake
+/// ```
+///
+/// A mock build uses the **real** microphone, because recording is the
+/// thing this module is for and a reviewer needs to see it work on a
+/// phone. The fake is for tests and for a desktop build with no
+/// microphone to open.
+const String kAudioRecorder = String.fromEnvironment('AUDIO_RECORDER');
+
+/// Which awkward state a mock build is playing.
+class MockMeetingsScenarioController extends Notifier<MockMeetingsScenario> {
+  @override
+  MockMeetingsScenario build() => MockMeetingsScenario.normal;
+
+  void select(MockMeetingsScenario scenario) {
+    state = scenario;
+
+    // Handed to the instance rather than rebuilding it: the mock holds
+    // the seeded meetings and their transcripts, and switching to "out of
+    // allowance" must not throw away what is being looked at.
+    final repository = ref.read(meetingsRepositoryProvider);
+    if (repository is MockMeetingsRepository) repository.scenario = scenario;
+  }
+}
+
+final mockMeetingsScenarioProvider =
+    NotifierProvider<MockMeetingsScenarioController, MockMeetingsScenario>(
+      MockMeetingsScenarioController.new,
+    );
+
+/// Where meetings come from: the server, or the mock that plays it.
+final meetingsRepositoryProvider = Provider<MeetingsRepository>((ref) {
+  final client = ref.watch(apiClientProvider);
+  if (client != null) return ApiMeetingsRepository(client: client);
+
+  return MockMeetingsRepository(
+    now: ref.watch(clockProvider),
+    strings: ref.watch(appStringsProvider),
+  );
+});
+
+/// The microphone.
+final audioRecorderProvider = Provider<AudioRecorder>((ref) {
+  final recorder = kAudioRecorder == 'fake'
+      ? FakeAudioRecorder()
+      : DeviceAudioRecorder();
+
+  // Released when the provider goes, so the platform's hold on the
+  // microphone does not outlive the app's interest in it.
+  ref.onDispose(recorder.dispose);
+  return recorder;
+});
+
+/// Every recording the account has, newest meeting first.
+class RecordingListController extends AsyncNotifier<RecordingPage> {
+  String _search = '';
+  TranscriptionState? _state;
+
+  String get search => _search;
+
+  TranscriptionState? get stateFilter => _state;
+
+  @override
+  Future<RecordingPage> build() => _load();
+
+  Future<RecordingPage> _load() => ref
+      .read(meetingsRepositoryProvider)
+      .recordings(search: _search, state: _state);
+
+  Future<void> refresh() async {
+    // Not `copyWithPrevious`, which is internal to Riverpod. The list
+    // keeps its rows on screen while refreshing because `AsyncValue`
+    // already exposes the previous value through `state.value` — and a
+    // refresh that blanked the screen would be worse than one that
+    // looked still for a moment.
+    state = await AsyncValue.guard(_load);
+  }
+
+  Future<void> find(String words) async {
+    _search = words;
+    await refresh();
+  }
+
+  Future<void> only(TranscriptionState? which) async {
+    _state = which;
+    await refresh();
+  }
+
+  /// One more page, appended.
+  Future<void> more() async {
+    final held = state.value;
+    if (held == null || !held.hasMore) return;
+
+    final next = await ref
+        .read(meetingsRepositoryProvider)
+        .recordings(search: _search, state: _state, offset: held.nextOffset!);
+
+    state = AsyncValue.data(
+      RecordingPage(
+        recordings: [...held.recordings, ...next.recordings],
+        count: next.count,
+        total: next.total,
+        nextOffset: next.nextOffset,
+      ),
+    );
+  }
+
+  Future<void> remove(String id) async {
+    await ref.read(meetingsRepositoryProvider).delete(id);
+    await refresh();
+  }
+}
+
+final recordingListProvider =
+    AsyncNotifierProvider<RecordingListController, RecordingPage>(
+      RecordingListController.new,
+    );
+
+/// One recording, by id.
+///
+/// A plain `Notifier` opened by the screen rather than a family, because
+/// Riverpod 3 has no `FamilyNotifier` — the same shape the note editor
+/// settled on in Stage 7 (decision **D139**).
+class RecordingController extends AsyncNotifier<Recording?> {
+  String? _id;
+
+  @override
+  Future<Recording?> build() async => null;
+
+  /// Idempotent for the same id, so a rebuild does not refetch.
+  Future<void> open(String id) async {
+    if (_id == id && state.hasValue && state.value != null) return;
+    _id = id;
+    state = const AsyncValue<Recording?>.loading();
+    state = await AsyncValue.guard(
+      () => ref.read(meetingsRepositoryProvider).recording(id),
+    );
+  }
+
+  Future<void> refresh() async {
+    final id = _id;
+    if (id == null) return;
+    state = await AsyncValue.guard(
+      () => ref.read(meetingsRepositoryProvider).recording(id),
+    );
+  }
+
+  Future<void> rename({String? title, LanguageHintChange? hint}) async {
+    final id = _id;
+    if (id == null) return;
+
+    final changed = await ref
+        .read(meetingsRepositoryProvider)
+        .rename(id, title: title, hint: hint?.value);
+
+    state = AsyncValue.data(changed);
+    ref.read(recordingListProvider.notifier).refresh();
+  }
+
+  /// Ask for a transcription, and keep the row in step with the answer.
+  ///
+  /// Returns the refusal, or null when it was asked for. A screen needs
+  /// the sentence *and* the code: the first to show, the second to decide
+  /// whether to offer trying again.
+  Future<MeetingsUnavailable?> transcribe() async {
+    final id = _id;
+    if (id == null) return null;
+
+    try {
+      final changed = await ref
+          .read(meetingsRepositoryProvider)
+          .transcribe(id);
+      state = AsyncValue.data(changed);
+      ref.read(recordingListProvider.notifier).refresh();
+      return null;
+    } on MeetingsUnavailable catch (refused) {
+      // The row may have moved even though the request refused — a failed
+      // transcription leaves the state at `failed` — so it is re-read
+      // rather than assumed.
+      await refresh();
+      return refused;
+    }
+  }
+}
+
+final recordingProvider =
+    AsyncNotifierProvider<RecordingController, Recording?>(
+      RecordingController.new,
+    );
+
+/// A nullable language hint that can tell *not given* from *null*.
+///
+/// `rename` takes two optional changes and has to know which were asked
+/// for; a bare `LanguageHint?` cannot say *change it to nothing*, which is
+/// not a thing a hint can be anyway. One wrapper beats two booleans.
+class LanguageHintChange {
+  const LanguageHintChange(this.value);
+
+  final LanguageHint value;
+}
+
+/// How many recordings the account has, for the Organize hub's row.
+final recordingCountProvider = Provider<int?>(
+  (ref) => switch (ref.watch(recordingListProvider)) {
+    AsyncData(:final value) => value.total,
+    _ => null,
+  },
+);
+
+/// The one export the app has in flight, as text.
+///
+/// A provider rather than a method on a screen so that the share sheet and
+/// the *copy* action read the same document — two callers rendering it
+/// twice would be two requests for one file.
+class ExportController extends AsyncNotifier<String?> {
+  @override
+  Future<String?> build() async => null;
+
+  Future<String?> render(
+    String recordingId, {
+    ExportFormat format = ExportFormat.markdown,
+    bool withTranscript = false,
+  }) async {
+    state = const AsyncValue<String?>.loading();
+    state = await AsyncValue.guard(
+      () => ref.read(meetingsRepositoryProvider).export(
+        recordingId,
+        format: format,
+        withTranscript: withTranscript,
+      ),
+    );
+    return state.value;
+  }
+}
+
+final exportProvider = AsyncNotifierProvider<ExportController, String?>(
+  ExportController.new,
+);

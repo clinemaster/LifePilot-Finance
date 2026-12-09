@@ -6,6 +6,7 @@ import '../../../../core/design_system/design_system.dart';
 import '../../../../core/l10n/strings.dart';
 import '../../../../core/router/routes.dart';
 import '../../../notes/presentation/providers/notes_providers.dart';
+import '../../../meetings/presentation/providers/meetings_providers.dart';
 import '../../../wallet/presentation/providers/wallet_providers.dart';
 
 /// The things this product keeps that are not money.
@@ -70,6 +71,18 @@ class OrganizeScreen extends ConsumerWidget {
               summary: _notesSummary(ref, strings),
               onTap: () => context.push(Routes.notes),
             ),
+            const SizedBox(height: AppSpacing.md),
+
+            // Phase 2 Stage 11. Third and last, which is also the order
+            // the modules arrived in and the order of how often somebody
+            // opens them.
+            _Module(
+              icon: AppIcons.meeting,
+              title: strings.organizeMeetings,
+              why: strings.organizeMeetingsWhy,
+              summary: _meetingsSummary(ref, strings),
+              onTap: () => context.push(Routes.recordings),
+            ),
           ],
         ),
       ),
@@ -86,6 +99,12 @@ class OrganizeScreen extends ConsumerWidget {
   String? _notesSummary(WidgetRef ref, AppStrings strings) =>
       switch (ref.watch(noteListProvider)) {
         AsyncData(:final value) => strings.notesCount(value.total),
+        _ => null,
+      };
+
+  String? _meetingsSummary(WidgetRef ref, AppStrings strings) =>
+      switch (ref.watch(recordingListProvider)) {
+        AsyncData(:final value) => strings.meetCount(value.total),
         _ => null,
       };
 }

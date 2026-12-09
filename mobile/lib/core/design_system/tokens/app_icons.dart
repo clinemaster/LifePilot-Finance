@@ -216,6 +216,31 @@ abstract final class AppIcons {
   static const IconData restore = Icons.restore_from_trash_rounded;
   static const IconData organize = Icons.grid_view_rounded;
 
+  // --- the Smart Meeting Recorder (Phase 2 Stage 11) -------------------
+
+  /// A meeting. Distinct from [voice], which is the microphone a
+  /// *transaction* is dictated into — two features, two icons, so a row
+  /// about a recorded meeting cannot be mistaken for one about spending.
+  static const IconData meeting = Icons.groups_rounded;
+
+  /// Start recording. A filled circle, which is what a record button has
+  /// looked like since tape.
+  static const IconData record = Icons.fiber_manual_record_rounded;
+
+  static const IconData stop = Icons.stop_rounded;
+  static const IconData pause = Icons.pause_rounded;
+  static const IconData play = Icons.play_arrow_rounded;
+
+  /// The transcript: what was said.
+  static const IconData transcript = Icons.subject_rounded;
+
+  /// The minutes: what was decided.
+  static const IconData minutes = Icons.fact_check_rounded;
+
+  // A minutes item of kind `risk` uses `warning`, which this file has
+  // held since the budget chips needed one. Adding a second would have
+  // been two names for one glyph.
+
   /// The icon for a document kind, falling back to [document].
   ///
   /// Keyed on the server's ids. A kind this build has never heard of gets

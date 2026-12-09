@@ -127,9 +127,35 @@ def refusal(request, field: str, code: str, /, **params):
 
 
 def detail(request, code: str, status_code: int, /, **params):
-    """A failure with no field to blame: 404, 500, a provider that is down."""
+    """A failure with no field to blame: 404, 500, a provider that is down.
+
+    ## Why the code travels as well as the sentence
+
+    Added in Phase 2 Stage 11, and additively: `detail` is the sentence
+    and has always been, and `code` sits beside it.
+
+    Almost every refusal in this product needs one thing from a client —
+    *show this*. A handful need the client to do something **different**,
+    and Module C has three of them: a transcript that is not ready means
+    keep polling, one that never will means stop and offer nothing, and
+    minutes asked for before a transcription means offer to transcribe.
+    Those are three different screens, not three different sentences.
+
+    The app had no way to tell them apart. The first version of
+    `ApiMeetingsRepository` matched on **phrases from the sentence in both
+    languages**, which is a second copy of the refusal catalogue living in
+    Dart — the exact thing `CLAUDE.md` forbids, and one that would break
+    the next time somebody improved a wording.
+
+    So the code comes down the wire. It is the server's internal name and
+    there is nothing sensitive in it; what it replaces is a client reading
+    prose to work out what happened.
+    """
     return Response(
-        {"detail": refusals.written(code, language.requested(request), **params)},
+        {
+            "detail": refusals.written(code, language.requested(request), **params),
+            "code": code,
+        },
         status=status_code,
     )
 

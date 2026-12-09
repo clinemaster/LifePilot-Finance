@@ -49,17 +49,32 @@ final class ApiUnauthorized extends ApiFailure {
 /// names the write serializer accepts, so a form can put each message
 /// beside the control that produced it instead of showing one lump at the
 /// top and leaving the user to hunt.
+///
+/// [code] is the server's own name for the refusal, where it sent one.
+/// Almost nothing needs it — the sentence is what a screen shows — but a
+/// few refusals need a different **action** rather than a different
+/// sentence, and reading prose to work out which is a second copy of the
+/// refusal catalogue in Dart. See `backend/api/errors.py`.
 final class ApiRejected extends ApiFailure {
-  const ApiRejected(super.message, {this.errors = const {}});
+  const ApiRejected(super.message, {this.errors = const {}, this.code = ''});
 
   final Map<String, String> errors;
+
+  /// The refusal code, or empty for a refusal that did not carry one —
+  /// which is every field-keyed 400, because those name a field instead.
+  final String code;
 
   String? forField(String field) => errors[field];
 }
 
 /// The record is not there.
 final class ApiNotFound extends ApiFailure {
-  const ApiNotFound([super.message = 'That record no longer exists.']);
+  const ApiNotFound([
+    super.message = 'That record no longer exists.',
+    this.code = '',
+  ]);
+
+  final String code;
 }
 
 /// Anything else: a 500, a proxy error page, a response that is not JSON.
@@ -222,6 +237,37 @@ class ApiClient {
     );
   }
 
+  /// Fetches a response that is **not JSON**, as text.
+  ///
+  /// One caller: a meeting's exported minutes, which the server answers as
+  /// `text/markdown` or `text/plain` with a `Content-Disposition` — a file
+  /// rather than a payload. Every other method here decodes JSON and would
+  /// turn a Markdown body into `ApiBroken`, which is a true statement about
+  /// the parse and a useless one about the request.
+  ///
+  /// A failing status is still turned into the same failures as everything
+  /// else, because an error body **is** JSON: the server refuses in the
+  /// usual shape and only succeeds in the unusual one.
+  Future<String> getText(
+    String path, {
+    Map<String, String?>? query,
+  }) async {
+    final response = await _attempt(
+      () async => _client.get(_url(path, query), headers: await _headers()),
+    );
+
+    if (response.statusCode >= 400) {
+      // Re-use the JSON path for the refusal, which is what the server
+      // sends when it is refusing rather than exporting.
+      _resultOf(response);
+    }
+
+    // `bodyBytes` and not `body`: `http` falls back to latin-1 when a
+    // response has no charset, and a transcript is full of Kiswahili.
+    // The server does send one; this does not depend on it.
+    return utf8.decode(response.bodyBytes, allowMalformed: true);
+  }
+
   /// Sends raw bytes to a path the **server** gave us, and carries no
   /// credential while doing it.
   ///
@@ -341,10 +387,23 @@ class ApiClient {
   ApiFailure _failureFor(int status, Map<String, dynamic> body) =>
       switch (status) {
         401 || 403 => const ApiUnauthorized(),
-        404 => const ApiNotFound(),
+        404 => _missing(body),
         400 || 409 || 422 => _rejection(body),
         _ => const ApiBroken(),
       };
+
+  /// A 404, keeping the server's sentence and code where it sent them.
+  ///
+  /// The default message stays for a 404 with no body — a proxy's, or an
+  /// endpoint that does not exist — because *"that record no longer
+  /// exists"* is the honest reading of an unrouted path too.
+  ApiNotFound _missing(Map<String, dynamic> body) {
+    final said = body['detail'];
+    final code = body['code'];
+
+    if (said is! String || said.isEmpty) return const ApiNotFound();
+    return ApiNotFound(said, code is String ? code : '');
+  }
 
   /// Turns the server's field-keyed errors into something a form can use.
   ///
@@ -364,6 +423,11 @@ class ApiClient {
       if (message != null && message.isNotEmpty) errors[entry.key] = message;
     }
 
+    // `code` is the server's name for the refusal, not a field that
+    // failed, so it does not belong among the per-field messages a form
+    // draws beside its controls.
+    final code = errors.remove('code') ?? '';
+
     // Prefer a general message if the server sent one; otherwise lead with
     // whichever field failed, so a snackbar says something specific.
     final headline =
@@ -372,6 +436,7 @@ class ApiClient {
     return ApiRejected(
       headline ?? 'The server would not accept that.',
       errors: errors,
+      code: code,
     );
   }
 

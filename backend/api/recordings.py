@@ -116,7 +116,7 @@ ORDERINGS = {
 # --- payloads -------------------------------------------------------------
 
 
-def recording_payload(recording: Recording, *, transcript=None) -> dict:
+def recording_payload(recording: Recording, *, transcript=None, minutes=None) -> dict:
     """One recording, with every derived value computed here.
 
     Rule 1 generalised, which in this feature means `duration_ms` is the
@@ -151,6 +151,11 @@ def recording_payload(recording: Recording, *, transcript=None) -> dict:
         # A summary rather than the segments: a list of recordings must not
         # carry a thousand segments per row.
         "transcript": transcript_summary(transcript) if transcript else None,
+        # The same again for the minutes, added in Stage 11 because a list
+        # that cannot say *these are signed off* makes somebody open every
+        # row to find out. Counts and state, never the items — a page of
+        # recordings must not carry forty items per row either.
+        "minutes": minutes_summary(minutes) if minutes else None,
         "created_at": recording.created_at.isoformat(timespec="seconds"),
         "updated_at": recording.updated_at.isoformat(timespec="seconds"),
         "deleted_at": (
@@ -179,6 +184,38 @@ def transcript_summary(transcript: Transcript) -> dict:
             if transcript.edited_at
             else None
         ),
+    }
+
+
+def minutes_summary(minutes) -> dict:
+    """What a list row needs to know about a set of minutes.
+
+    Phase 2 Stage 11. Deliberately **not** `minutes_views.minutes_payload`,
+    which carries every item and its citation: that is what a review screen
+    needs and forty times more than a list row does.
+
+    Importing the counts from there rather than recomputing them, because
+    *how many actions are still open* is one question with one answer, and
+    this module having its own version of it is the duplication Rule 1 is
+    about.
+    """
+    from .minutes_views import _counts
+
+    rows = list(minutes.items.all())
+
+    return {
+        "id": minutes.pk,
+        "state": minutes.state,
+        "provider": minutes.provider,
+        "language": minutes.language,
+        "counts": _counts(rows),
+        "generated_at": minutes.generated_at.isoformat(timespec="seconds"),
+        "approved_at": (
+            minutes.approved_at.isoformat(timespec="seconds")
+            if minutes.approved_at
+            else None
+        ),
+        "note_id": minutes.note_id,
     }
 
 
@@ -312,6 +349,27 @@ def _transcripts_for(recordings) -> dict[int, Transcript]:
     }
 
 
+def _minutes_for(request, recordings) -> dict:
+    """One query for a page's minutes, with their items prefetched.
+
+    `prefetch_related` because `minutes_summary` counts the items: without
+    it a page of fifty recordings is fifty-one queries, which is the
+    `_counts` version of the N+1 the transcripts above avoid.
+    """
+    ids = [recording.pk for recording in recordings]
+    if not ids:
+        return {}
+
+    from meetings.models import Minutes
+
+    return {
+        minutes.recording_id: minutes
+        for minutes in Minutes.objects.owned_by(request.user)
+        .filter(recording_id__in=ids, deleted_at__isnull=True)
+        .prefetch_related("items")
+    }
+
+
 def _audit(event: str, request, target_id: object, *, kind: str = "recording") -> None:
     trail.record(
         event,
@@ -430,6 +488,7 @@ class RecordingList(APIView):
         count = rows.count()
         page = list(rows.order_by(*ORDERINGS[ordering])[offset : offset + limit])
         transcripts = _transcripts_for(page)
+        drafted = _minutes_for(request, page)
 
         return Response(
             {
@@ -440,7 +499,9 @@ class RecordingList(APIView):
                 "next_offset": (offset + limit) if offset + limit < count else None,
                 "results": [
                     recording_payload(
-                        recording, transcript=transcripts.get(recording.pk)
+                        recording,
+                        transcript=transcripts.get(recording.pk),
+                        minutes=drafted.get(recording.pk),
                     )
                     for recording in page
                 ],
@@ -517,7 +578,13 @@ class RecordingDetail(APIView):
             )
 
         transcript = Transcript.objects.filter(recording=recording).first()
-        return Response(recording_payload(recording, transcript=transcript))
+        return Response(
+            recording_payload(
+                recording,
+                transcript=transcript,
+                minutes=_minutes_for(request, [recording]).get(recording.pk),
+            )
+        )
 
     def patch(self, request, pk: int):
         recording = _found(request, pk)
@@ -554,7 +621,13 @@ class RecordingDetail(APIView):
             _audit(Event.RECORDING_UPDATED, request, recording.pk)
 
         transcript = Transcript.objects.filter(recording=recording).first()
-        return Response(recording_payload(recording, transcript=transcript))
+        return Response(
+            recording_payload(
+                recording,
+                transcript=transcript,
+                minutes=_minutes_for(request, [recording]).get(recording.pk),
+            )
+        )
 
     def delete(self, request, pk: int):
         from django.utils import timezone

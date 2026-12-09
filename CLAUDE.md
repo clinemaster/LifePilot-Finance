@@ -20,8 +20,8 @@ backend/              Django REST Framework over the engine (optional extra)
   notes/              folders, notes, tags — the rules, and four tables
   meetings/           recordings, transcripts and minutes — the rules, and five tables
 mobile/               Flutter app — presentation only
-                      (features/organize/ is the hub over the two non-money
-                      modules; it is the app's, not the backend's)
+                      (features/organize/ is the hub over the three
+                      non-money modules; it is the app's, not the backend's)
 tests/                pytest: domain, CLI, web, the API, and cross-account isolation
 docs/                 architecture, API contract, per-feature design records
 ```
@@ -138,6 +138,7 @@ flutter run                                                        # mock data, 
 flutter run --dart-define=API_BASE_URL=http://10.0.2.2:8000        # against a local backend
 flutter run --dart-define=GOOGLE_SERVER_CLIENT_ID=<web client id>  # real Google Sign-In
 flutter run --dart-define=DOCUMENT_PICKER=fake                     # no camera (desktop, review)
+flutter run --dart-define=AUDIO_RECORDER=fake                      # no microphone (desktop, review)
 ```
 
 **The goldens are a local review artefact, not a gate.** Font hinting differs between
@@ -376,9 +377,18 @@ drifts the hour it was written.
 
 Anything the device owns rather than the server — the microphone, the camera, the
 notification tray — sits behind an **interface with a device implementation and a fake**
-(`SpeechService`, `DocumentPicker`, `DeviceNotifier`), chosen by a `--dart-define` or by a
-test override. That is what makes the states worth testing reachable: a permission refused,
-a pick cancelled, a send that fails, an alarm scheduled for a moment that has not come.
+(`SpeechService`, `DocumentPicker`, `DeviceNotifier`, `AudioRecorder`), chosen by a
+`--dart-define` or by a test override. That is what makes the states worth testing
+reachable: a permission refused, a pick cancelled, a send that fails, an alarm scheduled
+for a moment that has not come, a recording that captured nothing.
+
+`AudioRecorder` (Phase 2 Stage 11) is the fourth and the strictest. **It has exactly one
+caller of `start`**, in `RecorderController.consentGiven`, and
+`test/meetings/architecture_test.dart` fails the build if a second appears — because the
+directive's prohibition on covert recording is an *absence*, and an absence needs guarding
+rather than implementing. `SpeechService` is the microphone a **transaction** is dictated
+into; this is the one a meeting is recorded with. Two features, two seams, and neither
+borrows the other's permission.
 
 A **mock also needs a scenario for every state a screen can show**, including the ones a
 working server never produces. Every list in this app has an error state, and until Stage 7
@@ -409,6 +419,14 @@ process comes back saying a scan was interrupted rather than silently resuming f
 unencrypted copy of a NIDA card. The mock wallet persists nothing at all, for the same
 reason. Decision D123, `docs/RELEASE_1_PHASE_2_STAGE_5.md`.
 
+**And a meeting's audio is not written down at all.** The same decision with more at
+stake, because a recording holds *other people's* voices: the plugin writes a temporary
+file, `DeviceAudioRecorder` reads it into memory and deletes it, and the bytes live in
+`RecorderController` between stopping and uploading and nowhere else.
+`test/meetings/architecture_test.dart` fails the build if anything in that module touches
+`File`, `writeAsBytes` or a key-value store. The honest cost is that a killed process
+loses an unuploaded recording, which is why the upload starts the moment capture stops.
+
 ## Two languages, four interfaces
 
 English and Kiswahili are both complete everywhere, and that is enforced by tests.
@@ -431,7 +449,16 @@ has no translation files of its own.
 **A rule is enforced once and worded twice.** The engine raises a *code* with its parts
 (`refusals.py`); the edge turns it into a sentence in the reader's language
 (`backend/api/errors.py` for HTTP, `phrases.py` for CLI/web). Do not let an interface word a
-rule itself — that is a second copy of the rule. The one deliberate exception is a
+rule itself — that is a second copy of the rule.
+
+Since Phase 2 Stage 11, `errors.detail` sends the **code** beside the sentence, additively.
+Almost nothing needs it: a client shows the sentence. A handful of refusals need the client
+to do something *different* rather than say something different — a transcript that is not
+ready means keep polling, one that never will means stop — and the app had been matching on
+phrases from the sentence in both languages to tell them apart, which is the second copy of
+the catalogue this rule exists to prevent. `MeetingCode` in
+`mobile/lib/features/meetings/domain/meetings_repository.dart` is the only place that names
+any of them, and `tests/test_api_recordings.py` reads it against `refusals.py`. The one deliberate exception is a
 notification, written once and read later, possibly after the user switched language: the
 server stores the shape and the app writes the words (`docs/NOTIFICATIONS.md` §5).
 

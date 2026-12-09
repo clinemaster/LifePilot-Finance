@@ -28,7 +28,14 @@ states and the endpoints are tested without waiting for a model.
 
 from __future__ import annotations
 
+import re
+from datetime import datetime
+from datetime import timezone as tz
+from pathlib import Path
+
 import pytest
+
+from lifepilot import refusals
 
 RECORDINGS = "/api/v1/recordings/"
 
@@ -1426,3 +1433,223 @@ def test_the_two_audio_formats_are_the_storage_seams_and_not_a_second_copy():
     audio = {kind for kind in storage.MAX_BYTES if kind.startswith("audio/")}
 
     assert audio == {"audio/mp4", "audio/wav"}
+
+
+# --- the app's side of the same rules -------------------------------------
+
+
+class TestTheAppAgreesWithTheServer:
+    """A test that reads the Dart, the way the wallet's and the notepad's do.
+
+    Phase 2 Stage 11. The convention from `tests/test_api_documents.py`: a
+    rule the app reproduces is held to the server's copy by a test that
+    reads both sides. A mock quietly disagreeing with the server is worse
+    than no mock, because every screen is then reviewed against behaviour
+    that does not ship.
+
+    Module C has more of these than any other feature, because the mock
+    plays a transcription *and* an extractive draft — and because four of
+    its refusal codes make a screen do something different, so a renamed
+    code would quietly turn a *keep polling* screen into a *give up* one.
+    """
+
+    MOBILE = Path(__file__).resolve().parent.parent / "mobile/lib"
+
+    def dart(self, path: str) -> str:
+        return (self.MOBILE / path).read_text(encoding="utf-8")
+
+    @property
+    def mock(self) -> str:
+        return self.dart("features/meetings/data/mock_meetings_repository.dart")
+
+    @staticmethod
+    def _int(source: str, name: str) -> int:
+        """The value of a `static const int <name> = <arithmetic>;`."""
+        found = re.search(rf"static const int {name} = ([0-9 */+]+);", source)
+        assert found, f"{name} is no longer declared in the Dart"
+        return int(eval(found.group(1), {"__builtins__": {}}))  # noqa: S307
+
+    # --- the ceilings ----------------------------------------------------
+
+    def test_the_mock_holds_the_same_ninety_minutes(self):
+        from lifepilot_api import storage
+
+        assert self._int(self.mock, "maxDurationMs") == storage.MAX_DURATION_MS
+
+    def test_and_the_recorder_screen_shows_that_same_number(self):
+        # It is on screen while recording — *up to 90 minutes* — so a
+        # third copy of it would be the one somebody reads.
+        from lifepilot_api import storage
+
+        screen = self.dart(
+            "features/meetings/presentation/screens/recorder_screen.dart"
+        )
+        assert self._int(screen, "maxDurationMs") == storage.MAX_DURATION_MS
+
+    def test_the_mock_accepts_exactly_the_audio_the_store_accepts(self):
+        from lifepilot_api import storage
+
+        block = re.search(
+            r"static const Map<String, int> maxFileBytes = \{(.*?)\};",
+            self.mock,
+            re.S,
+        )
+        assert block, "maxFileBytes is no longer declared in the Dart"
+
+        dart = {
+            found.group(1): int(eval(found.group(2), {"__builtins__": {}}))  # noqa: S307
+            for found in re.finditer(
+                r"'([\w/.+-]+)': ([0-9 */+]+),", block.group(1)
+            )
+        }
+
+        assert dart == {
+            kind: limit
+            for kind, limit in storage.MAX_BYTES.items()
+            if kind.startswith("audio/")
+        }
+
+    def test_the_other_ceilings_match_too(self):
+        from meetings import limits
+
+        assert self._int(self.mock, "maxRecordings") == (
+            limits.MAX_RECORDINGS_PER_ACCOUNT
+        )
+        assert self._int(self.mock, "maxSegmentCharacters") == (
+            limits.MAX_SEGMENT_CHARACTERS
+        )
+        assert self._int(self.mock, "maxTitle") == limits.MAX_TITLE
+
+    def test_and_so_does_the_daily_allowance(self):
+        from django.conf import settings as django_settings
+
+        assert self._int(self.mock, "dailyLimit") == int(
+            getattr(django_settings, "LIFEPILOT_TRANSCRIPTION_DAILY_LIMIT", 10)
+        )
+
+    def test_the_item_ceiling_matches(self):
+        from meetings import minutes
+
+        assert self._int(self.mock, "maxItemCharacters") == (
+            minutes.MAX_ITEM_CHARACTERS
+        )
+
+    # --- the closed lists ------------------------------------------------
+
+    def test_the_app_knows_every_language_hint_the_server_stores(self):
+        from meetings import languages
+
+        source = self.dart("features/meetings/domain/language_hint.dart")
+        known = set(re.findall(r"\w+\('([a-z]+)'\)", source))
+
+        assert set(languages.HINTS) == known
+
+    def test_and_defaults_to_the_same_one(self):
+        from meetings import languages
+
+        source = self.dart("features/meetings/domain/language_hint.dart")
+
+        assert languages.DEFAULT == "unknown"
+        assert "initial = LanguageHint.unknown" in source
+
+    def test_the_app_knows_every_transcription_state(self):
+        from meetings.models import TranscriptionState
+
+        source = self.dart("features/meetings/domain/recording.dart")
+        known = set(re.findall(r"'([a-z]+)' => TranscriptionState\.", source))
+        # `none` is the fallback arm rather than a named case.
+        known.add("none")
+
+        assert set(TranscriptionState.values) == known
+
+    def test_the_app_knows_every_item_kind_and_state(self):
+        from meetings import minutes
+
+        source = self.dart("features/meetings/domain/minutes.dart")
+
+        kinds = set(re.findall(r"'([a-z]+)' => ItemKind\.", source))
+        kinds.add("decision")  # the fallback arm
+        assert set(minutes.KINDS) == kinds
+
+        states = set(re.findall(r"'([a-z]+)' => ItemState\.", source))
+        states.add("open")
+        assert set(minutes.STATES) == states
+
+    def test_and_reads_them_in_the_same_order(self):
+        from meetings import minutes
+
+        source = self.dart("features/meetings/domain/minutes.dart")
+        block = re.search(
+            r"readingOrder = \[(.*?)\];", source, re.S
+        )
+        assert block, "readingOrder is no longer declared"
+
+        order = re.findall(r"ItemKind\.(\w+)", block.group(1))
+        assert tuple(order) == minutes.READING_ORDER
+
+    def test_the_app_knows_both_export_formats(self):
+        from meetings import export
+
+        source = self.dart("features/meetings/domain/minutes.dart")
+        known = set(re.findall(r"\w+\('(md|txt)'\)", source))
+
+        assert set(export.FORMATS) == known
+
+    # --- the codes a screen acts on --------------------------------------
+
+    def test_every_code_the_app_switches_on_exists_in_the_catalogue(self):
+        """The one that would break silently.
+
+        `MeetingCode` names four refusals the app treats specially — keep
+        polling, stop asking, transcribe first, out of allowance. A code
+        renamed on the server would leave the app showing a sentence and
+        offering the wrong next step, which is worse than showing nothing.
+        """
+        source = self.dart("features/meetings/domain/meetings_repository.dart")
+        held = set(re.findall(r"= '(meetings\.[a-z_.]+)'", source))
+
+        assert held, "MeetingCode no longer names any codes"
+        for code in sorted(held):
+            assert code in refusals.CATALOGUE, code
+
+    def test_and_the_mock_refuses_with_codes_the_catalogue_has(self):
+        # Every `code:` the mock raises. A mock refusing with a code the
+        # server never sends would exercise a branch that cannot happen.
+        held = set(re.findall(r"code: '([a-z_.]+)'", self.mock))
+
+        assert held
+        for code in sorted(held):
+            assert code in refusals.CATALOGUE, code
+
+    def test_the_default_recording_title_has_the_same_shape(self):
+        """An identifier, not a sentence, and the same in both languages.
+
+        The server fills in `Meeting <date> <time>`; the mock has to or a
+        reviewer sees a different name from a user.
+        """
+        assert "Meeting $day $clock" in self.mock
+
+        from api.recordings import _default_title
+
+        made = _default_title(datetime(2026, 12, 9, 14, 30, tzinfo=tz.utc))
+        assert made == "Meeting 2026-12-09 14:30"
+
+    # --- the gate, read from the Dart ------------------------------------
+
+    def test_the_app_has_no_path_that_starts_recording_on_its_own(self):
+        """Section 8.6's fourth requirement, checked from this side too.
+
+        `test/meetings/architecture_test.dart` holds it properly — one
+        caller of `AudioRecorder.start`, guarded by the consent state.
+        This is the cheap version that runs in the Python suite, so a
+        change here fails even for somebody who only runs `pytest`.
+        """
+        recorder = self.dart(
+            "features/meetings/presentation/providers/recorder.dart"
+        )
+
+        # The only call, and the guard above it.
+        assert recorder.count("_recorder.start()") == 1
+        assert "state.state != CaptureState.askingConsent" in recorder
+        # And nothing schedules it.
+        assert "Timer(" not in recorder.split("consentGiven")[0]

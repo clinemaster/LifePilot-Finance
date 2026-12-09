@@ -406,8 +406,10 @@ class RecordingMinutes(APIView):
                 request, "meetings.minutes.nothing", http.HTTP_409_CONFLICT
             )
 
-        # Never asked for.
-        return detail(request, "meetings.minutes.nothing", http.HTTP_404_NOT_FOUND)
+        # Never asked for, which is a different answer from *the engine
+        # looked and found nothing*: this one is an offer to make, and a
+        # client reading the code has to be able to tell them apart.
+        return detail(request, "meetings.minutes.none", http.HTTP_404_NOT_FOUND)
 
 
 # --- review and correct ---------------------------------------------------

@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../l10n/strings.dart';
 import '../design_system/theme/context_ext.dart';
+import '../design_system/theme/finance_colors.dart';
 import '../design_system/tokens/app_icons.dart';
 import '../design_system/tokens/app_motion.dart';
 import '../design_system/tokens/app_shape.dart';
@@ -47,6 +48,31 @@ class EmptyState extends StatelessWidget {
   Widget build(BuildContext context) {
     final finance = context.finance;
 
+    // Centred when it fits and **scrollable when it does not**.
+    //
+    // An 88-pixel circle, two blocks of centred prose and a button come to
+    // more than a 320-wide phone has left over at 1.3x text once a screen
+    // has spent height on a search field and a primary action — and this
+    // widget was a bare `Column`, so what somebody saw there was the
+    // yellow-and-black overflow stripes. A blank screen reads as broken;
+    // that reads as broken and unfinished.
+    //
+    // `Module C`'s layout sweep found it. The notepad and the wallet share
+    // the fix, which is the point of the design system holding this widget
+    // rather than each screen holding its own.
+    return LayoutBuilder(
+      builder: (context, limits) => SingleChildScrollView(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            minHeight: limits.maxHeight.isFinite ? limits.maxHeight : 0,
+          ),
+          child: _body(context, finance),
+        ),
+      ),
+    );
+  }
+
+  Widget _body(BuildContext context, FinanceColors finance) {
     return Padding(
       padding: const EdgeInsets.all(AppSpacing.huge),
       child: Column(

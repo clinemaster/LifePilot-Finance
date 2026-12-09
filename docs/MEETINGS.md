@@ -2,9 +2,10 @@
 
 Phase 2 Stage 9 built the backend of Module C — a recording, its audio,
 and what was said in it. Stage 10 added the minutes drawn from it, their
-review and approval, and the export. The app is Stage 11.
+review and approval, and the export. Stage 11 built the app, and **Module
+C is finished**.
 
-Sections 1 to 11 are Stage 9; 12 to 17 are Stage 10.
+Sections 1 to 11 are Stage 9; 12 to 17 are Stage 10; 18 is Stage 11.
 
 Everything in this product until now held one person's own information:
 their money, their documents, their notes. A meeting recording holds
@@ -422,11 +423,11 @@ still open:
 - ~~Minutes, and extraction of decisions and action items.~~ Section 12.
 - ~~Export.~~ Section 16.
 - ~~Approval creating a note.~~ Section 15.
-- **The app.** Stage 11.
-- **`recording_part`.** The fallback for pause/resume, and only if the
-  platform cannot produce one file (D71). Stage 11 finds out.
-- **A purge that removes the audio.** The same scheduled job the wallet's
-  deleted scans need.
+- ~~The app.~~ Section 18.
+- ~~`recording_part`.~~ Not needed: both platforms pause and resume on one
+  file, so D71's fallback was never built. Section 18.
+- **A purge that removes the audio.** Still the same scheduled job the
+  wallet's deleted scans need.
 ---
 
 ## 12. Minutes: every item cites a segment
@@ -715,3 +716,169 @@ draws.
   editor, the minutes review screen.
 - **A purge that removes the audio.** Still the same scheduled job the
   wallet's deleted scans need.
+---
+
+## 18. The app (Phase 2 Stage 11)
+
+`mobile/lib/features/meetings/`. The screens somebody taps, and the two
+things that are genuinely new in them: a microphone, and an indicator that
+must never be wrong.
+
+### A recording is visibly in progress at all times
+
+The stage's gate, and everything about the recorder is arranged around it.
+
+`CaptureState` has six values and **two of them are live** —
+`recording` and `paused`. The indicator is drawn from
+`CaptureState.isLive` and from nothing else, so the property to hold is
+that no state exists in which the platform holds the microphone and
+`isLive` is false. `test/meetings/recorder_test.dart` holds it as a table.
+
+`paused` is live, deliberately: a paused recorder is still a recorder in
+the room. The clock stops; the indicator does not.
+
+The indicator also follows the recording **off** the recorder screen — it
+is the first thing on the recordings list while capture is running, above
+the search field, because leaving a screen does not stop the phone
+listening.
+
+### Consent is a state of the screen, not a dialog's return value
+
+`CaptureState.askingConsent` records nothing. The notice is drawn from
+that state, and `consentGiven` is the only thing in the app that calls
+`AudioRecorder.start`.
+
+A dialog would have been the obvious shape and is the wrong one: a dialog
+can be dismissed by a back gesture with its `await` never resolving, and a
+screen whose indicator depended on that would have a path where the
+microphone is open and nothing says so.
+
+Two tests keep the absence rather than trusting it:
+`architecture_test.dart` reads the whole app and fails unless
+`AudioRecorder.start` has **exactly one caller**, and reads
+`consentGiven`'s own source for the guard that refuses unless the notice
+was shown. `tests/test_api_recordings.py` checks the same thing from the
+Python side, so it fails for somebody who only runs `pytest`.
+
+### What the notice says
+
+The four sentences §8.6 asks for, in both languages: what is captured,
+where it goes, who can hear it, and how to delete it. Before **every**
+recording and not once in settings — the people in the room are different
+each time, and the person recording is the one who has to tell them.
+
+### Permission is asked at the moment of confirming
+
+`status()` asks the platform what it can do **without prompting**, so a
+screen can say *the microphone is blocked* before anybody taps.
+`prepare()` is called from `consentGiven` and nowhere else. A dialogue
+raised by opening a screen is how people learn to tap Deny by reflex.
+
+Four blockers, three different offers: ask again, open Settings, or
+nothing at all for a phone with no microphone.
+
+### The audio is never written to the phone
+
+Decision **D123** for a wallet scan, and a stronger case here: a meeting
+holds other people's voices. The plugin writes a temporary file,
+`DeviceAudioRecorder` reads it into memory and **deletes it**, and the
+bytes live in `RecorderController` between stopping and uploading and
+nowhere else.
+
+`architecture_test.dart` fails the build if anything in the module
+touches `File`, `writeAsBytes` or a key-value store — the one exemption
+being the recorder implementation that deletes what it read.
+
+The honest cost: a killed process loses an unuploaded recording. Which is
+why the upload starts the moment capture stops rather than waiting for a
+tap, and why a failed upload keeps the bytes and says *the recording is
+still here; closing the app will lose it*.
+
+### One file, not parts
+
+Decision **D71** confirmed: `pause` and `resume` on a single output,
+`stop` never called in between. `recorder_test.dart` asserts that the
+platform saw one `start` and no `stop` across a pause. No
+`recording_part` table was needed.
+
+### The one figure the app is allowed to work out
+
+The elapsed clock while recording. The server has no decoder, so the phone
+is the only thing that knows how long it recorded for — which is why
+`storage.check_duration` checks that figure twice on the way in, and why
+**R50** exists.
+
+Everything else comes down the wire computed, and
+`architecture_test.dart` fails the build for a `-` or a `/` over
+`durationMs`, `startMs`, `endMs` or `byteSize` anywhere above the
+repository. Four files are exempt and each says why.
+
+### A transcript edit persists
+
+The second gate. Saving a segment sends it and replaces the row with
+**what came back** — not with what was typed, because the server collapses
+whitespace and marks the segment edited, and a screen showing the typed
+version would diverge from the stored one on the first double space.
+
+Nothing is autosaved. A note's body is (Stage 7) because somebody is
+composing it; a transcript segment is a *correction*, and one half-typed
+and saved would be worse than one not saved at all. A refused edit leaves
+the field open, so it is never mistaken for a saved one.
+
+The segment row is a `Column` and not a `Row` — a timestamp and a sentence
+on one line have nowhere to go at 2.0× text, which is the third gate:
+*large text does not break the editor*. `layout_test.dart` sweeps nine
+size-and-scale combinations across both languages.
+
+### Every item shows its evidence
+
+On screen, not behind a tap, not collapsed. The citation is the only thing
+standing between an extracted action and an unverifiable claim, and an
+item whose evidence is one tap away is an item most people never check.
+Tapping it opens the transcript.
+
+The approve button sits at the **bottom** of the list of items, so
+somebody has to scroll past what they are signing to reach it. There is no
+approve action in the app bar, and no path from draft to approved that
+does not pass through the screen showing them.
+
+### Four refusals the app acts on differently
+
+Everything else in this product shows a refusal's sentence. Four of Module
+C's need a different *screen*:
+
+| code | what happens |
+|---|---|
+| `meetings.transcription.pending` | the screen polls, every 15 s |
+| `meetings.minutes.pending` | the screen polls, every 5 s |
+| `meetings.transcription.nothing` | stops, and offers nothing |
+| `meetings.minutes.no_transcript` | offers *transcribe* instead |
+
+A fifth answer is not in that table and matters as much:
+`meetings.minutes.none`, the 404 that means **nobody has asked yet**. It
+was `meetings.minutes.nothing` too until this stage, which is the same
+code for *there is nothing to find* and *nothing has looked* — one wants
+a **Draft the minutes** button and the other must not offer one, and the
+app reads the code rather than the status. Two situations, two codes
+(D177).
+
+Which is why `backend/api/errors.py` now sends the **code** beside the
+sentence. The first version of `ApiMeetingsRepository` matched on phrases
+from the sentence in both languages — a second copy of the refusal
+catalogue living in Dart, which is the one thing `CLAUDE.md` says no
+interface may hold. `MeetingCode` names the codes in one place and
+`tests/test_api_recordings.py` reads that list against `refusals.py`.
+
+`EmptyState`'s *Try again* is offered only where asking again could change
+the answer. For *no speech found* it is absent: the audio holds none, and
+a button there would spend somebody's allowance on the same answer.
+
+### What the app does not do
+
+- **Play the audio.** *Get a link* produces the signed expiring URL and
+  shows it; a player is a platform capability this stage did not add.
+- **Save or share an exported file.** The document is rendered and shown
+  to copy. Writing a file needs a path, a permission and a plugin.
+- **Upload a recording made elsewhere.** `source: upload` exists on the
+  model and the server accepts it; no screen offers it.
+- **Search transcripts.** Section 8, and the server does not either.

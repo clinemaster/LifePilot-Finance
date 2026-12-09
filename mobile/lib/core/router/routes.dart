@@ -184,6 +184,35 @@ abstract final class Routes {
   /// moving and renaming need room.
   static const String folders = '/folders';
 
+  // ------------------------------------------- Smart Meeting Recorder
+  //
+  // Phase 2 Stage 11. Reached through the Organize hub below, like the
+  // other two modules.
+
+  /// Every meeting the account has recorded.
+  static const String recordings = '/recordings';
+
+  /// The recorder itself. Declared before the detail pattern in the
+  /// router, because `/recordings/new` would otherwise match `:id` — and
+  /// it is `new` rather than `record` for the same reason the endpoint is
+  /// a register and not a start: nothing in this product has a path whose
+  /// name promises to begin recording.
+  static const String recorder = '/recordings/new';
+
+  static const String recordingDetailPattern = '/recordings/:id';
+
+  static String recordingDetail(String id) => '/recordings/$id';
+
+  /// What was said, editable.
+  static const String transcriptPattern = '/recordings/:id/transcript';
+
+  static String transcript(String id) => '/recordings/$id/transcript';
+
+  /// What was decided, reviewable.
+  static const String minutesPattern = '/recordings/:id/minutes';
+
+  static String minutes(String id) => '/recordings/$id/minutes';
+
   /// Where the modules that are not about money live.
   ///
   /// One screen with two rows now, and the **Organize tab** in Stage 12

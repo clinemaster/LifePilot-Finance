@@ -233,8 +233,35 @@ Map<String, String> _arb(String path) {
 
 /// The `{names}` a string interpolates, ignoring ICU plural syntax.
 Set<String> _placeholders(String value) => {
-  for (final match in RegExp(r'\{(\w+)\}').allMatches(value))
+  for (final match in RegExp(r'\{(\w+)\}').allMatches(_withoutCaseBodies(value)))
     if (!_icuKeywords.contains(match.group(1))) match.group(1)!,
 };
+
+/// The same message with the braces around each plural or select **case
+/// body** blanked out.
+///
+/// A plural whose case body is a single word — `=0{Draft}` — is
+/// indistinguishable from a placeholder to a regular expression, so this
+/// test read `Draft` as one, found `Rasimu` in its place, and reported a
+/// translation that was perfectly correct as a mismatched placeholder.
+/// Only the braces are removed, so a real `{count}` inside a body is
+/// still found and a dropped one still fails.
+String _withoutCaseBodies(String value) {
+  final out = value.split('');
+  final label = RegExp(r'(=\d+|zero|one|two|few|many|other)$');
+  final body = <bool>[];
+
+  for (var at = 0; at < value.length; at++) {
+    if (value[at] == '{') {
+      final isCase = label.hasMatch(value.substring(0, at).trimRight());
+      body.add(isCase);
+      if (isCase) out[at] = ' ';
+    } else if (value[at] == '}' && body.isNotEmpty) {
+      if (body.removeLast()) out[at] = ' ';
+    }
+  }
+
+  return out.join();
+}
 
 const Set<String> _icuKeywords = {'plural', 'select', 'other', 'one', 'zero'};
