@@ -220,6 +220,7 @@ removed, because a dead key looks translated.
 |---|---|
 | `flutter analyze` | No issues |
 | `flutter test --exclude-tags golden` | 1,975 passing, up from 1,731 |
+| `flutter build apk --debug` | Built. The notifier is platform code, and an analyzer cannot tell whether a plugin call links |
 | `pytest` | 1,934 passing, 22 skipped |
 | The mock agrees with the server | `TestTheAppAgreesWithTheServer`: 5 passing — every ceiling, the excerpt, the page size, the reminder vocabulary, both sources, and that `source` is never sent |
 | Rule 1 in Dart | `architecture_test.dart`: no reminder, excerpt or tree arithmetic above the repository |
