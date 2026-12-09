@@ -142,14 +142,17 @@ def test_a_kind_with_no_handler_is_refused(owner):
     """Rather than stored. A job nothing can run would sit in `queued`
     forever looking like a slow server.
 
-    `TRANSCRIPTION` is the example because it genuinely has no handler
-    until Stage 9 — `OCR` acquired one in Stage 3.
+    `MINUTES` is the example because it genuinely has no handler until
+    Stage 10. It was `TRANSCRIPTION` until Stage 9 gave that one a
+    handler, and `OCR` before that — which is the shape of this test's
+    whole life: it names whichever kind the roadmap has not reached yet,
+    and moving it along is how a stage proves it built something.
     """
     from jobs import queue
     from jobs.models import Kind, ProcessingJob
 
     with pytest.raises(queue.JobRefused) as refused:
-        queue.enqueue(owner=owner, kind=Kind.TRANSCRIPTION)
+        queue.enqueue(owner=owner, kind=Kind.MINUTES)
 
     assert refused.value.code == "jobs.kind.unhandled"
     assert ProcessingJob.across_accounts.count() == 0
@@ -509,8 +512,9 @@ def test_the_handlers_are_registered_by_their_app_and_not_by_a_view():
     able to run it, and a worker never imports a view.
 
     *Which* app's `ready()` depends on whose work it is. OCR is the
-    wallet's, so `wallet.apps` registers it. Stage 8's sweep belongs to no
-    feature — it reads a wallet and a notepad in one pass — so `jobs.apps`
+    wallet's and transcription is the recorder's, so `wallet.apps` and
+    `meetings.apps` register those. Stage 8's sweep belongs to no feature
+    — it reads a wallet and a notepad in one pass — so `jobs.apps`
     registers it, which is what that method's docstring anticipated from
     the start.
     """
@@ -523,10 +527,13 @@ def test_the_handlers_are_registered_by_their_app_and_not_by_a_view():
     assert Kind.SWEEP in HANDLERS
     assert HANDLERS[Kind.SWEEP].__module__ == "lifepilot_api.sweep_job"
 
-    # Nothing else has a customer yet. Transcription is Stage 9 and
-    # minutes is Stage 10, and this is what makes their absence a decision
-    # somebody revisits rather than a fact nobody notices.
-    assert set(HANDLERS) == {Kind.OCR, Kind.SWEEP}
+    assert Kind.TRANSCRIPTION in HANDLERS
+    assert HANDLERS[Kind.TRANSCRIPTION].__module__ == "meetings.transcribe"
+
+    # Nothing else has a customer yet. Minutes is Stage 10 and an export
+    # is the data-rights work, and this is what makes their absence a
+    # decision somebody revisits rather than a fact nobody notices.
+    assert set(HANDLERS) == {Kind.OCR, Kind.SWEEP, Kind.TRANSCRIPTION}
 
 
 # --- the worker command ---------------------------------------------------

@@ -2063,6 +2063,203 @@ is in the bin reads as a tag with nothing in it, which is what it is.
 
 ---
 
+## Recordings and transcripts
+
+Module C's backend, Phase 2 Stage 9. `MEETINGS.md` has the model, the
+rules and the costs. Minutes, export and approval are Stage 10 and do not
+exist.
+
+### `POST /api/v1/recordings/`
+
+**Registers** a recording the device has already made or is making. There
+is no endpoint that *starts* one, and there must never be: capture begins
+from a tap on a phone and from nowhere else.
+
+```json
+{
+  "title": "Board meeting",
+  "consent_acknowledged": true,
+  "source": "device",
+  "started_at": "2026-12-09T14:30:00Z",
+  "duration_ms": 2730000,
+  "language_hint": "mixed"
+}
+```
+
+`consent_acknowledged` is **required in effect**: without it the answer is
+a **400** keyed on that field with `meetings.consent.required`, and no row
+is written. It is a flag and not a timestamp — the server stamps the time,
+because evidence written by the party being evidenced is not evidence, and
+there is no way for a client to supply or later change it.
+
+Only `true` and the string `"true"` mean yes. Not `1`, not `"yes"`, not
+`"maybe"` — see `MEETINGS.md` section 1 on why that list is explicit.
+
+`language_hint` is one of `en`, `sw`, `mixed`, `unknown` and defaults to
+**`unknown`**. Anything else is a 400. `mixed` and `unknown` tell the
+provider nothing, which is what makes a multilingual model detect rather
+than force one language's vocabulary.
+
+A recording with no `title` gets `Meeting <date> <time>` — an identifier,
+the same in both languages, because a localised name would be a word
+written by the server. Draw a friendlier one from `started_at`.
+
+### The recording object
+
+```json
+{
+  "id": 7,
+  "title": "Board meeting",
+  "source": "device",
+  "started_at": "2026-12-09T14:30:00+00:00",
+  "duration_ms": 2730000,
+  "language_hint": "mixed",
+  "consent_acknowledged_at": "2026-12-09T14:29:58+00:00",
+  "has_audio": true,
+  "upload_state": "stored",
+  "content_type": "audio/mp4",
+  "byte_size": 18204416,
+  "checksum_sha256": "...",
+  "transcription_state": "done",
+  "transcript": { "id": 3, "segment_count": 412 },
+  "created_at": "...", "updated_at": "...", "deleted_at": null
+}
+```
+
+`transcript` is a **summary and never the segments**: a list of recordings
+must not carry a thousand segments per row. No `storage_key` is ever sent.
+
+| `transcription_state` | What it means |
+|---|---|
+| `none` | Nobody has asked. The ordinary state |
+| `queued` / `running` | In flight. Poll |
+| `done` | There is a transcript |
+| `failed` | Retrying may work |
+| `unsupported` | Nothing to transcribe. Retrying will not help |
+
+### `GET` / `PATCH` / `DELETE /api/v1/recordings/{id}/`
+
+`PATCH` takes `title` and `language_hint` only. It cannot re-ask for
+consent and cannot rewrite the stamp. `DELETE` is a soft delete, **204**.
+
+The list takes `limit`, `offset`, `ordering` (`-started_at` by default, so
+a meeting uploaded today that happened last week sits below today's),
+`language_hint`, `transcription_state`, `search` and `include_deleted`.
+`search` matches **titles only** — see `MEETINGS.md` section 8 on why a
+transcript is not searched. An unrecognised value for any of them is a
+400, not silence.
+
+### `POST /api/v1/recordings/{id}/audio/`
+
+The ticket. `duration_ms` is **required**, unlike a document file's
+figures, because **ninety minutes is checked here** — before 150 MB
+crosses a mobile connection, which is the only moment refusing is cheap.
+
+```json
+{"content_type": "audio/mp4", "byte_size": 18204416, "duration_ms": 2730000}
+```
+
+`audio/mp4` and `audio/wav` only (decision D72); 150 MB; 90 minutes.
+Anything else is a 400 — `meetings.audio.type.unsupported` for a type that
+is not audio at all. **201** with the ticket's `upload_url`, then `PUT`
+the bytes to it as with every other file in this API.
+
+A second audio file on a recording that already has one is a **409**: one
+recording, one audio file, or the second would be a second meeting wearing
+the first one's consent stamp.
+
+### `POST /api/v1/recordings/{id}/audio/confirm/`
+
+The size and checksum become the **store's** figures. Confirming twice is
+a 200, not an error — it is what a retrying client does. Bytes that never
+arrived are a **409** and the row stays `ticketed` for the orphan sweep.
+
+**Confirming does not start transcription.**
+
+### `GET /api/v1/recordings/{id}/audio/download/`
+
+A signed expiring URL, not the bytes. Audited.
+
+```json
+{"url": "...", "content_type": "audio/mp4", "byte_size": 18204416,
+ "duration_ms": 2730000, "expires_in_seconds": 300}
+```
+
+### `POST /api/v1/recordings/{id}/transcribe/`
+
+The **only** thing that starts a transcription. **202** with a job
+reference; poll `GET /jobs/{id}/`.
+
+```json
+{"job": {"id": 12, "state": "queued"}, "recording": {"id": 7}}
+```
+
+Asking twice is one job, so a second request answers **200** with the job
+that already exists rather than paying for the same audio twice. A **429**
+(`meetings.transcription.limit`) once the day's allowance is spent — ten
+by default, because a transcription is minutes of billing where an OCR
+reading is seconds of CPU.
+
+The job's `cost_units` is **minutes of audio**, rounded up.
+
+### `GET /api/v1/recordings/{id}/transcript/`
+
+```json
+{
+  "recording_id": 7,
+  "transcript": {
+    "id": 3, "language": "sw", "provider": "local",
+    "has_speaker_labels": false, "was_truncated": false,
+    "segment_count": 412, "character_count": 38104,
+    "confidence": null, "was_edited": true,
+    "created_at": "...", "edited_at": "..."
+  },
+  "count": 412, "limit": 500, "offset": 0, "next_offset": null,
+  "results": [
+    {"index": 0, "start_ms": 0, "end_ms": 2500, "duration_ms": 2500,
+     "speaker_label": "", "text": "Habari za asubuhi.", "is_edited": false}
+  ]
+}
+```
+
+`index` is contiguous from zero and is how a segment is addressed back.
+`speaker_label` is an identifier (`S1`) or blank, **never a person** — see
+`MEETINGS.md` section 10.
+
+`transcript.language` is what the provider **found** and may differ from
+the recording's `language_hint`. That is information, not an error.
+
+Four different answers when there is no transcript, and a client has to
+tell them apart:
+
+| | |
+|---|---|
+| **409** + `Retry-After: 15` | still running — wait |
+| **409**, no `Retry-After` | `meetings.transcription.nothing` — nothing was said, do not wait |
+| **409** | `meetings.transcription.failed` — asking again may work |
+| **404** | never asked for |
+
+### `PATCH /api/v1/transcripts/{id}/segments/{index}/`
+
+```json
+{"text": "Habari za asubuhi wote."}
+```
+
+Text only: the times are the audio's, and a client that could move a
+timestamp could make Stage 10's citation point at the wrong sentence. The
+segment comes back with `is_edited: true` and the transcript records
+`edited_at`.
+
+Empty is a 400 (`meetings.transcript.segment.empty`) — hollowing a segment
+out would leave a citation target with no evidence in it. Over 2,000
+characters is a 400 rather than a silent split, because splitting what
+somebody typed would renumber everything after it.
+
+A transcript belonging to another account is a **404**: `Transcript` has no
+owner column, so the join through its recording *is* the authorization.
+
+---
+
 ## What this version does not have
 
 No CSV upload, no incremental sync endpoint, and no exchange rates.
@@ -2084,8 +2281,15 @@ number or an expiry date *out of* that text is a separate feature that does
 not exist. When it does, it will suggest and never write — for the same
 reason voice extraction only ever suggests.
 
-**No recording endpoints.** The Meeting Recorder is a later stage and
-nothing of it exists. Notepad arrived in Stage 6 and is above.
+**No minutes, no export, and no approval.** The Meeting Recorder's
+backend arrived in Stage 9 and is above: a recording, its audio, and its
+transcript. `POST /recordings/{id}/minutes/`, `GET`/`PATCH /minutes/{id}/`,
+`POST /minutes/{id}/approve/` and `GET /recordings/{id}/export/` are Stage
+10 and do not exist.
+
+**No transcript search.** `?search=` on recordings matches titles only.
+Searching a transcript means deciding how a hit is shown, which means
+quoting somebody else's words in a list — see `MEETINGS.md` section 8.
 
 **No shareable note.** A document can be shown to somebody with no account;
 a note cannot, and nothing prepares for it. Sharing somebody's private

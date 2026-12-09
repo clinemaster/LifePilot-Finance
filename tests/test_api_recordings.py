@@ -1,0 +1,1428 @@
+"""The Smart Meeting Recorder over HTTP: consent, audio, and transcription.
+
+Phase 2 Stage 9. Three things are being protected here, and they are not
+the same three as any earlier stage's.
+
+**Consent.** The directive prohibits covert recording, and this stage's
+gate is *no recording row exists without consent*. Most of the first
+section is that one sentence pushed at from every direction a client could
+push from.
+
+**A ceiling that has to bite early.** *A 90-minute file is refused at
+ticket time* — before 150 MB crosses a mobile connection, which is the
+only moment refusing is cheap.
+
+**A state a client can act on.** *Transcription state is visible and
+recoverable.* Which means the difference between *wait*, *there is nothing
+to wait for*, *it failed and retrying may work* and *it failed and
+retrying will not* has to reach the client as four distinguishable
+answers.
+
+The rule modules are `tests/test_meetings.py` — no database, no Django. The
+real `local` provider cannot run here (no Whisper binary on this machine or
+on CI), so the provider is installed by the tests through the registry's
+own map, exactly as `tests/test_jobs.py` installs a handler. That is not a
+workaround: a provider registers itself this way, and it means the job, the
+states and the endpoints are tested without waiting for a model.
+"""
+
+from __future__ import annotations
+
+import pytest
+
+RECORDINGS = "/api/v1/recordings/"
+
+#: Four bytes of ISO-BMFF with an audio brand, which is what
+#: `storage.sniff` looks at. Enough to be accepted as `audio/mp4`: the
+#: bytes are never decoded by anything in this install.
+M4A = b"\x00\x00\x00\x18ftypM4A " + b"\x00" * 64
+
+WAV = b"RIFF\x24\x00\x00\x00WAVEfmt " + b"\x00" * 64
+
+A_MINUTE = 60_000
+
+
+@pytest.fixture
+def store(tmp_path, ledger_path, settings_override):
+    from lifepilot_api import storage as module
+
+    with settings_override(
+        LIFEPILOT_STORAGE_PROVIDER="local",
+        LIFEPILOT_STORAGE_ROOT=str(tmp_path / "files"),
+    ):
+        yield module
+
+
+@pytest.fixture
+def meetings(api, store):
+    """An authenticated client with a working store behind it."""
+    return api
+
+
+@pytest.fixture
+def heard(monkeypatch, settings_override):
+    """A transcription provider that answers without a model.
+
+    Installed through `PROVIDERS`, which is how a provider registers
+    itself — exactly as `tests/test_jobs.py` installs a handler. The
+    returned dict is both the dial and the record: set `raises` to make it
+    fail, read `asked_language` to see what it was told.
+
+    The real `local` provider needs a Whisper binary, which is not on this
+    machine or on CI, so what runs for real here is everything *around*
+    the model: the job's idempotence, the states, the cost, and the four
+    answers a client can get.
+    """
+    from meetings import segments, transcribe
+
+    answers: dict = {}
+
+    class Fake:
+        name = "fake"
+        sends_file_offsite = False
+
+        def listen(self, handle, *, content_type, language):
+            answers["asked_language"] = language
+            answers["content_type"] = content_type
+            # Read, so a test can tell the bytes were actually opened.
+            answers["bytes_read"] = len(handle.read())
+            if "raises" in answers:
+                raise answers["raises"]
+            return answers.get("transcribed") or segments.normalise(
+                [
+                    (0, 2_500, "Habari za asubuhi.", ""),
+                    (2_500, 5_000, "Tuanze kikao.", ""),
+                ],
+                language="sw",
+            )
+
+    monkeypatch.setitem(transcribe.PROVIDERS, "fake", Fake)
+    with settings_override(LIFEPILOT_TRANSCRIPTION_PROVIDER="fake"):
+        yield answers
+
+
+# --- helpers ---------------------------------------------------------------
+
+
+def a_recording(client, **extra) -> int:
+    body = {
+        "title": "Board meeting",
+        "consent_acknowledged": True,
+        "duration_ms": A_MINUTE,
+    }
+    body.update(extra)
+    created = client.post(RECORDINGS, body, format="json")
+    assert created.status_code == 201, created.json()
+    return created.json()["id"]
+
+
+def with_audio(client, body=M4A, content_type="audio/mp4", duration_ms=A_MINUTE):
+    """A recording with stored audio. Returns its id."""
+    from rest_framework.test import APIClient
+
+    recording_id = a_recording(client, duration_ms=duration_ms)
+
+    ticket = client.post(
+        f"{RECORDINGS}{recording_id}/audio/",
+        {
+            "content_type": content_type,
+            "byte_size": len(body),
+            "duration_ms": duration_ms,
+        },
+        format="json",
+    )
+    assert ticket.status_code == 201, ticket.json()
+
+    sent = APIClient().put(
+        ticket.json()["upload_url"], data=body, content_type=content_type
+    )
+    assert sent.status_code == 201, sent.content
+
+    confirmed = client.post(f"{RECORDINGS}{recording_id}/audio/confirm/")
+    assert confirmed.status_code == 200, confirmed.json()
+    return recording_id
+
+
+def transcribed(client, recording_id: int) -> dict:
+    """Ask for a transcription and return the response body."""
+    asked = client.post(f"{RECORDINGS}{recording_id}/transcribe/")
+    assert asked.status_code in (200, 202), asked.json()
+    return asked.json()
+
+
+# --- consent: the gate ----------------------------------------------------
+
+
+class TestNoRecordingExistsWithoutConsent:
+    """The stage's first gate, and the directive's own prohibition.
+
+    Pushed at from every direction a client could push from, because the
+    one thing that must not be possible is a row with no acknowledgement
+    behind it.
+    """
+
+    def test_a_recording_with_an_acknowledgement_is_created(self, meetings):
+        created = meetings.post(
+            RECORDINGS,
+            {"title": "Board meeting", "consent_acknowledged": True},
+            format="json",
+        )
+
+        assert created.status_code == 201
+        assert created.json()["consent_acknowledged_at"]
+
+    def test_without_the_flag_it_is_refused(self, meetings):
+        from meetings.models import Recording
+
+        refused = meetings.post(RECORDINGS, {"title": "Quiet one"}, format="json")
+
+        assert refused.status_code == 400
+        assert "consent_acknowledged" in refused.json()
+        assert Recording.across_accounts.count() == 0
+
+    @pytest.mark.parametrize("said", [False, "false", "no", 0, 1, "1", "yes", None])
+    def test_and_nothing_that_is_not_yes_counts(self, meetings, said):
+        """`1` is in this list on purpose: `1 == True` in Python, and the
+        first version of `consent.given` read it as consent."""
+        from meetings.models import Recording
+
+        refused = meetings.post(
+            RECORDINGS,
+            {"title": "Quiet one", "consent_acknowledged": said},
+            format="json",
+        )
+
+        assert refused.status_code == 400, refused.json()
+        assert Recording.across_accounts.count() == 0
+
+    def test_the_refusal_is_a_sentence_about_telling_people(self, meetings):
+        """Not a field-is-required message. The person reading it is about
+        to record other people, and the sentence has to say why."""
+        refused = meetings.post(RECORDINGS, {}, format="json")
+
+        said = str(refused.json()["consent_acknowledged"])
+        assert "recorded" in said.lower()
+
+    def test_and_in_Kiswahili_for_a_client_that_asked_in_Kiswahili(
+        self, meetings
+    ):
+        """R42's lesson applied from the start: DRF's own field refusals
+        are *raised* here rather than returned, so the exception handler
+        words them from the catalogue."""
+        refused = meetings.post(
+            RECORDINGS, {}, format="json", HTTP_ACCEPT_LANGUAGE="sw"
+        )
+
+        said = str(refused.json()["consent_acknowledged"])
+        assert "unarekodiwa" in said
+        assert "recorded" not in said.lower()
+
+    def test_consent_is_refused_before_anything_else_is(self, meetings):
+        """A recording that was going to be refused for want of consent
+        must not be refused for something else first — the client would fix
+        the other thing and try again."""
+        refused = meetings.post(
+            RECORDINGS,
+            # Two problems: no consent, and a language that is not one.
+            {"language_hint": "klingon"},
+            format="json",
+        )
+
+        assert refused.status_code == 400
+        assert "consent_acknowledged" in refused.json()
+        assert "language_hint" not in refused.json()
+
+    def test_the_column_cannot_hold_nothing(self):
+        """A schema constraint outlives a UI intention.
+
+        The view's check is a sentence somebody can read; this is the
+        thing that makes the sentence impossible to route around.
+        """
+        from meetings.models import Recording
+
+        column = Recording._meta.get_field("consent_acknowledged_at")
+
+        assert column.null is False
+        assert column.has_default() is False
+
+    def test_the_server_stamps_the_time_not_the_client(self, meetings):
+        """A client-supplied one would let a recording claim consent was
+        given last March, and evidence written by the party being
+        evidenced is not evidence."""
+        from datetime import timezone as tz
+
+        from django.utils import timezone
+
+        before = timezone.now()
+        created = meetings.post(
+            RECORDINGS,
+            {
+                "consent_acknowledged": True,
+                # Ignored. There is no parameter for this.
+                "consent_acknowledged_at": "2020-01-01T00:00:00Z",
+            },
+            format="json",
+        )
+        after = timezone.now()
+
+        stamped = created.json()["consent_acknowledged_at"]
+        from datetime import datetime
+
+        settled = datetime.fromisoformat(stamped)
+        if settled.tzinfo is None:
+            settled = settled.replace(tzinfo=tz.utc)
+        assert before.replace(microsecond=0) <= settled <= after
+
+    def test_renaming_does_not_re_ask_and_cannot_rewrite_the_stamp(
+        self, meetings
+    ):
+        """A recording that exists was consented to once. Asking again to
+        change its name would be theatre; letting a client rewrite the
+        stamp would destroy the only thing it is for."""
+        recording_id = a_recording(meetings)
+        was = meetings.get(f"{RECORDINGS}{recording_id}/").json()[
+            "consent_acknowledged_at"
+        ]
+
+        renamed = meetings.patch(
+            f"{RECORDINGS}{recording_id}/",
+            {
+                "title": "Renamed",
+                "consent_acknowledged_at": "2020-01-01T00:00:00Z",
+            },
+            format="json",
+        )
+
+        assert renamed.status_code == 200
+        assert renamed.json()["title"] == "Renamed"
+        assert renamed.json()["consent_acknowledged_at"] == was
+
+    def test_there_is_no_endpoint_that_starts_a_recording(self):
+        """§8.6's fourth requirement is an **absence**, and an absence
+        needs guarding rather than implementing.
+
+        *No background start, no scheduled start, and no API that begins a
+        recording.* Capture starts from a tap on a phone and from nowhere
+        else. This reads the URL table and fails on a path that looks like
+        one — which is what makes the absence survive somebody adding a
+        convenience endpoint in a later stage.
+        """
+        from api import urls
+
+        paths = [str(entry.pattern) for entry in urls.urlpatterns]
+        recording_paths = [path for path in paths if path.startswith("recordings/")]
+
+        assert recording_paths, "the recording paths are gone"
+        for path in recording_paths:
+            for forbidden in ("start", "begin", "capture", "record/", "listen"):
+                assert forbidden not in path, path
+
+
+# --- what a recording is --------------------------------------------------
+
+
+class TestRegisteringOne:
+    def test_an_unnamed_recording_gets_a_date_stamped_name(self, meetings):
+        """A recording with no name is a recording nobody finds again, and
+        somebody taps record in a meeting that has already started."""
+        created = meetings.post(
+            RECORDINGS,
+            {"consent_acknowledged": True, "started_at": "2026-12-09T14:30:00Z"},
+            format="json",
+        )
+
+        assert created.json()["title"].startswith("Meeting 2026-12-09")
+
+    def test_the_default_name_is_an_identifier_and_not_a_sentence(
+        self, meetings
+    ):
+        """So it is the same in both languages. A localised *"Mkutano wa 9
+        Desemba"* would be a word written by the server, which is the one
+        thing `LOCALIZATION.md` says an interface may not do — the app
+        draws something friendlier from `started_at`, which is on the
+        payload for exactly that.
+        """
+        english = meetings.post(
+            RECORDINGS,
+            {"consent_acknowledged": True, "started_at": "2026-12-09T14:30:00Z"},
+            format="json",
+        ).json()["title"]
+        kiswahili = meetings.post(
+            RECORDINGS,
+            {"consent_acknowledged": True, "started_at": "2026-12-09T14:30:00Z"},
+            format="json",
+            HTTP_ACCEPT_LANGUAGE="sw",
+        ).json()["title"]
+
+        assert english == kiswahili
+
+    def test_the_language_hint_defaults_to_unknown(self, meetings):
+        created = meetings.post(
+            RECORDINGS, {"consent_acknowledged": True}, format="json"
+        )
+
+        assert created.json()["language_hint"] == "unknown"
+
+    @pytest.mark.parametrize("hint", ["en", "sw", "mixed", "unknown"])
+    def test_each_hint_is_accepted(self, meetings, hint):
+        created = meetings.post(
+            RECORDINGS,
+            {"consent_acknowledged": True, "language_hint": hint},
+            format="json",
+        )
+
+        assert created.json()["language_hint"] == hint
+
+    def test_an_unrecognised_hint_is_a_400_and_not_silence(self, meetings):
+        refused = meetings.post(
+            RECORDINGS,
+            {"consent_acknowledged": True, "language_hint": "sw-TZ"},
+            format="json",
+        )
+
+        assert refused.status_code == 400
+        assert "language_hint" in refused.json()
+
+    def test_a_recording_starts_with_no_audio_and_that_is_not_an_error(
+        self, meetings
+    ):
+        """The row exists from the moment consent is given, which is
+        before there are any bytes. That is the point."""
+        created = meetings.post(
+            RECORDINGS, {"consent_acknowledged": True}, format="json"
+        ).json()
+
+        assert created["has_audio"] is False
+        assert created["transcription_state"] == "none"
+        assert created["transcript"] is None
+
+    def test_a_recording_can_be_put_in_the_bin_and_is_not_destroyed(
+        self, meetings
+    ):
+        from meetings.models import Recording
+
+        recording_id = a_recording(meetings)
+
+        assert meetings.delete(f"{RECORDINGS}{recording_id}/").status_code == 204
+        assert meetings.get(RECORDINGS).json()["count"] == 0
+        # Soft: the row and its audio are still there until the purge.
+        assert Recording.across_accounts.filter(pk=recording_id).exists()
+
+    def test_the_list_orders_by_when_the_meeting_was_not_when_the_row_was(
+        self, meetings
+    ):
+        """A meeting uploaded today that happened last week belongs below
+        today's."""
+        a_recording(meetings, title="Older meeting", started_at="2026-12-01T09:00:00Z")
+        a_recording(meetings, title="Newer meeting", started_at="2026-12-08T09:00:00Z")
+
+        listed = meetings.get(RECORDINGS).json()["results"]
+
+        assert [row["title"] for row in listed] == ["Newer meeting", "Older meeting"]
+
+    def test_an_unknown_ordering_is_refused(self, meetings):
+        refused = meetings.get(RECORDINGS, {"ordering": "loudest"})
+
+        assert refused.status_code == 400
+
+    def test_another_accounts_recording_is_a_404_and_never_a_403(
+        self, meetings
+    ):
+        """A 403 would confirm it exists — and that a meeting exists is
+        itself information about one."""
+        missing = meetings.get(f"{RECORDINGS}999999/")
+
+        assert missing.status_code == 404
+
+
+# --- audio: the ticket, and the ceiling that has to bite early ------------
+
+
+class TestTheAudioTicket:
+    """The stage's second gate: *a 90-minute file is refused at ticket
+    time.*"""
+
+    def test_a_ticket_is_issued_and_no_bytes_are_sent_to_it(self, meetings):
+        recording_id = a_recording(meetings)
+
+        ticket = meetings.post(
+            f"{RECORDINGS}{recording_id}/audio/",
+            {
+                "content_type": "audio/mp4",
+                "byte_size": len(M4A),
+                "duration_ms": A_MINUTE,
+            },
+            format="json",
+        )
+
+        assert ticket.status_code == 201
+        issued = ticket.json()
+        assert issued["upload_url"]
+        # The row knows what is coming and knows it is not there yet.
+        assert issued["upload_state"] == "ticketed"
+        assert issued["has_audio"] is True
+        # And never the storage key: a client that held one is a client
+        # that could be asked for one.
+        assert "storage_key" not in issued
+
+    def test_a_ninety_one_minute_meeting_is_refused_before_the_upload(
+        self, meetings
+    ):
+        """The gate. Refusing after 150 MB has crossed a mobile connection
+        is refusing at the one moment it is expensive."""
+        recording_id = a_recording(meetings)
+
+        refused = meetings.post(
+            f"{RECORDINGS}{recording_id}/audio/",
+            {
+                "content_type": "audio/mp4",
+                "byte_size": 1024,
+                "duration_ms": 91 * 60 * 1000,
+            },
+            format="json",
+        )
+
+        assert refused.status_code == 400
+        said = str(refused.json())
+        assert "90" in said
+
+    def test_exactly_ninety_minutes_is_allowed(self, meetings):
+        recording_id = a_recording(meetings)
+
+        ticket = meetings.post(
+            f"{RECORDINGS}{recording_id}/audio/",
+            {
+                "content_type": "audio/mp4",
+                "byte_size": 1024,
+                "duration_ms": 90 * 60 * 1000,
+            },
+            format="json",
+        )
+
+        assert ticket.status_code == 201
+
+    def test_the_duration_is_required_unlike_a_document_file_s_figures(
+        self, meetings
+    ):
+        """It is the whole of the ceiling: at ticket time the only thing
+        that knows how long the audio is, is the client that recorded
+        it."""
+        recording_id = a_recording(meetings)
+
+        refused = meetings.post(
+            f"{RECORDINGS}{recording_id}/audio/",
+            {"content_type": "audio/mp4", "byte_size": 1024},
+            format="json",
+        )
+
+        assert refused.status_code == 400
+        assert "duration_ms" in refused.json()
+
+    def test_a_zero_length_recording_is_refused(self, meetings):
+        recording_id = a_recording(meetings)
+
+        refused = meetings.post(
+            f"{RECORDINGS}{recording_id}/audio/",
+            {"content_type": "audio/mp4", "byte_size": 1024, "duration_ms": 0},
+            format="json",
+        )
+
+        assert refused.status_code == 400
+
+    @pytest.mark.parametrize("kind", ["audio/mp4", "audio/wav"])
+    def test_the_two_formats_decision_D72_settled_are_accepted(
+        self, meetings, kind
+    ):
+        recording_id = a_recording(meetings)
+
+        ticket = meetings.post(
+            f"{RECORDINGS}{recording_id}/audio/",
+            {"content_type": kind, "byte_size": 1024, "duration_ms": A_MINUTE},
+            format="json",
+        )
+
+        assert ticket.status_code == 201, ticket.json()
+
+    @pytest.mark.parametrize(
+        "kind", ["audio/mpeg", "audio/ogg", "audio/flac", "video/mp4", "image/jpeg"]
+    )
+    def test_and_nothing_else_is(self, meetings, kind):
+        recording_id = a_recording(meetings)
+
+        refused = meetings.post(
+            f"{RECORDINGS}{recording_id}/audio/",
+            {"content_type": kind, "byte_size": 1024, "duration_ms": A_MINUTE},
+            format="json",
+        )
+
+        assert refused.status_code == 400, kind
+
+    def test_audio_over_a_hundred_and_fifty_megabytes_is_refused(
+        self, meetings
+    ):
+        recording_id = a_recording(meetings)
+
+        refused = meetings.post(
+            f"{RECORDINGS}{recording_id}/audio/",
+            {
+                "content_type": "audio/wav",
+                "byte_size": 151 * 1024 * 1024,
+                "duration_ms": A_MINUTE,
+            },
+            format="json",
+        )
+
+        assert refused.status_code == 400
+
+    def test_a_second_audio_file_is_refused_once_one_is_stored(
+        self, meetings
+    ):
+        """One recording, one audio file. A second would be a second
+        meeting wearing the first one's consent stamp."""
+        recording_id = with_audio(meetings)
+
+        refused = meetings.post(
+            f"{RECORDINGS}{recording_id}/audio/",
+            {"content_type": "audio/mp4", "byte_size": 1024, "duration_ms": A_MINUTE},
+            format="json",
+        )
+
+        assert refused.status_code == 409
+
+
+class TestConfirmingTheAudio:
+    def test_the_figures_become_the_stores_and_not_the_clients(
+        self, meetings
+    ):
+        """A client could otherwise declare one megabyte, upload nine, and
+        be charged for one."""
+        from rest_framework.test import APIClient
+
+        recording_id = a_recording(meetings)
+        ticket = meetings.post(
+            f"{RECORDINGS}{recording_id}/audio/",
+            # A lie: it will send more than this.
+            {"content_type": "audio/mp4", "byte_size": 10, "duration_ms": A_MINUTE},
+            format="json",
+        ).json()
+
+        APIClient().put(
+            ticket["upload_url"], data=M4A, content_type="audio/mp4"
+        )
+        confirmed = meetings.post(f"{RECORDINGS}{recording_id}/audio/confirm/")
+
+        assert confirmed.status_code == 200
+        assert confirmed.json()["byte_size"] == len(M4A)
+        assert confirmed.json()["checksum_sha256"]
+
+    def test_confirming_twice_is_not_an_error(self, meetings):
+        """It is the ordinary consequence of a client retrying, and the row
+        is already right."""
+        recording_id = with_audio(meetings)
+
+        again = meetings.post(f"{RECORDINGS}{recording_id}/audio/confirm/")
+
+        assert again.status_code == 200
+        assert again.json()["upload_state"] == "stored"
+
+    def test_confirming_bytes_that_never_arrived_is_a_409(self, meetings):
+        recording_id = a_recording(meetings)
+        meetings.post(
+            f"{RECORDINGS}{recording_id}/audio/",
+            {"content_type": "audio/mp4", "byte_size": 1024, "duration_ms": A_MINUTE},
+            format="json",
+        )
+
+        refused = meetings.post(f"{RECORDINGS}{recording_id}/audio/confirm/")
+
+        assert refused.status_code == 409
+        # And the row stays `ticketed` so the orphan sweep can deal with it.
+        assert (
+            meetings.get(f"{RECORDINGS}{recording_id}/").json()["upload_state"]
+            == "ticketed"
+        )
+
+    def test_confirming_with_no_ticket_at_all_is_a_409(self, meetings):
+        recording_id = a_recording(meetings)
+
+        refused = meetings.post(f"{RECORDINGS}{recording_id}/audio/confirm/")
+
+        assert refused.status_code == 409
+
+    def test_a_checksum_that_does_not_match_is_refused(self, meetings):
+        from rest_framework.test import APIClient
+
+        recording_id = a_recording(meetings)
+        ticket = meetings.post(
+            f"{RECORDINGS}{recording_id}/audio/",
+            {
+                "content_type": "audio/mp4",
+                "byte_size": len(M4A),
+                "duration_ms": A_MINUTE,
+                "checksum_sha256": "0" * 64,
+            },
+            format="json",
+        ).json()
+
+        APIClient().put(ticket["upload_url"], data=M4A, content_type="audio/mp4")
+        refused = meetings.post(f"{RECORDINGS}{recording_id}/audio/confirm/")
+
+        assert refused.status_code == 400
+        assert "checksum_sha256" in refused.json()
+
+    def test_confirming_does_not_start_transcription(self, meetings):
+        """The directive's *"make expensive AI operations explicit and
+        controllable by the user"*, as the absence of a trigger.
+
+        This test is the whole of that absence. If a later stage ever makes
+        confirm queue a transcription, this is what says so.
+        """
+        from jobs.models import ProcessingJob
+
+        recording_id = with_audio(meetings)
+
+        assert (
+            meetings.get(f"{RECORDINGS}{recording_id}/").json()[
+                "transcription_state"
+            ]
+            == "none"
+        )
+        assert ProcessingJob.across_accounts.count() == 0
+
+
+class TestFetchingTheAudio:
+    def test_the_answer_is_a_signed_expiring_url_and_not_the_bytes(
+        self, meetings
+    ):
+        """Streaming 150 MB through a WSGI worker occupies it for the
+        length of a mobile download."""
+        recording_id = with_audio(meetings)
+
+        answer = meetings.get(f"{RECORDINGS}{recording_id}/audio/download/")
+
+        assert answer.status_code == 200
+        body = answer.json()
+        assert body["url"]
+        assert body["expires_in_seconds"] > 0
+        assert body["duration_ms"] == A_MINUTE
+
+    def test_fetching_audio_that_is_not_there_is_a_409(self, meetings):
+        recording_id = a_recording(meetings)
+
+        refused = meetings.get(f"{RECORDINGS}{recording_id}/audio/download/")
+
+        assert refused.status_code == 409
+
+    def test_a_download_is_audited(self, meetings):
+        """An owner asking *"what has been taken out of my account"* means
+        the audio as well as the row."""
+        from audit.models import AuditEntry
+
+        recording_id = with_audio(meetings)
+        meetings.get(f"{RECORDINGS}{recording_id}/audio/download/")
+
+        events = list(
+            AuditEntry.objects.values_list("event", flat=True)
+        )
+        assert "recording_downloaded" in events
+
+
+# --- transcription: explicit, costed, and recoverable ---------------------
+
+
+class TestAskingForATranscription:
+    def test_it_answers_202_with_a_job(self, meetings, heard):
+        """The answer is not ready, and holding the request open for
+        twenty minutes of Whisper would be pretending otherwise."""
+        recording_id = with_audio(meetings)
+
+        asked = meetings.post(f"{RECORDINGS}{recording_id}/transcribe/")
+
+        assert asked.status_code == 202, asked.json()
+        assert asked.json()["job"]["id"]
+
+    def test_the_transcript_is_there_afterwards(self, meetings, heard):
+        """The default runner is `inline`, so by the time this returns the
+        work is done."""
+        recording_id = with_audio(meetings)
+        transcribed(meetings, recording_id)
+
+        said = meetings.get(f"{RECORDINGS}{recording_id}/transcript/")
+
+        assert said.status_code == 200
+        body = said.json()
+        assert body["count"] == 2
+        assert [row["text"] for row in body["results"]] == [
+            "Habari za asubuhi.",
+            "Tuanze kikao.",
+        ]
+        assert body["transcript"]["language"] == "sw"
+        assert body["transcript"]["provider"] == "fake"
+
+    def test_the_segments_carry_their_times_and_their_index(
+        self, meetings, heard
+    ):
+        recording_id = with_audio(meetings)
+        transcribed(meetings, recording_id)
+
+        rows = meetings.get(f"{RECORDINGS}{recording_id}/transcript/").json()[
+            "results"
+        ]
+
+        assert [row["index"] for row in rows] == [0, 1]
+        assert rows[0]["start_ms"] == 0
+        assert rows[0]["end_ms"] == 2_500
+        assert rows[0]["duration_ms"] == 2_500
+
+    def test_the_bytes_are_actually_opened_and_handed_over(
+        self, meetings, heard
+    ):
+        recording_id = with_audio(meetings)
+        transcribed(meetings, recording_id)
+
+        assert heard["bytes_read"] == len(M4A)
+        assert heard["content_type"] == "audio/mp4"
+
+    def test_a_mixed_meeting_tells_the_provider_no_language(
+        self, meetings, heard
+    ):
+        """Which is the whole of `mixed`: a multilingual model given no
+        language detects, and one told the wrong language produces
+        confident nonsense."""
+        recording_id = with_audio(meetings)
+        meetings.patch(
+            f"{RECORDINGS}{recording_id}/",
+            {"language_hint": "mixed"},
+            format="json",
+        )
+
+        transcribed(meetings, recording_id)
+
+        assert heard["asked_language"] is None
+
+    def test_and_a_kiswahili_one_says_so(self, meetings, heard):
+        recording_id = with_audio(meetings)
+        meetings.patch(
+            f"{RECORDINGS}{recording_id}/", {"language_hint": "sw"}, format="json"
+        )
+
+        transcribed(meetings, recording_id)
+
+        assert heard["asked_language"] == "sw"
+
+    def test_the_transcripts_language_may_disagree_with_the_hint(
+        self, meetings, heard
+    ):
+        """The hint was a guess; the audio is the evidence. A transcript
+        saying `sw` for a recording hinted `en` is information rather than
+        an error."""
+        recording_id = with_audio(meetings)
+        meetings.patch(
+            f"{RECORDINGS}{recording_id}/", {"language_hint": "en"}, format="json"
+        )
+
+        transcribed(meetings, recording_id)
+
+        body = meetings.get(f"{RECORDINGS}{recording_id}/").json()
+        assert body["language_hint"] == "en"
+        assert body["transcript"]["language"] == "sw"
+
+    def test_asking_twice_does_not_transcribe_twice(self, meetings, heard):
+        """A repeated transcription is a repeated **bill**, which is why
+        this matters more here than it did for OCR."""
+        from jobs.models import Kind, ProcessingJob
+
+        recording_id = with_audio(meetings)
+        transcribed(meetings, recording_id)
+        again = meetings.post(f"{RECORDINGS}{recording_id}/transcribe/")
+
+        assert again.status_code == 200
+        assert (
+            ProcessingJob.across_accounts.filter(kind=Kind.TRANSCRIPTION).count() == 1
+        )
+        # One transcript, not two answers about one meeting.
+        from meetings.models import Transcript
+
+        assert Transcript.objects.filter(recording_id=recording_id).count() == 1
+
+    def test_transcribing_audio_that_is_not_there_is_a_409(self, meetings, heard):
+        recording_id = a_recording(meetings)
+
+        refused = meetings.post(f"{RECORDINGS}{recording_id}/transcribe/")
+
+        assert refused.status_code == 409
+
+    def test_a_request_is_audited_even_though_the_words_never_are(
+        self, meetings, heard
+    ):
+        from audit.models import AuditEntry
+
+        recording_id = with_audio(meetings)
+        transcribed(meetings, recording_id)
+
+        events = list(AuditEntry.objects.values_list("event", flat=True))
+        assert "transcription_requested" in events
+
+    def test_the_cost_is_recorded_in_minutes_of_audio(self, meetings, heard):
+        """Not a count of jobs: a count cannot tell a two-minute voice note
+        from an eighty-minute board meeting, and `cost_units` exists to
+        make *"expensive AI operations explicit"* measurable."""
+        from jobs.models import Kind, ProcessingJob
+
+        recording_id = with_audio(meetings, duration_ms=25 * A_MINUTE)
+        transcribed(meetings, recording_id)
+
+        job = ProcessingJob.across_accounts.get(kind=Kind.TRANSCRIPTION)
+        assert job.cost_units == 25
+        assert job.provider == "fake"
+
+    def test_a_part_minute_is_charged_as_a_minute(self, meetings, heard):
+        """A provider billing by the minute charges for a part minute, and
+        a cost column that under-reports is worse than none."""
+        from jobs.models import Kind, ProcessingJob
+
+        recording_id = with_audio(meetings, duration_ms=A_MINUTE + 1)
+        transcribed(meetings, recording_id)
+
+        assert (
+            ProcessingJob.across_accounts.get(kind=Kind.TRANSCRIPTION).cost_units == 2
+        )
+
+    def test_a_daily_allowance_stops_the_eleventh(
+        self, meetings, heard, settings_override
+    ):
+        """A cost ceiling and not a product tier — counted from the job
+        table, the same way OCR's and the assistant's are. Much lower than
+        OCR's fifty, because a transcription is minutes of billing where a
+        reading is seconds of CPU."""
+        with settings_override(LIFEPILOT_TRANSCRIPTION_DAILY_LIMIT=1):
+            first = with_audio(meetings)
+            transcribed(meetings, first)
+
+            second = with_audio(meetings)
+            refused = meetings.post(f"{RECORDINGS}{second}/transcribe/")
+
+        assert refused.status_code == 429
+
+
+class TestTheStateIsVisibleAndRecoverable:
+    """The stage's third gate.
+
+    Four answers, because a client that cannot tell *wait* from *never*
+    either spins forever or gives up on something that is coming.
+    """
+
+    def test_never_asked_for_is_a_404(self, meetings):
+        recording_id = with_audio(meetings)
+
+        missing = meetings.get(f"{RECORDINGS}{recording_id}/transcript/")
+
+        assert missing.status_code == 404
+
+    def test_still_running_is_a_409_with_a_retry_after(self, meetings):
+        """Longer than the wallet's three seconds: transcription is
+        minutes, and a client polling every three would make four hundred
+        requests for one answer."""
+        from meetings.models import Recording, TranscriptionState
+
+        recording_id = with_audio(meetings)
+        Recording.across_accounts.filter(pk=recording_id).update(
+            transcription_state=TranscriptionState.RUNNING
+        )
+
+        waiting = meetings.get(f"{RECORDINGS}{recording_id}/transcript/")
+
+        assert waiting.status_code == 409
+        assert int(waiting["Retry-After"]) >= 10
+
+    def test_nothing_spoken_is_a_409_that_says_not_to_wait(
+        self, meetings, heard
+    ):
+        """Silence, music, or ninety minutes of a microphone in a bag. The
+        *job* succeeded — it did the work and the answer is "nothing was
+        said" — and retrying will not help."""
+        from meetings import transcribe
+        from meetings.models import Recording
+
+        heard["raises"] = transcribe.NothingSpoken("silence")
+        recording_id = with_audio(meetings)
+        meetings.post(f"{RECORDINGS}{recording_id}/transcribe/")
+
+        assert (
+            Recording.across_accounts.get(pk=recording_id).transcription_state
+            == "unsupported"
+        )
+        answer = meetings.get(f"{RECORDINGS}{recording_id}/transcript/")
+        assert answer.status_code == 409
+        assert "Retry-After" not in answer
+
+    def test_a_failure_says_failed_and_keeps_the_audio(self, meetings, heard):
+        """It is somebody's meeting, and refusing to transcribe it is not a
+        reason to lose it."""
+        from meetings import transcribe
+        from meetings.models import Recording
+
+        heard["raises"] = transcribe.TranscriptionUnavailable()
+        recording_id = with_audio(meetings)
+        meetings.post(f"{RECORDINGS}{recording_id}/transcribe/")
+
+        recording = Recording.across_accounts.get(pk=recording_id)
+        assert recording.transcription_state == "failed"
+        # The audio is untouched.
+        assert recording.upload_state == "stored"
+        assert meetings.get(
+            f"{RECORDINGS}{recording_id}/audio/download/"
+        ).status_code == 200
+
+    def test_and_a_failure_can_be_asked_for_again(self, meetings, heard):
+        """*Recoverable*, which is the half of the gate a state alone does
+        not meet: a client tapping "try again" has to make something
+        happen."""
+        from meetings import transcribe
+        from meetings.models import Recording
+
+        heard["raises"] = transcribe.TranscriptionUnavailable()
+        recording_id = with_audio(meetings)
+        meetings.post(f"{RECORDINGS}{recording_id}/transcribe/")
+        assert (
+            Recording.across_accounts.get(pk=recording_id).transcription_state
+            == "failed"
+        )
+
+        # Whatever was missing has been installed.
+        heard.pop("raises")
+        again = meetings.post(f"{RECORDINGS}{recording_id}/transcribe/")
+
+        assert again.status_code == 202
+        assert (
+            Recording.across_accounts.get(pk=recording_id).transcription_state
+            == "done"
+        )
+
+    def test_the_refusal_is_worded_in_the_readers_language(
+        self, meetings, heard
+    ):
+        from meetings import transcribe
+
+        heard["raises"] = transcribe.TranscriptionUnavailable()
+        recording_id = with_audio(meetings)
+        meetings.post(f"{RECORDINGS}{recording_id}/transcribe/")
+
+        refused = meetings.get(
+            f"{RECORDINGS}{recording_id}/transcript/", HTTP_ACCEPT_LANGUAGE="sw"
+        )
+
+        assert "kunakili" in str(refused.json())
+
+    def test_a_filter_on_the_state_finds_what_is_waiting(self, meetings, heard):
+        """*Visible* means a client can ask "what of mine is still being
+        worked on" without reading every row."""
+        done = with_audio(meetings)
+        transcribed(meetings, done)
+        a_recording(meetings, title="Not asked for")
+
+        found = meetings.get(RECORDINGS, {"transcription_state": "done"}).json()
+
+        assert found["count"] == 1
+        assert found["results"][0]["id"] == done
+
+    def test_an_unrecognised_state_filter_is_a_400(self, meetings):
+        refused = meetings.get(RECORDINGS, {"transcription_state": "thinking"})
+
+        assert refused.status_code == 400
+
+
+class TestTheJobIsIdempotent:
+    def test_running_it_twice_produces_one_transcript(self, meetings, heard):
+        """A worker restarted mid-job leaves the row `running` and another
+        re-claims it — and the second run must not produce a second answer
+        about one meeting, or a second bill.
+
+        The handler is called directly, which is exactly that scenario:
+        `queue.retry` would refuse a job that succeeded, and what is being
+        tested is the handler's own idempotence rather than the queue's.
+        """
+        from jobs.models import Kind, ProcessingJob
+        from jobs.registry import HANDLERS
+        from meetings.models import Recording, Transcript, TranscriptSegment
+
+        recording_id = with_audio(meetings)
+        transcribed(meetings, recording_id)
+        segments_before = TranscriptSegment.objects.count()
+
+        job = ProcessingJob.across_accounts.get(kind=Kind.TRANSCRIPTION)
+        HANDLERS[Kind.TRANSCRIPTION](job)
+
+        assert Transcript.objects.filter(recording_id=recording_id).count() == 1
+        assert TranscriptSegment.objects.count() == segments_before
+        # And the state is corrected rather than left wherever a crash put
+        # it, which is what makes a re-run safe to *do*.
+        assert (
+            Recording.across_accounts.get(pk=recording_id).transcription_state
+            == "done"
+        )
+
+    def test_a_crash_between_the_two_writes_is_corrected_on_the_re_run(
+        self, meetings, heard
+    ):
+        """The handler checks for the **output**, not the state.
+
+        A worker killed after writing the transcript and before setting
+        `done` leaves a row saying `running` with a complete transcript
+        behind it. Trusting the state would transcribe it again; looking
+        for the transcript does not.
+        """
+        from jobs.models import Kind, ProcessingJob
+        from jobs.registry import HANDLERS
+        from meetings.models import Recording, Transcript, TranscriptionState
+
+        recording_id = with_audio(meetings)
+        transcribed(meetings, recording_id)
+        Recording.across_accounts.filter(pk=recording_id).update(
+            transcription_state=TranscriptionState.RUNNING
+        )
+
+        job = ProcessingJob.across_accounts.get(kind=Kind.TRANSCRIPTION)
+        HANDLERS[Kind.TRANSCRIPTION](job)
+
+        assert Transcript.objects.filter(recording_id=recording_id).count() == 1
+        assert (
+            Recording.across_accounts.get(pk=recording_id).transcription_state
+            == "done"
+        )
+
+    def test_a_job_for_a_deleted_recording_is_not_a_failure(
+        self, meetings, heard
+    ):
+        """The work is moot and nothing is wrong."""
+        from jobs import queue
+        from jobs.models import Kind, State
+        from meetings.models import Recording
+
+        recording_id = with_audio(meetings)
+        job = queue.enqueue(
+            owner=_owner_of(meetings),
+            kind=Kind.TRANSCRIPTION,
+            target_kind="recording",
+            target_id=recording_id,
+            start=False,
+        )
+        Recording.across_accounts.filter(pk=recording_id).update(
+            deleted_at="2026-12-09T15:00:00Z"
+        )
+
+        ended = queue.execute(job.pk)
+
+        assert ended.state == State.SUCCEEDED
+
+    def test_a_job_carrying_another_accounts_target_finds_nothing(
+        self, meetings, heard
+    ):
+        """Owner-scoped, which is `jobs/registry.py`'s second obligation.
+        A job with somebody else's `target_id` must not transcribe their
+        meeting and write the words where this account can see them."""
+        from django.contrib.auth import get_user_model
+        from jobs import queue
+        from jobs.models import Kind, State
+        from meetings.models import Transcript
+
+        recording_id = with_audio(meetings)
+        stranger = get_user_model().objects.create_user(email="juma.said@gmail.com")
+
+        job = queue.enqueue(
+            owner=stranger,
+            kind=Kind.TRANSCRIPTION,
+            target_kind="recording",
+            target_id=recording_id,
+            start=False,
+        )
+        ended = queue.execute(job.pk)
+
+        assert ended.state == State.SUCCEEDED
+        assert Transcript.objects.filter(recording_id=recording_id).count() == 0
+
+
+def _owner_of(client):
+    from django.contrib.auth import get_user_model
+
+    return get_user_model().objects.get(email="amina.hassan@gmail.com")
+
+
+# --- editing a transcript -------------------------------------------------
+
+
+class TestEditingASegment:
+    """The directive asks for *editable timestamped transcripts*."""
+
+    @staticmethod
+    def transcript_id(client, recording_id: int) -> int:
+        return client.get(f"{RECORDINGS}{recording_id}/").json()["transcript"]["id"]
+
+    def test_an_edit_is_stored_and_marked(self, meetings, heard):
+        """A reader deciding whether to trust a sentence is entitled to
+        know whether a human or a model wrote it."""
+        recording_id = with_audio(meetings)
+        transcribed(meetings, recording_id)
+        transcript = self.transcript_id(meetings, recording_id)
+
+        edited = meetings.patch(
+            f"/api/v1/transcripts/{transcript}/segments/0/",
+            {"text": "Habari za asubuhi wote."},
+            format="json",
+        )
+
+        assert edited.status_code == 200
+        assert edited.json()["text"] == "Habari za asubuhi wote."
+        assert edited.json()["is_edited"] is True
+
+    def test_the_times_cannot_be_moved(self, meetings, heard):
+        """A client that could move a timestamp could make Stage 10's
+        citation point at the wrong sentence."""
+        recording_id = with_audio(meetings)
+        transcribed(meetings, recording_id)
+        transcript = self.transcript_id(meetings, recording_id)
+
+        edited = meetings.patch(
+            f"/api/v1/transcripts/{transcript}/segments/0/",
+            {"text": "Corrected.", "start_ms": 999_000, "end_ms": 1_000_000},
+            format="json",
+        )
+
+        assert edited.json()["start_ms"] == 0
+        assert edited.json()["end_ms"] == 2_500
+
+    def test_the_transcript_records_that_a_person_touched_it(
+        self, meetings, heard
+    ):
+        recording_id = with_audio(meetings)
+        transcribed(meetings, recording_id)
+        transcript = self.transcript_id(meetings, recording_id)
+
+        assert (
+            meetings.get(f"{RECORDINGS}{recording_id}/").json()["transcript"][
+                "was_edited"
+            ]
+            is False
+        )
+
+        meetings.patch(
+            f"/api/v1/transcripts/{transcript}/segments/0/",
+            {"text": "Corrected."},
+            format="json",
+        )
+
+        summary = meetings.get(f"{RECORDINGS}{recording_id}/").json()["transcript"]
+        assert summary["was_edited"] is True
+        assert summary["edited_at"]
+
+    def test_the_character_count_moves_with_the_edit(self, meetings, heard):
+        recording_id = with_audio(meetings)
+        transcribed(meetings, recording_id)
+        transcript = self.transcript_id(meetings, recording_id)
+        was = meetings.get(f"{RECORDINGS}{recording_id}/").json()["transcript"][
+            "character_count"
+        ]
+
+        meetings.patch(
+            f"/api/v1/transcripts/{transcript}/segments/0/",
+            {"text": "Short."},
+            format="json",
+        )
+
+        now = meetings.get(f"{RECORDINGS}{recording_id}/").json()["transcript"][
+            "character_count"
+        ]
+        assert now == was - len("Habari za asubuhi.") + len("Short.")
+
+    def test_emptying_a_segment_is_refused(self, meetings, heard):
+        """Hollowing one out would leave a citation target with no evidence
+        in it, and Stage 10's items cite segments."""
+        recording_id = with_audio(meetings)
+        transcribed(meetings, recording_id)
+        transcript = self.transcript_id(meetings, recording_id)
+
+        refused = meetings.patch(
+            f"/api/v1/transcripts/{transcript}/segments/0/",
+            {"text": "   "},
+            format="json",
+        )
+
+        assert refused.status_code == 400
+
+    def test_a_segment_that_does_not_exist_is_a_404(self, meetings, heard):
+        recording_id = with_audio(meetings)
+        transcribed(meetings, recording_id)
+        transcript = self.transcript_id(meetings, recording_id)
+
+        missing = meetings.patch(
+            f"/api/v1/transcripts/{transcript}/segments/99/",
+            {"text": "Nowhere."},
+            format="json",
+        )
+
+        assert missing.status_code == 404
+
+    def test_an_edit_is_audited(self, meetings, heard):
+        """A transcript is evidence, and an edited transcript is evidence
+        somebody changed."""
+        from audit.models import AuditEntry
+
+        recording_id = with_audio(meetings)
+        transcribed(meetings, recording_id)
+        transcript = self.transcript_id(meetings, recording_id)
+
+        meetings.patch(
+            f"/api/v1/transcripts/{transcript}/segments/0/",
+            {"text": "Corrected."},
+            format="json",
+        )
+
+        events = list(AuditEntry.objects.values_list("event", flat=True))
+        assert "transcript_edited" in events
+
+
+# --- the provider seam ----------------------------------------------------
+
+
+class TestTheSeamIsShapedLikeTheOtherFour:
+    """`api.extraction`, `api.assistant`, `lifepilot_api.storage`,
+    `wallet.ocr` — and now this. The point of a seam is that the next one
+    is recognisable."""
+
+    def test_there_is_a_providers_map_and_a_factory(self):
+        from meetings import transcribe
+
+        assert isinstance(transcribe.PROVIDERS, dict)
+        assert "local" in transcribe.PROVIDERS
+        assert transcribe.provider().name == "local"
+
+    def test_an_unknown_name_fails_loudly_rather_than_falling_back(
+        self, settings_override
+    ):
+        """A server quietly transcribing meetings with something other than
+        what it was told to use is worse than one that says it cannot."""
+        from meetings import transcribe
+
+        with settings_override(LIFEPILOT_TRANSCRIPTION_PROVIDER="magic"):
+            with pytest.raises(transcribe.TranscriptionUnavailable):
+                transcribe.provider()
+
+    def test_no_cloud_provider_is_stubbed_in(self):
+        """Deliberately absent rather than present and broken — the same
+        decision as `s3` in the storage map and `celery` in the runner
+        map. Which cloud provider, and what its privacy terms allow, is
+        **R5 and R13**, and a meeting is the most sensitive thing this
+        product will ever hold.
+        """
+        from meetings import transcribe
+
+        assert set(transcribe.PROVIDERS) == {"local"}
+
+    def test_every_provider_discloses_whether_audio_leaves_the_server(self):
+        """Sending a room full of people's voices to a third party is the
+        owner's decision to understand."""
+        from meetings import transcribe
+
+        for built in transcribe.PROVIDERS.values():
+            assert hasattr(built, "sends_file_offsite")
+            assert isinstance(built.sends_file_offsite, bool)
+
+    def test_the_default_provider_keeps_the_audio_on_this_machine(self):
+        from meetings import transcribe
+
+        assert transcribe.LocalWhisper.sends_file_offsite is False
+
+    def test_a_server_with_no_binary_says_so_rather_than_pretending(
+        self, monkeypatch
+    ):
+        """The Tesseract precedent exactly: a pip extra cannot install a
+        system binary, so a provider claiming it could would fail on
+        somebody's first meeting."""
+        from meetings import transcribe
+
+        monkeypatch.setattr(transcribe.shutil, "which", lambda name: None)
+
+        with pytest.raises(transcribe.TranscriptionUnavailable) as refused:
+            transcribe.LocalWhisper().listen(
+                None, content_type="audio/mp4", language=None
+            )
+
+        assert refused.value.code == "meetings.transcription.unavailable"
+
+    def test_the_handler_is_registered_by_the_app_and_not_by_a_view(self):
+        """The worker is the process that has to run it, and a worker never
+        imports a view."""
+        from jobs.models import Kind
+        from jobs.registry import HANDLERS
+
+        assert Kind.TRANSCRIPTION in HANDLERS
+        assert HANDLERS[Kind.TRANSCRIPTION].__module__ == "meetings.transcribe"
+
+
+# --- privacy --------------------------------------------------------------
+
+
+class TestWhatIsNeverWrittenDown:
+    def test_no_transcript_reaches_the_log(self, meetings, heard, caplog):
+        """Somebody reading the server log must not learn what was said in
+        somebody's meeting — the same rule as OCR's, with more at stake,
+        because a meeting holds other people's words."""
+        import logging
+
+        recording_id = with_audio(meetings)
+        with caplog.at_level(logging.DEBUG):
+            transcribed(meetings, recording_id)
+
+        assert "Habari" not in caplog.text
+        assert "kikao" not in caplog.text
+
+    def test_no_title_reaches_the_log_either(self, meetings, heard, caplog):
+        """A meeting's name says who was in it."""
+        import logging
+
+        with caplog.at_level(logging.DEBUG):
+            meetings.post(
+                RECORDINGS,
+                {
+                    "title": "Disciplinary hearing: Amina Hassan",
+                    "consent_acknowledged": True,
+                },
+                format="json",
+            )
+
+        assert "Amina" not in caplog.text
+        assert "Disciplinary" not in caplog.text
+
+    def test_the_audit_trail_holds_no_words_either(self, meetings, heard):
+        """The trail has no free-text column by design, and this is that
+        design paying off in the feature with the most to leak."""
+        from audit.models import AuditEntry
+
+        recording_id = with_audio(meetings)
+        transcribed(meetings, recording_id)
+
+        assert not hasattr(AuditEntry, "details")
+        for row in AuditEntry.objects.all():
+            assert row.target_kind in ("recording", "transcript", "")
+
+    def test_a_storage_key_never_reaches_a_client(self, meetings):
+        recording_id = with_audio(meetings)
+
+        body = meetings.get(f"{RECORDINGS}{recording_id}/").json()
+
+        assert "storage_key" not in body
+        assert "storage_key" not in str(body)
+
+
+# --- the app and the server agree ----------------------------------------
+
+
+def test_the_two_audio_formats_are_the_storage_seams_and_not_a_second_copy():
+    """Decision D72, in one place. A wallet scan and a meeting recording go
+    through the same ticket and must not disagree about what too big
+    means."""
+    from lifepilot_api import storage
+
+    audio = {kind for kind in storage.MAX_BYTES if kind.startswith("audio/")}
+
+    assert audio == {"audio/mp4", "audio/wav"}

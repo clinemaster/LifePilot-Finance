@@ -20,6 +20,7 @@ from . import (
     files,
     jobs_views,
     notes_views,
+    recordings,
     shares,
     notifications,
     savings,
@@ -270,5 +271,48 @@ urlpatterns = [
         "notifications/<int:pk>/",
         notifications.NotificationDetail.as_view(),
         name="notification-detail",
+    ),
+    # Module C, Phase 2 Stage 9. There is deliberately **no** path here
+    # that starts a recording: capture begins from a tap on a phone and
+    # from nowhere else (§8.6). `POST recordings/` registers one the device
+    # has already made, and refuses without an acknowledged consent notice
+    # before it looks at anything else.
+    path("recordings/", recordings.RecordingList.as_view(), name="recordings"),
+    path(
+        "recordings/<int:pk>/audio/confirm/",
+        recordings.RecordingAudioConfirm.as_view(),
+        name="recording-audio-confirm",
+    ),
+    path(
+        "recordings/<int:pk>/audio/download/",
+        recordings.RecordingAudioDownload.as_view(),
+        name="recording-audio-download",
+    ),
+    path(
+        "recordings/<int:pk>/audio/",
+        recordings.RecordingAudio.as_view(),
+        name="recording-audio",
+    ),
+    path(
+        "recordings/<int:pk>/transcribe/",
+        recordings.RecordingTranscribe.as_view(),
+        name="recording-transcribe",
+    ),
+    path(
+        "recordings/<int:pk>/transcript/",
+        recordings.RecordingTranscript.as_view(),
+        name="recording-transcript",
+    ),
+    # Last of the recording paths, because `<int:pk>` would otherwise be
+    # tried before the named ones above it.
+    path(
+        "recordings/<int:pk>/",
+        recordings.RecordingDetail.as_view(),
+        name="recording-detail",
+    ),
+    path(
+        "transcripts/<int:transcript_id>/segments/<int:index>/",
+        recordings.TranscriptSegmentDetail.as_view(),
+        name="transcript-segment",
     ),
 ]

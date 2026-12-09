@@ -112,6 +112,35 @@ class Event(models.TextChoices):
     FOLDER_UPDATED = "folder_updated", "Folder changed"
     FOLDER_DELETED = "folder_deleted", "Folder deleted"
 
+    # Smart Meeting Recorder. Phase 2 Stage 9.
+    #
+    # Every one of these is raised, and the first is the one this trail
+    # exists for in Module C: a recording is a record of other people's
+    # voices, and *when it was created and on what acknowledgement* is the
+    # thing somebody may later need to show. There is deliberately no
+    # event for a consent notice being *declined* — a declined recording
+    # is a recording that does not exist, so there is no row to audit.
+    RECORDING_CREATED = "recording_created", "Recording created"
+    RECORDING_UPDATED = "recording_updated", "Recording changed"
+    RECORDING_DELETED = "recording_deleted", "Recording deleted"
+
+    #: The audio was fetched. Its own event rather than folded into
+    #: `updated`, for the reason `DOCUMENT_DOWNLOADED` is its own: an
+    #: owner asking "what has been taken out of my account" means the
+    #: bytes as well as the row.
+    RECORDING_DOWNLOADED = "recording_downloaded", "Recording audio downloaded"
+
+    #: Transcription was asked for. The most expensive operation in the
+    #: product and the one that sends the most sensitive content to
+    #: whatever is configured to listen, so *that it was asked for* is
+    #: auditable even though the words never are.
+    TRANSCRIPTION_REQUESTED = "transcription_requested", "Transcription requested"
+
+    #: A person corrected a segment. The transcript is evidence, and an
+    #: edited transcript is evidence somebody changed — which a reader
+    #: comparing it against the audio is entitled to know happened.
+    TRANSCRIPT_EDITED = "transcript_edited", "Transcript edited"
+
     # Strategy §7, data rights — not yet raised.
     EXPORT_REQUESTED = "export_requested", "Data export requested"
     DELETION_REQUESTED = "deletion_requested", "Account deletion requested"

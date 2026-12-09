@@ -18,8 +18,10 @@ backend/              Django REST Framework over the engine (optional extra)
   jobs/               one row per slow thing: OCR, transcription, minutes, sweeps
   wallet/             documents and their scans — the rules, and four tables
   notes/              folders, notes, tags — the rules, and four tables
-  organize/           one hub over the modules that are not about money
+  meetings/           recordings and transcripts — the rules, and three tables
 mobile/               Flutter app — presentation only
+                      (features/organize/ is the hub over the two non-money
+                      modules; it is the app's, not the backend's)
 tests/                pytest: domain, CLI, web, the API, and cross-account isolation
 docs/                 architecture, API contract, per-feature design records
 ```
@@ -262,6 +264,25 @@ computes a figure.
   cannot read, and a server that could would be one that decrypts every
   note to answer a query. See `docs/NOTES.md`.
 
+- **The `meetings` tables** — `Recording`, `Transcript`, `TranscriptSegment`
+  (Phase 2 Stage 9). A meeting somebody recorded and what was said in it.
+  Byte custody again, and **the only feature in this product that records
+  other people**: every other row holds one person's own information, and a
+  transcript holds a room's. The rules are framework-free as the other two
+  apps' are — `meetings/consent.py`, `meetings/languages.py`,
+  `meetings/segments.py`, `meetings/limits.py`.
+
+  Three things about these tables are load-bearing rather than incidental.
+  **`consent_acknowledged_at` is `NOT NULL` with no default**, because the
+  directive prohibits covert recording and *a schema constraint outlives a
+  UI intention*; there is no `consent_declined` state, because a declined
+  recording is one that does not exist. **The transcript is three tables
+  and not a column**, because Stage 10's minutes cite the segment every
+  extracted item came from, and a citation into a text blob breaks the
+  moment somebody edits a word. **A transcript is stored in the clear**,
+  by the same argument as a note's body — and that is a bigger exposure
+  than a note, which is risk **R49**. See `docs/MEETINGS.md`.
+
 **Where the two feature apps meet the engine's tables** is one module, and it was
 added in Phase 2 Stage 8 for one reason: a document's expiry date and a note's
 reminder both deserve a notice, the notification pipeline is in the engine, and
@@ -445,7 +466,7 @@ all followed. Read the code before trusting them:
   shipped is Django REST Framework in `backend/`. Its §3 rules are current and binding.
 - `API_REFERENCE.md`, `BACKEND_SETUP.md`, `LOCALIZATION.md`, `REPORTING.md`, `BUDGETS.md`,
   `SAVINGS.md`, `VOICE.md`, `ASSISTANT.md`, `NOTIFICATIONS.md`, `STORAGE.md`,
-  `WALLET.md`, `NOTES.md` describe what exists. The `RELEASE_1_PHASE_1B_STEP_*.md` records are per-step design records: what was
+  `WALLET.md`, `NOTES.md`, `MEETINGS.md` describe what exists. The `RELEASE_1_PHASE_1B_STEP_*.md` records are per-step design records: what was
   built, and which decision (`D<n>`) it honours.
 
 ## Other things worth knowing
@@ -455,14 +476,25 @@ all followed. Read the code before trusting them:
   network access. Keep it that way: no JavaScript dependency (every chart has a "Table"
   toggle holding the same values as text), no outbound requests, descriptions HTML-escaped
   and tooltips built with `textContent`.
-- **Voice extraction, the assistant and file storage sit behind provider seams**, all
-  three shaped the same way on purpose — a Protocol, named classes, a `PROVIDERS` map, and
-  a `provider()` factory that fails loudly rather than quietly falling back
+- **Five provider seams, all shaped the same way on purpose** — a Protocol, named
+  classes, a `PROVIDERS` map, and a `provider()` factory that fails loudly rather
+  than quietly falling back. Voice extraction, the assistant and file storage
   (`backend/api/extraction.py`, `backend/api/assistant.py`,
-  `backend/lifepilot_api/storage.py`; `LIFEPILOT_EXTRACTION_PROVIDER`,
-  `LIFEPILOT_ASSISTANT_PROVIDER`, `LIFEPILOT_STORAGE_PROVIDER`). Every default runs
-  in-process and needs no credential. Whatever words an answer, the *figures* are always
-  calculated from the ledger.
+  `backend/lifepilot_api/storage.py`), then OCR (`backend/wallet/ocr.py`,
+  Stage 3) and transcription (`backend/meetings/transcribe.py`, Stage 9);
+  `LIFEPILOT_EXTRACTION_PROVIDER`, `LIFEPILOT_ASSISTANT_PROVIDER`,
+  `LIFEPILOT_STORAGE_PROVIDER`, `LIFEPILOT_OCR_PROVIDER`,
+  `LIFEPILOT_TRANSCRIPTION_PROVIDER`. The point of a seam is that the next one is
+  recognisable, so add the sixth this way too. Every default runs in-process and
+  needs no credential, and the last two need a **system binary** — Tesseract, a
+  `whisper`-compatible CLI — which a pip extra cannot install, so they say
+  `…unavailable` rather than pretending. Whatever words an answer, the *figures*
+  are always calculated from the ledger.
+
+  **No cloud provider is implemented in any of the five**, and in the
+  transcription seam that absence is the stage's central open question rather
+  than tidiness: a meeting recording is the most sensitive thing this product
+  holds, and which engine hears it — and what its terms allow — is R5 and R13.
 - **Storage is a seam with two providers declared and one written**
   (`docs/STORAGE.md`); documents have been uploading through it since Phase 2
   Stage 2. Three rules it exists to enforce: bytes never go in the database (a

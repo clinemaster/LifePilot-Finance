@@ -108,6 +108,12 @@ INSTALLED_APPS = [
     # a reminder are framework-free modules inside it, for the same reason
     # the wallet's are.
     "notes",
+    # Phase 2 Stage 9. Module C: a meeting somebody recorded and what was
+    # said in it. Byte custody again (decision D67) — a recording *is* an
+    # audio file — and the one table in this project with a `NOT NULL`
+    # column that exists to make a prohibition structural: no recording row
+    # can be written without an acknowledged consent notice (§8.6).
+    "meetings",
     "api",
 ]
 
@@ -252,6 +258,42 @@ LIFEPILOT_FIELD_KEYS = os.environ.get("LIFEPILOT_FIELD_KEYS", "")
 LIFEPILOT_OCR_PROVIDER = os.environ.get(
     "LIFEPILOT_OCR_PROVIDER", "local"
 ).strip().lower()
+
+#: How many documents one account may have read in a day.
+#:
+#: A cost ceiling and not a product tier, counted from the job table. Here
+#: rather than only as a `getattr` default so that `BACKEND_SETUP.md`'s
+#: environment table has something to point at.
+LIFEPILOT_OCR_DAILY_LIMIT = int(
+    os.environ.get("LIFEPILOT_OCR_DAILY_LIMIT", "50")
+)
+
+#: Which engine transcribes a meeting. `local` is `meetings.transcribe`:
+#: in-process, no credential, and the audio never leaves this server.
+#:
+#: It shells out to a `whisper`-compatible CLI, which is a **system
+#: package** like Tesseract — there is no zero-dependency path for speech
+#: the way a PDF's text layer is one for OCR. A server without it says
+#: `meetings.transcription.unavailable` rather than pretending.
+#:
+#: **No cloud provider is implemented**, deliberately rather than by
+#: omission: which one, and what its privacy terms allow, is R5 and R13,
+#: and a meeting recording is the most sensitive thing this product holds
+#: because unlike every other row it contains other people's words. See
+#: `docs/MEETINGS.md`.
+LIFEPILOT_TRANSCRIPTION_PROVIDER = os.environ.get(
+    "LIFEPILOT_TRANSCRIPTION_PROVIDER", "local"
+).strip().lower()
+
+#: How many recordings one account may have transcribed in a day.
+#:
+#: Ten, where OCR's is fifty, because a transcription is minutes of
+#: billing where a reading is seconds of CPU. Ten ninety-minute meetings
+#: is fifteen hours of audio in a day, which is not a person using the
+#: feature.
+LIFEPILOT_TRANSCRIPTION_DAILY_LIMIT = int(
+    os.environ.get("LIFEPILOT_TRANSCRIPTION_DAILY_LIMIT", "10")
+)
 
 #: How often one caller may open a share link.
 #:

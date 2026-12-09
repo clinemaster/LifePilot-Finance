@@ -865,6 +865,96 @@ CATALOGUE: dict[str, dict[str, str]] = {
         ENGLISH: "A reminder can be at most {days} days from now.",
         SWAHILI: "Ukumbusho unaweza kuwa siku {days} kuanzia sasa, si zaidi.",
     },
+    # --- meetings (Phase 2 Stage 9) ---------------------------------------
+    #
+    # Module C. The first of these is the one that matters most: a
+    # recording cannot exist without an acknowledged consent notice, and
+    # the sentence has to say *why* rather than report a missing field,
+    # because the person reading it is about to record other people.
+    "meetings.recording.unknown": {
+        ENGLISH: "That recording is not in your account.",
+        SWAHILI: "Rekodi hiyo haipo katika akaunti yako.",
+    },
+    "meetings.recording.too_many": {
+        ENGLISH: "You already have {count} recordings, which is the limit.",
+        SWAHILI: "Una rekodi {count}, ambayo ni kikomo.",
+    },
+    "meetings.consent.required": {
+        ENGLISH: (
+            "Everyone in the meeting has to be told it is being recorded. "
+            "Confirm you have done that before recording starts."
+        ),
+        SWAHILI: (
+            "Kila mtu kwenye mkutano anapaswa kuambiwa kuwa unarekodiwa. "
+            "Thibitisha umefanya hivyo kabla kurekodi kuanza."
+        ),
+    },
+    "meetings.language.unknown": {
+        ENGLISH: "{hint} is not a language this can be recorded in.",
+        SWAHILI: "{hint} si lugha ambayo hii inaweza kurekodiwa kwayo.",
+    },
+    "meetings.audio.type.unsupported": {
+        ENGLISH: "A recording has to be audio. {kind} is not.",
+        SWAHILI: "Rekodi inapaswa kuwa sauti. {kind} si sauti.",
+    },
+    "meetings.audio.already_stored": {
+        ENGLISH: "This recording already has audio.",
+        SWAHILI: "Rekodi hii ina sauti tayari.",
+    },
+    "meetings.audio.not_stored": {
+        ENGLISH: "The audio has not arrived yet. Upload it, then confirm.",
+        SWAHILI: "Sauti haijafika bado. Ipakie, kisha thibitisha.",
+    },
+    "meetings.audio.checksum.mismatch": {
+        ENGLISH: "The audio that arrived is not the audio that was sent.",
+        SWAHILI: "Sauti iliyofika si sauti iliyotumwa.",
+    },
+    "meetings.transcription.pending": {
+        ENGLISH: "This recording is still being transcribed.",
+        SWAHILI: "Rekodi hii bado inanakiliwa.",
+    },
+    "meetings.transcription.unavailable": {
+        ENGLISH: "This server cannot transcribe recordings yet.",
+        SWAHILI: "Seva hii haiwezi kunakili rekodi bado.",
+    },
+    "meetings.transcription.timeout": {
+        ENGLISH: "Transcribing took too long and was stopped. Try again.",
+        SWAHILI: "Kunakili kulichukua muda mrefu na kukasimamishwa. Jaribu tena.",
+    },
+    "meetings.transcription.failed": {
+        ENGLISH: "We could not transcribe this recording.",
+        SWAHILI: "Hatukuweza kunakili rekodi hii.",
+    },
+    "meetings.transcription.nothing": {
+        ENGLISH: "There is no speech in this recording to transcribe.",
+        SWAHILI: "Hakuna maneno katika rekodi hii ya kunakili.",
+    },
+    "meetings.transcription.limit": {
+        ENGLISH: (
+            "You have transcribed {count} recordings today, which is "
+            "today's limit. It resets at midnight."
+        ),
+        SWAHILI: (
+            "Umenakili rekodi {count} leo, ambayo ni kikomo cha leo. "
+            "Kinaanza upya usiku wa manane."
+        ),
+    },
+    "meetings.transcript.unknown": {
+        ENGLISH: "That transcript is not in your account.",
+        SWAHILI: "Nakala hiyo haipo katika akaunti yako.",
+    },
+    "meetings.transcript.segment.unknown": {
+        ENGLISH: "That part of the transcript does not exist.",
+        SWAHILI: "Sehemu hiyo ya nakala haipo.",
+    },
+    "meetings.transcript.segment.empty": {
+        ENGLISH: "A part of a transcript cannot be left empty.",
+        SWAHILI: "Sehemu ya nakala haiwezi kuachwa wazi.",
+    },
+    "meetings.transcript.segment.too_long": {
+        ENGLISH: "One part of a transcript can be {characters} characters at most.",
+        SWAHILI: "Sehemu moja ya nakala inaweza kuwa herufi {characters} kwa upeo.",
+    },
     "auth.account.inactive": {
         ENGLISH: "This account is no longer active.",
         SWAHILI: "Akaunti hii haitumiki tena.",

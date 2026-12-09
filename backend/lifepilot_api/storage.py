@@ -231,6 +231,23 @@ def check_size(content_type: str, byte_size: int) -> int:
     return int(byte_size)
 
 
+def audio_types() -> frozenset[str]:
+    """Which of the accepted types are audio.
+
+    **Derived** from `MAX_BYTES` rather than listed again, because a
+    second list is a list that disagrees: `MAX_BYTES` is the whole store's
+    allow-list and a caller that only wants audio — a recording's audio
+    slot — needs a subset of it, not its own copy.
+
+    Added in Phase 2 Stage 9 because the recording endpoint accepted an
+    `image/jpeg` into a meeting's audio slot: the ticket checks the type
+    against the store's list, and the store legitimately holds scans too.
+    The rule *a recording holds audio* is `meetings`', and the question
+    *which types are audio* is this module's.
+    """
+    return frozenset(kind for kind in MAX_BYTES if kind.startswith("audio/"))
+
+
 def sniff(head: bytes) -> str | None:
     """What the first bytes of a file actually are, or None.
 

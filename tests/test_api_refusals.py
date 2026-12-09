@@ -212,6 +212,7 @@ class TestEveryRaisedCodeExists:
             # refuse with. Those constants are the only place some of them
             # are spelled.
             "backend/notes",
+            "backend/meetings",
         ):
             for path in sorted((root / folder).glob("*.py")):
                 tree = ast.parse(path.read_text(encoding="utf-8"))
@@ -284,6 +285,7 @@ class TestEveryRaisedCodeExists:
             "backend/jobs",
             "backend/wallet",
             "backend/notes",
+            "backend/meetings",
         ):
             for path in (root / folder).glob("*.py"):
                 if path.name == "refusals.py":

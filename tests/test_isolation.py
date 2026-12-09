@@ -662,6 +662,8 @@ READ_ENDPOINTS = [
     "/api/v1/notes/",
     "/api/v1/folders/",
     "/api/v1/note-tags/",
+    # Phase 2 Stage 9.
+    "/api/v1/recordings/",
     "/api/v1/reports/summary/?month=2026-11",
     "/api/v1/dashboard/summary/?today=2026-11-29",
     "/api/v1/budgets/summary/?year=2026&month=11",
@@ -982,6 +984,20 @@ DETAIL_ENDPOINTS = {
     "notes/<int:pk>/draft/",
     "notes/<int:pk>/documents/",
     "notes/<int:pk>/documents/<int:document_id>/",
+    # Phase 2 Stage 9. Each of these is driven as two accounts by the
+    # meeting tests at the end of this file. `transcripts/.../segments/...`
+    # is here rather than exempt because it is the one path in Module C
+    # that names a *child* row by id: a transcript has no owner column, so
+    # the join through its recording is the authorization, and a test that
+    # drives it as two accounts is the only thing that proves the join is
+    # there.
+    "recordings/<int:pk>/",
+    "recordings/<int:pk>/audio/",
+    "recordings/<int:pk>/audio/confirm/",
+    "recordings/<int:pk>/audio/download/",
+    "recordings/<int:pk>/transcribe/",
+    "recordings/<int:pk>/transcript/",
+    "transcripts/<int:transcript_id>/segments/<int:index>/",
 }
 
 #: Paths that hold no account's records, with the reason each one is here.
@@ -1030,6 +1046,7 @@ NOT_ACCOUNT_SCOPED = {
     "reports/categories/": "derived, scoped in the engine",
     "reports/years/": "derived, scoped in the engine",
     "jobs/": "covered by the jobs sweep below",
+    "recordings/": "covered by the sweep",
 }
 
 
@@ -1658,3 +1675,203 @@ def test_a_notes_history_is_not_anothers(both_have_notes):
     ).json()
 
     assert [row["event"] for row in history["results"]] == ["note_created"]
+
+
+# --- the Smart Meeting Recorder ------------------------------------------
+#
+# Phase 2 Stage 9. One table with an owner and two that reach one through
+# it, and the stakes are higher than anywhere else in this file: a
+# transcript is the only row in this product that holds *other people's*
+# words. A leak here does not expose what somebody wrote down about
+# themselves, it exposes what a room full of people said.
+#
+# `Transcript` and `TranscriptSegment` carry no owner column by §7.1's
+# division, so the join through the recording **is** the authorization.
+# These tests are the only thing that proves it is there.
+
+
+@pytest.fixture
+def both_have_recordings(two_accounts):
+    """A consented recording each, with a transcript on it, over HTTP.
+
+    The transcript is written directly rather than through the API,
+    because transcribing needs a provider and a job and this fixture is
+    about ownership. What it has to produce is a `transcript_id` each,
+    which is the one identifier in Module C that a client holds for a row
+    with no owner of its own.
+    """
+    from meetings.models import Recording, Transcript, TranscriptSegment
+
+    amina, juma = two_accounts
+    held = {}
+
+    for client, marker in ((amina, "Amina"), (juma, "Juma")):
+        created = client.post(
+            "/api/v1/recordings/",
+            {
+                "title": f"{marker} board meeting",
+                "consent_acknowledged": True,
+                "duration_ms": 60_000,
+                "language_hint": "mixed",
+            },
+            format="json",
+        )
+        assert created.status_code == 201, created.json()
+        recording_id = created.json()["id"]
+
+        recording = Recording.across_accounts.get(pk=recording_id)
+        transcript = Transcript.objects.create(
+            recording=recording,
+            language="sw",
+            provider="local",
+            segment_count=1,
+            character_count=len(f"{marker} said this out loud."),
+        )
+        TranscriptSegment.objects.create(
+            transcript=transcript,
+            index=0,
+            start_ms=0,
+            end_ms=2_000,
+            text=f"{marker} said this out loud.",
+        )
+
+        held[marker] = {"recording": recording_id, "transcript": transcript.pk}
+
+    return amina, juma, held
+
+
+def test_a_recording_belonging_to_someone_else_is_a_404(both_have_recordings):
+    """Every verb, not only the read: a 403 anywhere here would confirm the
+    recording exists — and that it exists is itself information about a
+    meeting somebody held."""
+    amina, juma, held = both_have_recordings
+    mine = held["Amina"]["recording"]
+
+    assert amina.get(f"/api/v1/recordings/{mine}/").status_code == 200
+    assert juma.get(f"/api/v1/recordings/{mine}/").status_code == 404
+    assert juma.patch(
+        f"/api/v1/recordings/{mine}/", {"title": "theirs now"}, format="json"
+    ).status_code == 404
+    assert juma.delete(f"/api/v1/recordings/{mine}/").status_code == 404
+
+    # And it is untouched.
+    assert amina.get(f"/api/v1/recordings/{mine}/").json()["title"] == (
+        "Amina board meeting"
+    )
+
+
+def test_somebody_elses_audio_cannot_be_ticketed_confirmed_or_fetched(
+    both_have_recordings,
+):
+    """The three endpoints that touch the bytes.
+
+    A ticket issued against somebody else's recording would put *my* audio
+    in *their* row, which is the worst available version of this bug: not a
+    leak but an insertion.
+    """
+    amina, juma, held = both_have_recordings
+    mine = held["Amina"]["recording"]
+
+    assert juma.post(
+        f"/api/v1/recordings/{mine}/audio/",
+        {"content_type": "audio/mp4", "byte_size": 1024, "duration_ms": 60_000},
+        format="json",
+    ).status_code == 404
+    assert juma.post(
+        f"/api/v1/recordings/{mine}/audio/confirm/"
+    ).status_code == 404
+    assert juma.get(
+        f"/api/v1/recordings/{mine}/audio/download/"
+    ).status_code == 404
+
+    assert amina.get(f"/api/v1/recordings/{mine}/").json()["has_audio"] is False
+
+
+def test_transcription_cannot_be_asked_for_on_somebody_elses_recording(
+    both_have_recordings,
+):
+    """And the bill would have been theirs.
+
+    This endpoint spends money. One account able to spend another's
+    allowance is a billing bug as well as a privacy one.
+    """
+    amina, juma, held = both_have_recordings
+    mine = held["Amina"]["recording"]
+
+    assert juma.post(f"/api/v1/recordings/{mine}/transcribe/").status_code == 404
+
+
+def test_a_transcript_cannot_be_read_across_accounts(both_have_recordings):
+    """The words themselves, which is what all of this is protecting."""
+    amina, juma, held = both_have_recordings
+    mine = held["Amina"]["recording"]
+
+    ours = amina.get(f"/api/v1/recordings/{mine}/transcript/")
+    assert ours.status_code == 200
+    assert ours.json()["results"][0]["text"] == "Amina said this out loud."
+
+    theirs = juma.get(f"/api/v1/recordings/{mine}/transcript/")
+    assert theirs.status_code == 404
+    assert "Amina" not in theirs.content.decode()
+
+
+def test_a_segment_cannot_be_edited_across_accounts(both_have_recordings):
+    """The one path in Module C that names a row with no owner column.
+
+    A `Transcript` is reached by its own id here, so if the join through
+    the recording were ever dropped this is the request that would quietly
+    start working — and it would let one account rewrite what was said in
+    another account's meeting.
+    """
+    amina, juma, held = both_have_recordings
+    mine = held["Amina"]["transcript"]
+
+    assert amina.patch(
+        f"/api/v1/transcripts/{mine}/segments/0/",
+        {"text": "Amina corrected this."},
+        format="json",
+    ).status_code == 200
+
+    assert juma.patch(
+        f"/api/v1/transcripts/{mine}/segments/0/",
+        {"text": "Juma rewrote somebody else's meeting."},
+        format="json",
+    ).status_code == 404
+
+    # And the words are still Amina's.
+    said = amina.get(f"/api/v1/recordings/{held['Amina']['recording']}/transcript/")
+    assert said.json()["results"][0]["text"] == "Amina corrected this."
+
+
+def test_a_transcript_id_from_another_account_is_not_found(both_have_recordings):
+    """Both directions, because a one-sided check passes by accident."""
+    amina, juma, held = both_have_recordings
+
+    assert juma.patch(
+        f"/api/v1/transcripts/{held['Amina']['transcript']}/segments/0/",
+        {"text": "x"},
+        format="json",
+    ).status_code == 404
+    assert amina.patch(
+        f"/api/v1/transcripts/{held['Juma']['transcript']}/segments/0/",
+        {"text": "x"},
+        format="json",
+    ).status_code == 404
+
+
+def test_each_account_sees_only_its_own_recordings(both_have_recordings):
+    amina, juma, held = both_have_recordings
+
+    for client, marker in ((amina, "Amina"), (juma, "Juma")):
+        body = client.get("/api/v1/recordings/").json()
+        assert body["count"] == 1
+        assert body["results"][0]["title"] == f"{marker} board meeting"
+
+
+def test_a_recording_search_does_not_reach_across_accounts(both_have_recordings):
+    amina, juma, held = both_have_recordings
+
+    found = juma.get("/api/v1/recordings/", {"search": "Amina"}).json()
+
+    assert found["count"] == 0
+    assert found["results"] == []
