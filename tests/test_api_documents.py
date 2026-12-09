@@ -10,7 +10,13 @@ is here is what HTTP adds, and what two accounts cannot do to each other is
 
 from __future__ import annotations
 
+import json
+import re
+from pathlib import Path
+
 import pytest
+
+from wallet import expiry, kinds, quota
 
 DOCUMENTS = "/api/v1/documents/"
 KINDS = "/api/v1/document-kinds/"
@@ -774,3 +780,124 @@ def test_one_documents_history_is_not_anothers(wallet):
     history = wallet.get(f"{DOCUMENTS}{second}/activity/").json()
 
     assert [row["event"] for row in history["results"]] == ["document_created"]
+
+
+# --- the Flutter half, kept in step ---------------------------------------
+#
+# `test_api_categories.py` already reads Dart to hold the category labels in
+# step with the engine. The same arrangement is needed here and for a sharper
+# reason: `mock_wallet_repository.dart` *plays this server* when the app is
+# built without a backend, so every wallet screen is designed and reviewed
+# against its figures. A threshold that drifts there is a screen reviewed
+# against behaviour that does not ship — and three of them had drifted by the
+# time this test was first written.
+
+DART_MOCK = (
+    Path(__file__).resolve().parent.parent
+    / "mobile/lib/features/wallet/data/mock_wallet_repository.dart"
+)
+DART_KINDS = (
+    Path(__file__).resolve().parent.parent
+    / "mobile/lib/features/wallet/domain/document_kind_labels.dart"
+)
+DART_EXPIRY = (
+    Path(__file__).resolve().parent.parent
+    / "mobile/lib/features/wallet/domain/expiry.dart"
+)
+WALLET_ARB_EN = (
+    Path(__file__).resolve().parent.parent / "mobile/lib/l10n/app_en.arb"
+)
+WALLET_ARB_SW = (
+    Path(__file__).resolve().parent.parent / "mobile/lib/l10n/app_sw.arb"
+)
+
+
+def _dart_int(source: str, name: str) -> int:
+    """The value of a `static const int <name> = <arithmetic>;`."""
+    match = re.search(
+        rf"static const int {name} = ([0-9 */+]+);", source
+    )
+    assert match, f"{name} is no longer declared in the Dart"
+    return int(eval(match.group(1), {"__builtins__": {}}))  # noqa: S307
+
+
+def _arb_key(path, key: str) -> str:
+    return json.loads(path.read_text(encoding="utf-8"))[key]
+
+
+def _camel(identifier: str) -> str:
+    head, *rest = identifier.split("_")
+    return head + "".join(part.capitalize() for part in rest)
+
+
+class TestTheAppAgreesWithTheServer:
+    def test_the_mock_holds_the_same_reminder_window(self):
+        source = DART_MOCK.read_text(encoding="utf-8")
+
+        assert _dart_int(source, "defaultRemindDays") == expiry.DEFAULT_REMIND_DAYS
+        assert _dart_int(source, "maxRemindDays") == expiry.MAX_REMIND_DAYS
+
+    def test_the_mock_holds_the_same_quota(self):
+        source = DART_MOCK.read_text(encoding="utf-8")
+
+        assert _dart_int(source, "quotaBytes") == quota.DEFAULT_QUOTA_BYTES
+        assert (
+            _dart_int(source, "maxFilesPerDocument")
+            == quota.MAX_FILES_PER_DOCUMENT
+        )
+
+    def test_the_mock_accepts_exactly_what_the_store_accepts(self):
+        """Including the ceilings, which differ by type: a scanned PDF is
+        legitimately larger than a photograph."""
+        from lifepilot_api import storage
+
+        source = DART_MOCK.read_text(encoding="utf-8")
+        block = re.search(
+            r"static const Map<String, int> maxFileBytes = \{(.*?)\};",
+            source,
+            re.S,
+        )
+        assert block, "maxFileBytes is no longer declared in the Dart"
+
+        dart = {
+            match.group(1): int(eval(match.group(2), {"__builtins__": {}}))  # noqa: S307
+            for match in re.finditer(
+                r"'([\w/.+-]+)': ([0-9 */+]+),", block.group(1)
+            )
+        }
+
+        documents = {
+            kind: limit
+            for kind, limit in storage.MAX_BYTES.items()
+            if not kind.startswith("audio/")
+        }
+        assert dart == documents
+
+    def test_the_app_knows_every_kind_this_server_serves(self):
+        source = DART_KINDS.read_text(encoding="utf-8")
+        listed = re.search(
+            r"static const List<String> ids = \[(.*?)\];", source, re.S
+        )
+        assert listed
+
+        dart = re.findall(r"'([\w_]+)'", listed.group(1))
+        assert dart == [kind.id for kind in kinds.ALL]
+
+    @pytest.mark.parametrize("language", ["en", "sw"])
+    def test_every_kind_is_worded_the_same_in_both_halves(self, language):
+        """The app holds these so a mock build has a picker at all, and so a
+        Kiswahili reader is not shown an English one. Two copies of a word
+        is one copy too many unless something keeps them equal."""
+        arb = WALLET_ARB_EN if language == "en" else WALLET_ARB_SW
+
+        for kind in kinds.ALL:
+            key = f"walletKind{_camel(kind.id)[0].upper()}{_camel(kind.id)[1:]}"
+            assert _arb_key(arb, key) == kind.label(language), key
+
+    def test_the_apps_expiry_states_are_the_servers(self):
+        source = DART_EXPIRY.read_text(encoding="utf-8")
+
+        parsed = set(re.findall(r"'([a-z_]+)' => ExpiryState\.", source))
+        # `unknown` is the fallback rather than a parsed word, which is why
+        # it is the one state the Dart does not spell in its switch.
+        assert parsed | {expiry.UNKNOWN} == set(expiry.STATES)

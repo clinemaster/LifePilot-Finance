@@ -18,6 +18,10 @@ import '../../features/savings/presentation/screens/goal_movement_screen.dart';
 import '../../features/savings/presentation/screens/goals_screen.dart';
 import '../../features/transactions/domain/transaction_draft.dart';
 import '../../features/voice/presentation/screens/voice_entry_screen.dart';
+import '../../features/wallet/presentation/screens/document_detail_screen.dart';
+import '../../features/wallet/presentation/screens/document_file_screen.dart';
+import '../../features/wallet/presentation/screens/document_form_screen.dart';
+import '../../features/wallet/presentation/screens/documents_screen.dart';
 import '../../features/onboarding/presentation/providers/auth_providers.dart';
 import '../../features/onboarding/presentation/providers/onboarding_providers.dart';
 import '../../features/onboarding/presentation/screens/completion_screen.dart';
@@ -297,6 +301,35 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: Routes.addVoice,
         builder: (context, state) => const VoiceEntryScreen(),
+      ),
+
+      // My Wallet. Pushed over the shell: the Organize tab that will hold
+      // these is decision D69 and arrives with Stage 12.
+      GoRoute(
+        path: Routes.documents,
+        builder: (context, state) => const DocumentsScreen(),
+      ),
+      GoRoute(
+        path: Routes.documentNew,
+        builder: (context, state) => const DocumentFormScreen(),
+      ),
+      GoRoute(
+        path: Routes.documentEditPattern,
+        builder: (context, state) =>
+            DocumentFormScreen(documentId: state.pathParameters['id']!),
+      ),
+      GoRoute(
+        path: Routes.documentFilePattern,
+        builder: (context, state) => DocumentFileScreen(
+          documentId: state.pathParameters['id']!,
+          fileId: state.pathParameters['fileId']!,
+        ),
+      ),
+      // Last of the four, because `:id` would otherwise swallow `/new`.
+      GoRoute(
+        path: Routes.documentDetailPattern,
+        builder: (context, state) =>
+            DocumentDetailScreen(documentId: state.pathParameters['id']!),
       ),
 
       GoRoute(

@@ -54,6 +54,17 @@ dependencies:
   # Dates, numbers and currency in the user's own locale. The figures
   # themselves still come from the engine; this only formats them.
   intl: any
+  # Putting a document in the wallet. A scan starts as a photograph or a
+  # PDF somebody already has, so these two are the only way the feature
+  # has any input at all.
+  #
+  # Both are platform plugins and so cannot run in `flutter test`, which is
+  # why `DocumentPicker` is a seam with a device half and a fake one — the
+  # same shape `SpeechService` already uses for the microphone, and for the
+  # same reason: every behaviour worth testing lives in what the app does
+  # with what it was handed.
+  image_picker: ^1.2.4
+  file_picker: ^13.6.0
 
 dev_dependencies:
   flutter_test:

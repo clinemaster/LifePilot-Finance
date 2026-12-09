@@ -209,6 +209,43 @@ class ApiClient {
     );
   }
 
+  /// Sends raw bytes to a path the **server** gave us, and carries no
+  /// credential while doing it.
+  ///
+  /// ## Why the path is not prefixed
+  ///
+  /// Every other method here builds a URL under `/api/v1`. This one is
+  /// handed a complete path by an upload ticket — the server decides where
+  /// bytes go, and in production that will be an object store rather than
+  /// this service. Prefixing it would mean the app second-guessing an
+  /// address it was given.
+  ///
+  /// ## Why it deliberately sends no `Authorization`
+  ///
+  /// This is the important half. The ticket's URL may point at somewhere
+  /// that is **not LifePilot** — an S3-compatible store, reached directly,
+  /// which is the whole point of the two-step upload. Attaching the usual
+  /// bearer header would send the user's Google ID token to a third party
+  /// that has no business holding it, for no benefit: the signed token in
+  /// the path *is* the authorisation, which is why the receiving endpoint
+  /// takes no credential.
+  ///
+  /// So the only header is the content type, and the only secret in the
+  /// request is the one that belongs there.
+  Future<Map<String, dynamic>> putBytes(
+    String serverPath, {
+    required List<int> bytes,
+    required String contentType,
+  }) => _send(() async {
+    final base = Uri.parse(config.normalizedBaseUrl);
+
+    return _client.put(
+      base.replace(path: '${base.path}$serverPath'),
+      headers: {'Accept': 'application/json', 'Content-Type': contentType},
+      body: bytes,
+    );
+  });
+
   /// Runs one request and turns whatever comes back into data or a failure.
   ///
   /// The request is a closure rather than a built request because it may be

@@ -29,6 +29,13 @@ abstract final class AppRadius {
   static const double chartBarCap = xs;
 
   static const BorderRadius cardAll = BorderRadius.all(Radius.circular(card));
+
+  /// For a small square that is not a card — a kind icon in its tint, a
+  /// thumbnail in a row.
+  static const BorderRadius smAll = BorderRadius.all(Radius.circular(sm));
+
+  /// For anything shaped like a badge: a chip, a pill, a filter.
+  static const BorderRadius badgeAll = BorderRadius.all(Radius.circular(badge));
   static const BorderRadius buttonAll = BorderRadius.all(
     Radius.circular(button),
   );
@@ -84,6 +91,9 @@ abstract final class AppStroke {
 
   /// Chart lines. Thin enough to stay calm, thick enough to read.
   static const double chartLine = 2.5;
+
+  /// A small indeterminate spinner, inline in a row.
+  static const double spinner = 2;
 
   /// Progress ring thickness.
   static const double ring = 8;

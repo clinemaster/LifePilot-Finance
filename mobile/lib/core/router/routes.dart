@@ -135,6 +135,35 @@ abstract final class Routes {
   /// still confirmed by the user on the way out.
   static const String addVoice = '/add/voice';
 
+  // ----------------------------------------------------------- My Wallet
+  //
+  // Pushed over the shell for now. The Organize tab that will hold these
+  // properly is decision D69 and arrives with Stage 12; until then the
+  // entry point is one button in the dashboard header, which is additive
+  // and removable rather than a rearrangement of navigation nobody has
+  // approved yet.
+
+  /// Every document the account holds.
+  static const String documents = '/documents';
+
+  /// A new one. Declared before the detail pattern in the router, because
+  /// `/documents/new` would otherwise match `:id`.
+  static const String documentNew = '/documents/new';
+
+  static const String documentDetailPattern = '/documents/:id';
+
+  static String documentDetail(String id) => '/documents/$id';
+
+  static const String documentEditPattern = '/documents/:id/edit';
+
+  static String documentEdit(String id) => '/documents/$id/edit';
+
+  /// One scan, full screen.
+  static const String documentFilePattern = '/documents/:id/files/:fileId';
+
+  static String documentFile(String id, String fileId) =>
+      '/documents/$id/files/$fileId';
+
   /// The Phase 02 design system showcase.
   ///
   /// Kept reachable so the visual language stays reviewable now that it is no

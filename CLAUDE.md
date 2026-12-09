@@ -107,13 +107,22 @@ flutter analyze                               # expected: 0 issues
 flutter test                                  # whole suite
 flutter test test/reports/annual_test.dart    # one file
 flutter test --name "donut"                   # by test name
+flutter test --exclude-tags golden            # what CI runs
 flutter test --update-goldens test/golden     # regenerate review screenshots
 flutter gen-l10n                              # after editing an .arb (output is committed)
 
 flutter run                                                        # mock data, stand-in sign-in
 flutter run --dart-define=API_BASE_URL=http://10.0.2.2:8000        # against a local backend
 flutter run --dart-define=GOOGLE_SERVER_CLIENT_ID=<web client id>  # real Google Sign-In
+flutter run --dart-define=DOCUMENT_PICKER=fake                     # no camera (desktop, review)
 ```
+
+**The goldens are a local review artefact, not a gate.** Font hinting differs between
+machines, so a PNG rendered here fails on CI for reasons that have nothing to do with the
+design; they are tagged `golden` and CI excludes them. What a screenshot catches best — a
+row that does not fit — is checked portably instead, by sweeping screens across phone sizes
+and text scales and failing on the layout exception (`test/wallet/layout_test.dart`). Add
+one of those with a feature; do not add a golden as a regression gate.
 
 To actually launch it on an emulator here, use the `run-mobile-app` skill — the emulator
 and `adb` on this machine need non-obvious handling and will otherwise waste ~10 minutes.
@@ -281,12 +290,31 @@ Every feature has **two repositories** — `api_*_repository.dart` and `mock_*_r
 its refusals) so the app stays reviewable without provisioning a backend; the API repository
 does translation only. When adding a feature, both sides move together.
 
+A mock that reproduces a server rule is **held to it by a test that reads both sides**:
+`tests/test_api_categories.py` does that for the category labels and
+`tests/test_api_documents.py` for the wallet's thresholds, limits and kind labels. Add that
+test with the rule — a mock quietly disagreeing with the server is worse than no mock,
+because every screen is then reviewed against behaviour that does not ship. It caught three
+drifts the hour it was written.
+
+Anything the device owns rather than the server — the microphone, the camera — sits behind
+an **interface with a device implementation and a fake** (`SpeechService`,
+`DocumentPicker`), chosen by a `--dart-define`. That is what makes the states worth testing
+reachable: a permission refused, a pick cancelled, a send that fails.
+
 The design system is one barrel import
 (`package:lifepilot_finance/core/design_system/design_system.dart`). No literal colours,
 text styles, radii or paddings in a screen — a screen that needs something the system lacks
 adds it to the system. Secrets go to `CredentialStore` (keystore); everything else to
 `KeyValueStore` (`shared_preferences`), which has no "secure" flag so nothing in the app can
 write a credential to the wrong place by mistake.
+
+**Somebody's identity document is not "everything else".** The upload queue
+(`features/wallet/presentation/providers/upload_queue.dart`) keeps the *record* of a scan in
+`KeyValueStore` and the image only in memory, so a queue survives backgrounding and a killed
+process comes back saying a scan was interrupted rather than silently resuming from an
+unencrypted copy of a NIDA card. The mock wallet persists nothing at all, for the same
+reason. Decision D80, `docs/RELEASE_1_PHASE_2_STAGE_5.md`.
 
 ## Two languages, four interfaces
 

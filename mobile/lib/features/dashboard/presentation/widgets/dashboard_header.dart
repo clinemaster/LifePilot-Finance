@@ -44,6 +44,16 @@ class DashboardHeader extends ConsumerWidget {
         Row(
           children: [
             const Spacer(),
+            // My Wallet lives here until the Organize tab arrives with
+            // Stage 12 (decision D69). One button rather than a fourth
+            // quick action: a dashboard the directive asks to keep
+            // uncrowded does not get a new tile for every module.
+            AppIconButton(
+              icon: AppIcons.document,
+              tooltip: strings.walletTitle,
+              onPressed: () => context.push(Routes.documents),
+            ),
+            const SizedBox(width: AppSpacing.xs),
             AppIconButton(
               icon: AppIcons.insights,
               tooltip: strings.navReports,

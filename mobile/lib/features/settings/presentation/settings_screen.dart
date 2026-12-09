@@ -12,6 +12,8 @@ import '../../notifications/presentation/providers/notification_providers.dart';
 import '../../../core/design_system/design_system.dart';
 import '../../../core/router/routes.dart';
 import '../../assistant/presentation/providers/assistant_providers.dart';
+import '../../wallet/data/mock_wallet_repository.dart';
+import '../../wallet/presentation/providers/wallet_providers.dart';
 import '../../dashboard/data/mock_dashboard_repository.dart';
 import '../../dashboard/presentation/providers/dashboard_providers.dart';
 import '../../onboarding/presentation/providers/auth_providers.dart';
@@ -291,6 +293,18 @@ class SettingsScreen extends ConsumerWidget {
                     ),
                   ),
                   const AppDivider(),
+                  // My Wallet has four states a reviewer cannot reach by
+                  // using the app: you cannot fill a quota with a demo
+                  // wallet, and you cannot make an upload fail on purpose.
+                  SettingsRow(
+                    title: strings.settingsWalletScenario,
+                    subtitle: _walletScenarioLabel(
+                      strings,
+                      ref.watch(mockWalletScenarioProvider),
+                    ),
+                    onTap: () => _pickWalletScenario(context, ref),
+                  ),
+                  const AppDivider(),
                   SettingsRow(
                     title: strings.settingsShowcase,
                     onTap: () => context.go(Routes.showcase),
@@ -341,4 +355,46 @@ class SettingsScreen extends ConsumerWidget {
     ref.read(onboardingControllerProvider.notifier).reset();
     await ref.read(authControllerProvider.notifier).signOut();
   }
+}
+
+/// What a wallet scenario is called.
+String _walletScenarioLabel(AppStrings strings, MockWalletScenario scenario) =>
+    switch (scenario) {
+      MockWalletScenario.normal => strings.settingsWalletScenarioNormal,
+      MockWalletScenario.quotaFull => strings.settingsWalletScenarioQuotaFull,
+      MockWalletScenario.uploadFails =>
+        strings.settingsWalletScenarioUploadFails,
+      MockWalletScenario.ocrFails => strings.settingsWalletScenarioOcrFails,
+    };
+
+/// Offers the four, and keeps the seeded wallet while switching between
+/// them — see `MockWalletScenarioController.select`.
+Future<void> _pickWalletScenario(BuildContext context, WidgetRef ref) async {
+  final strings = context.strings;
+  final chosen = await AppBottomSheet.show<MockWalletScenario>(
+    context,
+    title: strings.settingsWalletScenario,
+    child: Padding(
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.lg,
+        0,
+        AppSpacing.lg,
+        AppSpacing.lg,
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final scenario in MockWalletScenario.values)
+            SettingsRow(
+              title: _walletScenarioLabel(strings, scenario),
+              onTap: () => Navigator.of(context).pop(scenario),
+            ),
+        ],
+      ),
+    ),
+  );
+
+  if (chosen == null) return;
+  ref.read(mockWalletScenarioProvider.notifier).select(chosen);
 }

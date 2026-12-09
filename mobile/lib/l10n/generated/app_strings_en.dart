@@ -3414,4 +3414,494 @@ class AppStringsEn extends AppStrings {
   @override
   String get onbPrivacyStorageServer =>
       'Everything you record — transactions, budgets, goals — is sent to your own LifePilot server and kept there.';
+
+  @override
+  String get walletTitle => 'My Wallet';
+
+  @override
+  String get walletExpiryNone => 'No expiry';
+
+  @override
+  String get walletExpiryValid => 'Valid';
+
+  @override
+  String get walletExpirySoon => 'Renew soon';
+
+  @override
+  String get walletExpiryExpired => 'Expired';
+
+  @override
+  String get walletExpiryNoDate => 'No expiry date recorded';
+
+  @override
+  String walletExpiresIn(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Expires in $count days',
+      one: 'Expires in 1 day',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String walletExpiredAgo(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Expired $count days ago',
+      one: 'Expired 1 day ago',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get walletOcrNotRead => 'Not read';
+
+  @override
+  String get walletOcrQueued => 'Waiting to read';
+
+  @override
+  String get walletOcrRunning => 'Reading';
+
+  @override
+  String get walletOcrDone => 'Text read';
+
+  @override
+  String get walletOcrFailed => 'Could not read';
+
+  @override
+  String get walletOcrUnsupported => 'Nothing to read';
+
+  @override
+  String get walletOcrTitle => 'Text in this document';
+
+  @override
+  String get walletOcrRead => 'Read the text';
+
+  @override
+  String get walletOcrReadAgain => 'Try reading again';
+
+  @override
+  String get walletOcrExplain =>
+      'LifePilot can pull the words out of a scan so you can search and copy them.';
+
+  @override
+  String get walletOcrPending => 'This is being read. Come back in a moment.';
+
+  @override
+  String walletOcrLanguageNote(String language) {
+    return 'Read as $language';
+  }
+
+  @override
+  String get walletEmptyTitle => 'No documents yet';
+
+  @override
+  String get walletEmptyBody =>
+      'Add your ID, licence or certificates and they are with you wherever you go.';
+
+  @override
+  String get walletNoMatchesTitle => 'Nothing matches';
+
+  @override
+  String get walletNoMatchesBody =>
+      'Try a different word, or show all documents.';
+
+  @override
+  String get walletSearchHint => 'Search documents';
+
+  @override
+  String get walletShowAll => 'Show all';
+
+  @override
+  String get walletFilterAll => 'All';
+
+  @override
+  String get walletFilterExpiring => 'Needs renewing';
+
+  @override
+  String get walletLoadFailedTitle => 'Could not load your documents';
+
+  @override
+  String walletFileCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count files',
+      one: '1 file',
+      zero: 'No files',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get walletAdd => 'Add a document';
+
+  @override
+  String get walletEdit => 'Edit document';
+
+  @override
+  String get walletDelete => 'Delete document';
+
+  @override
+  String get walletDeleteConfirm =>
+      'Delete this document? You can get it back from the bin.';
+
+  @override
+  String get walletDeleted => 'Document deleted';
+
+  @override
+  String get walletNumberLabel => 'Document number';
+
+  @override
+  String get walletNumberReveal => 'Show';
+
+  @override
+  String get walletNumberHide => 'Hide';
+
+  @override
+  String get walletNumberRecorded =>
+      'Showing this is recorded in your activity.';
+
+  @override
+  String get walletNumberNone => 'None recorded';
+
+  @override
+  String get walletAuthorityLabel => 'Issued by';
+
+  @override
+  String get walletIssuedLabel => 'Issued on';
+
+  @override
+  String get walletExpiresLabel => 'Expires on';
+
+  @override
+  String get walletNotesLabel => 'Your notes';
+
+  @override
+  String get walletFilesTitle => 'Scans';
+
+  @override
+  String get walletOpenFile => 'Open';
+
+  @override
+  String get walletRemoveFile => 'Remove scan';
+
+  @override
+  String get walletRemoveFileConfirm =>
+      'Remove this scan? This cannot be undone.';
+
+  @override
+  String get walletKindLabel => 'What is it?';
+
+  @override
+  String get walletTitleLabel => 'Name it';
+
+  @override
+  String get walletTitleHint => 'Driving licence';
+
+  @override
+  String get walletTitleRequired => 'Give it a name you will recognise';
+
+  @override
+  String get walletRemindLabel => 'Remind me before it expires';
+
+  @override
+  String walletRemindDays(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count days before',
+      one: '1 day before',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get walletSave => 'Save';
+
+  @override
+  String get walletSaved => 'Document saved';
+
+  @override
+  String get walletAddScan => 'Add a scan';
+
+  @override
+  String get walletFromCamera => 'Take a photo';
+
+  @override
+  String get walletFromGallery => 'Choose a photo';
+
+  @override
+  String get walletFromFiles => 'Choose a file';
+
+  @override
+  String get walletCaptureCancelled => 'Nothing was chosen';
+
+  @override
+  String get walletCaptureBlocked =>
+      'LifePilot needs permission to use the camera. You can allow it in settings.';
+
+  @override
+  String get walletUploading => 'Sending';
+
+  @override
+  String get walletUploadQueued => 'Waiting to send';
+
+  @override
+  String get walletUploadFailed => 'Did not send';
+
+  @override
+  String get walletUploadRetry => 'Send again';
+
+  @override
+  String get walletUploadDiscard => 'Discard';
+
+  @override
+  String walletUploadPending(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count scans waiting to send',
+      one: '1 scan waiting to send',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get walletUploadKeptNote =>
+      'A scan is sent from this phone. If the app closes before it goes, take it again.';
+
+  @override
+  String get walletStorageTitle => 'Space used';
+
+  @override
+  String walletStorageUsed(String used, String total) {
+    return '$used of $total';
+  }
+
+  @override
+  String get walletStorageNearlyFull =>
+      'Nearly full. Remove a scan you no longer need before adding more.';
+
+  @override
+  String get walletStorageFull =>
+      'There is no space left. Remove a scan to add another.';
+
+  @override
+  String get walletShareTitle => 'Share this document';
+
+  @override
+  String get walletShareExplain =>
+      'Anyone with the link can see this document until it expires. The number on it is never shown.';
+
+  @override
+  String get walletShareFor => 'How long?';
+
+  @override
+  String get walletShareForAnHour => 'An hour';
+
+  @override
+  String get walletShareForADay => 'A day';
+
+  @override
+  String get walletShareForThreeDays => 'Three days';
+
+  @override
+  String get walletShareForAWeek => 'A week';
+
+  @override
+  String get walletShareOnce => 'Can be opened once only';
+
+  @override
+  String get walletShareCreate => 'Create link';
+
+  @override
+  String get walletShareCreated => 'Link ready';
+
+  @override
+  String get walletShareCopyNow =>
+      'Copy it now. LifePilot cannot show it to you again.';
+
+  @override
+  String get walletShareCopy => 'Copy link';
+
+  @override
+  String get walletShareCopied => 'Link copied';
+
+  @override
+  String get walletShareActive => 'Active';
+
+  @override
+  String get walletShareExpired => 'Expired';
+
+  @override
+  String get walletShareRevoked => 'Stopped';
+
+  @override
+  String get walletShareExhausted => 'Used up';
+
+  @override
+  String get walletShareRevoke => 'Stop this link';
+
+  @override
+  String get walletShareRevoked2 => 'Link stopped';
+
+  @override
+  String get walletSharesTitle => 'Links you have made';
+
+  @override
+  String get walletSharesEmpty => 'No links yet';
+
+  @override
+  String walletShareOpenedCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Opened $count times',
+      one: 'Opened once',
+      zero: 'Not opened yet',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String walletShareExpiresAt(String when) {
+    return 'Until $when';
+  }
+
+  @override
+  String get walletKindNida => 'National ID (NIDA)';
+
+  @override
+  String get walletKindNssf => 'NSSF card';
+
+  @override
+  String get walletKindPassport => 'Passport';
+
+  @override
+  String get walletKindDrivingLicence => 'Driving licence';
+
+  @override
+  String get walletKindStaffId => 'Staff ID';
+
+  @override
+  String get walletKindAcademicCertificate => 'Academic certificate';
+
+  @override
+  String get walletKindProfessionalCertificate => 'Professional certificate';
+
+  @override
+  String get walletKindInsurance => 'Insurance document';
+
+  @override
+  String get walletKindOther => 'Other document';
+
+  @override
+  String get walletUploadStored => 'Sent';
+
+  @override
+  String get walletUploadRefused => 'Not accepted';
+
+  @override
+  String get walletUploadInterrupted => 'Interrupted';
+
+  @override
+  String walletBytes(int count) {
+    return '$count B';
+  }
+
+  @override
+  String walletKilobytes(int count) {
+    return '$count KB';
+  }
+
+  @override
+  String walletMegabytes(String size) {
+    return '$size MB';
+  }
+
+  @override
+  String get walletUploadsTitle => 'Scans being sent';
+
+  @override
+  String get walletUploadNothingWaiting => 'Nothing is waiting to send.';
+
+  @override
+  String get walletUploadClearFinished => 'Clear finished';
+
+  @override
+  String get walletGoneTitle => 'This document is no longer here';
+
+  @override
+  String get walletGoneBody => 'It may have been deleted on another device.';
+
+  @override
+  String get walletNoScansTitle => 'No scans yet';
+
+  @override
+  String get walletNumberKeep => 'Leave blank to keep the stored number';
+
+  @override
+  String get walletNumberHelper =>
+      'Only the last four digits are shown after saving.';
+
+  @override
+  String get walletNumberClear => 'Remove the stored number';
+
+  @override
+  String get walletNumberWillClear =>
+      'The stored number will be removed when you save.';
+
+  @override
+  String get walletCaptureNoCamera =>
+      'This phone has no camera. Choose a photo or a file instead.';
+
+  @override
+  String get walletCaptureUnreadable =>
+      'That file could not be read. Try another one.';
+
+  @override
+  String get walletCaptureFailed => 'That did not work. Please try again.';
+
+  @override
+  String get walletPreviewUnavailable =>
+      'The scan opens outside LifePilot. Use Open to get a link to it.';
+
+  @override
+  String get walletLinkCopied => 'Link copied. It works for a few minutes.';
+
+  @override
+  String get walletOcrCopy => 'Copy text';
+
+  @override
+  String get walletOcrCopied => 'Text copied';
+
+  @override
+  String get settingsWalletScenario => 'My Wallet behaviour';
+
+  @override
+  String get settingsWalletScenarioNormal => 'Everything works';
+
+  @override
+  String get settingsWalletScenarioQuotaFull => 'No space left';
+
+  @override
+  String get settingsWalletScenarioUploadFails => 'Uploads fail';
+
+  @override
+  String get settingsWalletScenarioOcrFails => 'Reading fails once';
+
+  @override
+  String get walletActivityTitle => 'Activity';
+
+  @override
+  String get walletActivityEmpty =>
+      'Nothing has happened to this document yet.';
+
+  @override
+  String walletActivityFrom(String address) {
+    return 'from $address';
+  }
 }

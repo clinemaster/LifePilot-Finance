@@ -182,4 +182,44 @@ abstract final class AppIcons {
   /// The icon for a category name, falling back to [other].
   static IconData forCategory(String category) =>
       byCategory[category.trim().toLowerCase()] ?? other;
+
+  // ------------------------------------------------------------- documents
+  //
+  // Added for My Wallet. A screen needing an icon the system lacks adds it
+  // here rather than reaching for `Icons.` inline, so the next screen
+  // inherits the same one.
+
+  static const IconData document = Icons.description_rounded;
+  static const IconData documentScan = Icons.document_scanner_rounded;
+  static const IconData camera = Icons.photo_camera_rounded;
+  static const IconData gallery = Icons.photo_library_rounded;
+  static const IconData file = Icons.attach_file_rounded;
+  static const IconData pdf = Icons.picture_as_pdf_rounded;
+  static const IconData link = Icons.link_rounded;
+  static const IconData linkOff = Icons.link_off_rounded;
+  static const IconData textRead = Icons.text_snippet_rounded;
+  static const IconData copy = Icons.content_copy_rounded;
+  static const IconData idCard = Icons.badge_rounded;
+  static const IconData car = Icons.directions_car_rounded;
+  static const IconData certificate = Icons.workspace_premium_rounded;
+
+  /// The icon for a document kind, falling back to [document].
+  ///
+  /// Keyed on the server's ids. A kind this build has never heard of gets
+  /// the generic document icon rather than nothing, which is the same
+  /// arrangement [forCategory] has for a category it does not know.
+  static const Map<String, IconData> byDocumentKind = {
+    'nida': idCard,
+    'nssf': balance,
+    'passport': travel,
+    'driving_licence': car,
+    'staff_id': business,
+    'academic_certificate': education,
+    'professional_certificate': certificate,
+    'insurance': insurance,
+    'other': document,
+  };
+
+  static IconData forDocumentKind(String kind) =>
+      byDocumentKind[kind.trim().toLowerCase()] ?? document;
 }

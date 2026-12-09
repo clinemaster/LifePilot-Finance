@@ -2321,5 +2321,311 @@
   },
   "settingsSignOutServerBody": "Your transactions, budgets and goals stay on your LifePilot server. You will set up again the next time you sign in.",
   "onbPrivacyStorageDevice": "Everything you record — transactions, budgets, goals — is stored on this device only.",
-  "onbPrivacyStorageServer": "Everything you record — transactions, budgets, goals — is sent to your own LifePilot server and kept there."
+  "onbPrivacyStorageServer": "Everything you record — transactions, budgets, goals — is sent to your own LifePilot server and kept there.",
+  "walletTitle": "My Wallet",
+  "@walletTitle": {
+    "description": "The documents feature."
+  },
+  "walletExpiryNone": "No expiry",
+  "@walletExpiryNone": {
+    "description": "A document that never expires."
+  },
+  "walletExpiryValid": "Valid",
+  "@walletExpiryValid": {
+    "description": "A document in date."
+  },
+  "walletExpirySoon": "Renew soon",
+  "@walletExpirySoon": {
+    "description": "A document inside its reminder window."
+  },
+  "walletExpiryExpired": "Expired",
+  "@walletExpiryExpired": {
+    "description": "A document past its date."
+  },
+  "walletExpiryNoDate": "No expiry date recorded",
+  "@walletExpiryNoDate": {
+    "description": "Under a document with no expiry date."
+  },
+  "walletExpiresIn": "{count, plural, =1{Expires in 1 day} other{Expires in {count} days}}",
+  "@walletExpiresIn": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "walletExpiredAgo": "{count, plural, =1{Expired 1 day ago} other{Expired {count} days ago}}",
+  "@walletExpiredAgo": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "walletOcrNotRead": "Not read",
+  "@walletOcrNotRead": {
+    "description": "No text has been extracted."
+  },
+  "walletOcrQueued": "Waiting to read",
+  "walletOcrRunning": "Reading",
+  "walletOcrDone": "Text read",
+  "walletOcrFailed": "Could not read",
+  "@walletOcrFailed": {
+    "description": "Reading failed and can be tried again."
+  },
+  "walletOcrUnsupported": "Nothing to read",
+  "@walletOcrUnsupported": {
+    "description": "The file holds no text, and asking again will not change that."
+  },
+  "walletOcrTitle": "Text in this document",
+  "walletOcrRead": "Read the text",
+  "@walletOcrRead": {
+    "description": "Asks the server to extract text."
+  },
+  "walletOcrReadAgain": "Try reading again",
+  "walletOcrExplain": "LifePilot can pull the words out of a scan so you can search and copy them.",
+  "walletOcrPending": "This is being read. Come back in a moment.",
+  "walletOcrLanguageNote": "Read as {language}",
+  "@walletOcrLanguageNote": {
+    "description": "The language the text was recognised as, which may differ from the app's.",
+    "placeholders": {
+      "language": {
+        "type": "String"
+      }
+    }
+  },
+  "walletEmptyTitle": "No documents yet",
+  "walletEmptyBody": "Add your ID, licence or certificates and they are with you wherever you go.",
+  "walletNoMatchesTitle": "Nothing matches",
+  "walletNoMatchesBody": "Try a different word, or show all documents.",
+  "walletSearchHint": "Search documents",
+  "walletShowAll": "Show all",
+  "walletFilterAll": "All",
+  "@walletFilterAll": {
+    "description": "Shows documents of every kind."
+  },
+  "walletFilterExpiring": "Needs renewing",
+  "walletLoadFailedTitle": "Could not load your documents",
+  "walletFileCount": "{count, plural, =0{No files} =1{1 file} other{{count} files}}",
+  "@walletFileCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "walletAdd": "Add a document",
+  "walletEdit": "Edit document",
+  "walletDelete": "Delete document",
+  "walletDeleteConfirm": "Delete this document? You can get it back from the bin.",
+  "walletDeleted": "Document deleted",
+  "walletNumberLabel": "Document number",
+  "walletNumberReveal": "Show",
+  "@walletNumberReveal": {
+    "description": "Reveals the full document number."
+  },
+  "walletNumberHide": "Hide",
+  "walletNumberRecorded": "Showing this is recorded in your activity.",
+  "@walletNumberRecorded": {
+    "description": "Told before a reveal, because the server audits it."
+  },
+  "walletNumberNone": "None recorded",
+  "walletAuthorityLabel": "Issued by",
+  "walletIssuedLabel": "Issued on",
+  "walletExpiresLabel": "Expires on",
+  "walletNotesLabel": "Your notes",
+  "walletFilesTitle": "Scans",
+  "walletOpenFile": "Open",
+  "walletRemoveFile": "Remove scan",
+  "walletRemoveFileConfirm": "Remove this scan? This cannot be undone.",
+  "walletKindLabel": "What is it?",
+  "walletTitleLabel": "Name it",
+  "walletTitleHint": "Driving licence",
+  "walletTitleRequired": "Give it a name you will recognise",
+  "walletRemindLabel": "Remind me before it expires",
+  "walletRemindDays": "{count, plural, =1{1 day before} other{{count} days before}}",
+  "@walletRemindDays": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "walletSave": "Save",
+  "walletSaved": "Document saved",
+  "walletAddScan": "Add a scan",
+  "walletFromCamera": "Take a photo",
+  "walletFromGallery": "Choose a photo",
+  "walletFromFiles": "Choose a file",
+  "walletCaptureCancelled": "Nothing was chosen",
+  "walletCaptureBlocked": "LifePilot needs permission to use the camera. You can allow it in settings.",
+  "walletUploading": "Sending",
+  "walletUploadQueued": "Waiting to send",
+  "walletUploadFailed": "Did not send",
+  "walletUploadRetry": "Send again",
+  "walletUploadDiscard": "Discard",
+  "walletUploadPending": "{count, plural, =1{1 scan waiting to send} other{{count} scans waiting to send}}",
+  "@walletUploadPending": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "walletUploadKeptNote": "A scan is sent from this phone. If the app closes before it goes, take it again.",
+  "walletStorageTitle": "Space used",
+  "walletStorageUsed": "{used} of {total}",
+  "@walletStorageUsed": {
+    "description": "Two already-formatted sizes.",
+    "placeholders": {
+      "used": {
+        "type": "String"
+      },
+      "total": {
+        "type": "String"
+      }
+    }
+  },
+  "walletStorageNearlyFull": "Nearly full. Remove a scan you no longer need before adding more.",
+  "walletStorageFull": "There is no space left. Remove a scan to add another.",
+  "walletShareTitle": "Share this document",
+  "walletShareExplain": "Anyone with the link can see this document until it expires. The number on it is never shown.",
+  "walletShareFor": "How long?",
+  "walletShareForAnHour": "An hour",
+  "walletShareForADay": "A day",
+  "walletShareForThreeDays": "Three days",
+  "walletShareForAWeek": "A week",
+  "walletShareOnce": "Can be opened once only",
+  "walletShareCreate": "Create link",
+  "walletShareCreated": "Link ready",
+  "walletShareCopyNow": "Copy it now. LifePilot cannot show it to you again.",
+  "@walletShareCopyNow": {
+    "description": "The token exists once; the server keeps only a hash."
+  },
+  "walletShareCopy": "Copy link",
+  "walletShareCopied": "Link copied",
+  "walletShareActive": "Active",
+  "walletShareExpired": "Expired",
+  "walletShareRevoked": "Stopped",
+  "walletShareExhausted": "Used up",
+  "walletShareRevoke": "Stop this link",
+  "walletShareRevoked2": "Link stopped",
+  "walletSharesTitle": "Links you have made",
+  "walletSharesEmpty": "No links yet",
+  "walletShareOpenedCount": "{count, plural, =0{Not opened yet} =1{Opened once} other{Opened {count} times}}",
+  "@walletShareOpenedCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "walletShareExpiresAt": "Until {when}",
+  "@walletShareExpiresAt": {
+    "description": "An already-formatted date and time.",
+    "placeholders": {
+      "when": {
+        "type": "String"
+      }
+    }
+  },
+  "walletKindNida": "National ID (NIDA)",
+  "@walletKindNida": {
+    "description": "A document kind. Kept in step with wallet/kinds.py by tests/test_api_documents.py."
+  },
+  "walletKindNssf": "NSSF card",
+  "@walletKindNssf": {
+    "description": "A document kind. Kept in step with wallet/kinds.py by tests/test_api_documents.py."
+  },
+  "walletKindPassport": "Passport",
+  "@walletKindPassport": {
+    "description": "A document kind. Kept in step with wallet/kinds.py by tests/test_api_documents.py."
+  },
+  "walletKindDrivingLicence": "Driving licence",
+  "@walletKindDrivingLicence": {
+    "description": "A document kind. Kept in step with wallet/kinds.py by tests/test_api_documents.py."
+  },
+  "walletKindStaffId": "Staff ID",
+  "@walletKindStaffId": {
+    "description": "A document kind. Kept in step with wallet/kinds.py by tests/test_api_documents.py."
+  },
+  "walletKindAcademicCertificate": "Academic certificate",
+  "@walletKindAcademicCertificate": {
+    "description": "A document kind. Kept in step with wallet/kinds.py by tests/test_api_documents.py."
+  },
+  "walletKindProfessionalCertificate": "Professional certificate",
+  "@walletKindProfessionalCertificate": {
+    "description": "A document kind. Kept in step with wallet/kinds.py by tests/test_api_documents.py."
+  },
+  "walletKindInsurance": "Insurance document",
+  "@walletKindInsurance": {
+    "description": "A document kind. Kept in step with wallet/kinds.py by tests/test_api_documents.py."
+  },
+  "walletKindOther": "Other document",
+  "@walletKindOther": {
+    "description": "A document kind. Kept in step with wallet/kinds.py by tests/test_api_documents.py."
+  },
+  "walletUploadStored": "Sent",
+  "walletUploadRefused": "Not accepted",
+  "walletUploadInterrupted": "Interrupted",
+  "walletBytes": "{count} B",
+  "@walletBytes": {
+    "description": "A file size. The unit leads in Kiswahili, which is how sizes are said there.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "walletKilobytes": "{count} KB",
+  "@walletKilobytes": {
+    "description": "A file size. The unit leads in Kiswahili, which is how sizes are said there.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "walletMegabytes": "{size} MB",
+  "@walletMegabytes": {
+    "description": "A file size. The unit leads in Kiswahili, which is how sizes are said there.",
+    "placeholders": {
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "walletUploadsTitle": "Scans being sent",
+  "walletUploadNothingWaiting": "Nothing is waiting to send.",
+  "walletUploadClearFinished": "Clear finished",
+  "walletGoneTitle": "This document is no longer here",
+  "walletGoneBody": "It may have been deleted on another device.",
+  "walletNoScansTitle": "No scans yet",
+  "walletNumberKeep": "Leave blank to keep the stored number",
+  "walletNumberHelper": "Only the last four digits are shown after saving.",
+  "walletNumberClear": "Remove the stored number",
+  "walletNumberWillClear": "The stored number will be removed when you save.",
+  "walletCaptureNoCamera": "This phone has no camera. Choose a photo or a file instead.",
+  "walletCaptureUnreadable": "That file could not be read. Try another one.",
+  "walletCaptureFailed": "That did not work. Please try again.",
+  "walletPreviewUnavailable": "The scan opens outside LifePilot. Use Open to get a link to it.",
+  "walletLinkCopied": "Link copied. It works for a few minutes.",
+  "walletOcrCopy": "Copy text",
+  "walletOcrCopied": "Text copied",
+  "settingsWalletScenario": "My Wallet behaviour",
+  "settingsWalletScenarioNormal": "Everything works",
+  "settingsWalletScenarioQuotaFull": "No space left",
+  "settingsWalletScenarioUploadFails": "Uploads fail",
+  "settingsWalletScenarioOcrFails": "Reading fails once",
+  "walletActivityTitle": "Activity",
+  "walletActivityEmpty": "Nothing has happened to this document yet.",
+  "walletActivityFrom": "from {address}",
+  "@walletActivityFrom": {
+    "description": "Where a recorded event came from.",
+    "placeholders": {
+      "address": {
+        "type": "String"
+      }
+    }
+  }
 }

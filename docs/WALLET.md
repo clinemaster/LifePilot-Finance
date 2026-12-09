@@ -460,6 +460,147 @@ a log of share links is a set of working share links until they expire.
 
 ---
 
+## The app half
+
+Stage 5. Everything above is the server; this is what a person touches.
+`mobile/lib/features/wallet/` follows the house layout — `domain/` (pure
+Dart), `data/`, `presentation/{providers,screens,widgets}` — and has the two
+repositories every feature here has.
+
+### Four screens and three sheets
+
+| Where | What it is for |
+|---|---|
+| **The list** (`/documents`) | Soonest to expire first, search, kind chips, a *needs renewing* chip, the space meter last |
+| **The detail screen** (`/documents/:id`) | The kind, the expiry badge, the masked number with its reveal, the dates, the scans, the links, the history |
+| **The form** (`/documents/new`, `/:id/edit`) | Filing and correcting. One screen for both |
+| **One scan** (`/:id/files/:fileId`) | The file, and whatever was read out of it |
+| *Capture sheet* | Camera, gallery, file — three sources because they are three permissions |
+| *Share sheet* | How long, how many views, and the link shown once |
+| *Queue sheet* | What is still going up, and what went wrong with what did not |
+
+The way in is **one button in the dashboard header**, until the Organize tab
+arrives with Stage 12 (D69). One button rather than a fourth quick action:
+the directive asks for dashboards that are not crowded, and a tile per
+module is how that promise gets broken.
+
+### Nothing on a screen is computed
+
+`days_until_expiry`, `expiry_state`, the mask, `file_count`, `byte_size`,
+`portion_used`, `remaining_bytes` and the rolled-up `ocr_state` all arrive
+finished. `test/wallet/architecture_test.dart` fails the build if a Dart
+file above the repository subtracts two dates, compares a day count against
+a threshold, or divides a byte count — *a Dart file subtracting two dates to
+colour an expiry badge is the same defect as one adding two `*Cents`
+values*. The exemptions are four, and each names why.
+
+The one thing Dart does work out is a **phrase**: `readableBytes` turns
+`3565158` into "3.4 MB", which is a format rather than a derivation, in the
+same way `Money` formats an amount.
+
+### The mock plays this server, and is held to it
+
+`MockWalletRepository` reproduces `expiry.py`, `quota.py`,
+`fieldcrypt.masked` and `ocr.state_of_document`, so that a build with no
+backend has something true to show. That is a second copy of four rules, and
+a second copy is a liability unless something keeps it equal — so
+`tests/test_api_documents.py::TestTheAppAgreesWithTheServer` reads the Dart
+and both ARB files and fails on any drift.
+
+It found three drifts the hour it was written: the mock had a 500 MB quota
+against the server's 100 MB, a flat 10 MB per-file ceiling where the server
+allows a PDF 25 MB, and it accepted `image/webp`, which the store does not
+take at all.
+
+It also refuses the way the server refuses, as `ApiRejected` — the same
+exception an API build raises, so a screen has one failure surface rather
+than two. Those sentences are English only: the server words refusals in
+both languages, this path has no server, and that is the trade the voice and
+assistant mocks already make.
+
+### The camera is a seam
+
+`DocumentPicker` is an interface with `DeviceDocumentPicker` (image_picker
+for the camera and the gallery, file_picker for a PDF) and
+`FakeDocumentPicker` — the same shape `SpeechService` has for the
+microphone, and for the same reason: every behaviour worth testing lives in
+what the app does with what it was handed. A permission refused, a pick
+cancelled, bytes that cannot be read and a phone with no camera are all
+reachable from a widget test because of it.
+
+Two details worth knowing:
+
+- **A photograph is downscaled on the way in** — 2,400px on the long edge at
+  JPEG 85, which is roughly 200dpi across a card: what Tesseract wants, and
+  usually under a megabyte instead of five.
+- **The type comes from the bytes**, by the same header-first sniff
+  `inspect_file.measure` uses, never from the file name. Its promise is that
+  whatever it can name is a type the store accepts — which is why it
+  deliberately does not recognise a webp.
+
+### The upload queue, and what it keeps
+
+Capture hands bytes to a queue that sends them one at a time, retries twice
+(two seconds, then six) and then waits for a person. A refusal is never
+retried — the server judged the file, not the connection — and that
+distinction is the whole reason `UploadState` has both `failed` and
+`refused`.
+
+**The image is never written down.** The queue persists the *record* of a
+scan to `KeyValueStore` and holds the bytes in memory only, so:
+
+- backgrounding and navigation do not touch an upload in flight, which is
+  the common case and the one worth engineering for;
+- a killed process loses the bytes and comes back with the item marked
+  `interrupted`, which says take it again.
+
+The alternative — writing an unencrypted copy of somebody's identity
+document into app storage, so that a failed upload could be retried without
+taking the photograph again — would put a NIDA card outside the one place in
+this product that is designed to hold one. Decision **D80**.
+
+For the same reason the **mock wallet persists nothing**: a reviewer who
+types their real number into a demo build should not find it in
+`shared_preferences` afterwards.
+
+### The reveal is an event on this side too
+
+The detail screen shows `••••3456` and says, *before* the button is pressed,
+that showing the number is recorded. It asks only when somebody asks, never
+on build; it holds the revealed document in widget state and drops it when
+the screen goes; and it invalidates the activity trail afterwards, so the
+entry the server has just written is visible without reopening anything.
+
+There is no `revealAll`, and the list shows no number at all — not even a
+mask. A list of cards showing the last four digits of nine identity
+documents is a screenshot worth stealing.
+
+### Reading is a button, and the screen follows the job along
+
+OCR is the expensive operation the directive says must stay explicit, so
+nothing starts one on its own. While a reading is queued or running, the
+scan screen asks again every three seconds and stops as soon as it is
+neither: the server runs the job when it gets to it and has no way to tell a
+phone that it has finished, and without that poll a queued reading would sit
+on screen until somebody left and came back.
+
+`failed` offers another go. `unsupported` does not, because asking again
+would be refused in the same words.
+
+### Layout is checked rather than photographed
+
+`test/wallet/layout_test.dart` sweeps every wallet screen across three phone
+sizes and three text scales — 1.0, 1.3 and 2.0, which is what Android's
+font-size setting actually offers — and fails on the layout exception. It
+does portably the job a screenshot would have done: a PNG rendered on one
+machine and compared on another fails over font hinting, which is why the
+goldens are tagged `golden` and excluded from CI.
+
+It earned its place immediately, finding four overflows: the share row, the
+space meter, the reading note and the preview placeholder.
+
+---
+
 ## What is deliberately not here
 - **Reading a document *number* out of OCR text.** The text is produced and
   left alone. Parsing it into fields is a separate feature, and it must never
@@ -471,3 +612,16 @@ a log of share links is a set of working share links until they expire.
   server that could search it would be a server that could read every one of
   them to answer a query. The text is not indexed yet either; the search
   reaches the title, the issuing authority and the notes.
+- **Opening a scan in a viewer.** The file is reached through a signed URL
+  that lasts minutes; the app copies it rather than launching it, because
+  launching a URL needs a plugin this app does not carry yet, and a button
+  that silently does nothing is worse than a link somebody can paste.
+- **Drawing the scan.** A placeholder, not the image: an API build would
+  need the signed URL fetched into an image widget, and a mock build has no
+  bytes at all. Phase 4's thumbnails are the right place for it.
+- **Offline.** R7 is still open. The list, the detail screen and the trail
+  all need a server; only the upload queue survives a connection dropping.
+- **Paging the list.** The server offers `next_offset` and the app reads it,
+  but nothing asks for a second page yet: twenty documents is more than most
+  people hold, and an endless scroll with nothing to scroll is a cost with
+  no user.

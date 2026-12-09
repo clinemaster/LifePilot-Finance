@@ -3418,4 +3418,495 @@ class AppStringsSw extends AppStrings {
   @override
   String get onbPrivacyStorageServer =>
       'Kila unachorekodi — miamala, bajeti, malengo — hupelekwa kwenye seva yako mwenyewe ya LifePilot na kuhifadhiwa huko.';
+
+  @override
+  String get walletTitle => 'Pochi Yangu';
+
+  @override
+  String get walletExpiryNone => 'Haina mwisho';
+
+  @override
+  String get walletExpiryValid => 'Inatumika';
+
+  @override
+  String get walletExpirySoon => 'Huisha karibuni';
+
+  @override
+  String get walletExpiryExpired => 'Imeisha';
+
+  @override
+  String get walletExpiryNoDate => 'Hakuna tarehe ya mwisho iliyoandikwa';
+
+  @override
+  String walletExpiresIn(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Inaisha baada ya siku $count',
+      one: 'Inaisha baada ya siku 1',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String walletExpiredAgo(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Iliisha siku $count zilizopita',
+      one: 'Iliisha siku 1 iliyopita',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get walletOcrNotRead => 'Haijasomwa';
+
+  @override
+  String get walletOcrQueued => 'Inasubiri kusomwa';
+
+  @override
+  String get walletOcrRunning => 'Inasomwa';
+
+  @override
+  String get walletOcrDone => 'Maandishi yamesomwa';
+
+  @override
+  String get walletOcrFailed => 'Haikusomeka';
+
+  @override
+  String get walletOcrUnsupported => 'Hakuna cha kusoma';
+
+  @override
+  String get walletOcrTitle => 'Maandishi katika hati hii';
+
+  @override
+  String get walletOcrRead => 'Soma maandishi';
+
+  @override
+  String get walletOcrReadAgain => 'Jaribu kusoma tena';
+
+  @override
+  String get walletOcrExplain =>
+      'LifePilot inaweza kuchukua maneno kutoka kwenye picha ili uweze kutafuta na kunakili.';
+
+  @override
+  String get walletOcrPending => 'Hii inasomwa. Rudi baada ya muda mfupi.';
+
+  @override
+  String walletOcrLanguageNote(String language) {
+    return 'Ilisomwa kama $language';
+  }
+
+  @override
+  String get walletEmptyTitle => 'Hakuna hati bado';
+
+  @override
+  String get walletEmptyBody =>
+      'Ongeza kitambulisho, leseni au vyeti vyako na utakuwa navyo uendako.';
+
+  @override
+  String get walletNoMatchesTitle => 'Hakuna kinacholingana';
+
+  @override
+  String get walletNoMatchesBody =>
+      'Jaribu neno lingine, au onyesha hati zote.';
+
+  @override
+  String get walletSearchHint => 'Tafuta hati';
+
+  @override
+  String get walletShowAll => 'Onyesha zote';
+
+  @override
+  String get walletFilterAll => 'Zote';
+
+  @override
+  String get walletFilterExpiring => 'Zinahitaji kuhuishwa';
+
+  @override
+  String get walletLoadFailedTitle => 'Haikuweza kupakia hati zako';
+
+  @override
+  String walletFileCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'mafaili $count',
+      one: 'faili 1',
+      zero: 'Hakuna mafaili',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get walletAdd => 'Ongeza hati';
+
+  @override
+  String get walletEdit => 'Badilisha hati';
+
+  @override
+  String get walletDelete => 'Futa hati';
+
+  @override
+  String get walletDeleteConfirm =>
+      'Futa hati hii? Unaweza kuirejesha kutoka kwenye tupio.';
+
+  @override
+  String get walletDeleted => 'Hati imefutwa';
+
+  @override
+  String get walletNumberLabel => 'Namba ya hati';
+
+  @override
+  String get walletNumberReveal => 'Onyesha';
+
+  @override
+  String get walletNumberHide => 'Ficha';
+
+  @override
+  String get walletNumberRecorded =>
+      'Kuonyesha hii kunaandikwa katika shughuli zako.';
+
+  @override
+  String get walletNumberNone => 'Hakuna iliyoandikwa';
+
+  @override
+  String get walletAuthorityLabel => 'Imetolewa na';
+
+  @override
+  String get walletIssuedLabel => 'Ilitolewa';
+
+  @override
+  String get walletExpiresLabel => 'Inaisha';
+
+  @override
+  String get walletNotesLabel => 'Vidokezo vyako';
+
+  @override
+  String get walletFilesTitle => 'Picha za hati';
+
+  @override
+  String get walletOpenFile => 'Fungua';
+
+  @override
+  String get walletRemoveFile => 'Ondoa picha';
+
+  @override
+  String get walletRemoveFileConfirm =>
+      'Ondoa picha hii? Hili haliwezi kurudishwa.';
+
+  @override
+  String get walletKindLabel => 'Ni nini?';
+
+  @override
+  String get walletTitleLabel => 'Ipe jina';
+
+  @override
+  String get walletTitleHint => 'Leseni ya udereva';
+
+  @override
+  String get walletTitleRequired => 'Ipe jina utakalolitambua';
+
+  @override
+  String get walletRemindLabel => 'Nikumbushe kabla ya kuisha';
+
+  @override
+  String walletRemindDays(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'siku $count kabla',
+      one: 'siku 1 kabla',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get walletSave => 'Hifadhi';
+
+  @override
+  String get walletSaved => 'Hati imehifadhiwa';
+
+  @override
+  String get walletAddScan => 'Ongeza picha';
+
+  @override
+  String get walletFromCamera => 'Piga picha';
+
+  @override
+  String get walletFromGallery => 'Chagua picha';
+
+  @override
+  String get walletFromFiles => 'Chagua faili';
+
+  @override
+  String get walletCaptureCancelled => 'Hakuna kilichochaguliwa';
+
+  @override
+  String get walletCaptureBlocked =>
+      'LifePilot inahitaji ruhusa kutumia kamera. Unaweza kuiruhusu katika mipangilio.';
+
+  @override
+  String get walletUploading => 'Inatuma';
+
+  @override
+  String get walletUploadQueued => 'Inasubiri kutumwa';
+
+  @override
+  String get walletUploadFailed => 'Haikutumwa';
+
+  @override
+  String get walletUploadRetry => 'Tuma tena';
+
+  @override
+  String get walletUploadDiscard => 'Tupa';
+
+  @override
+  String walletUploadPending(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'picha $count zinasubiri kutumwa',
+      one: 'picha 1 inasubiri kutumwa',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get walletUploadKeptNote =>
+      'Picha hutumwa kutoka kwenye simu hii. Programu ikifungwa kabla itumwe, ipige tena.';
+
+  @override
+  String get walletStorageTitle => 'Nafasi iliyotumika';
+
+  @override
+  String walletStorageUsed(String used, String total) {
+    return '$used kati ya $total';
+  }
+
+  @override
+  String get walletStorageNearlyFull =>
+      'Karibu imejaa. Ondoa picha usiyoihitaji kabla ya kuongeza nyingine.';
+
+  @override
+  String get walletStorageFull =>
+      'Hakuna nafasi iliyobaki. Ondoa picha ili uongeze nyingine.';
+
+  @override
+  String get walletShareTitle => 'Shiriki hati hii';
+
+  @override
+  String get walletShareExplain =>
+      'Mtu yeyote aliye na kiungo anaweza kuona hati hii hadi muda wake uishe. Namba iliyomo haionyeshwi kamwe.';
+
+  @override
+  String get walletShareFor => 'Kwa muda gani?';
+
+  @override
+  String get walletShareForAnHour => 'Saa moja';
+
+  @override
+  String get walletShareForADay => 'Siku moja';
+
+  @override
+  String get walletShareForThreeDays => 'Siku tatu';
+
+  @override
+  String get walletShareForAWeek => 'Wiki moja';
+
+  @override
+  String get walletShareOnce => 'Inaweza kufunguliwa mara moja tu';
+
+  @override
+  String get walletShareCreate => 'Tengeneza kiungo';
+
+  @override
+  String get walletShareCreated => 'Kiungo ki tayari';
+
+  @override
+  String get walletShareCopyNow =>
+      'Nakili sasa. LifePilot haiwezi kukuonyesha tena.';
+
+  @override
+  String get walletShareCopy => 'Nakili kiungo';
+
+  @override
+  String get walletShareCopied => 'Kiungo kimenakiliwa';
+
+  @override
+  String get walletShareActive => 'Inatumika';
+
+  @override
+  String get walletShareExpired => 'Muda umeisha';
+
+  @override
+  String get walletShareRevoked => 'Imesitishwa';
+
+  @override
+  String get walletShareExhausted => 'Imetumika yote';
+
+  @override
+  String get walletShareRevoke => 'Sitisha kiungo hiki';
+
+  @override
+  String get walletShareRevoked2 => 'Kiungo kimesitishwa';
+
+  @override
+  String get walletSharesTitle => 'Viungo ulivyotengeneza';
+
+  @override
+  String get walletSharesEmpty => 'Hakuna viungo bado';
+
+  @override
+  String walletShareOpenedCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Imefunguliwa mara $count',
+      one: 'Imefunguliwa mara moja',
+      zero: 'Haijafunguliwa bado',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String walletShareExpiresAt(String when) {
+    return 'Hadi $when';
+  }
+
+  @override
+  String get walletKindNida => 'Kitambulisho cha Taifa (NIDA)';
+
+  @override
+  String get walletKindNssf => 'Kadi ya NSSF';
+
+  @override
+  String get walletKindPassport => 'Paspoti';
+
+  @override
+  String get walletKindDrivingLicence => 'Leseni ya udereva';
+
+  @override
+  String get walletKindStaffId => 'Kitambulisho cha kazi';
+
+  @override
+  String get walletKindAcademicCertificate => 'Cheti cha masomo';
+
+  @override
+  String get walletKindProfessionalCertificate => 'Cheti cha taaluma';
+
+  @override
+  String get walletKindInsurance => 'Hati ya bima';
+
+  @override
+  String get walletKindOther => 'Hati nyingine';
+
+  @override
+  String get walletUploadStored => 'Imetumwa';
+
+  @override
+  String get walletUploadRefused => 'Haikukubaliwa';
+
+  @override
+  String get walletUploadInterrupted => 'Ilikatizwa';
+
+  @override
+  String walletBytes(int count) {
+    return 'B $count';
+  }
+
+  @override
+  String walletKilobytes(int count) {
+    return 'KB $count';
+  }
+
+  @override
+  String walletMegabytes(String size) {
+    return 'MB $size';
+  }
+
+  @override
+  String get walletUploadsTitle => 'Picha zinazotumwa';
+
+  @override
+  String get walletUploadNothingWaiting => 'Hakuna kinachosubiri kutumwa.';
+
+  @override
+  String get walletUploadClearFinished => 'Ondoa zilizokamilika';
+
+  @override
+  String get walletGoneTitle => 'Hati hii haipo tena';
+
+  @override
+  String get walletGoneBody => 'Inawezekana ilifutwa kwenye kifaa kingine.';
+
+  @override
+  String get walletNoScansTitle => 'Hakuna picha bado';
+
+  @override
+  String get walletNumberKeep => 'Acha wazi ili kubaki na namba iliyohifadhiwa';
+
+  @override
+  String get walletNumberHelper =>
+      'Baada ya kuhifadhi, tarakimu nne za mwisho tu zinaonekana.';
+
+  @override
+  String get walletNumberClear => 'Ondoa namba iliyohifadhiwa';
+
+  @override
+  String get walletNumberWillClear =>
+      'Namba iliyohifadhiwa itaondolewa utakapohifadhi.';
+
+  @override
+  String get walletCaptureNoCamera =>
+      'Simu hii haina kamera. Chagua picha au faili badala yake.';
+
+  @override
+  String get walletCaptureUnreadable =>
+      'Faili hilo haliwezi kusomwa. Jaribu lingine.';
+
+  @override
+  String get walletCaptureFailed => 'Haikufanya kazi. Tafadhali jaribu tena.';
+
+  @override
+  String get walletPreviewUnavailable =>
+      'Picha hufunguliwa nje ya LifePilot. Tumia Fungua kupata kiungo chake.';
+
+  @override
+  String get walletLinkCopied =>
+      'Kiungo kimenakiliwa. Hufanya kazi kwa dakika kadhaa.';
+
+  @override
+  String get walletOcrCopy => 'Nakili maandishi';
+
+  @override
+  String get walletOcrCopied => 'Maandishi yamenakiliwa';
+
+  @override
+  String get settingsWalletScenario => 'Tabia ya Mkoba Wangu';
+
+  @override
+  String get settingsWalletScenarioNormal => 'Kila kitu kinafanya kazi';
+
+  @override
+  String get settingsWalletScenarioQuotaFull => 'Hakuna nafasi iliyobaki';
+
+  @override
+  String get settingsWalletScenarioUploadFails => 'Kutuma kunashindikana';
+
+  @override
+  String get settingsWalletScenarioOcrFails =>
+      'Kusoma kunashindikana mara moja';
+
+  @override
+  String get walletActivityTitle => 'Matukio';
+
+  @override
+  String get walletActivityEmpty => 'Hakuna lililotokea kwa hati hii bado.';
+
+  @override
+  String walletActivityFrom(String address) {
+    return 'kutoka $address';
+  }
 }
