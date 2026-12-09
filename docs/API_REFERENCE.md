@@ -2260,6 +2260,168 @@ owner column, so the join through its recording *is* the authorization.
 
 ---
 
+### `POST /api/v1/recordings/{id}/minutes/`
+
+Drafts the minutes. Transcribing does not do this; **asking does** — the
+third time this API has made that choice, and the strongest case for it:
+drafting is the one operation that hands a whole meeting's words to
+whatever is configured to read them.
+
+**202** with a job reference; poll `GET /jobs/{id}/`. Asking twice is one
+job, so a second request answers **200** with the minutes that already
+exist rather than paying for the same transcript twice — and an
+**approved** set is never re-drafted.
+
+A **409** (`meetings.minutes.no_transcript`) before the recording has been
+transcribed: minutes come from the transcript, and the sentence says so.
+A **429** once the day's allowance is spent (ten by default).
+
+The job's `cost_units` is **segments of transcript**, not minutes of
+audio: a drafting provider reads the transcript, so its length is what it
+is billed for.
+
+### `GET /api/v1/recordings/{id}/minutes/`
+
+The minutes, or why there are none — four answers a client has to tell
+apart:
+
+| | |
+|---|---|
+| **200** | the minutes |
+| **409** + `Retry-After: 5` | `meetings.minutes.pending` — being drafted, or failed with retries left |
+| **409** | `meetings.minutes.nothing` — the job ran and nothing in the recording reads as a decision or an action. Retrying will not help |
+| **409** | the job is out of attempts, carrying **its own** failure code |
+| **404** | never asked for |
+
+### The minutes object
+
+```json
+{
+  "id": 3,
+  "recording_id": 7,
+  "state": "draft",
+  "body": "",
+  "provider": "local",
+  "model": "extractive",
+  "language": "sw",
+  "generated_at": "2026-12-09T15:02:00+00:00",
+  "approved_at": null,
+  "note_id": null,
+  "counts": {"decision": 1, "action": 1, "risk": 1, "total": 3, "open_actions": 1},
+  "items": [
+    {
+      "id": 11,
+      "kind": "action",
+      "text": "Action for Juma to send the quotation.",
+      "responsible_name": "Juma",
+      "due_on": null,
+      "state": "open",
+      "is_edited": false,
+      "source": {
+        "segment_index": 2,
+        "start_ms": 9000,
+        "end_ms": 14000,
+        "speaker_label": "",
+        "text": "Action for Juma to send the quotation."
+      }
+    }
+  ],
+  "updated_at": "2026-12-09T15:02:00+00:00"
+}
+```
+
+**Every item has a `source`, and it carries the segment's text.** That is
+the rule the whole feature rests on — *a provider may summarise segments
+it was given, and every extracted item points at one* — and the text
+travels so a reviewer can check the claim without a second request per
+item. An item whose citation a provider invented is **dropped before it
+is stored**, so a client never sees one without a `source`.
+
+`kind` is `decision`, `action` or `risk`. `state` is `open`, `done` or
+`dropped` — dropped is a state, not a deletion, because an action somebody
+decided not to do is part of the record.
+
+`responsible_name` is a name **as spoken in the meeting**, never an
+account. `counts` is computed by the server, because a client folding over
+items to count them is the defect Rule 1 exists to name.
+
+`body` is Markdown and starts **empty**: the local drafter can find what
+was said, and only somebody who was there can say what the meeting was
+about.
+
+### `PATCH /api/v1/minutes/{id}/`
+
+```json
+{
+  "body": "## What happened\n\nWe chose the Ubungo supplier.",
+  "items": [
+    {"id": 11, "text": "Juma to send the quotation.", "responsible_name": "Juma Said",
+     "due_on": "2026-12-18", "state": "done", "kind": "action"}
+  ]
+}
+```
+
+`body` is kept **exactly**, including its whitespace. Each entry in
+`items` must name one by `id`; everything else is optional.
+
+**There is no way to create an item.** An item with no citation would be
+the one row a reader cannot check and cannot tell apart from the ones they
+can — write it in the `body` instead, which is obviously a person's own
+words. An entry with no `id` is a 400.
+
+An item's **citation cannot be changed**: a client that could move one
+could make it point at a sentence that says something else.
+
+An **approved** set of minutes is read-only: **409**
+`meetings.minutes.already_approved`.
+
+### `POST /api/v1/minutes/{id}/approve/`
+
+Signs the minutes off and **writes a note**.
+
+```json
+{"minutes": { }, "note_id": 14, "already_approved": false}
+```
+
+**201** the first time, **200** with `already_approved: true` and the
+**same** `note_id` after that. A client retrying a request whose answer it
+never received must not leave somebody with two copies of their minutes in
+the Notepad.
+
+The note has `source: "minutes"` so a reader can tell it came from a
+recording rather than being typed, and its body is the Markdown export —
+the same renderer the file download uses, so the two cannot drift.
+
+Deleting the note does not undo the approval; `approved_at` stands and
+`note_id` becomes null.
+
+### `GET /api/v1/recordings/{id}/export/`
+
+The record as a file.
+
+```
+?format=md     Markdown (the default)
+?format=txt    plain text
+?transcript=true   include the verbatim transcript (off by default)
+```
+
+`Content-Disposition: attachment` with a date-first, sanitised filename.
+Anything other than `md` or `txt` is a **400** — decision D78: a PDF needs
+a rendering dependency and waits until somebody wants it. An **empty**
+`?format=` takes the default, because that is an absent value rather than
+an unrecognised one.
+
+The transcript is off by default because an export is the document
+somebody forwards, and ninety minutes of verbatim speech attached to a
+one-page summary is how other people's words end up in an email thread
+nobody meant to send them to.
+
+Headings are in the reader's language (`Accept-Language`); what was
+written and said is never translated. A recording with no minutes still
+exports — the meeting happened.
+
+---
+
 ## What this version does not have
 
 No CSV upload, no incremental sync endpoint, and no exchange rates.
@@ -2281,11 +2443,11 @@ number or an expiry date *out of* that text is a separate feature that does
 not exist. When it does, it will suggest and never write — for the same
 reason voice extraction only ever suggests.
 
-**No minutes, no export, and no approval.** The Meeting Recorder's
-backend arrived in Stage 9 and is above: a recording, its audio, and its
-transcript. `POST /recordings/{id}/minutes/`, `GET`/`PATCH /minutes/{id}/`,
-`POST /minutes/{id}/approve/` and `GET /recordings/{id}/export/` are Stage
-10 and do not exist.
+**No PDF export.** Markdown and plain text only — decision D78.
+
+**No way to add a minutes item by hand.** Deliberate: every item cites the
+segment it came from, and one that did not would be the only row a reader
+could not check.
 
 **No transcript search.** `?search=` on recordings matches titles only.
 Searching a transcript means deciding how a hit is shown, which means

@@ -18,7 +18,7 @@ backend/              Django REST Framework over the engine (optional extra)
   jobs/               one row per slow thing: OCR, transcription, minutes, sweeps
   wallet/             documents and their scans — the rules, and four tables
   notes/              folders, notes, tags — the rules, and four tables
-  meetings/           recordings and transcripts — the rules, and three tables
+  meetings/           recordings, transcripts and minutes — the rules, and five tables
 mobile/               Flutter app — presentation only
                       (features/organize/ is the hub over the two non-money
                       modules; it is the app's, not the backend's)
@@ -93,11 +93,14 @@ what the tests use), `thread`, and `celery` once Q4 says where this deploys. The
 runner is the fast path and cannot survive a restart, which is what `--reclaim-only` is
 for on a frequent timer.
 
-Two handlers are registered, and *which* `AppConfig.ready` registers each one says whose
+Four handlers are registered, and *which* `AppConfig.ready` registers each one says whose
 work it is. **OCR** by `wallet.apps`, because reading a document's text is the wallet's.
-**SWEEP** by `jobs.apps`, because looking for expiring documents and due note reminders in
-one pass belongs to no feature. Never by the view that queues the job: the worker is the
-process that has to run it, and a worker never imports a view.
+**TRANSCRIPTION** and **MINUTES** by `meetings.apps`, because listening to a meeting and
+summarising it are the recorder's. **SWEEP** by `jobs.apps`, because looking for expiring
+documents and due note reminders in one pass belongs to no feature. Never by the view that
+queues the job: the worker is the process that has to run it, and a worker never imports a
+view. `EXPORT` is the only kind with no handler, and `tests/test_jobs.py` is what keeps
+that an open decision rather than a forgotten one.
 
 ```bash
 python manage.py sweep_reminders             # queue a sweep per account with something due
@@ -265,12 +268,14 @@ computes a figure.
   note to answer a query. See `docs/NOTES.md`.
 
 - **The `meetings` tables** — `Recording`, `Transcript`, `TranscriptSegment`
-  (Phase 2 Stage 9). A meeting somebody recorded and what was said in it.
+  (Phase 2 Stage 9), `Minutes`, `MinutesItem` (Stage 10). A meeting somebody
+  recorded, what was said in it, and what was decided.
   Byte custody again, and **the only feature in this product that records
   other people**: every other row holds one person's own information, and a
   transcript holds a room's. The rules are framework-free as the other two
   apps' are — `meetings/consent.py`, `meetings/languages.py`,
-  `meetings/segments.py`, `meetings/limits.py`.
+  `meetings/segments.py`, `meetings/limits.py`, `meetings/minutes.py`,
+  `meetings/cues.py`, `meetings/export.py`.
 
   Three things about these tables are load-bearing rather than incidental.
   **`consent_acknowledged_at` is `NOT NULL` with no default**, because the
@@ -281,7 +286,15 @@ computes a figure.
   extracted item came from, and a citation into a text blob breaks the
   moment somebody edits a word. **A transcript is stored in the clear**,
   by the same argument as a note's body — and that is a bigger exposure
-  than a note, which is risk **R49**. See `docs/MEETINGS.md`.
+  than a note, which is risk **R49**.
+
+  Stage 10 added the fourth load-bearing thing, and it is the rule the
+  minutes rest on: **`MinutesItem.source_segment` is not nullable**, and
+  `meetings.minutes.resolve` drops any item whose citation is missing or
+  outside the transcript *before* it reaches a row. The assistant's rule
+  generalised — *a provider may summarise segments it was given, and every
+  extracted item points at one*. Nothing may add an item by hand, for the
+  same reason. See `docs/MEETINGS.md`.
 
 **Where the two feature apps meet the engine's tables** is one module, and it was
 added in Phase 2 Stage 8 for one reason: a document's expiry date and a note's
@@ -407,10 +420,13 @@ English and Kiswahili are both complete everywhere, and that is enforced by test
 | Server refusals | `src/lifepilot/refusals.py` | `Accept-Language` |
 | CLI | `src/lifepilot/phrases.py` | `--language`, `$LIFEPILOT_LANGUAGE`, shell locale |
 | Dashboard | `src/lifepilot/phrases.py` | `?lang=`, then `Accept-Language` |
+| An exported file | `src/lifepilot/phrases.py` | `Accept-Language` |
 
 The Python side shares one mechanism, `wording.py`: a code, its parts, two strings,
 `str.format`. No gettext, no `.po`, no build step — which is what lets one module serve a
-DRF view, a `print()` and an HTML template.
+DRF view, a `print()`, an HTML template and (since Stage 10) a downloaded file. An
+exported set of minutes is on that catalogue for the same reason the other two are: it
+has no translation files of its own.
 
 **A rule is enforced once and worded twice.** The engine raises a *code* with its parts
 (`refusals.py`); the edge turns it into a sentence in the reader's language
@@ -476,25 +492,33 @@ all followed. Read the code before trusting them:
   network access. Keep it that way: no JavaScript dependency (every chart has a "Table"
   toggle holding the same values as text), no outbound requests, descriptions HTML-escaped
   and tooltips built with `textContent`.
-- **Five provider seams, all shaped the same way on purpose** — a Protocol, named
+- **Six provider seams, all shaped the same way on purpose** — a Protocol, named
   classes, a `PROVIDERS` map, and a `provider()` factory that fails loudly rather
   than quietly falling back. Voice extraction, the assistant and file storage
   (`backend/api/extraction.py`, `backend/api/assistant.py`,
   `backend/lifepilot_api/storage.py`), then OCR (`backend/wallet/ocr.py`,
-  Stage 3) and transcription (`backend/meetings/transcribe.py`, Stage 9);
-  `LIFEPILOT_EXTRACTION_PROVIDER`, `LIFEPILOT_ASSISTANT_PROVIDER`,
-  `LIFEPILOT_STORAGE_PROVIDER`, `LIFEPILOT_OCR_PROVIDER`,
-  `LIFEPILOT_TRANSCRIPTION_PROVIDER`. The point of a seam is that the next one is
-  recognisable, so add the sixth this way too. Every default runs in-process and
-  needs no credential, and the last two need a **system binary** — Tesseract, a
-  `whisper`-compatible CLI — which a pip extra cannot install, so they say
+  Stage 3), transcription (`backend/meetings/transcribe.py`, Stage 9) and minutes
+  (`backend/meetings/draft.py`, Stage 10); `LIFEPILOT_EXTRACTION_PROVIDER`,
+  `LIFEPILOT_ASSISTANT_PROVIDER`, `LIFEPILOT_STORAGE_PROVIDER`,
+  `LIFEPILOT_OCR_PROVIDER`, `LIFEPILOT_TRANSCRIPTION_PROVIDER`,
+  `LIFEPILOT_MINUTES_PROVIDER`. The point of a seam is that the next one is
+  recognisable, so add the seventh this way too. Every default runs in-process and
+  needs no credential; OCR and transcription need a **system binary** — Tesseract,
+  a `whisper`-compatible CLI — which a pip extra cannot install, so they say
   `…unavailable` rather than pretending. Whatever words an answer, the *figures*
   are always calculated from the ledger.
 
-  **No cloud provider is implemented in any of the five**, and in the
-  transcription seam that absence is the stage's central open question rather
-  than tidiness: a meeting recording is the most sensitive thing this product
-  holds, and which engine hears it — and what its terms allow — is R5 and R13.
+  **No cloud or model provider is implemented in any of the six**, and in the last
+  two that absence is the open question rather than tidiness. A transcription
+  provider hears a room; a drafting provider is handed the **whole transcript**,
+  which is the most sensitive text this product holds. Which engine may read it,
+  and what its terms allow, is R5, R13 and R49.
+
+  Each seam also states what a provider **may not do**, and the two newest
+  inherit the oldest's: *a provider may word figures it was given and may not
+  introduce one* (the assistant) becomes *a provider may summarise segments it
+  was given, and every extracted item points at one* (minutes) — enforced by
+  dropping items, not by asking nicely.
 - **Storage is a seam with two providers declared and one written**
   (`docs/STORAGE.md`); documents have been uploading through it since Phase 2
   Stage 2. Three rules it exists to enforce: bytes never go in the database (a

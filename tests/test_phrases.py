@@ -185,7 +185,7 @@ class TestEveryUsedCodeExists:
         root = pathlib.Path(__file__).resolve().parent.parent
         joined = "\n".join(
             path.read_text(encoding="utf-8")
-            for folder in ("src/lifepilot", "backend/api")
+            for folder in ("src/lifepilot", "backend/api", "backend/meetings")
             for path in (root / folder).glob("*.py")
             if path.name != "phrases.py"
         )

@@ -998,6 +998,15 @@ DETAIL_ENDPOINTS = {
     "recordings/<int:pk>/transcribe/",
     "recordings/<int:pk>/transcript/",
     "transcripts/<int:transcript_id>/segments/<int:index>/",
+    # Phase 2 Stage 10. `minutes/<id>/` and its approval are the pair that
+    # matter most: approving writes into the **Notepad**, so a failure of
+    # scope here would file one account's meeting under another account's
+    # notes — a leak that the victim would find by reading their own
+    # notes, which is the worst way to find out.
+    "recordings/<int:pk>/minutes/",
+    "recordings/<int:pk>/export/",
+    "minutes/<int:pk>/",
+    "minutes/<int:pk>/approve/",
 }
 
 #: Paths that hold no account's records, with the reason each one is here.
@@ -1875,3 +1884,161 @@ def test_a_recording_search_does_not_reach_across_accounts(both_have_recordings)
 
     assert found["count"] == 0
     assert found["results"] == []
+
+
+# --- minutes, and the one write that crosses into another feature --------
+#
+# Phase 2 Stage 10. Two more tables, and an approval that writes a **note**
+# — which makes this the only place in the product where one feature
+# creates a row in another. A failure of scope here would file one
+# account's meeting under another account's notes, and the victim would
+# find out by reading their own notepad. That is the worst way to find out
+# anything, so it gets its own fixture and five tests.
+
+
+@pytest.fixture
+def both_have_minutes(two_accounts):
+    """A recording, a transcript and a draft set of minutes each.
+
+    The transcript is written directly rather than through the API — a
+    transcription needs a provider and a job, and this fixture is about
+    ownership. The **minutes** go through the real drafting path, because
+    the approval being tested below is the real one.
+    """
+    from meetings.models import Recording, Transcript, TranscriptSegment
+
+    amina, juma = two_accounts
+    held = {}
+
+    for client, marker in ((amina, "Amina"), (juma, "Juma")):
+        created = client.post(
+            "/api/v1/recordings/",
+            {
+                "title": f"{marker} board meeting",
+                "consent_acknowledged": True,
+                "duration_ms": 60_000,
+            },
+            format="json",
+        )
+        assert created.status_code == 201, created.json()
+        recording_id = created.json()["id"]
+
+        recording = Recording.across_accounts.get(pk=recording_id)
+        transcript = Transcript.objects.create(
+            recording=recording,
+            language="en",
+            provider="local",
+            segment_count=1,
+        )
+        TranscriptSegment.objects.create(
+            transcript=transcript,
+            index=0,
+            start_ms=0,
+            end_ms=4_000,
+            text=f"So we agreed that {marker} runs the project.",
+        )
+
+        asked = client.post(f"/api/v1/recordings/{recording_id}/minutes/")
+        assert asked.status_code in (200, 202), asked.json()
+        drafted = client.get(f"/api/v1/recordings/{recording_id}/minutes/")
+        assert drafted.status_code == 200, drafted.json()
+
+        held[marker] = {
+            "recording": recording_id,
+            "minutes": drafted.json()["id"],
+            "item": drafted.json()["items"][0]["id"],
+        }
+
+    return amina, juma, held
+
+
+def test_minutes_belonging_to_someone_else_are_a_404(both_have_minutes):
+    """Every verb. A 403 would confirm they exist, and that a meeting
+    produced minutes is itself information about the meeting."""
+    amina, juma, held = both_have_minutes
+    mine = held["Amina"]["minutes"]
+
+    assert amina.get(f"/api/v1/minutes/{mine}/").status_code == 200
+    assert juma.get(f"/api/v1/minutes/{mine}/").status_code == 404
+    assert juma.patch(
+        f"/api/v1/minutes/{mine}/", {"body": "theirs now"}, format="json"
+    ).status_code == 404
+    assert juma.post(f"/api/v1/minutes/{mine}/approve/").status_code == 404
+
+    # And they are untouched and still a draft.
+    still = amina.get(f"/api/v1/minutes/{mine}/").json()
+    assert still["body"] == ""
+    assert still["state"] == "draft"
+
+
+def test_an_item_cannot_be_corrected_across_accounts(both_have_minutes):
+    """An item is reached through its minutes, so this is the join doing
+    the authorizing — and rewriting somebody else's action item is
+    rewriting what their meeting decided."""
+    amina, juma, held = both_have_minutes
+
+    assert juma.patch(
+        f"/api/v1/minutes/{held['Amina']['minutes']}/",
+        {"items": [{"id": held["Amina"]["item"], "text": "Juma runs it."}]},
+        format="json",
+    ).status_code == 404
+
+    said = amina.get(f"/api/v1/minutes/{held['Amina']['minutes']}/").json()
+    assert "Amina runs the project" in said["items"][0]["text"]
+
+
+def test_an_item_id_from_another_account_is_not_found_in_your_own_minutes(
+    both_have_minutes,
+):
+    """The subtler one: *my* minutes, *their* item id. The lookup is
+    scoped to the minutes row, so it finds nothing — where a lookup by id
+    alone would have edited their meeting from inside mine."""
+    amina, juma, held = both_have_minutes
+
+    answer = amina.patch(
+        f"/api/v1/minutes/{held['Amina']['minutes']}/",
+        {"items": [{"id": held["Juma"]["item"], "text": "Reaching across."}]},
+        format="json",
+    )
+
+    assert answer.status_code == 404
+    said = juma.get(f"/api/v1/minutes/{held['Juma']['minutes']}/").json()
+    assert "Juma runs the project" in said["items"][0]["text"]
+
+
+def test_approving_files_the_note_under_the_approvers_own_account(
+    both_have_minutes,
+):
+    """The write that crosses into another feature.
+
+    Both accounts approve their own minutes, and each one's notepad holds
+    exactly their own meeting. A scope failure here would be visible to
+    the victim as somebody else's meeting in their notes.
+    """
+    amina, juma, held = both_have_minutes
+
+    for client, marker in ((amina, "Amina"), (juma, "Juma")):
+        approved = client.post(
+            f"/api/v1/minutes/{held[marker]['minutes']}/approve/"
+        )
+        assert approved.status_code == 201, approved.json()
+
+    for client, marker in ((amina, "Amina"), (juma, "Juma")):
+        notes = client.get("/api/v1/notes/").json()
+        assert notes["count"] == 1
+        assert notes["results"][0]["title"] == f"{marker} board meeting"
+        assert notes["results"][0]["source"] == "minutes"
+
+
+def test_an_export_does_not_reach_across_accounts(both_have_minutes):
+    amina, juma, held = both_have_minutes
+
+    assert amina.get(
+        f"/api/v1/recordings/{held['Amina']['recording']}/export/"
+    ).status_code == 200
+
+    theirs = juma.get(
+        f"/api/v1/recordings/{held['Amina']['recording']}/export/"
+    )
+    assert theirs.status_code == 404
+    assert b"Amina" not in theirs.content

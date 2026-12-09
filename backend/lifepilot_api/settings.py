@@ -295,6 +295,29 @@ LIFEPILOT_TRANSCRIPTION_DAILY_LIMIT = int(
     os.environ.get("LIFEPILOT_TRANSCRIPTION_DAILY_LIMIT", "10")
 )
 
+#: Which engine drafts a meeting's minutes. `local` is `meetings.draft`:
+#: extractive, in-process, no credential, and the transcript never leaves
+#: this server. It picks the sentences that announce themselves as
+#: decisions, actions or concerns (`meetings/cues.py`, in both languages)
+#: and cites the segment each one is.
+#:
+#: **No language model is implemented**, deliberately: a drafting provider
+#: is handed the whole transcript of a meeting, which is the most
+#: sensitive text this product holds and contains other people's words.
+#: Which model may read it is R5, R13 and R49. See `docs/MEETINGS.md`.
+LIFEPILOT_MINUTES_PROVIDER = os.environ.get(
+    "LIFEPILOT_MINUTES_PROVIDER", "local"
+).strip().lower()
+
+#: How many recordings one account may have minutes drafted for in a day.
+#:
+#: The same ten as transcription, and for the same reason: with a language
+#: model configured this is a per-meeting cost, and a meeting that is
+#: worth summarising twenty times in one day is not a meeting.
+LIFEPILOT_MINUTES_DAILY_LIMIT = int(
+    os.environ.get("LIFEPILOT_MINUTES_DAILY_LIMIT", "10")
+)
+
 #: How often one caller may open a share link.
 #:
 #: The strictest ceiling in the service, and keyed by address because the

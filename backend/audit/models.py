@@ -141,6 +141,28 @@ class Event(models.TextChoices):
     #: comparing it against the audio is entitled to know happened.
     TRANSCRIPT_EDITED = "transcript_edited", "Transcript edited"
 
+    # Minutes. Phase 2 Stage 10.
+    #
+    #: Drafting was asked for. The operation that hands a whole meeting's
+    #: words to whatever is configured to read them, so *that it was asked
+    #: for* is auditable even though the words never are.
+    MINUTES_REQUESTED = "minutes_requested", "Minutes drafting requested"
+
+    MINUTES_EDITED = "minutes_edited", "Minutes edited"
+
+    #: Somebody signed the minutes off, and a note was made from them.
+    #: The most consequential event in Module C: after this, what the
+    #: document says is what the meeting decided, as far as anybody
+    #: reading it later is concerned.
+    MINUTES_APPROVED = "minutes_approved", "Minutes approved"
+
+    #: The record left the account as a file. Its own event for the reason
+    #: `RECORDING_DOWNLOADED` is its own: an owner asking *"what has been
+    #: taken out of my account"* means the document as well as the row —
+    #: and an exported set of minutes is the thing most likely to be
+    #: forwarded to somebody who was not in the room.
+    MINUTES_EXPORTED = "minutes_exported", "Meeting record exported"
+
     # Strategy §7, data rights — not yet raised.
     EXPORT_REQUESTED = "export_requested", "Data export requested"
     DELETION_REQUESTED = "deletion_requested", "Account deletion requested"

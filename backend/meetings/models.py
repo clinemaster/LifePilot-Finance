@@ -5,11 +5,17 @@ Django app for the same reason the wallet's are there: byte custody. A
 recording *is* an audio file, it needs storage, it needs transcription, and
 `src/lifepilot/` is framework-free by Rule 3 and can do none of it.
 
-## Three tables, and why the transcript is not a column
+## Five tables, and why the transcript is not a column
 
 ```
-recording   --1:1-->  transcript  --1:n-->  transcript_segment
+recording  --1:1-->  transcript  --1:n-->  transcript_segment
+           --1:1-->  minutes     --1:n-->  minutes_item --cites--> segment
 ```
+
+The first three arrived in Stage 9 and the last two in Stage 10. Every
+`minutes_item` points at the `transcript_segment` it came from, and that
+arrow is the one load-bearing thing in the whole module — see
+`MinutesItem`.
 
 A **recording** is the audio: when it started, how long it is, where the
 bytes are. A **transcript** is one engine's answer about it. A **segment**
@@ -84,6 +90,7 @@ from django.utils import timezone
 from lifepilot_api.ownership import OwnedManager
 
 from . import languages, limits
+from . import minutes as minutes_rules
 
 
 class Source(models.TextChoices):
@@ -371,3 +378,214 @@ class TranscriptSegment(models.Model):
     @property
     def duration_ms(self) -> int:
         return self.end_ms - self.start_ms
+
+
+class Minutes(models.Model):
+    """What one engine made of one meeting, for somebody to check.
+
+    Phase 2 Stage 10. A body somebody can edit, and items that each point
+    at the segment they came from.
+
+    ## It carries an owner of its own, unlike the transcript
+
+    `Transcript` reaches one through its recording, following section 7.1.
+    This does too — and *also* has an `owner` column, which looks like the
+    duplication that section warns about and is not.
+
+    Approval copies these minutes into the Notepad, and a note belongs to
+    an account. So the one question this row has to answer without a join
+    is *whose note would this become* — and answering it through two
+    foreign keys at the moment of writing a third table's row is how a
+    record ends up filed under the wrong person. The column is the answer,
+    `OwnedManager` guards it, and `tests/test_isolation.py` drives the
+    approval as two accounts.
+
+    ## One draft per recording, and re-drafting replaces it
+
+    A `OneToOneField` for the same reason the transcript is one: two sets
+    of minutes for one meeting means nothing in the product can say which
+    one was approved. **Except** that an approved set is never replaced —
+    see `approved_at`.
+    """
+
+    recording = models.OneToOneField(
+        Recording,
+        on_delete=models.CASCADE,
+        related_name="minutes",
+    )
+
+    #: Whose. See the class docstring on why this is not the duplication
+    #: section 7.1 warns about.
+    owner = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="minutes",
+        db_index=True,
+    )
+
+    state = models.CharField(
+        max_length=16,
+        choices=[(one, one) for one in minutes_rules.MINUTES_STATES],
+        default=minutes_rules.DRAFT,
+    )
+
+    #: Markdown, and editable. Kept **exactly** as written, including its
+    #: whitespace, for the reason `notes` keeps a body exactly: the layout
+    #: is part of what somebody wrote.
+    body = models.TextField(blank=True)
+
+    #: Which engine drafted it, and which of its models. Shown so a
+    #: reviewer can tell whether a bad draft is a bad engine or a bad
+    #: recording. Never a key, never a URL.
+    provider = models.CharField(max_length=40, blank=True)
+    model = models.CharField(max_length=60, blank=True)
+
+    #: What the draft was written in. From the transcript, not from the
+    #: reader's own language — a Kiswahili meeting drafted in Kiswahili
+    #: stays that way when an English speaker opens it, because
+    #: translating what was said would be rewriting it.
+    language = models.CharField(max_length=8, blank=True)
+
+    generated_at = models.DateTimeField(default=timezone.now)
+
+    #: When somebody signed it off. Null for a draft, and **the thing that
+    #: makes approval final**: a set of minutes with this set is never
+    #: re-drafted and never silently changed, because a note has already
+    #: been made from it and people may have acted on it.
+    approved_at = models.DateTimeField(null=True, blank=True)
+
+    #: The note approval made, if it made one.
+    #:
+    #: `SET_NULL`: somebody deleting the note should not delete the
+    #: minutes it came from, and the minutes should not claim a note that
+    #: is gone. The *approval* stands either way — it happened — which is
+    #: why `approved_at` and this are separate columns and not one.
+    note = models.ForeignKey(
+        "notes.Note",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="from_minutes",
+    )
+
+    created_at = models.DateTimeField(default=timezone.now)
+    updated_at = models.DateTimeField(default=timezone.now)
+    deleted_at = models.DateTimeField(null=True, blank=True)
+
+    objects = OwnedManager()
+    across_accounts = models.Manager()
+
+    class Meta:
+        base_manager_name = "across_accounts"
+        default_manager_name = "across_accounts"
+        verbose_name_plural = "minutes"
+        indexes = [
+            models.Index(fields=["owner", "-generated_at"]),
+        ]
+
+    def __str__(self) -> str:
+        return f"Minutes #{self.pk}"
+
+    @property
+    def is_approved(self) -> bool:
+        return self.state == minutes_rules.APPROVED
+
+    @property
+    def is_deleted(self) -> bool:
+        return self.deleted_at is not None
+
+    def touch(self) -> None:
+        self.updated_at = timezone.now()
+
+
+class MinutesItem(models.Model):
+    """One decision, action or risk — and the segment it came from.
+
+    ## `source_segment` is the whole point of this table
+
+    It is what makes an extracted item **checkable**: the reviewer taps it
+    and hears the sentence it came from. The assistant's rule — *a
+    provider may word figures it was given and may not introduce one* —
+    becomes here *a provider may summarise segments it was given, and
+    every extracted item points at one*.
+
+    So the column is **not nullable**, and nothing writes a row without
+    it: `meetings.minutes.resolve` drops an item whose citation is missing
+    or outside the transcript before it ever reaches this table. An item
+    with no evidence behind it would be the one row a reader cannot check
+    and cannot tell apart from the ones they can, which makes it worse
+    than no item at all.
+
+    `PROTECT` on that key, and it is deliberate: a segment that an item
+    cites cannot be deleted while the item exists. Nothing in the product
+    deletes a segment today, and if something ever does, this is the
+    database refusing to leave a citation pointing at nothing rather than
+    a bug somebody finds in a review screen.
+
+    ## No owner column
+
+    It reaches one through `minutes`, which is section 7.1's division —
+    and unlike `Minutes` it has no reason of its own to hold one, because
+    nothing is ever filed under an item.
+    """
+
+    minutes = models.ForeignKey(
+        Minutes,
+        on_delete=models.CASCADE,
+        related_name="items",
+        db_index=True,
+    )
+
+    kind = models.CharField(
+        max_length=16, choices=[(one, one) for one in minutes_rules.KINDS]
+    )
+
+    text = models.CharField(max_length=minutes_rules.MAX_ITEM_CHARACTERS)
+
+    #: A name **as spoken in the meeting**, never an account. Nothing in
+    #: this product tries to resolve one: *"Juma"* in a meeting is a name
+    #: somebody said, and turning it into a user id would be the server
+    #: deciding which Juma — and being wrong about that in a document
+    #: people act on is worse than leaving it as written.
+    responsible_name = models.CharField(
+        max_length=minutes_rules.MAX_RESPONSIBLE_NAME, blank=True
+    )
+
+    #: A date, not a timestamp: *"by Friday"* is a day.
+    due_on = models.DateField(null=True, blank=True)
+
+    state = models.CharField(
+        max_length=16,
+        choices=[(one, one) for one in minutes_rules.STATES],
+        default=minutes_rules.OPEN,
+    )
+
+    #: The evidence. Required — see the class docstring.
+    source_segment = models.ForeignKey(
+        TranscriptSegment,
+        on_delete=models.PROTECT,
+        related_name="cited_by",
+        db_index=True,
+    )
+
+    #: Reading order within its kind, assigned by the server from the
+    #: order the provider found them in — which for a transcript is the
+    #: order they were said in.
+    index = models.PositiveIntegerField(default=0)
+
+    #: Whether a person has corrected this one, shown for the same reason
+    #: `TranscriptSegment.is_edited` is: a reader deciding whether to
+    #: trust a line is entitled to know whether a human or a model wrote
+    #: it.
+    is_edited = models.BooleanField(default=False)
+
+    created_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        indexes = [
+            models.Index(fields=["minutes", "kind", "index"]),
+        ]
+        ordering = ["kind", "index", "id"]
+
+    def __str__(self) -> str:
+        return f"{self.kind} #{self.pk}"

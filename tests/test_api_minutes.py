@@ -1,0 +1,1229 @@
+"""Minutes over HTTP: drafting, review, approval, the note, and the export.
+
+Phase 2 Stage 10. Three gates, and they are the ones the inspection set:
+
+**Every generated item cites a segment.** The rule lives in
+`meetings/minutes.py` and `tests/test_minutes.py` pushes at it as a table.
+What is checked *here* is that the rule is actually in the path — that a
+provider which fabricates a citation has its item dropped before it
+reaches a row, and that the `source_segment` column is not nullable so
+nothing can write one anyway.
+
+**Approval is idempotent.** A second call returns the same note. Unlike
+most retries this one writes into a feature the user browses, so a
+duplicate would be visible and confusing rather than merely wrong.
+
+**An approved minute appears in Notepad.** Asserted through the notes
+endpoints rather than the model, because *appears* is about what somebody
+can see.
+
+The real drafting provider is `local`, extractive and credential-free, so
+most of this runs it for real. The fabricating provider is installed
+through `PROVIDERS` — which is how a provider registers itself, the same
+way `tests/test_jobs.py` installs a handler.
+"""
+
+from __future__ import annotations
+
+import pytest
+
+RECORDINGS = "/api/v1/recordings/"
+MINUTES = "/api/v1/minutes/"
+NOTES = "/api/v1/notes/"
+
+M4A = b"\x00\x00\x00\x18ftypM4A " + b"\x00" * 64
+A_MINUTE = 60_000
+
+#: A meeting with one of each kind in it, plus ordinary talk.
+#:
+#: Written as the transcript rather than as items, because what is being
+#: tested is that the extractive provider finds them — and a fixture that
+#: handed the items over would be testing nothing.
+SAID = [
+    (0, 4_000, "Habari za asubuhi, tuanze kikao."),
+    (4_000, 9_000, "So we agreed to use the Ubungo supplier."),
+    (9_000, 14_000, "Action for Juma to send the quotation."),
+    (14_000, 19_000, "The problem is the permit may not arrive in time."),
+    (19_000, 23_000, "Asanteni sana, tuonane wiki ijayo."),
+]
+
+
+@pytest.fixture
+def store(tmp_path, ledger_path, settings_override):
+    from lifepilot_api import storage as module
+
+    with settings_override(
+        LIFEPILOT_STORAGE_PROVIDER="local",
+        LIFEPILOT_STORAGE_ROOT=str(tmp_path / "files"),
+    ):
+        yield module
+
+
+@pytest.fixture
+def meetings(api, store):
+    return api
+
+
+@pytest.fixture
+def transcribed_recording(meetings, monkeypatch, settings_override):
+    """A recording with a transcript, ready to have minutes drafted.
+
+    Returns its id. The transcription provider is faked — Stage 9 tests
+    that half — and the **drafting** provider is the real `local` one,
+    because that is what this stage built.
+    """
+    from meetings import segments, transcribe
+
+    class Heard:
+        name = "fake"
+        sends_file_offsite = False
+
+        def listen(self, handle, *, content_type, language):
+            handle.read()
+            return segments.normalise(
+                [(start, end, text, "") for start, end, text in SAID],
+                language="sw",
+            )
+
+    monkeypatch.setitem(transcribe.PROVIDERS, "fake", Heard)
+    with settings_override(LIFEPILOT_TRANSCRIPTION_PROVIDER="fake"):
+        yield _with_transcript(meetings)
+
+
+def _with_transcript(client) -> int:
+    """A recording with stored audio and a transcript."""
+    from rest_framework.test import APIClient
+
+    created = client.post(
+        RECORDINGS,
+        {
+            "title": "Board meeting",
+            "consent_acknowledged": True,
+            "duration_ms": 25 * A_MINUTE,
+            "language_hint": "mixed",
+            "started_at": "2026-12-09T14:30:00Z",
+        },
+        format="json",
+    )
+    assert created.status_code == 201, created.json()
+    recording_id = created.json()["id"]
+
+    ticket = client.post(
+        f"{RECORDINGS}{recording_id}/audio/",
+        {
+            "content_type": "audio/mp4",
+            "byte_size": len(M4A),
+            "duration_ms": 25 * A_MINUTE,
+        },
+        format="json",
+    )
+    assert ticket.status_code == 201, ticket.json()
+    APIClient().put(
+        ticket.json()["upload_url"], data=M4A, content_type="audio/mp4"
+    )
+    assert client.post(
+        f"{RECORDINGS}{recording_id}/audio/confirm/"
+    ).status_code == 200
+
+    asked = client.post(f"{RECORDINGS}{recording_id}/transcribe/")
+    assert asked.status_code in (200, 202), asked.json()
+    return recording_id
+
+
+def drafted(client, recording_id: int) -> dict:
+    """Ask for minutes and return the minutes payload."""
+    asked = client.post(f"{RECORDINGS}{recording_id}/minutes/")
+    assert asked.status_code in (200, 202), asked.json()
+    found = client.get(f"{RECORDINGS}{recording_id}/minutes/")
+    assert found.status_code == 200, found.json()
+    return found.json()
+
+
+@pytest.fixture
+def liar(monkeypatch, settings_override):
+    """A drafting provider that cites segments which do not exist.
+
+    The thing the gate exists for. A real language model fabricating a
+    citation is exactly this, and there is no honest way to test the gate
+    with a provider whose citations are correct by construction.
+    """
+    from meetings import draft, minutes as rules
+
+    class Fabricator:
+        name = "liar"
+        model = "invents-citations"
+        sends_text_offsite = False
+
+        def draft(self, segments, *, language):
+            items, uncited = rules.resolve(
+                [
+                    {
+                        "kind": rules.DECISION,
+                        "text": "Something that was never said.",
+                        "source_index": 9_999,
+                    },
+                    {
+                        "kind": rules.ACTION,
+                        "text": "Nor this.",
+                        "source_index": None,
+                    },
+                    {
+                        "kind": rules.DECISION,
+                        "text": "This one is real.",
+                        "source_index": 1,
+                    },
+                ],
+                segment_count=len(segments),
+            )
+            if not items:
+                raise draft.NothingToDraft("every citation was invented")
+            return rules.Drafted(
+                body="A summary a model wrote.",
+                items=items,
+                provider=self.name,
+                model=self.model,
+                language=language,
+                uncited=uncited,
+            )
+
+    monkeypatch.setitem(draft.PROVIDERS, "liar", Fabricator)
+    with settings_override(LIFEPILOT_MINUTES_PROVIDER="liar"):
+        yield
+
+
+# --- the gate: every item cites a segment ---------------------------------
+
+
+class TestEveryItemCitesASegment:
+    def test_each_item_comes_back_with_the_sentence_it_came_from(
+        self, meetings, transcribed_recording
+    ):
+        """The point of the citation is that a reviewer can check it, so
+        the segment's **text** travels — a client that needed a second
+        request per item would show it for none of them."""
+        body = drafted(meetings, transcribed_recording)
+
+        assert body["items"]
+        for item in body["items"]:
+            assert item["source"]["text"]
+            assert item["source"]["segment_index"] >= 0
+            assert item["source"]["start_ms"] >= 0
+
+    def test_an_extractive_items_citation_is_the_sentence_itself(
+        self, meetings, transcribed_recording
+    ):
+        """Which is why `local` is the provider the gate can be tested
+        against honestly: an extractive item *is* a segment."""
+        body = drafted(meetings, transcribed_recording)
+
+        for item in body["items"]:
+            assert item["text"] == item["source"]["text"]
+
+    def test_a_fabricated_citation_never_reaches_a_row(
+        self, meetings, transcribed_recording, liar
+    ):
+        """The gate, with a provider that lies. Two of its three items
+        cite segments that do not exist, and they are **gone** — not
+        flagged, not stored with a warning."""
+        body = drafted(meetings, transcribed_recording)
+
+        assert [item["text"] for item in body["items"]] == ["This one is real."]
+        assert body["counts"]["total"] == 1
+
+    def test_the_database_would_refuse_one_anyway(self):
+        """A schema constraint outlives a view's good intentions — the
+        same argument `consent_acknowledged_at` makes."""
+        from meetings.models import MinutesItem
+
+        column = MinutesItem._meta.get_field("source_segment")
+
+        assert column.null is False
+        assert column.has_default() is False
+
+    def test_a_cited_segment_cannot_be_deleted_from_under_an_item(
+        self, meetings, transcribed_recording
+    ):
+        """`PROTECT`, deliberately. Nothing in the product deletes a
+        segment today; if something ever does, this is the database
+        refusing to leave a citation pointing at nothing rather than a bug
+        somebody finds in a review screen."""
+        from django.db.models import ProtectedError
+
+        from meetings.models import MinutesItem
+
+        drafted(meetings, transcribed_recording)
+        item = MinutesItem.objects.first()
+
+        with pytest.raises(ProtectedError):
+            item.source_segment.delete()
+
+    def test_a_provider_whose_every_citation_is_invented_writes_nothing(
+        self, meetings, transcribed_recording, monkeypatch, settings_override
+    ):
+        """Rather than empty minutes that look like a successful draft."""
+        from meetings import draft, minutes as rules
+        from meetings.models import Minutes
+
+        class AllLies:
+            name = "liar"
+            model = ""
+            sends_text_offsite = False
+
+            def draft(self, segments, *, language):
+                raise draft.NothingToDraft("every citation was invented")
+
+        monkeypatch.setitem(draft.PROVIDERS, "liar", AllLies)
+        with settings_override(LIFEPILOT_MINUTES_PROVIDER="liar"):
+            asked = meetings.post(
+                f"{RECORDINGS}{transcribed_recording}/minutes/"
+            )
+            assert asked.status_code == 202
+
+            assert Minutes.across_accounts.count() == 0
+            # And the client is told it is nothing to wait for.
+            answer = meetings.get(f"{RECORDINGS}{transcribed_recording}/minutes/")
+            assert answer.status_code == 409
+
+    def test_how_many_were_dropped_is_logged_and_not_shown(
+        self, meetings, transcribed_recording, liar, caplog
+    ):
+        """*How often a model fabricates a citation* decides whether a
+        provider is fit to use. The user has no action to take about it,
+        so it is a log line and not a field."""
+        import logging
+
+        with caplog.at_level(logging.INFO):
+            body = drafted(meetings, transcribed_recording)
+
+        assert "2 uncited" in caplog.text
+        assert "uncited" not in str(body)
+
+
+# --- drafting -------------------------------------------------------------
+
+
+class TestAskingForADraft:
+    def test_transcribing_does_not_draft_minutes(
+        self, meetings, transcribed_recording
+    ):
+        """The third time this product has made that choice, and the
+        strongest case for it: drafting is the one operation that hands a
+        whole meeting's words to whatever is configured to read them.
+
+        This test is the whole of that absence.
+        """
+        from jobs.models import Kind, ProcessingJob
+        from meetings.models import Minutes
+
+        assert Minutes.across_accounts.count() == 0
+        assert (
+            ProcessingJob.across_accounts.filter(kind=Kind.MINUTES).count() == 0
+        )
+
+    def test_it_answers_202_with_a_job(self, meetings, transcribed_recording):
+        asked = meetings.post(f"{RECORDINGS}{transcribed_recording}/minutes/")
+
+        assert asked.status_code == 202, asked.json()
+        assert asked.json()["job"]["id"]
+
+    def test_the_local_provider_finds_what_the_meeting_announced(
+        self, meetings, transcribed_recording
+    ):
+        body = drafted(meetings, transcribed_recording)
+
+        kinds = {item["kind"] for item in body["items"]}
+        assert kinds == {"decision", "action", "risk"}
+        assert body["counts"]["decision"] == 1
+        assert body["counts"]["action"] == 1
+        assert body["counts"]["risk"] == 1
+        assert body["counts"]["total"] == 3
+        assert body["counts"]["open_actions"] == 1
+
+    def test_ordinary_talk_is_not_an_item(self, meetings, transcribed_recording):
+        """Which is most of a meeting, and is why the local provider is a
+        *start* rather than a summary."""
+        body = drafted(meetings, transcribed_recording)
+
+        said = {item["text"] for item in body["items"]}
+        assert "Habari za asubuhi, tuanze kikao." not in said
+        assert "Asanteni sana, tuonane wiki ijayo." not in said
+
+    def test_an_action_gets_the_name_the_meeting_gave_it(
+        self, meetings, transcribed_recording
+    ):
+        body = drafted(meetings, transcribed_recording)
+
+        action = next(item for item in body["items"] if item["kind"] == "action")
+        assert action["responsible_name"] == "Juma"
+
+    def test_the_body_is_left_for_the_reviewer(
+        self, meetings, transcribed_recording
+    ):
+        """A paragraph saying *"this meeting produced three decisions"* is
+        true and useless. The provider can find what was said; only
+        somebody who was there can say what the meeting was about."""
+        body = drafted(meetings, transcribed_recording)
+
+        assert body["body"] == ""
+        assert body["state"] == "draft"
+
+    def test_the_draft_says_which_engine_made_it(
+        self, meetings, transcribed_recording
+    ):
+        body = drafted(meetings, transcribed_recording)
+
+        assert body["provider"] == "local"
+        assert body["model"] == "extractive"
+
+    def test_the_language_comes_from_the_transcript_not_the_reader(
+        self, meetings, transcribed_recording
+    ):
+        """A Kiswahili meeting drafted in Kiswahili stays that way when an
+        English speaker opens it, because translating what was said would
+        be rewriting it."""
+        body = drafted(meetings, transcribed_recording)
+
+        assert body["language"] == "sw"
+
+    def test_minutes_before_a_transcript_are_a_409_that_says_what_to_do(
+        self, meetings
+    ):
+        created = meetings.post(
+            RECORDINGS, {"consent_acknowledged": True}, format="json"
+        )
+        recording_id = created.json()["id"]
+
+        refused = meetings.post(f"{RECORDINGS}{recording_id}/minutes/")
+
+        assert refused.status_code == 409
+        assert "transcribe" in str(refused.json()).lower()
+
+    def test_asking_twice_does_not_draft_twice(
+        self, meetings, transcribed_recording
+    ):
+        from jobs.models import Kind, ProcessingJob
+        from meetings.models import Minutes
+
+        drafted(meetings, transcribed_recording)
+        again = meetings.post(f"{RECORDINGS}{transcribed_recording}/minutes/")
+
+        assert again.status_code == 200
+        assert Minutes.across_accounts.count() == 1
+        assert ProcessingJob.across_accounts.filter(kind=Kind.MINUTES).count() == 1
+
+    def test_the_cost_is_recorded_in_segments(
+        self, meetings, transcribed_recording
+    ):
+        """Not minutes of audio: a drafting provider reads the transcript,
+        so its length is what it is billed for. Ninety minutes of two
+        people talking fast costs more to summarise than ninety minutes of
+        silence."""
+        from jobs.models import Kind, ProcessingJob
+
+        drafted(meetings, transcribed_recording)
+
+        job = ProcessingJob.across_accounts.get(kind=Kind.MINUTES)
+        assert job.cost_units == len(SAID)
+        assert job.provider == "local"
+
+    def test_a_daily_allowance_stops_the_next_one(
+        self, meetings, transcribed_recording, settings_override
+    ):
+        with settings_override(LIFEPILOT_MINUTES_DAILY_LIMIT=1):
+            drafted(meetings, transcribed_recording)
+            second = _with_transcript(meetings)
+            refused = meetings.post(f"{RECORDINGS}{second}/minutes/")
+
+        assert refused.status_code == 429
+
+    def test_a_request_is_audited(self, meetings, transcribed_recording):
+        from audit.models import AuditEntry
+
+        meetings.post(f"{RECORDINGS}{transcribed_recording}/minutes/")
+
+        events = list(AuditEntry.objects.values_list("event", flat=True))
+        assert "minutes_requested" in events
+
+
+class TestWhyThereAreNoMinutes:
+    """Four answers, the same shape the transcript endpoint gives."""
+
+    def test_never_asked_for_is_a_404(self, meetings, transcribed_recording):
+        answer = meetings.get(f"{RECORDINGS}{transcribed_recording}/minutes/")
+
+        assert answer.status_code == 404
+
+    def test_still_running_is_a_409_with_a_retry_after(
+        self, meetings, transcribed_recording, monkeypatch
+    ):
+        from jobs.models import Kind, ProcessingJob, State
+
+        meetings.post(f"{RECORDINGS}{transcribed_recording}/minutes/")
+        from meetings.models import Minutes
+
+        Minutes.across_accounts.all().delete()
+        ProcessingJob.across_accounts.filter(kind=Kind.MINUTES).update(
+            state=State.RUNNING
+        )
+
+        waiting = meetings.get(f"{RECORDINGS}{transcribed_recording}/minutes/")
+
+        assert waiting.status_code == 409
+        assert int(waiting["Retry-After"]) >= 1
+
+    def test_a_failure_with_attempts_left_still_reads_as_pending(
+        self, meetings, transcribed_recording, monkeypatch, settings_override
+    ):
+        """Because it is. A job that failed and has retries left goes back
+        to `queued` — there is no separate "retrying" state — so the
+        honest answer to *"are my minutes ready?"* is still *wait*.
+
+        Worth a test of its own because the first version of the one
+        below assumed a single failure was terminal, which is the queue's
+        behaviour misremembered.
+        """
+        from meetings import draft
+
+        class Broken:
+            name = "broken"
+            model = ""
+            sends_text_offsite = False
+
+            def draft(self, segments, *, language):
+                raise draft.MinutesUnavailable()
+
+        monkeypatch.setitem(draft.PROVIDERS, "broken", Broken)
+        with settings_override(LIFEPILOT_MINUTES_PROVIDER="broken"):
+            meetings.post(f"{RECORDINGS}{transcribed_recording}/minutes/")
+            answer = meetings.get(f"{RECORDINGS}{transcribed_recording}/minutes/")
+
+        assert answer.status_code == 409
+        assert "still being drafted" in str(answer.json())
+
+    def test_and_a_job_out_of_attempts_is_a_409_carrying_its_own_code(
+        self, meetings, transcribed_recording, monkeypatch, settings_override
+    ):
+        """The code the handler raised, not a generic one: *this server
+        cannot draft minutes* is something an operator can act on, where
+        *we could not draft minutes* is not."""
+        from jobs.models import Kind, ProcessingJob, State
+        from meetings import draft
+
+        class Broken:
+            name = "broken"
+            model = ""
+            sends_text_offsite = False
+
+            def draft(self, segments, *, language):
+                raise draft.MinutesUnavailable()
+
+        monkeypatch.setitem(draft.PROVIDERS, "broken", Broken)
+        with settings_override(LIFEPILOT_MINUTES_PROVIDER="broken"):
+            meetings.post(f"{RECORDINGS}{transcribed_recording}/minutes/")
+            # Out of attempts, which is where a job lands after the
+            # worker has tried it as often as it is allowed.
+            ProcessingJob.across_accounts.filter(kind=Kind.MINUTES).update(
+                state=State.FAILED, attempts=3
+            )
+            answer = meetings.get(f"{RECORDINGS}{transcribed_recording}/minutes/")
+
+        assert answer.status_code == 409
+        assert "cannot draft" in str(answer.json())
+
+    def test_nothing_to_draft_is_a_409_and_not_a_404(
+        self, meetings, monkeypatch, settings_override
+    ):
+        """A recording of somebody's commute has no decisions in it. A 409
+        says *there is nothing to wait for* where a 404 would invite a
+        retry."""
+        from meetings import segments, transcribe
+
+        class Chat:
+            name = "fake"
+            sends_file_offsite = False
+
+            def listen(self, handle, *, content_type, language):
+                handle.read()
+                return segments.normalise(
+                    [(0, 3_000, "Nice weather today.", "")], language="en"
+                )
+
+        monkeypatch.setitem(transcribe.PROVIDERS, "fake", Chat)
+        with settings_override(LIFEPILOT_TRANSCRIPTION_PROVIDER="fake"):
+            recording_id = _with_transcript(meetings)
+
+        meetings.post(f"{RECORDINGS}{recording_id}/minutes/")
+        answer = meetings.get(f"{RECORDINGS}{recording_id}/minutes/")
+
+        assert answer.status_code == 409
+        assert "decision" in str(answer.json()).lower()
+
+
+# --- review and correct ---------------------------------------------------
+
+
+class TestCorrectingTheDraft:
+    @staticmethod
+    def minutes_id(client, recording_id: int) -> int:
+        return drafted(client, recording_id)["id"]
+
+    def test_the_body_can_be_written(self, meetings, transcribed_recording):
+        minutes_id = self.minutes_id(meetings, transcribed_recording)
+
+        edited = meetings.patch(
+            f"{MINUTES}{minutes_id}/",
+            {"body": "## What happened\n\nWe chose the supplier."},
+            format="json",
+        )
+
+        assert edited.status_code == 200
+        assert edited.json()["body"] == "## What happened\n\nWe chose the supplier."
+
+    def test_the_bodys_layout_is_kept_exactly(
+        self, meetings, transcribed_recording
+    ):
+        minutes_id = self.minutes_id(meetings, transcribed_recording)
+        written = "- one\n- two\n\n\nAnd a thought.\n"
+
+        edited = meetings.patch(
+            f"{MINUTES}{minutes_id}/", {"body": written}, format="json"
+        )
+
+        assert edited.json()["body"] == written
+
+    def test_an_items_text_can_be_corrected(
+        self, meetings, transcribed_recording
+    ):
+        minutes_id = self.minutes_id(meetings, transcribed_recording)
+        body = meetings.get(f"{MINUTES}{minutes_id}/").json()
+        item = body["items"][0]
+
+        edited = meetings.patch(
+            f"{MINUTES}{minutes_id}/",
+            {"items": [{"id": item["id"], "text": "Corrected by a person."}]},
+            format="json",
+        )
+
+        assert edited.status_code == 200
+        changed = next(
+            one for one in edited.json()["items"] if one["id"] == item["id"]
+        )
+        assert changed["text"] == "Corrected by a person."
+        assert changed["is_edited"] is True
+
+    def test_an_items_citation_survives_an_edit(
+        self, meetings, transcribed_recording
+    ):
+        """A client that could move a citation could make it point at a
+        sentence that says something else."""
+        minutes_id = self.minutes_id(meetings, transcribed_recording)
+        body = meetings.get(f"{MINUTES}{minutes_id}/").json()
+        item = body["items"][0]
+        was = item["source"]
+
+        edited = meetings.patch(
+            f"{MINUTES}{minutes_id}/",
+            {
+                "items": [
+                    {
+                        "id": item["id"],
+                        "text": "Corrected.",
+                        # Ignored: there is no field for it.
+                        "source": {"segment_index": 0},
+                        "source_segment": 1,
+                    }
+                ]
+            },
+            format="json",
+        )
+
+        changed = next(
+            one for one in edited.json()["items"] if one["id"] == item["id"]
+        )
+        assert changed["source"] == was
+
+    def test_who_and_when_can_be_filled_in(
+        self, meetings, transcribed_recording
+    ):
+        """Which is what the blank is for: a reviewer who sees one fills
+        it in from the citation in one tap."""
+        minutes_id = self.minutes_id(meetings, transcribed_recording)
+        item = next(
+            one
+            for one in meetings.get(f"{MINUTES}{minutes_id}/").json()["items"]
+            if one["kind"] == "decision"
+        )
+
+        edited = meetings.patch(
+            f"{MINUTES}{minutes_id}/",
+            {
+                "items": [
+                    {
+                        "id": item["id"],
+                        "responsible_name": "Amina Hassan",
+                        "due_on": "2026-12-18",
+                    }
+                ]
+            },
+            format="json",
+        )
+
+        changed = next(
+            one for one in edited.json()["items"] if one["id"] == item["id"]
+        )
+        assert changed["responsible_name"] == "Amina Hassan"
+        assert changed["due_on"] == "2026-12-18"
+
+    def test_an_action_can_be_marked_done(self, meetings, transcribed_recording):
+        minutes_id = self.minutes_id(meetings, transcribed_recording)
+        action = next(
+            one
+            for one in meetings.get(f"{MINUTES}{minutes_id}/").json()["items"]
+            if one["kind"] == "action"
+        )
+
+        edited = meetings.patch(
+            f"{MINUTES}{minutes_id}/",
+            {"items": [{"id": action["id"], "state": "done"}]},
+            format="json",
+        )
+
+        assert edited.json()["counts"]["open_actions"] == 0
+
+    def test_a_mislabelled_item_can_be_recategorised(
+        self, meetings, transcribed_recording
+    ):
+        """Which the extractive provider will get wrong sometimes, and is
+        the cheapest thing for a reviewer to fix."""
+        minutes_id = self.minutes_id(meetings, transcribed_recording)
+        item = meetings.get(f"{MINUTES}{minutes_id}/").json()["items"][0]
+
+        edited = meetings.patch(
+            f"{MINUTES}{minutes_id}/",
+            {"items": [{"id": item["id"], "kind": "risk"}]},
+            format="json",
+        )
+
+        changed = next(
+            one for one in edited.json()["items"] if one["id"] == item["id"]
+        )
+        assert changed["kind"] == "risk"
+
+    def test_an_unknown_state_is_refused_in_the_readers_language(
+        self, meetings, transcribed_recording
+    ):
+        minutes_id = self.minutes_id(meetings, transcribed_recording)
+        item = meetings.get(f"{MINUTES}{minutes_id}/").json()["items"][0]
+
+        refused = meetings.patch(
+            f"{MINUTES}{minutes_id}/",
+            {"items": [{"id": item["id"], "state": "nearly"}]},
+            format="json",
+            HTTP_ACCEPT_LANGUAGE="sw",
+        )
+
+        assert refused.status_code == 400
+        assert "hali" in str(refused.json())
+
+    def test_emptying_an_item_is_refused(self, meetings, transcribed_recording):
+        minutes_id = self.minutes_id(meetings, transcribed_recording)
+        item = meetings.get(f"{MINUTES}{minutes_id}/").json()["items"][0]
+
+        refused = meetings.patch(
+            f"{MINUTES}{minutes_id}/",
+            {"items": [{"id": item["id"], "text": "   "}]},
+            format="json",
+        )
+
+        assert refused.status_code == 400
+
+    def test_an_item_that_is_not_in_these_minutes_is_a_404(
+        self, meetings, transcribed_recording
+    ):
+        minutes_id = self.minutes_id(meetings, transcribed_recording)
+
+        missing = meetings.patch(
+            f"{MINUTES}{minutes_id}/",
+            {"items": [{"id": 999_999, "text": "Nowhere."}]},
+            format="json",
+        )
+
+        assert missing.status_code == 404
+
+    def test_there_is_no_way_to_add_an_item(
+        self, meetings, transcribed_recording
+    ):
+        """An item with no citation would be the one row a reader cannot
+        check and cannot tell apart from the ones they can. Somebody who
+        wants to add something writes it in the body, which is obviously a
+        person's own words."""
+        minutes_id = self.minutes_id(meetings, transcribed_recording)
+        before = meetings.get(f"{MINUTES}{minutes_id}/").json()["counts"]["total"]
+
+        # No `id` to edit: DRF refuses it, because `id` is required.
+        answer = meetings.patch(
+            f"{MINUTES}{minutes_id}/",
+            {"items": [{"kind": "action", "text": "Something I thought of."}]},
+            format="json",
+        )
+
+        assert answer.status_code == 400
+        assert (
+            meetings.get(f"{MINUTES}{minutes_id}/").json()["counts"]["total"]
+            == before
+        )
+
+    def test_an_edit_is_audited(self, meetings, transcribed_recording):
+        from audit.models import AuditEntry
+
+        minutes_id = self.minutes_id(meetings, transcribed_recording)
+        meetings.patch(f"{MINUTES}{minutes_id}/", {"body": "Mine."}, format="json")
+
+        events = list(AuditEntry.objects.values_list("event", flat=True))
+        assert "minutes_edited" in events
+
+
+# --- approval -------------------------------------------------------------
+
+
+class TestApproval:
+    @staticmethod
+    def minutes_id(client, recording_id: int) -> int:
+        return drafted(client, recording_id)["id"]
+
+    def test_approving_stamps_the_minutes_and_returns_a_note(
+        self, meetings, transcribed_recording
+    ):
+        minutes_id = self.minutes_id(meetings, transcribed_recording)
+
+        approved = meetings.post(f"{MINUTES}{minutes_id}/approve/")
+
+        assert approved.status_code == 201, approved.json()
+        body = approved.json()
+        assert body["minutes"]["state"] == "approved"
+        assert body["minutes"]["approved_at"]
+        assert body["note_id"]
+        assert body["already_approved"] is False
+
+    def test_the_approved_minutes_appear_in_the_notepad(
+        self, meetings, transcribed_recording
+    ):
+        """The gate, asserted through the notes endpoints rather than the
+        model, because *appears* is about what somebody can see."""
+        minutes_id = self.minutes_id(meetings, transcribed_recording)
+        note_id = meetings.post(f"{MINUTES}{minutes_id}/approve/").json()["note_id"]
+
+        listed = meetings.get(NOTES).json()
+        assert listed["count"] == 1
+        assert listed["results"][0]["id"] == note_id
+
+        note = meetings.get(f"{NOTES}{note_id}/").json()
+        assert note["title"] == "Board meeting"
+        assert note["source"] == "minutes"
+
+    def test_the_note_holds_the_minutes_and_their_timestamps(
+        self, meetings, transcribed_recording
+    ):
+        """Rendered with the **export** renderer, so the note and a
+        downloaded file say the same thing — two renderers would be two
+        documents that drift."""
+        minutes_id = self.minutes_id(meetings, transcribed_recording)
+        meetings.patch(
+            f"{MINUTES}{minutes_id}/", {"body": "We chose Ubungo."}, format="json"
+        )
+        note_id = meetings.post(f"{MINUTES}{minutes_id}/approve/").json()["note_id"]
+
+        note = meetings.get(f"{NOTES}{note_id}/").json()
+
+        assert "# Board meeting" in note["body"]
+        assert "We chose Ubungo." in note["body"]
+        assert "## Decisions" in note["body"]
+        assert "Action for Juma to send the quotation." in note["body"]
+        # The citation, as a timestamp a reader can find in the
+        # recording. The action was said nine seconds in.
+        assert "`0:09`" in note["body"]
+
+    def test_approving_twice_returns_the_same_note(
+        self, meetings, transcribed_recording
+    ):
+        """A client retrying a request whose answer it never received must
+        not leave somebody with two copies of their minutes in the
+        Notepad. Unlike most retries, this one writes into a feature the
+        user browses, so the duplicate would be visible."""
+        minutes_id = self.minutes_id(meetings, transcribed_recording)
+
+        first = meetings.post(f"{MINUTES}{minutes_id}/approve/")
+        again = meetings.post(f"{MINUTES}{minutes_id}/approve/")
+
+        assert first.status_code == 201
+        assert again.status_code == 200
+        assert again.json()["note_id"] == first.json()["note_id"]
+        assert again.json()["already_approved"] is True
+        assert meetings.get(NOTES).json()["count"] == 1
+
+    def test_approved_minutes_are_read_only(
+        self, meetings, transcribed_recording
+    ):
+        """A note has been made from them and people may have acted on it.
+        Silently changing the text behind that would mean the note and the
+        minutes said different things with nothing to say which was signed
+        off."""
+        minutes_id = self.minutes_id(meetings, transcribed_recording)
+        meetings.post(f"{MINUTES}{minutes_id}/approve/")
+
+        refused = meetings.patch(
+            f"{MINUTES}{minutes_id}/", {"body": "Changed my mind."}, format="json"
+        )
+
+        assert refused.status_code == 409
+        assert meetings.get(f"{MINUTES}{minutes_id}/").json()["body"] != (
+            "Changed my mind."
+        )
+
+    def test_re_drafting_an_approved_meeting_does_not_replace_them(
+        self, meetings, transcribed_recording
+    ):
+        from meetings.models import Minutes
+
+        minutes_id = self.minutes_id(meetings, transcribed_recording)
+        meetings.post(f"{MINUTES}{minutes_id}/approve/")
+
+        again = meetings.post(f"{RECORDINGS}{transcribed_recording}/minutes/")
+
+        assert again.status_code == 200
+        assert again.json()["minutes"]["state"] == "approved"
+        assert Minutes.across_accounts.count() == 1
+
+    def test_deleting_the_note_leaves_the_approval_standing(
+        self, meetings, transcribed_recording
+    ):
+        """The approval happened. `approved_at` and `note` are separate
+        columns so that deleting one does not undo the other."""
+        from meetings.models import Minutes
+
+        minutes_id = self.minutes_id(meetings, transcribed_recording)
+        note_id = meetings.post(f"{MINUTES}{minutes_id}/approve/").json()["note_id"]
+
+        from notes.models import Note
+
+        Note.across_accounts.filter(pk=note_id).delete()
+
+        minutes = Minutes.across_accounts.get(pk=minutes_id)
+        assert minutes.state == "approved"
+        assert minutes.approved_at is not None
+        assert minutes.note_id is None
+
+    def test_an_approval_is_audited_and_so_is_the_note_it_made(
+        self, meetings, transcribed_recording
+    ):
+        from audit.models import AuditEntry
+
+        minutes_id = self.minutes_id(meetings, transcribed_recording)
+        meetings.post(f"{MINUTES}{minutes_id}/approve/")
+
+        events = list(AuditEntry.objects.values_list("event", flat=True))
+        assert "minutes_approved" in events
+        assert "note_created" in events
+
+    def test_there_is_no_endpoint_that_drafts_and_approves_at_once(self):
+        """The directive asks for *review-and-approve*, and what that
+        means is that nothing a model wrote becomes a record until a
+        person has read it. A client that wants one call is a client that
+        wants to skip the reading."""
+        from api import urls
+
+        paths = [str(entry.pattern) for entry in urls.urlpatterns]
+
+        assert "minutes/<int:pk>/approve/" in paths
+        for path in paths:
+            assert "minutes/approve" not in path
+            assert not (path.endswith("minutes/") and "approve" in path)
+
+
+# --- export ---------------------------------------------------------------
+
+
+class TestExportingTheRecord:
+    def test_markdown_is_the_default_and_comes_back_as_a_file(
+        self, meetings, transcribed_recording
+    ):
+        drafted(meetings, transcribed_recording)
+
+        answer = meetings.get(f"{RECORDINGS}{transcribed_recording}/export/")
+
+        assert answer.status_code == 200
+        assert answer["Content-Type"].startswith("text/markdown")
+        assert "attachment" in answer["Content-Disposition"]
+        assert "2026-12-09-Board-meeting.md" in answer["Content-Disposition"]
+
+    def test_plain_text_is_the_other_one(
+        self, meetings, transcribed_recording
+    ):
+        drafted(meetings, transcribed_recording)
+
+        answer = meetings.get(
+            f"{RECORDINGS}{transcribed_recording}/export/", {"format": "txt"}
+        )
+
+        assert answer.status_code == 200
+        assert answer["Content-Type"].startswith("text/plain")
+
+    def test_an_empty_format_means_not_specified(
+        self, meetings, transcribed_recording
+    ):
+        """`?format=` with nothing after it is an absent value, not an
+        unrecognised one, so it takes the default — the same line
+        `languages.normalised` draws between empty and garbage.
+        """
+        answer = meetings.get(
+            f"{RECORDINGS}{transcribed_recording}/export/", {"format": ""}
+        )
+
+        assert answer.status_code == 200
+        assert answer["Content-Type"].startswith("text/markdown")
+
+    @pytest.mark.parametrize("fmt", ["pdf", "docx", "html", "json", "md.txt"])
+    def test_and_nothing_else_is(self, meetings, transcribed_recording, fmt):
+        """Decision D78: PDF adds a rendering dependency and waits until
+        somebody wants it."""
+        refused = meetings.get(
+            f"{RECORDINGS}{transcribed_recording}/export/", {"format": fmt}
+        )
+
+        assert refused.status_code == 400
+        assert "format" in refused.json()
+
+    def test_the_document_holds_the_minutes(
+        self, meetings, transcribed_recording
+    ):
+        drafted(meetings, transcribed_recording)
+        minutes_id = meetings.get(
+            f"{RECORDINGS}{transcribed_recording}/minutes/"
+        ).json()["id"]
+        meetings.patch(
+            f"{MINUTES}{minutes_id}/", {"body": "We chose Ubungo."}, format="json"
+        )
+
+        out = meetings.get(
+            f"{RECORDINGS}{transcribed_recording}/export/"
+        ).content.decode()
+
+        assert "# Board meeting" in out
+        assert "We chose Ubungo." in out
+        assert "## Decisions" in out
+        assert "## Action items" in out
+        assert "## Open concerns" in out
+
+    def test_the_transcript_is_absent_unless_asked_for(
+        self, meetings, transcribed_recording
+    ):
+        """An export is the document somebody forwards, and ninety minutes
+        of verbatim speech attached to a one-page summary is how other
+        people's words end up in an email thread nobody meant to send them
+        to."""
+        drafted(meetings, transcribed_recording)
+
+        out = meetings.get(
+            f"{RECORDINGS}{transcribed_recording}/export/"
+        ).content.decode()
+
+        assert "## Transcript" not in out
+        assert "Asanteni sana" not in out
+
+    def test_and_present_when_it_is(self, meetings, transcribed_recording):
+        drafted(meetings, transcribed_recording)
+
+        out = meetings.get(
+            f"{RECORDINGS}{transcribed_recording}/export/",
+            {"transcript": "true"},
+        ).content.decode()
+
+        assert "## Transcript" in out
+        assert "Asanteni sana, tuonane wiki ijayo." in out
+
+    def test_the_headings_are_in_the_readers_language(
+        self, meetings, transcribed_recording
+    ):
+        drafted(meetings, transcribed_recording)
+
+        out = meetings.get(
+            f"{RECORDINGS}{transcribed_recording}/export/",
+            HTTP_ACCEPT_LANGUAGE="sw",
+        ).content.decode()
+
+        assert "## Muhtasari" in out or "## Maamuzi" in out
+        assert "## Decisions" not in out
+        # But what was said is not translated.
+        assert "Action for Juma to send the quotation." in out
+
+    def test_a_recording_with_no_minutes_still_exports(
+        self, meetings, transcribed_recording
+    ):
+        """The transcript exists and the meeting happened. A refusal here
+        would mean the only way to keep a record of a meeting nobody
+        drafted minutes for is a screenshot."""
+        out = meetings.get(
+            f"{RECORDINGS}{transcribed_recording}/export/"
+        ).content.decode()
+
+        assert "# Board meeting" in out
+        assert "Nothing was drafted" in out
+
+    def test_an_export_is_audited(self, meetings, transcribed_recording):
+        """The thing most likely to be sent to somebody who was not in the
+        room."""
+        from audit.models import AuditEntry
+
+        meetings.get(f"{RECORDINGS}{transcribed_recording}/export/")
+
+        events = list(AuditEntry.objects.values_list("event", flat=True))
+        assert "minutes_exported" in events
+
+    def test_another_accounts_recording_cannot_be_exported(self, meetings):
+        missing = meetings.get(f"{RECORDINGS}999999/export/")
+
+        assert missing.status_code == 404
+
+
+# --- the seam -------------------------------------------------------------
+
+
+class TestTheSeamIsShapedLikeTheOtherFive:
+    def test_there_is_a_providers_map_and_a_factory(self):
+        from meetings import draft
+
+        assert isinstance(draft.PROVIDERS, dict)
+        assert "local" in draft.PROVIDERS
+        assert draft.provider().name == "local"
+
+    def test_an_unknown_name_fails_loudly(self, settings_override):
+        from meetings import draft
+
+        with settings_override(LIFEPILOT_MINUTES_PROVIDER="gpt-9"):
+            with pytest.raises(draft.MinutesUnavailable):
+                draft.provider()
+
+    def test_no_language_model_is_stubbed_in(self):
+        """A drafting provider is handed the whole transcript of a
+        meeting, which is the most sensitive text this product holds and
+        contains other people's words. Which model may read it is R5, R13
+        and R49."""
+        from meetings import draft
+
+        assert set(draft.PROVIDERS) == {"local"}
+
+    def test_every_provider_discloses_whether_the_text_leaves(self):
+        from meetings import draft
+
+        for built in draft.PROVIDERS.values():
+            assert isinstance(built.sends_text_offsite, bool)
+
+        assert draft.ExtractiveDrafter.sends_text_offsite is False
+
+    def test_the_handler_is_registered_by_the_app(self):
+        from jobs.models import Kind
+        from jobs.registry import HANDLERS
+
+        assert Kind.MINUTES in HANDLERS
+        assert HANDLERS[Kind.MINUTES].__module__ == "meetings.draft"
+
+    def test_the_job_is_idempotent(self, meetings, transcribed_recording):
+        """A worker restarted mid-job leaves the row `running` and another
+        re-claims it. A second run must not produce a second set of
+        minutes — or a second bill."""
+        from jobs.models import Kind, ProcessingJob
+        from jobs.registry import HANDLERS
+        from meetings.models import Minutes, MinutesItem
+
+        drafted(meetings, transcribed_recording)
+        items_before = MinutesItem.objects.count()
+
+        job = ProcessingJob.across_accounts.get(kind=Kind.MINUTES)
+        HANDLERS[Kind.MINUTES](job)
+
+        assert Minutes.across_accounts.count() == 1
+        assert MinutesItem.objects.count() == items_before
+
+    def test_and_it_will_not_overwrite_an_approved_set(
+        self, meetings, transcribed_recording
+    ):
+        """The one thing this job must never do: replace text somebody
+        signed off and a note was made from."""
+        from jobs.models import Kind, ProcessingJob
+        from jobs.registry import HANDLERS
+        from meetings.models import Minutes
+
+        drafted(meetings, transcribed_recording)
+        minutes_id = meetings.get(
+            f"{RECORDINGS}{transcribed_recording}/minutes/"
+        ).json()["id"]
+        meetings.post(f"{MINUTES}{minutes_id}/approve/")
+
+        job = ProcessingJob.across_accounts.get(kind=Kind.MINUTES)
+        HANDLERS[Kind.MINUTES](job)
+
+        minutes = Minutes.across_accounts.get(pk=minutes_id)
+        assert minutes.state == "approved"
+        assert Minutes.across_accounts.count() == 1
+
+    def test_a_job_carrying_another_accounts_target_finds_nothing(
+        self, meetings, transcribed_recording
+    ):
+        from django.contrib.auth import get_user_model
+        from jobs import queue
+        from jobs.models import Kind, State
+        from meetings.models import Minutes
+
+        stranger = get_user_model().objects.create_user(email="juma.said@gmail.com")
+
+        job = queue.enqueue(
+            owner=stranger,
+            kind=Kind.MINUTES,
+            target_kind="recording",
+            target_id=transcribed_recording,
+            start=False,
+        )
+        ended = queue.execute(job.pk)
+
+        assert ended.state == State.SUCCEEDED
+        assert Minutes.across_accounts.count() == 0
+
+
+# --- privacy --------------------------------------------------------------
+
+
+class TestWhatIsNeverWrittenDown:
+    def test_no_minutes_and_no_transcript_reach_the_log(
+        self, meetings, transcribed_recording, caplog
+    ):
+        import logging
+
+        with caplog.at_level(logging.DEBUG):
+            minutes_id = self.drafted_id(meetings, transcribed_recording)
+            meetings.patch(
+                f"{MINUTES}{minutes_id}/",
+                {"body": "A sentence nobody should read in a log."},
+                format="json",
+            )
+            meetings.post(f"{MINUTES}{minutes_id}/approve/")
+
+        assert "Ubungo" not in caplog.text
+        assert "nobody should read" not in caplog.text
+        assert "Board meeting" not in caplog.text
+
+    def test_the_audit_trail_holds_no_words(
+        self, meetings, transcribed_recording
+    ):
+        from audit.models import AuditEntry
+
+        minutes_id = self.drafted_id(meetings, transcribed_recording)
+        meetings.post(f"{MINUTES}{minutes_id}/approve/")
+
+        assert not hasattr(AuditEntry, "details")
+        for row in AuditEntry.objects.all():
+            assert row.target_kind in ("recording", "minutes", "note", "")
+
+    @staticmethod
+    def drafted_id(client, recording_id: int) -> int:
+        drafted(client, recording_id)
+        return client.get(f"{RECORDINGS}{recording_id}/minutes/").json()["id"]

@@ -1,7 +1,10 @@
 # Meetings: the only feature here that records other people
 
 Phase 2 Stage 9 built the backend of Module C — a recording, its audio,
-and what was said in it. Minutes are Stage 10; the app is Stage 11.
+and what was said in it. Stage 10 added the minutes drawn from it, their
+review and approval, and the export. The app is Stage 11.
+
+Sections 1 to 11 are Stage 9; 12 to 17 are Stage 10.
 
 Everything in this product until now held one person's own information:
 their money, their documents, their notes. A meeting recording holds
@@ -413,16 +416,302 @@ said, not an identification the server made.
 
 ## 11. What Stage 9 did not build
 
-- **Minutes, and extraction of decisions and action items.** Stage 10,
-  with `source_segment_id` on every item.
-- **Export.** Stage 10. Markdown and plain text first; PDF only if asked
-  for (D78).
-- **Approval creating a note.** Stage 10.
-- **The app.** Stage 11: the recorder with its indicator, the transcript
-  editor, minutes review.
+Everything below arrived in Stage 10 except the last three, which are
+still open:
+
+- ~~Minutes, and extraction of decisions and action items.~~ Section 12.
+- ~~Export.~~ Section 16.
+- ~~Approval creating a note.~~ Section 15.
+- **The app.** Stage 11.
 - **`recording_part`.** The fallback for pause/resume, and only if the
   platform cannot produce one file (D71). Stage 11 finds out.
-- **Searching transcripts.** §8.
 - **A purge that removes the audio.** The same scheduled job the wallet's
-  deleted scans need; both wait for it together, and it belongs where the
-  bytes are removed.
+  deleted scans need.
+---
+
+## 12. Minutes: every item cites a segment
+
+Phase 2 Stage 10. Two more tables, and one rule they exist to make true.
+
+The assistant seam has had one since Phase 1 — *a provider may word
+figures it was given and may not introduce one*. Minutes are the same
+sentence about a different kind of claim:
+
+> **A provider may summarise segments it was given, and every extracted
+> item points at one.**
+
+An item is therefore not a sentence a model produced. It is a sentence
+**plus the segment it came from**, and `minutes.resolve` drops anything
+that cannot produce the second half — before it reaches a table.
+
+### Dropped, not flagged
+
+A flagged item still appears in the minutes, and a reader scanning a list
+does not read flags; they read items. The only version of *every item
+cites a segment* that a reader can rely on is the one where an item that
+does not, is not there.
+
+Four reasons an item is dropped, and each is a model misbehaving:
+
+1. **No citation at all.**
+2. **A citation outside the transcript** — index 400 of a 12-segment
+   meeting, which is a model counting rather than reading.
+3. **An unknown kind** — a fourth category nothing in the product can
+   draw.
+4. **No text** — a citation with no claim attached.
+
+`True` is specifically not a citation of segment 1, even though it is an
+integer in Python. That is the same class of bug as `consent.given`
+reading `1` as yes, and it is guarded the same way.
+
+### Three layers, and the last one is the database
+
+| | |
+|---|---|
+| `minutes.resolve` | drops a bad citation before anything is written |
+| `MinutesItem.source_segment` | `NOT NULL` with no default — nothing can write a row without one |
+| `on_delete=PROTECT` | a cited segment cannot be deleted while the item exists |
+
+Nothing in the product deletes a segment today. `PROTECT` is there so that
+if something ever does, the database refuses to leave a citation pointing
+at nothing rather than somebody finding it in a review screen.
+
+### How often a model lies is counted
+
+`Drafted.uncited` is the number of items thrown away, and it is **logged
+and not shown**. *How often a provider fabricates a citation* is the one
+number that decides whether it is fit to use, and a number nobody records
+is a question nobody can answer. The user has no action to take about it.
+
+### Nothing may add an item by hand
+
+`PATCH /minutes/{id}/` edits items — text, kind, who, when, done. It
+cannot **create** one.
+
+A hand-added item would be the one row in the minutes with nothing behind
+it, and a reader cannot tell by looking which rows are evidenced.
+Somebody who wants to add something writes it in the body, which is
+markdown, freely editable, and obviously a person's own words.
+
+---
+
+## 13. Three kinds, and why `risk` is one
+
+A **decision** is what the meeting settled. An **action** is what somebody
+is to do. A **risk** is what was raised and not settled.
+
+The third is there because a meeting whose minutes record four decisions
+and no unresolved concerns is a meeting nobody will revisit — and the
+thing left hanging is usually the thing worth finding later.
+
+They read in that order: decisions, actions, risks. Decisions first
+because they are what the meeting *was*, actions next because they are
+what happens as a result, risks last because a list that opened with them
+would read as a list of problems rather than a record of a meeting.
+
+`dropped` is a state and not a deletion. An action somebody decided not to
+do is part of the record; an item that vanished would leave the minutes
+saying the thing was never raised.
+
+### A responsible name is a name, never an account
+
+*"Juma"* in a meeting is a name somebody said. Nothing in this product
+resolves it to a user: being wrong about **which Juma** in a document
+people act on is worse than leaving it as written. The same reason
+`speaker_label` is `S1` and never a person (section 10).
+
+The local provider finds one only after an explicit marker — *"action
+for"*, *"jukumu la"* — and takes the capitalised words after it. There is
+deliberately **no fallback to the speaker** and no guess from the first
+capitalised word, which would make *"Friday"* the responsible party. A
+reviewer who sees a blank fills it in from the citation in one tap.
+
+---
+
+## 14. The default drafter writes nothing it was not told
+
+`local` is **extractive**. It does not compose prose: it picks the
+sentences that announce themselves as decisions, actions or concerns
+(`meetings/cues.py`, in both languages), labels them, and cites the
+segment each one *is*.
+
+That is a weaker feature than a language model summarising a meeting, and
+it is a real one — the same bargain every other default in this project
+makes. It is also the only kind of draft whose citations **cannot** be
+wrong: an extractive item is a segment, so the thing `resolve` checks is
+true by construction rather than by trust. Which makes `local` the
+provider the citation gate can be tested against honestly.
+
+### What it misses, said out loud
+
+A decision reached by everybody nodding is a decision no cue phrase can
+see. The honest claim for `local` is *the minutes it drafts are a start*,
+not *these are your minutes*.
+
+### The body is left empty on purpose
+
+A paragraph saying *"this meeting produced three decisions and two
+actions"* is true and useless. The provider can find what was said; only
+somebody who was there can say what the meeting was about. An empty body
+is also what makes the review screen obviously a draft.
+
+### Kiswahili is not a translation of the English cue list
+
+The phrases people actually use differ. *"Tumeamua"* and *"tumekubaliana"*
+carry what *"we agreed"* carries; *"hatua"* is how an action gets named;
+*"tatizo"* and *"changamoto"* are how a problem gets raised. Translating
+the English list word for word would produce phrases that are grammatical
+and that nobody says.
+
+Both lists are tried against **every** segment, because a `mixed` meeting
+switches mid sentence and the transcript does not say where.
+
+### An action outranks a decision
+
+*"We agreed Juma will send the quotation by Friday"* is both, and it is an
+**action**: the decision is in the body either way, and an action with
+nobody assigned is the thing that gets forgotten. A risk loses to both,
+because a sentence that settles something is not an open concern however
+worried it sounds.
+
+A loose cue therefore does not merely add a wrong item — it **relabels a
+right one**. `"is to"` was in the action list and was removed for exactly
+that: *"The decision is to proceed in January"* came out as an action. A
+cue that fires on ordinary sentence construction is not a cue.
+
+### No language model is in the map
+
+Deliberately absent rather than stubbed, the same decision as `s3`,
+`celery`, and the cloud engine missing from the transcription seam. Here
+the stakes are the highest in the product: a drafting provider is handed
+**the whole transcript of a meeting**. Which model may read it, and what
+its terms allow, is **R5, R13 and R49**. `sends_text_offsite` is on the
+Protocol so that the day one arrives, the answer is on the row rather
+than in somebody's memory.
+
+---
+
+## 15. Approval is a signature, and it writes a note
+
+`POST /minutes/{id}/approve/` stamps `approved_at`, sets the state, and
+writes a `notes.Note` with `source=minutes` — which `notes.models.Source`
+was given a second value for in Stage 6, for exactly this.
+
+### Why the Notepad and not a third place to look
+
+Decision D73 settled that the Notepad is where somebody's own writing
+lives, and minutes are writing somebody has now taken responsibility for.
+A separate *approved minutes* list would be a second inbox for documents,
+searchable by different rules and reached from a different screen — and
+the one thing a person wants to do with approved minutes is find them
+later, which is what the Notepad already does.
+
+The note is rendered with the **export** renderer, so the note and a
+downloaded file say the same thing. Two renderers would be two documents
+that drift.
+
+### Idempotent, and that is not a nicety
+
+A second call returns the **same note**. Unlike most retries, this one
+writes into a feature the user browses, so a duplicate would be visible
+and confusing rather than merely wrong.
+
+### Approved minutes are read-only, and never re-drafted
+
+A note has been made from them and people may have acted on it. Silently
+changing the text behind that would leave the note and the minutes saying
+different things with nothing to say which was signed off. The drafting
+job refuses to touch an approved set for the same reason.
+
+Deleting the note does **not** undo the approval: `approved_at` and `note`
+are separate columns because the approval happened either way.
+
+### `Minutes` carries an owner column, unlike the transcript
+
+Which looks like the duplication section 7.1 warns about, and is not.
+Approval files a row in another feature, so the one question this row has
+to answer without a join is *whose note would this become* — and
+answering that through two foreign keys at the moment of writing a third
+table's row is how a record ends up filed under the wrong person.
+
+`tests/test_isolation.py` drives the approval as two accounts, because a
+failure of scope there would be visible to the victim as somebody else's
+meeting in their own notepad.
+
+### There is no endpoint that drafts and approves at once
+
+The directive asks for *review-and-approve*, and what that means in
+practice is that nothing a model wrote becomes a record until a person has
+read it. A client that wants one call is a client that wants to skip the
+reading.
+
+---
+
+## 16. The export
+
+Markdown or plain text — decision **D78**: a PDF needs a rendering
+dependency, and this install's posture is that `pip install -e .` needs
+nothing. Markdown and text need nothing, open everywhere, and are what
+somebody pastes into an email.
+
+The two differ by less than it looks: markdown has headings and bullets,
+text has the same structure with underlines and dashes. A record of a
+meeting is a structured document either way, and a wall of prose would be
+a worse plain-text file, not a simpler one.
+
+### Every item carries its timestamp
+
+Which is the exported form of the citation: a reader with the recording
+can find the moment, and a reader without it can at least see that there
+was one.
+
+### The transcript is off by default
+
+An export is the document somebody **forwards**, and ninety minutes of
+verbatim speech attached to a one-page summary is how other people's
+words end up in an email thread nobody meant to send them to.
+`?transcript=true` is a deliberate act.
+
+### The headings come from `phrases.py`
+
+The same catalogue the CLI and the dashboard use, because an exported file
+— like those two — **has no translation files of its own**. That makes it
+the third interface on that catalogue and the reason the mechanism was
+built the way it was: *one module serves a DRF view, a `print()`, an HTML
+template* and now a file somebody keeps.
+
+A heading is prose and is translated. The body, the items and the
+transcript are what was written and said, and are never touched —
+translating an action item would be rewriting what somebody said.
+
+### `?format=` had to be taken back from DRF
+
+DRF's `URL_FORMAT_OVERRIDE` is `"format"`, so it reads that query
+parameter before a view runs and raises **404** for a value that is not
+one of its renderers. `?format=pdf` therefore answered *"that recording
+does not exist"*, and `?format=json` quietly selected DRF's JSON renderer
+and never reached the view.
+
+Overridden on that one view and **not** globally: turning the setting off
+would change how every other endpoint negotiates, and the export is the
+one view in the product that answers with a raw `HttpResponse` and uses no
+renderer, so there is nothing for negotiation to decide.
+
+An **empty** `?format=` takes the default, because that is an absent value
+rather than an unrecognised one — the same line `languages.normalised`
+draws.
+
+---
+
+## 17. What Stage 10 did not build
+
+- **A language model drafter.** Section 14. R5, R13, R49.
+- **PDF export.** D78.
+- **Searching transcripts or minutes.** Section 8.
+- **Items that are not evidenced.** Section 12, and deliberately.
+- **Resolving a responsible name to an account.** Section 13, and
+  deliberately.
+- **The app.** Stage 11: the recorder with its indicator, the transcript
+  editor, the minutes review screen.
+- **A purge that removes the audio.** Still the same scheduled job the
+  wallet's deleted scans need.

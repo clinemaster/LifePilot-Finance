@@ -142,17 +142,23 @@ def test_a_kind_with_no_handler_is_refused(owner):
     """Rather than stored. A job nothing can run would sit in `queued`
     forever looking like a slow server.
 
-    `MINUTES` is the example because it genuinely has no handler until
-    Stage 10. It was `TRANSCRIPTION` until Stage 9 gave that one a
-    handler, and `OCR` before that — which is the shape of this test's
-    whole life: it names whichever kind the roadmap has not reached yet,
-    and moving it along is how a stage proves it built something.
+    `EXPORT` is the example because it genuinely has no handler: it is
+    the data-rights work from strategy section 7, and nothing in the
+    roadmap has reached it.
+
+    It was `MINUTES` until Stage 10 gave that one a handler,
+    `TRANSCRIPTION` until Stage 9, and `OCR` before that — which is the
+    shape of this test's whole life: it names whichever kind nothing can
+    run yet, and moving it along is how a stage proves it built
+    something. When `EXPORT` acquires a handler there will be no kind
+    left to name here, and the honest change then is to register a
+    throwaway kind for the test rather than to delete the property.
     """
     from jobs import queue
     from jobs.models import Kind, ProcessingJob
 
     with pytest.raises(queue.JobRefused) as refused:
-        queue.enqueue(owner=owner, kind=Kind.MINUTES)
+        queue.enqueue(owner=owner, kind=Kind.EXPORT)
 
     assert refused.value.code == "jobs.kind.unhandled"
     assert ProcessingJob.across_accounts.count() == 0
@@ -512,11 +518,11 @@ def test_the_handlers_are_registered_by_their_app_and_not_by_a_view():
     able to run it, and a worker never imports a view.
 
     *Which* app's `ready()` depends on whose work it is. OCR is the
-    wallet's and transcription is the recorder's, so `wallet.apps` and
-    `meetings.apps` register those. Stage 8's sweep belongs to no feature
-    — it reads a wallet and a notepad in one pass — so `jobs.apps`
-    registers it, which is what that method's docstring anticipated from
-    the start.
+    wallet's; transcription and minutes are the recorder's, so
+    `wallet.apps` and `meetings.apps` register those. Stage 8's sweep
+    belongs to no feature — it reads a wallet and a notepad in one pass —
+    so `jobs.apps` registers it, which is what that method's docstring
+    anticipated from the start.
     """
     from jobs.models import Kind
     from jobs.registry import HANDLERS
@@ -530,10 +536,18 @@ def test_the_handlers_are_registered_by_their_app_and_not_by_a_view():
     assert Kind.TRANSCRIPTION in HANDLERS
     assert HANDLERS[Kind.TRANSCRIPTION].__module__ == "meetings.transcribe"
 
-    # Nothing else has a customer yet. Minutes is Stage 10 and an export
-    # is the data-rights work, and this is what makes their absence a
+    assert Kind.MINUTES in HANDLERS
+    assert HANDLERS[Kind.MINUTES].__module__ == "meetings.draft"
+
+    # An export is the only kind left with no handler — the data-rights
+    # work from strategy section 7 — and this is what makes its absence a
     # decision somebody revisits rather than a fact nobody notices.
-    assert set(HANDLERS) == {Kind.OCR, Kind.SWEEP, Kind.TRANSCRIPTION}
+    assert set(HANDLERS) == {
+        Kind.OCR,
+        Kind.SWEEP,
+        Kind.TRANSCRIPTION,
+        Kind.MINUTES,
+    }
 
 
 # --- the worker command ---------------------------------------------------

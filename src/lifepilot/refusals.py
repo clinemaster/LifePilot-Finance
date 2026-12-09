@@ -955,6 +955,74 @@ CATALOGUE: dict[str, dict[str, str]] = {
         ENGLISH: "One part of a transcript can be {characters} characters at most.",
         SWAHILI: "Sehemu moja ya nakala inaweza kuwa herufi {characters} kwa upeo.",
     },
+    # Minutes (Phase 2 Stage 10). The sentences a reviewer meets while
+    # checking what a model said about their meeting.
+    "meetings.minutes.unknown": {
+        ENGLISH: "Those minutes are not in your account.",
+        SWAHILI: "Muhtasari huo haupo katika akaunti yako.",
+    },
+    "meetings.minutes.pending": {
+        ENGLISH: "The minutes for this recording are still being drafted.",
+        SWAHILI: "Muhtasari wa rekodi hii bado unaandikwa.",
+    },
+    "meetings.minutes.nothing": {
+        ENGLISH: "Nothing in this recording reads as a decision or an action.",
+        SWAHILI: "Hakuna kitu katika rekodi hii kinachoonekana kama uamuzi au hatua.",
+    },
+    "meetings.minutes.unavailable": {
+        ENGLISH: "This server cannot draft minutes yet.",
+        SWAHILI: "Seva hii haiwezi kuandika muhtasari bado.",
+    },
+    "meetings.minutes.failed": {
+        ENGLISH: "We could not draft minutes for this recording.",
+        SWAHILI: "Hatukuweza kuandika muhtasari wa rekodi hii.",
+    },
+    "meetings.minutes.no_transcript": {
+        ENGLISH: "Transcribe the recording first; minutes come from the transcript.",
+        SWAHILI: "Nakili rekodi kwanza; muhtasari unatoka kwenye nakala.",
+    },
+    "meetings.minutes.limit": {
+        ENGLISH: (
+            "You have drafted minutes for {count} recordings today, which is "
+            "today's limit. It resets at midnight."
+        ),
+        SWAHILI: (
+            "Umeandika muhtasari wa rekodi {count} leo, ambayo ni kikomo cha "
+            "leo. Kinaanza upya usiku wa manane."
+        ),
+    },
+    "meetings.minutes.too_long": {
+        ENGLISH: "Minutes can be {count} characters at most.",
+        SWAHILI: "Muhtasari unaweza kuwa herufi {count} kwa upeo.",
+    },
+    "meetings.minutes.already_approved": {
+        ENGLISH: "These minutes have already been approved and cannot be changed.",
+        SWAHILI: "Muhtasari huu umeidhinishwa tayari na hauwezi kubadilishwa.",
+    },
+    "meetings.minutes.item.unknown": {
+        ENGLISH: "That item is not in these minutes.",
+        SWAHILI: "Kipengele hicho hakipo katika muhtasari huu.",
+    },
+    "meetings.minutes.item.empty": {
+        ENGLISH: "An item cannot be left empty.",
+        SWAHILI: "Kipengele hakiwezi kuachwa wazi.",
+    },
+    "meetings.minutes.item.too_long": {
+        ENGLISH: "One item can be {count} characters at most.",
+        SWAHILI: "Kipengele kimoja kinaweza kuwa herufi {count} kwa upeo.",
+    },
+    "meetings.minutes.item.state.unknown": {
+        ENGLISH: "{state} is not a state an item can be in. Use one of: {options}.",
+        SWAHILI: "{state} si hali ambayo kipengele kinaweza kuwa. Tumia moja ya: {options}.",
+    },
+    "meetings.minutes.item.kind.unknown": {
+        ENGLISH: "{kind} is not a kind of item. Use one of: {options}.",
+        SWAHILI: "{kind} si aina ya kipengele. Tumia moja ya: {options}.",
+    },
+    "meetings.export.format.unsupported": {
+        ENGLISH: "{format} is not a format this can be exported as. Use one of: {options}.",
+        SWAHILI: "{format} si muundo ambao hii inaweza kuhamishwa kwake. Tumia moja ya: {options}.",
+    },
     "auth.account.inactive": {
         ENGLISH: "This account is no longer active.",
         SWAHILI: "Akaunti hii haitumiki tena.",

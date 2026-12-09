@@ -19,6 +19,7 @@ from . import (
     documents,
     files,
     jobs_views,
+    minutes_views,
     notes_views,
     recordings,
     shares,
@@ -314,5 +315,29 @@ urlpatterns = [
         "transcripts/<int:transcript_id>/segments/<int:index>/",
         recordings.TranscriptSegmentDetail.as_view(),
         name="transcript-segment",
+    ),
+    # Module C's minutes, Phase 2 Stage 10. There is deliberately no path
+    # that drafts and approves in one call: the directive asks for
+    # review-and-approve, and what that means is that nothing a model
+    # wrote becomes a record until a person has read it.
+    path(
+        "recordings/<int:pk>/minutes/",
+        minutes_views.RecordingMinutes.as_view(),
+        name="recording-minutes",
+    ),
+    path(
+        "recordings/<int:pk>/export/",
+        minutes_views.RecordingExport.as_view(),
+        name="recording-export",
+    ),
+    path(
+        "minutes/<int:pk>/approve/",
+        minutes_views.MinutesApprove.as_view(),
+        name="minutes-approve",
+    ),
+    path(
+        "minutes/<int:pk>/",
+        minutes_views.MinutesDetail.as_view(),
+        name="minutes-detail",
     ),
 ]

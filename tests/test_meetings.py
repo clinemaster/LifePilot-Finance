@@ -587,22 +587,15 @@ def test_the_audio_ceilings_are_the_storage_seam_s_and_not_a_second_copy():
     assert not hasattr(limits, "MAX_DURATION_MS")
 
 
-def test_no_module_in_meetings_imports_django_except_the_two_that_must():
+def test_the_rule_modules_import_no_django():
     """Decision D67's division, as a property rather than a habit.
 
-    `models.py` is a Django model and `transcribe.py` holds the job and
-    the provider seam, both of which need the framework. The four rule
-    modules do not, which is what makes everything above testable as a
-    table.
+    Held in **one** place: `tests/test_minutes.py` has the full version,
+    which also asserts *which* modules were checked — so a rule module
+    somebody adds and nobody notices fails it, where a list of exceptions
+    would just grow. Stage 10 added three modules and this test is what
+    noticed that the Stage 9 version had to be the only one or the other.
     """
-    import pathlib
+    from tests.test_minutes import test_the_rule_modules_still_import_no_django
 
-    root = pathlib.Path(__file__).resolve().parent.parent / "backend/meetings"
-    allowed = {"models.py", "transcribe.py", "apps.py"}
-
-    for path in sorted(root.glob("*.py")):
-        if path.name in allowed or path.name == "__init__.py":
-            continue
-        source = path.read_text(encoding="utf-8")
-        assert "import django" not in source, path.name
-        assert "from django" not in source, path.name
+    test_the_rule_modules_still_import_no_django()

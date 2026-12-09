@@ -1,9 +1,17 @@
-"""The words the CLI and the web dashboard are made of.
+"""The words the CLI, the web dashboard and an exported file are made of.
 
 `refusals.py` holds what the engine says *no* with. This holds
-everything else these two interfaces print: table headings, summary
+everything else these interfaces print: table headings, summary
 labels, counts, the argparse help, the dashboard's chart titles and its
 empty states.
+
+Three interfaces now, not two. Phase 2 Stage 10 added the headings of an
+exported set of minutes (`meetings/export.py`), and it belongs here for
+exactly the reason the other two do: **a downloaded file has no
+translation files of its own**, so the words have to come from the Python
+side. That is the mechanism working as intended rather than a stretch —
+*one module serves a DRF view, a `print()`, an HTML template* and now a
+file somebody keeps.
 
 The mechanism is `wording.py`, shared with refusals: a code, its parts,
 two strings, `str.format`. No gettext, no `.po`, no build step.
@@ -107,6 +115,52 @@ CATALOGUE: dict[str, dict[str, str]] = {
     # ===================================================================
     # Shared vocabulary
     # ===================================================================
+    # ===================================================================
+    # Exported minutes (Phase 2 Stage 10)
+    #
+    # The headings of a file somebody downloads and forwards. Prose, so
+    # translated; the kind ids (`decision`, `action`, `risk`) are not,
+    # which is the same line this module draws for column keys.
+    # ===================================================================
+    "meetings.export.held": {ENGLISH: "Held", SWAHILI: "Ilifanyika"},
+    "meetings.export.length": {ENGLISH: "Length", SWAHILI: "Urefu"},
+    "meetings.export.language": {ENGLISH: "Language", SWAHILI: "Lugha"},
+    "meetings.export.language.unknown": {
+        ENGLISH: "not recorded",
+        SWAHILI: "haijarekodiwa",
+    },
+    "meetings.export.status": {ENGLISH: "Status", SWAHILI: "Hali"},
+    "meetings.export.draft": {ENGLISH: "Draft", SWAHILI: "Rasimu"},
+    "meetings.export.approved": {
+        ENGLISH: "Approved {at}",
+        SWAHILI: "Imeidhinishwa {at}",
+    },
+    "meetings.export.minutes": {
+        # Not a plural form: Kiswahili puts the number after the noun and
+        # does not inflect it here, so one shape serves both languages and
+        # `{count} minutes` / `dakika {count}` is what each reads as.
+        ENGLISH: "{count} minutes",
+        SWAHILI: "dakika {count}",
+    },
+    "meetings.export.summary": {ENGLISH: "Summary", SWAHILI: "Muhtasari"},
+    "meetings.export.decisions": {ENGLISH: "Decisions", SWAHILI: "Maamuzi"},
+    "meetings.export.actions": {
+        ENGLISH: "Action items",
+        SWAHILI: "Hatua za kuchukua",
+    },
+    "meetings.export.risks": {
+        ENGLISH: "Open concerns",
+        SWAHILI: "Masuala yaliyosalia",
+    },
+    "meetings.export.transcript": {ENGLISH: "Transcript", SWAHILI: "Nakala"},
+    "meetings.export.responsible": {ENGLISH: "who", SWAHILI: "nani"},
+    "meetings.export.due": {ENGLISH: "by", SWAHILI: "ifikapo"},
+    "meetings.export.done": {ENGLISH: "done", SWAHILI: "imefanyika"},
+    "meetings.export.dropped": {ENGLISH: "dropped", SWAHILI: "imeachwa"},
+    "meetings.export.nothing": {
+        ENGLISH: "Nothing was drafted from this recording yet.",
+        SWAHILI: "Hakuna kilichoandikwa kutoka rekodi hii bado.",
+    },
     "income": {ENGLISH: "Income", SWAHILI: "Mapato"},
     "expenses": {ENGLISH: "Expenses", SWAHILI: "Matumizi"},
     "spending": {ENGLISH: "Spending", SWAHILI: "Matumizi"},
