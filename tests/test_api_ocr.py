@@ -577,3 +577,115 @@ def test_nothing_logs_the_text(wallet, caplog):
     assert "Amina Hassan" not in logged
     # The useful part is there: a provider and a character count.
     assert "local" in logged
+
+
+# --- the text is encrypted too (R34, decision D112) -----------------------
+
+
+def test_the_text_is_not_in_the_database_in_the_clear(wallet):
+    """The correction R34 asked for.
+
+    `document_number` was encrypted and the OCR text of the same card —
+    which contains that same number — was not, which made the careful
+    column decoration.
+    """
+    from wallet.models import OcrResult
+
+    secret = "19920411 Amina Hassan"
+    document_id, file_id = with_file(
+        wallet, body=a_text_pdf(words=secret), content_type="application/pdf"
+    )
+    wallet.post(ocr_url(document_id, file_id))
+
+    row = OcrResult.objects.get()
+    assert b"19920411" not in bytes(row.text_cipher)
+    assert b"Amina" not in bytes(row.text_cipher)
+    # And nothing else on the row carries it either.
+    assert secret not in str(row.__dict__)
+
+
+def test_how_much_text_there_is_can_be_known_without_a_key(wallet):
+    """`character_count` is in the clear for the reason `last4` is: asking
+    *is there text, and how much* should not need a key, and a length
+    identifies nobody."""
+    from wallet.models import OcrResult
+
+    document_id, file_id = with_file(
+        wallet, body=a_text_pdf(), content_type="application/pdf"
+    )
+    wallet.post(ocr_url(document_id, file_id))
+
+    row = OcrResult.objects.get()
+    assert row.character_count > 0
+    assert row.has_text is True
+
+
+def test_with_no_key_a_reading_is_not_kept_in_the_clear(
+    api, ledger_path, tmp_path, settings_override
+):
+    """The same answer the document-number path gives, for the same reason:
+    a server that cannot keep it safely does not keep it."""
+    from jobs.models import Kind, ProcessingJob
+    from wallet.models import OcrResult
+
+    with settings_override(
+        LIFEPILOT_STORAGE_PROVIDER="local",
+        LIFEPILOT_STORAGE_ROOT=str(tmp_path / "files"),
+        LIFEPILOT_FIELD_KEYS="",
+    ):
+        document_id, file_id = with_file(
+            api, body=a_text_pdf(), content_type="application/pdf"
+        )
+        asked = api.post(ocr_url(document_id, file_id))
+
+        assert asked.status_code == 202
+        assert OcrResult.objects.count() == 0
+
+        job = ProcessingJob.across_accounts.get(kind=Kind.OCR)
+        assert job.failure_code == "wallet.ocr.unstorable"
+
+        files = api.get(f"{DOCUMENTS}{document_id}/files/").json()["results"]
+        assert files[0]["ocr_state"] == "failed"
+        # The scan itself is untouched.
+        assert files[0]["is_stored"] is True
+
+
+def test_a_reading_whose_key_is_gone_says_so_rather_than_saying_there_is_none(
+    wallet, settings_override
+):
+    """503, not 404. A reader told "there is no text" would stop asking; one
+    told the server cannot read it knows somebody can fix that."""
+    document_id, file_id = with_file(
+        wallet, body=a_text_pdf(), content_type="application/pdf"
+    )
+    wallet.post(ocr_url(document_id, file_id))
+
+    from lifepilot_api import fieldcrypt
+
+    with settings_override(LIFEPILOT_FIELD_KEYS=f"k9:{fieldcrypt.generate_key()}"):
+        asked = wallet.get(ocr_url(document_id, file_id))
+
+    assert asked.status_code == 503
+    assert "cannot be read" in asked.json()["detail"]
+
+
+def test_the_text_survives_a_key_rotation(wallet, settings_override):
+    """Which is what the key id is for: write with the new key, read
+    everything written with either."""
+    from lifepilot_api import fieldcrypt
+
+    document_id, file_id = with_file(
+        wallet, body=a_text_pdf(), content_type="application/pdf"
+    )
+    wallet.post(ocr_url(document_id, file_id))
+
+    from django.conf import settings as django_settings
+
+    older = django_settings.LIFEPILOT_FIELD_KEYS
+    rotated = f"k2:{fieldcrypt.generate_key()},{older}"
+
+    with settings_override(LIFEPILOT_FIELD_KEYS=rotated):
+        text = wallet.get(ocr_url(document_id, file_id))
+
+    assert text.status_code == 200
+    assert "19920411" in text.json()["text"]

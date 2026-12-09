@@ -64,7 +64,8 @@ from django.conf import settings
 from jobs.registry import JobFailed, register
 from jobs.models import Kind
 from lifepilot import refusals
-from lifepilot_api import storage
+from lifepilot_api import fieldcrypt, storage
+from lifepilot_api.fieldcrypt import FieldCryptUnavailable
 from lifepilot_api.storage import StorageRefused
 
 from . import inspect_file
@@ -324,9 +325,27 @@ def read_a_document_file(job) -> None:
         raise JobFailed("wallet.ocr.unreadable") from None
 
     text = reading.text[:MAX_TEXT_CHARACTERS]
+
+    # Encrypted before it is stored (decision D112). The text of a NIDA card
+    # contains the number `document_number` is encrypted to protect, so
+    # storing one carefully and the other in the clear made the careful one
+    # decoration — risk R34 from the Stage 3 report.
+    #
+    # A server with no key cannot keep a reading. That is a **failure**
+    # rather than a quiet plaintext fallback, and it is the same answer the
+    # document-number path gives for the same reason.
+    try:
+        cipher, key_id, _ = fieldcrypt.encrypt(text)
+    except FieldCryptUnavailable:
+        log.warning("A reading cannot be stored: no field key is configured")
+        _set_state(stored, OcrState.FAILED)
+        raise JobFailed("wallet.ocr.unstorable") from None
+
     OcrResult.objects.create(
         document_file=stored,
-        text=text,
+        text_cipher=cipher,
+        text_key_id=key_id,
+        character_count=len(text),
         language=reading.language or "",
         confidence=reading.confidence,
         provider=engine.name,
@@ -341,6 +360,20 @@ def read_a_document_file(job) -> None:
         engine.name,
         time.monotonic() - started,
     )
+
+
+def text_of(found: OcrResult) -> str:
+    """The text back, decrypted.
+
+    The one place a reading is decrypted, so that the rule about *when* that
+    happens lives next to the rule about how. Raises
+    `FieldCryptUnavailable` for a row no configured key can open, rather
+    than returning "" — which is what a file with no text looks like, and
+    the two must not be confused.
+    """
+    if not found.character_count:
+        return ""
+    return fieldcrypt.decrypt(bytes(found.text_cipher), found.text_key_id)
 
 
 def _read(stored: DocumentFile, engine: OcrProvider) -> Reading:

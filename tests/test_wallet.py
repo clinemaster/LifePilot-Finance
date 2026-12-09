@@ -416,3 +416,118 @@ def test_the_mask_is_built_in_one_place(crypto):
     assert crypto.masked("7781") == "••••7781"
     assert crypto.masked("") == ""
     assert crypto.masked(None) == ""
+
+
+# --- sharing: the rules, away from HTTP -----------------------------------
+
+
+def test_a_token_is_long_random_and_not_what_is_stored():
+    from wallet import shares
+
+    token, stored = shares.new_token()
+
+    assert len(token) > 30
+    assert stored != token
+    assert len(stored) == 64
+    # And the stored form is reproducible from the token, which is how a
+    # resolution looks one up.
+    assert shares.hash_token(token) == stored
+
+
+def test_two_tokens_are_never_the_same():
+    from wallet import shares
+
+    tokens = {shares.new_token()[0] for _ in range(50)}
+
+    assert len(tokens) == 50
+
+
+@pytest.mark.parametrize(
+    "asked, expected",
+    [
+        (1, 1),
+        (24, 24),
+        (168, 168),
+        # Refused rather than clamped: a share's lifetime is a decision
+        # somebody is making about another person's access.
+        (0, None),
+        (-1, None),
+        (169, None),
+        (10_000, None),
+        ("nonsense", None),
+        (None, None),
+    ],
+)
+def test_a_lifetime_is_accepted_or_refused_and_never_quietly_changed(asked, expected):
+    from wallet import shares
+
+    assert shares.valid_hours(asked) == expected
+
+
+def test_there_is_no_permanent_share():
+    from wallet import shares
+
+    assert shares.valid_hours(shares.MAX_HOURS) == shares.MAX_HOURS
+    assert shares.valid_hours(shares.MAX_HOURS + 1) is None
+
+
+@pytest.mark.parametrize(
+    "revoked, expires_in, views, cap, expected",
+    [
+        (None, 1, 0, None, "active"),
+        (None, 1, 5, None, "active"),
+        (None, 1, 2, 3, "active"),
+        # Revoked first, because somebody who revoked a link wants to see
+        # that they did, even if it has since also expired.
+        ("yes", -1, 0, None, "revoked"),
+        ("yes", 1, 9, 1, "revoked"),
+        (None, -1, 0, None, "expired"),
+        (None, -1, 9, 1, "expired"),
+        (None, 1, 3, 3, "exhausted"),
+        (None, 1, 4, 3, "exhausted"),
+    ],
+)
+def test_the_state_of_a_share(revoked, expires_in, views, cap, expected):
+    from datetime import datetime, timedelta, timezone as tz
+
+    from wallet import shares
+
+    now = datetime(2026, 12, 9, 12, 0, tzinfo=tz.utc)
+    assert (
+        shares.state_of(
+            now=now,
+            expires=now + timedelta(hours=expires_in),
+            revoked=now if revoked else None,
+            views=views,
+            max_views=cap,
+        )
+        == expected
+    )
+
+
+def test_every_state_is_one_a_client_can_switch_on():
+    from datetime import datetime, timedelta, timezone as tz
+
+    from wallet import shares
+
+    now = datetime(2026, 12, 9, 12, 0, tzinfo=tz.utc)
+    for cap in (None, 1):
+        for revoked in (None, now):
+            state = shares.state_of(
+                now=now,
+                expires=now + timedelta(hours=1),
+                revoked=revoked,
+                views=0,
+                max_views=cap,
+            )
+            assert state in shares.STATES
+
+
+@pytest.mark.parametrize(
+    "views, cap, left",
+    [(0, None, None), (0, 3, 3), (2, 3, 1), (3, 3, 0), (9, 3, 0)],
+)
+def test_how_many_opens_are_left_is_never_negative(views, cap, left):
+    from wallet import shares
+
+    assert shares.views_left(views, cap) == left

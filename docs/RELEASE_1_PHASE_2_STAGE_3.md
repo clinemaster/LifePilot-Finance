@@ -251,7 +251,7 @@ second. So every code those raise is now checked against the catalogue, which it
 | # | Risk | State |
 |---|---|---|
 | **R33** | *(new)* The default provider reads text-layer PDFs and **not photographs**, on a server with no Tesseract — which is most servers until somebody installs it. A user photographing a NIDA card gets `wallet.ocr.unavailable`, which is honest and still a disappointment. Mitigated by saying so in `docs/BACKEND_SETUP.md` and `docs/WALLET.md`; the real answer is an install step in whatever deployment Q4 produces | Accepted, documented |
-| **R34** | *(new)* `ocr_result.text` is stored **unencrypted**, and the text of a NIDA card contains the number that `document_number` is encrypted to protect. That is a real inconsistency: the careful column and the careless one hold the same string. Encrypting it would make the text unsearchable and unreadable without a key, which is a design decision rather than a patch | **Open, and the most important thing in this report.** See below |
+| **R34** | **Closed 2026-12-09: option 1 chosen — encrypt the text too (D112).** See `RELEASE_1_PHASE_2_STAGE_4.md` §1 for what that changed. The rest of this row is the question as it stood. *(new)* `ocr_result.text` is stored **unencrypted**, and the text of a NIDA card contains the number that `document_number` is encrypted to protect. That is a real inconsistency: the careful column and the careless one hold the same string. Encrypting it would make the text unsearchable and unreadable without a key, which is a design decision rather than a patch | **Open, and the most important thing in this report.** See below |
 | **R35** | *(new)* Tesseract runs in the worker process. A per-job timeout bounds it; a memory limit does not exist, and a worker that OOMs takes its process with it. `reclaim_stale` recovers the job | Accepted for `thread`; a requirement on whatever runs `celery` |
 | **R9** | Storage abuse and runaway cost | **Mitigated further.** OCR is user-initiated, throttled, and bounded daily |
 
@@ -269,6 +269,11 @@ words, and almost certainly contains that same string. Three options, none free:
 Option 2 is what is implemented, and it is only coherent *if* the deployment encrypts at rest —
 which is Q4's half of the bargain and still unanswered. I would rather you chose than have it
 settle by default.
+
+> **Answered 2026-12-09: option 1.** The text is encrypted with the same key machinery, which
+> makes `LIFEPILOT_FIELD_KEYS` required for OCR as well as for document numbers. The migration
+> that did it (`wallet/0003_encrypt_ocr_text.py`) drops the plaintext column rather than leaving
+> it, and argues why in its own docstring.
 
 ---
 

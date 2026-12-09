@@ -950,6 +950,8 @@ DETAIL_ENDPOINTS = {
     "documents/<int:pk>/files/<int:file_id>/confirm/",
     "documents/<int:pk>/files/<int:file_id>/download/",
     "documents/<int:pk>/files/<int:file_id>/ocr/",
+    "documents/<int:pk>/shares/",
+    "documents/<int:pk>/shares/<int:share_id>/",
 }
 
 #: Paths that hold no account's records, with the reason each one is here.
@@ -968,6 +970,12 @@ NOT_ACCOUNT_SCOPED = {
     # the owner's own directory — `tests/test_api_files.py` holds that.
     "files/upload/<path:token>/": "a signed capability",
     "files/<path:token>/": "a signed capability",
+    # The one endpoint in the product that *deliberately* gives access
+    # away, and the only one with no credential and no account behind it.
+    # Its isolation property is not "whose records" but "which document,
+    # and only while the link is alive" — `tests/test_api_shares.py` holds
+    # all of it, including that every dead link answers identically.
+    "shares/<str:token>/": "a capability given away on purpose",
     # Writes and derived reads with no record id in the path. Each is
     # scoped by `owner_id` in the engine; the list sweep covers the ones
     # that return records.
@@ -1237,6 +1245,50 @@ def test_another_accounts_files_are_a_404(both_have_documents):
     assert juma.delete(
         f"/api/v1/documents/{mine}/files/{mine_file}/"
     ).status_code == 404
+
+
+def test_another_accounts_shares_cannot_be_listed_made_or_revoked(
+    both_have_documents
+):
+    """Sharing is the one feature that gives access away, so the endpoints
+    that *create* that access are the ones it matters most cannot be
+    reached across accounts."""
+    amina, juma, documents, _ = both_have_documents
+    mine = documents["Amina"]
+
+    assert juma.get(f"/api/v1/documents/{mine}/shares/").status_code == 404
+    assert juma.post(
+        f"/api/v1/documents/{mine}/shares/",
+        {"expires_in_hours": 24},
+        format="json",
+    ).status_code == 404
+    assert juma.delete(f"/api/v1/documents/{mine}/shares/1/").status_code == 404
+
+
+def test_a_share_of_your_own_document_is_not_revocable_by_its_id_alone(
+    both_have_documents
+):
+    """The join again. Amina makes a link; Juma must not be able to revoke
+    it by naming it under a document he owns."""
+    amina, juma, documents, _ = both_have_documents
+
+    created = amina.post(
+        f"/api/v1/documents/{documents['Amina']}/shares/",
+        {"expires_in_hours": 24},
+        format="json",
+    )
+    assert created.status_code == 201, created.json()
+    share_id = created.json()["id"]
+
+    assert juma.delete(
+        f"/api/v1/documents/{documents['Juma']}/shares/{share_id}/"
+    ).status_code == 404
+
+    # And Amina's link still works.
+    listed = amina.get(
+        f"/api/v1/documents/{documents['Amina']}/shares/"
+    ).json()["results"]
+    assert listed[0]["state"] == "active"
 
 
 def test_another_accounts_text_cannot_be_read_or_requested(both_have_documents):

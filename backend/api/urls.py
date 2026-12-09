@@ -19,6 +19,7 @@ from . import (
     documents,
     files,
     jobs_views,
+    shares,
     notifications,
     savings,
     views,
@@ -101,6 +102,23 @@ urlpatterns = [
         documents.DocumentFileDetail.as_view(),
         name="document-file-detail",
     ),
+    # Sharing one document with somebody who has no account. The owner's
+    # three endpoints, and then the one that takes no credential at all.
+    path(
+        "documents/<int:pk>/shares/",
+        shares.ShareList.as_view(),
+        name="document-shares",
+    ),
+    path(
+        "documents/<int:pk>/shares/<int:share_id>/",
+        shares.ShareDetail.as_view(),
+        name="document-share-detail",
+    ),
+    # The most exposed endpoint in the product: no credential, its own
+    # aggressive throttle, and one 404 for every way a link can be dead.
+    # `str:` and not `path:` — a token is URL-safe base64 and contains no
+    # slash, and a greedy pattern here would swallow anything.
+    path("shares/<str:token>/", shares.ShareResolve.as_view(), name="share-resolve"),
     # "Is it done yet?", with one answer for every kind of slow work.
     path("jobs/", jobs_views.JobList.as_view(), name="jobs"),
     path("jobs/<int:pk>/", jobs_views.JobDetail.as_view(), name="job-detail"),

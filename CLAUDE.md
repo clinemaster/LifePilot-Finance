@@ -209,13 +209,17 @@ computes a figure.
   refusal code, worded at the edge. Ask for work through `jobs.queue`'s verbs, never by
   writing the model.
 
-- **`wallet.Document`** and **`wallet.DocumentFile`** (Phase 2 Stage 2). A document
-  somebody keeps and the scans that are it. Byte custody, which is decision D67's test
-  for whether something belongs here. The *rules* are not in the models:
-  `wallet/kinds.py` and `wallet/expiry.py` import no Django, so the awkward cases are
-  tested as tables. A document number is encrypted (`lifepilot_api/fieldcrypt.py`,
-  D76), masked in every response, and revealed only on `?reveal=true` with an audit
-  entry. See `docs/WALLET.md`.
+- **The `wallet` tables** — `Document`, `DocumentFile`, `OcrResult`, `DocumentShare`
+  (Phase 2 Stages 2–4). A document somebody keeps, the scans that are it, their text,
+  and the links that let somebody else see them. Byte custody, which is decision D67's
+  test for whether something belongs here. The *rules* are not in the models:
+  `wallet/kinds.py`, `wallet/expiry.py`, `wallet/inspect_file.py` and
+  `wallet/shares.py` import no Django, so the awkward cases are tested as tables.
+  **Both a document number and its OCR text are encrypted** (`fieldcrypt.py`, D76 and
+  D112) — the text of a card contains the number, so protecting one and not the other
+  made the careful column decoration. A share token is stored **hashed** and shown
+  once. See `docs/WALLET.md`; sharing is the most security-bearing thing in the
+  product.
 
 **Ownership in the ORM is not free the way it is in the engine.** Rule 5 is enforced by the
 interpreter in `src/lifepilot/`; `Document.objects.filter(id=pk)` with the owner forgotten

@@ -972,7 +972,15 @@ class DocumentFileOcr(APIView):
         if already is not None:
             # Read already. Returning the text rather than queueing a job
             # that would find the same thing and stop.
-            return Response(ocr_payload(already, stored))
+            try:
+                return Response(ocr_payload(already, stored))
+            except FieldCryptUnavailable as unavailable:
+                return detail(
+                    request,
+                    unavailable.code,
+                    http.HTTP_503_SERVICE_UNAVAILABLE,
+                    **unavailable.params,
+                )
 
         spent = _readings_today(request.user)
         if spent >= _daily_limit():
@@ -1067,7 +1075,19 @@ class DocumentFileOcr(APIView):
 
         found = OcrResult.objects.filter(document_file=stored).first()
         if found is not None:
-            return Response(ocr_payload(found, stored))
+            try:
+                return Response(ocr_payload(found, stored))
+            except FieldCryptUnavailable as unavailable:
+                # There **is** text and this server cannot read it — a key
+                # that is gone or was rotated away. Distinct from "there is
+                # no text", because a reader told the wrong one of those
+                # will do the wrong thing about it.
+                return detail(
+                    request,
+                    unavailable.code,
+                    http.HTTP_503_SERVICE_UNAVAILABLE,
+                    **unavailable.params,
+                )
 
         # No text, and the state says why — which is the difference between
         # "wait" and "there is nothing to wait for".
@@ -1086,15 +1106,22 @@ class DocumentFileOcr(APIView):
 
 
 def ocr_payload(found: OcrResult, stored: DocumentFile) -> dict:
-    """The text of one file.
+    """The text of one file, decrypted.
 
     `language` is what the text was read **as**, which is not the interface
     language: a Kiswahili speaker may photograph an English certificate, and
     §10 is explicit that the UI must not assume the two agree.
+
+    Raises `FieldCryptUnavailable` for a reading no configured key can open.
+    The caller turns that into a 503 — distinct from "there is no text",
+    because a reader who is told the wrong one of those will do the wrong
+    thing about it.
     """
+    from wallet import ocr as reader
+
     return {
         "file_id": stored.pk,
-        "text": found.text,
+        "text": reader.text_of(found),
         "character_count": found.character_count,
         "language": found.language,
         "confidence": found.confidence,

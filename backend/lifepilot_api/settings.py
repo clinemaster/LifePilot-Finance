@@ -247,6 +247,15 @@ LIFEPILOT_OCR_PROVIDER = os.environ.get(
     "LIFEPILOT_OCR_PROVIDER", "local"
 ).strip().lower()
 
+#: How often one caller may open a share link.
+#:
+#: The strictest ceiling in the service, and keyed by address because the
+#: caller has no account — a landlord or a clerk rather than a LifePilot
+#: user. A 256-bit token means guessing is not a strategy, so this is not
+#: about enumeration: it is about one address pulling an unbounded number of
+#: signed file URLs out of a link it holds, and the bandwidth that costs.
+LIFEPILOT_SHARE_RATE = os.environ.get("LIFEPILOT_SHARE_RATE", "20/min")
+
 #: How many files one account may ask to have read per day.
 #:
 #: A cost ceiling, not a product tier — the same shape as the assistant's
@@ -341,6 +350,7 @@ REST_FRAMEWORK = {
     "DEFAULT_THROTTLE_RATES": {
         "account": LIFEPILOT_DEFAULT_RATE,
         "files": LIFEPILOT_FILES_RATE,
+        "shares": LIFEPILOT_SHARE_RATE,
         "voice": LIFEPILOT_VOICE_RATE,
         "assistant": LIFEPILOT_ASSISTANT_RATE,
     },

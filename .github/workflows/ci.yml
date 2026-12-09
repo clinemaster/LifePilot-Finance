@@ -135,7 +135,8 @@ jobs:
             tests/test_api_files.py \
             tests/test_wallet.py \
             tests/test_api_documents.py \
-            tests/test_api_ocr.py
+            tests/test_api_ocr.py \
+            tests/test_api_shares.py
 
   postgres-full:
     name: pytest (PostgreSQL, everything)

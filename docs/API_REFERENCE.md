@@ -1589,7 +1589,11 @@ the same file twice — one job, one reading, one bill. Asking again after a
 language: a Kiswahili speaker may photograph an English certificate, and a
 client must not assume the two agree.
 
-The text is **what was read and nothing parsed out of it**. Turning it into
+The text is **encrypted at rest**, like a document number, and decrypted to
+answer this request — so a server with no field key can neither store a
+reading nor return one.
+
+It is **what was read and nothing parsed out of it**. Turning it into
 fields — a document number, an expiry date — is a separate feature that does
 not exist, and when it does it will suggest rather than write.
 
@@ -1599,6 +1603,7 @@ not exist, and when it does it will suggest rather than write.
 | 409 + `Retry-After` | `queued` or `running`. Ask again shortly |
 | 409 | `unsupported` — it was opened and holds nothing readable. Asking again will not change that |
 | 409 | `failed` — something went wrong, or this server cannot read that kind. `POST` again to retry |
+| 503 | There **is** text and this server cannot read it — no field key, or one rotated away. Distinct from "there is no text" |
 | 404 | Nobody has asked for this file to be read |
 
 ### `ocr_state`, on a file and on a document
@@ -1621,6 +1626,121 @@ still downloadable, and can still be read again.
 
 ---
 
+## Sharing a document
+
+The one part of this API that **gives access away**. One endpoint of the four
+takes no credential at all, because the person opening a share link is a
+landlord or a clerk rather than a LifePilot user.
+
+| Method | Path | Auth | Purpose |
+|---|---|---|---|
+| `POST` | `/documents/{id}/shares/` | Owner | Create a link. The token comes back **once** |
+| `GET` | `/documents/{id}/shares/` | Owner | The links on this document, with their state |
+| `DELETE` | `/documents/{id}/shares/{share_id}/` | Owner | Revoke. **204** |
+| `GET` | `/shares/{token}/` | **None** | Open a link |
+
+### `POST /documents/{id}/shares/`
+
+```json
+{ "expires_in_hours": 24, "max_views": 3 }
+```
+
+`expires_in_hours` is **required** — there is no permanent share — and must be
+between **1 and 168** (a week). A value outside that is a **400** rather than
+a clamp: a share's lifetime is a decision somebody is making about another
+person's access to their identity document, and quietly giving them a week
+when they asked for a year answers a question they did not ask.
+
+`max_views` is optional; omitted means "as often as you like until it
+expires", which is the ordinary case. Zero is a **400**.
+
+```json
+201 {
+  "id": 3,
+  "token": "0p9c…",
+  "path": "/api/v1/shares/0p9c…/",
+  "state": "active",
+  "expires_at": "2026-12-10T09:00:00+00:00",
+  "max_views": 3,
+  "view_count": 0,
+  "views_left": 3,
+  "revoked_at": null,
+  "created_at": "2026-12-09T09:00:00+00:00"
+}
+```
+
+**`token` appears here and nowhere else, ever.** Only its hash is stored, so
+this server cannot produce it again and the listing below never carries it.
+Show it, or put it in a QR code, and do not expect to retrieve it.
+
+### `GET /documents/{id}/shares/`
+
+The same objects **without `token`**, each naming its `state`: `active`,
+`expired`, `revoked` or `exhausted`. The owner is told which of their links is
+which, because they are entitled to know.
+
+### `GET /shares/{token}/` — no credential
+
+```json
+{
+  "kind": "driving_licence",
+  "kind_label": "Driving licence",
+  "title": "Driving licence",
+  "issuing_authority": "TRA",
+  "issued_on": "2022-04-11",
+  "expires_on": "2027-04-10",
+  "files": [
+    {
+      "content_type": "image/jpeg",
+      "byte_size": 1844310,
+      "page_count": null,
+      "url": "/api/v1/files/…",
+      "expires_in_seconds": 300
+    }
+  ],
+  "share": { "expires_at": "2026-12-10T09:00:00+00:00", "views_left": 2 }
+}
+```
+
+`kind_label` is in the language the *request* asked for, so a link opened in
+Kiswahili reads in Kiswahili.
+
+**What this payload deliberately does not contain**, in every case because
+including it would undo the point of the feature:
+
+- `document_number`, in **any** form — not the value, and not the `••••7781`
+  mask either. There is no such field to forget.
+- The **OCR text**, which contains that same number.
+- The owner's `notes`, which are an annotation to themselves.
+- Anything about the account: no email, no id, and nothing about its other
+  documents.
+
+The files are **short-lived links rather than bytes**, and they expire in
+minutes — shorter than the share, so a URL kept from a page loaded today is
+useless tomorrow.
+
+### Every dead link is a 404 with the same sentence
+
+Expired, revoked, view-exhausted, belonging to a deleted document, and never
+having existed are **one answer**. Different responses would let somebody
+learn which tokens were once real.
+
+Each opening counts against `max_views` **atomically**, so two people opening
+a one-view link at the same moment get one success and one 404.
+
+Each opening is also recorded in the owner's activity trail as
+`share_resolved`, **with the caller's address** — *"somebody opened your
+shared document"* is not an answer without one.
+
+### A note for whoever deploys this
+
+**This endpoint's URL contains the secret.** The application keeps refused
+tokens out of its own log, but a reverse proxy's access log records every
+path, including the ones that succeed. Keep `/api/v1/shares/` out of that
+log, or log it without the path.
+
+---
+
 ## What this version does not have
 
 No CSV upload, no incremental sync endpoint, and no exchange rates.
@@ -1636,10 +1756,6 @@ the tables they are about.
 **No storage usage and no entitlements** on the account payload, for the same
 reason: nothing to compute them from until documents exist. Both arrive
 additively.
-
-**No document sharing.** Smart Wallet stores documents, their files and their
-text as of Stages 2 and 3; there are no share endpoints and no share token at
-all. Not stubbed — sharing arrives in Stage 4.
 
 **No structured extraction.** OCR produces the text; reading a document
 number or an expiry date *out of* that text is a separate feature that does

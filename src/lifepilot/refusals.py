@@ -749,6 +749,23 @@ CATALOGUE: dict[str, dict[str, str]] = {
         ENGLISH: "This document number cannot be read on this server.",
         SWAHILI: "Namba ya hati hii haiwezi kusomwa kwenye seva hii.",
     },
+    # --- sharing a document ---------------------------------------------
+    #
+    # Phase 2 Stage 4. The owner's refusals are specific; the stranger's is
+    # one sentence for every way a link can be dead, because telling them
+    # which lets somebody learn which tokens were once real.
+    "wallet.share.unknown": {
+        ENGLISH: "This link is not valid.",
+        SWAHILI: "Kiungo hiki si sahihi.",
+    },
+    "wallet.share.duration.too_long": {
+        ENGLISH: "A link may last between an hour and {hours} hours.",
+        SWAHILI: "Kiungo kinaweza kudumu kati ya saa moja na saa {hours}.",
+    },
+    "wallet.share.views.invalid": {
+        ENGLISH: "A link has to allow at least one opening.",
+        SWAHILI: "Kiungo lazima kiruhusu kufunguliwa angalau mara moja.",
+    },
     # --- reading a document ---------------------------------------------
     #
     # Phase 2 Stage 3. Nothing reads a document unless somebody asks, so
@@ -774,6 +791,13 @@ CATALOGUE: dict[str, dict[str, str]] = {
     "wallet.ocr.nothing": {
         ENGLISH: "There is no text to read in this file.",
         SWAHILI: "Hakuna maandishi ya kusoma katika faili hili.",
+    },
+    # The reading worked and cannot be kept: this server has no key for it
+    # (decision D112). A server problem, and the text is discarded rather
+    # than stored in the clear.
+    "wallet.ocr.unstorable": {
+        ENGLISH: "This server cannot keep document text safely, so it will not keep this reading.",
+        SWAHILI: "Seva hii haiwezi kutunza maandishi ya hati kwa usalama, hivyo haitatunza usomaji huu.",
     },
     "wallet.ocr.limit": {
         ENGLISH: "You have asked for {count} documents to be read today, which is the limit.",

@@ -262,15 +262,37 @@ class OcrResult(models.Model):
     than one, and still better than a third column to keep in step. Every
     read goes through a document the caller already owns.
 
-    ## What is in `text`
+    ## What is in it, and nothing parsed out of it
 
-    What was read, and nothing parsed out of it. *"OCR and information
-    extraction"* is two features, and reading a document number out of this
-    text is the second — one that must never write to a document on its own,
-    for the same reason voice extraction only ever suggests.
+    *"OCR and information extraction"* is two features, and reading a
+    document number out of this text is the second — one that must never
+    write to a document on its own, for the same reason voice extraction
+    only ever suggests.
 
     Truncated at `ocr.MAX_TEXT_CHARACTERS`. A row is not a document store,
     and the first part of a certificate is the part with the name on it.
+
+    ## The text is encrypted, and that was a correction
+
+    Stage 3 stored it in plain text and the Stage 3 report raised it as
+    **R34**: `document_number` is encrypted because the string on the card
+    identifies a person, and the OCR text of that same card contains that
+    same string. The careful column and the careless one held the same data,
+    which made the careful one decoration.
+
+    Decided 2026-12-09: encrypt it, with the same key machinery
+    (`lifepilot_api.fieldcrypt`, decision D112). The consequences, each
+    accepted deliberately:
+
+    - **`LIFEPILOT_FIELD_KEYS` is now required for OCR**, not only for
+      document numbers. A server without one cannot store a reading and the
+      job says so rather than keeping plaintext.
+    - **The text cannot be searched by the database.** Nothing searched it
+      before, and a server that could search it would be a server that could
+      read every one of them to answer a query.
+    - **`character_count` is kept in the clear**, for the same reason
+      `document_number_last4` is: a caller asking *is there text, and how
+      much* should not need a key, and a length identifies nobody.
     """
 
     document_file = models.OneToOneField(
@@ -280,7 +302,13 @@ class OcrResult(models.Model):
         db_index=True,
     )
 
-    text = models.TextField(blank=True)
+    #: The text, encrypted. `key_id` is which key did it, so a rotation is
+    #: a read and a write rather than a flag day.
+    text_cipher = models.BinaryField(blank=True, default=b"")
+    text_key_id = models.CharField(max_length=16, blank=True)
+
+    #: How much text there is, in the clear. See the class docstring.
+    character_count = models.PositiveIntegerField(default=0)
 
     #: What the text was read **as** — which is not the interface language.
     #: A Kiswahili speaker may photograph an English certificate, and
@@ -302,5 +330,84 @@ class OcrResult(models.Model):
         return f"text of file #{self.document_file_id}"
 
     @property
-    def character_count(self) -> int:
-        return len(self.text)
+    def has_text(self) -> bool:
+        """Whether there is anything to decrypt.
+
+        Read from `character_count` rather than from the ciphertext, so
+        asking does not need a key — the same reason `Document.has_number`
+        reads `last4`.
+        """
+        return self.character_count > 0
+
+
+class DocumentShare(models.Model):
+    """Permission for somebody else to see one document, for a while.
+
+    Phase 2 Stage 4, and the one table in this product that exists to give
+    access **away**. `RELEASE_1_PHASE_1_REVIEW.md` §11.5 calls sharing *"the
+    security-bearing part of Smart Wallet"*, and every column here is one of
+    the constraints it listed.
+
+    ## The token is not here
+
+    `token_hash` is. The token is returned to the owner once, at creation,
+    and this server cannot produce it again — so a database dump is not a
+    set of working share links, and a listing can be logged, cached and
+    screenshotted without handing anything over. `wallet.shares` explains
+    why a plain SHA-256 is the right tool rather than a weaker one.
+
+    ## Expiry is not optional
+
+    `expires_at` is `NOT NULL` and capped server-side at a week. There is no
+    permanent share: a link that outlives the reason it was made is what
+    expiry exists to prevent, and making the column nullable would be the
+    one change that quietly allows one.
+
+    ## No owner column
+
+    Through `document`, like `DocumentFile` — §7.1's one-join rule. A share
+    of a soft-deleted document resolves to nothing, because the resolve
+    query joins through a document that is filtered on `deleted_at`.
+    """
+
+    document = models.ForeignKey(
+        Document,
+        on_delete=models.CASCADE,
+        related_name="shares",
+        db_index=True,
+    )
+
+    #: SHA-256 of the token, hex. Unique because a token names one share,
+    #: and indexed because resolution is a lookup by exactly this.
+    token_hash = models.CharField(max_length=64, unique=True, db_index=True)
+
+    #: Not nullable, and that is the design. See the class docstring.
+    expires_at = models.DateTimeField()
+
+    #: How many times it may be opened, or null for "as often as you like
+    #: until it expires" — which is the ordinary case, because most people
+    #: share a document once and let it lapse.
+    max_views = models.PositiveIntegerField(null=True, blank=True)
+
+    #: Incremented by a conditional UPDATE so that two simultaneous opens
+    #: of a one-view share produce one winner — the same shape as
+    #: `jobs.queue.claim`, and for the same reason.
+    view_count = models.PositiveIntegerField(default=0)
+
+    revoked_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        indexes = [
+            models.Index(fields=["document", "-created_at"]),
+            # The expiry sweep's query, across accounts: tidying rows whose
+            # time has passed is the worker's business, not an account's.
+            models.Index(fields=["expires_at"]),
+        ]
+
+    def __str__(self) -> str:
+        return f"share of document #{self.document_id}"
+
+    @property
+    def is_revoked(self) -> bool:
+        return self.revoked_at is not None

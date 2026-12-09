@@ -4,11 +4,10 @@ A document somebody keeps, and the scans that are it. `backend/wallet/` is the
 code and `backend/api/documents.py` is the HTTP; this is why they are shaped
 that way.
 
-**Built in Phase 2 Stages 2 and 3.** What exists: documents, the closed kind
-list, files through the two-step ticket, expiry, a per-account quota, an audit
-trail per document, and **reading a document's text**. What does not exist
-yet: **sharing** (Stage 4). It is not stubbed — there are no share endpoints
-and no share table at all.
+**Built in Phase 2 Stages 2 to 4.** Documents, the closed kind list, files
+through the two-step ticket, expiry, a per-account quota, an audit trail per
+document, reading a document's text, and **sharing one with somebody who has
+no account**. Module A's backend is complete; its Flutter side is Stage 5.
 
 ---
 
@@ -31,6 +30,7 @@ What is *not* in the Django app is the rules:
 | `wallet/inspect_file.py` | **No** | How much work a file would be, and the caps |
 | `wallet/quota.py` | Only for its two aggregates | What is used, what fits, what the payload says |
 | `wallet/ocr.py` | Only for the job and the rows | The reading seam, the handler, the precedence |
+| `wallet/shares.py` | **No** | Tokens, the lifetime cap, the four states |
 | `wallet/models.py` | Yes | The three tables |
 
 The framework-free modules are the ones whose awkward cases are worth testing
@@ -40,7 +40,7 @@ of them.
 
 ---
 
-## Three tables
+## Four tables
 
 ```
 document
@@ -61,7 +61,15 @@ document_file
 
 ocr_result
   document_file (one to one, no owner of its own)
-  text, language, confidence, provider
+  text_cipher / text_key_id, character_count
+  language, confidence, provider
+  created_at
+
+document_share
+  document (no owner of its own)
+  token_hash                    -- the token itself is never stored
+  expires_at                    -- NOT NULL. There is no permanent share
+  max_views, view_count, revoked_at
   created_at
 ```
 
@@ -340,10 +348,35 @@ after OCR the cost would already have been paid, which is what a bomb is for.
 It also fills `page_count`, `pixel_width` and `pixel_height`, which have
 existed and been null since Stage 2.
 
+### The text is encrypted, like the number
+
+Decision **D112**, taken 2026-12-09 in answer to risk R34 from the Stage 3
+report. `document_number` was encrypted because the string on the card
+identifies a person — and the OCR text of that same card contains that same
+string, so storing one carefully and the other in the clear made the careful
+one decoration.
+
+Same key machinery (`LIFEPILOT_FIELD_KEYS`), same key id per row so a
+rotation is a read and a write. Three consequences, each accepted:
+
+- **A field key is now required for OCR**, not only for document numbers. A
+  server without one cannot keep a reading, and the job fails with
+  `wallet.ocr.unstorable` rather than keeping plaintext.
+- **The text cannot be searched by the database.** Nothing searched it before,
+  and a server that could search it would be a server that could read every
+  one of them to answer a query.
+- **`character_count` stays in the clear**, for the reason
+  `document_number_last4` does: asking *is there text, and how much* should
+  not need a key, and a length identifies nobody.
+
+A reading whose key is gone is a **503**, not a 404 — a reader told "there is
+no text" would stop asking, while one told the server cannot read it knows
+somebody can fix that.
+
 ### What the text is, and is not
 
-`ocr_result.text` is what was read, truncated at 200,000 characters, and
-**nothing is parsed out of it**. *"OCR and information extraction"* is two
+It is what was read, truncated at 200,000 characters, and **nothing is parsed
+out of it**. *"OCR and information extraction"* is two
 features: this one produces the text, and reading a document *number* out of
 it is a later, separate thing — one that must never write to a document on
 its own, for the same reason voice extraction only ever suggests.
@@ -365,9 +398,69 @@ it bounds a loop in a client rather than a person.
 
 ---
 
-## What is deliberately not here
+## Sharing one document with somebody who has no account
 
-- **Sharing.** Stage 4. No tokens, no endpoints, no table.
+The one feature in this product that **deliberately gives access away**, and
+`RELEASE_1_PHASE_1_REVIEW.md` §11.5 calls it *"the security-bearing part of
+Smart Wallet"* for that reason. `GET /api/v1/shares/{token}/` takes no
+credential, because the person opening it is a landlord or a clerk.
+
+Seven constraints make that defensible, and each has a test:
+
+| Constraint | How |
+|---|---|
+| The token is stored **hashed** and shown **once** | `POST` returns it; nothing afterwards can produce it, and a listing never carries it |
+| Expiry is **mandatory and capped** | An hour to a week. There is no permanent share, and a lifetime outside the range is **refused rather than clamped** |
+| Every dead link is dead **the same way** | Expired, revoked, exhausted, belonging to a deleted document, and never-existed are **one 404 with one sentence** |
+| Metadata and a **short-lived link**, never the bytes | The file URL expires in minutes, which is shorter than the share |
+| **Never `document_number`** | The payload has no such field to forget — not the value, and not the mask |
+| Its own **aggressive throttle** | `LIFEPILOT_SHARE_RATE`, 20/min, keyed by address |
+| Every resolution **recorded with its address** | *"Somebody opened your shared document"* is not an answer without one |
+
+### Two more exclusions §11.5 could not have listed
+
+- **The OCR text.** It did not exist when that section was written. The text
+  of a NIDA card contains the number the payload deliberately omits, so
+  including it would hand over by the back door exactly what the front door
+  refuses.
+- **The owner's notes.** `notes` is where somebody writes "renew before the
+  trip" — for themselves, not for the person they are showing a licence to.
+
+### Why a plain SHA-256 and not a password hash
+
+A share token is not a password. `secrets.token_urlsafe(32)` is 256 bits of
+randomness, so the attacker's problem is the key space and not the hash's
+speed. bcrypt and Argon2 exist to make *low-entropy* secrets expensive to
+try; one here would buy nothing and make every resolution slower.
+
+### The view cap is counted atomically
+
+A conditional `UPDATE`, the same shape as `jobs.queue.claim`: two people
+opening a one-view link at the same moment produce one success and one 404.
+Checking and then incrementing is the version that works until exactly that
+happens.
+
+### The owner sees more than the stranger, on purpose
+
+The owner's listing names the state — `active`, `expired`, `revoked`,
+`exhausted` — because they are entitled to know which of their links is
+which. The stranger's resolution collapses all four, because *"different
+responses let someone enumerate which tokens were once real"*.
+
+### A deployment requirement this code cannot enforce
+
+**This endpoint's URL contains the secret**, which is unlike every other URL
+in the service. Django's own request logger would have written every refused
+token into the log, and `ShareResolve._gone` stops it — but a **reverse
+proxy's access log records every path, including the ones that succeed**.
+
+A deployment must therefore keep `/api/v1/shares/` out of its access log, or
+log it without the path. Nothing in this repository can do that for you, and
+a log of share links is a set of working share links until they expire.
+
+---
+
+## What is deliberately not here
 - **Reading a document *number* out of OCR text.** The text is produced and
   left alone. Parsing it into fields is a separate feature, and it must never
   write to a document on its own.
