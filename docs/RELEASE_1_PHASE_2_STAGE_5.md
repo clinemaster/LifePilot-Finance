@@ -254,6 +254,7 @@ asked to touch it. **R38**, below.
 |---|---|
 | `flutter analyze` | No issues |
 | `flutter test --exclude-tags golden` | 1,731 passing, up from 1,495 |
+| `flutter build apk --debug` | Built. Two platform plugins were added this stage, and an analyzer cannot tell whether they link |
 | `pytest` | 1,742 passing, 22 skipped |
 | Both languages complete, no dead keys | `translations_test.dart` passing |
 | Rule 1 in Dart | `architecture_test.dart`: no date or quota arithmetic above the repository |
