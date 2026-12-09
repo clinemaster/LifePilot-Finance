@@ -85,7 +85,7 @@ enum UploadState {
 /// written down is the **record** that a scan was in flight, which comes
 /// back as [UploadState.interrupted] so nothing vanishes silently.
 ///
-/// Decision D80, `docs/RELEASE_1_PHASE_2_STAGE_5.md`.
+/// Decision D123, `docs/RELEASE_1_PHASE_2_STAGE_5.md`.
 class QueuedUpload {
   const QueuedUpload({
     required this.id,

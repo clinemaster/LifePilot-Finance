@@ -557,7 +557,7 @@ scan to `KeyValueStore` and holds the bytes in memory only, so:
 The alternative — writing an unencrypted copy of somebody's identity
 document into app storage, so that a failed upload could be retried without
 taking the photograph again — would put a NIDA card outside the one place in
-this product that is designed to hold one. Decision **D80**.
+this product that is designed to hold one. Decision **D123**.
 
 For the same reason the **mock wallet persists nothing**: a reviewer who
 types their real number into a demo build should not find it in

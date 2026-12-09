@@ -314,7 +314,7 @@ write a credential to the wrong place by mistake.
 `KeyValueStore` and the image only in memory, so a queue survives backgrounding and a killed
 process comes back saying a scan was interrupted rather than silently resuming from an
 unencrypted copy of a NIDA card. The mock wallet persists nothing at all, for the same
-reason. Decision D80, `docs/RELEASE_1_PHASE_2_STAGE_5.md`.
+reason. Decision D123, `docs/RELEASE_1_PHASE_2_STAGE_5.md`.
 
 ## Two languages, four interfaces
 

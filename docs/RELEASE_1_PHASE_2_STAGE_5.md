@@ -103,7 +103,7 @@ earlier work; `mobile/lib/l10n/app_{en,sw}.arb` gained 120 keys and lost five
 
 ## 3. Architectural decisions
 
-### D79 — the app holds the document kinds, and a test holds it to the server
+### D122 — the app holds the document kinds, and a test holds it to the server
 
 The set is a closed enum in `wallet/kinds.py`, localised there, and
 `GET /document-kinds/` serves it already translated. The app now holds a
@@ -117,7 +117,7 @@ server's label wins when it sent one**, because the kinds live only on the
 server, whereas the category list ships in both halves of the product. The
 drift this invites is prevented rather than tolerated — see §4.
 
-### D80 — the upload queue keeps the record and not the image
+### D123 — the upload queue keeps the record and not the image
 
 `KeyValueStore` is an unencrypted XML file on Android. Persisting a captured
 scan there would mean an unencrypted copy of somebody's NIDA card outside
@@ -133,7 +133,7 @@ silent disappearance that leaves somebody believing their licence is filed.
 
 The mock repository persists nothing at all, for the same reason.
 
-### D81 — screen layout is swept, not photographed
+### D124 — screen layout is swept, not photographed
 
 The goldens stay a local review artefact: font hinting differs between
 machines, so a PNG rendered on Windows cannot gate a Linux CI run. That gap
@@ -147,7 +147,7 @@ found four real overflows on its first run. The goldens keep their job —
 looking at the design — and CI keeps a gate that means the same thing on
 every machine.
 
-### D82 — the scan screen polls while a reading runs, and only then
+### D125 — the scan screen polls while a reading runs, and only then
 
 The OCR job runs when the server gets to it, and the server has no way to
 tell a phone that it finished. Without something, a queued reading would sit
@@ -244,7 +244,7 @@ row and a card row — and has since before this phase. The wallet layout
 sweep separates that from its own screens (`WalletHarness.bootException`)
 rather than failing on somebody else's bug under this feature's name, and
 rather than reworking the dashboard's chart layout in a stage that was not
-asked to touch it. **R37**, below.
+asked to touch it. **R38**, below.
 
 ---
 
@@ -276,7 +276,7 @@ expired with no way to stop it.
 |---|---|---|
 | **R7** | Offline scope. Only the upload queue survives a dropped connection; the list, the detail screen and the trail need a server | Product decision, before launch |
 | **R36** | Keep `/api/v1/shares/` out of the reverse proxy's access log | Deployment, before sharing is used |
-| **R37** | The dashboard overflows at 2.0× text, in two shared widgets. Pre-existing | A hardening stage, or Stage 12 |
+| **R38** | The dashboard overflows at 2.0× text, in two shared widgets. Pre-existing | A hardening stage, or Stage 12 |
 | **Q4 / R10** | Hosting region, and the Tanzanian data-protection assessment | Before shipping |
 | **R5 / R13** | Still needed before Stage 9 (the recorder) | Before Stage 9 |
 | — | Whether CI installs Tesseract. That branch has still never executed | Decision, any time |
@@ -297,3 +297,39 @@ Two things in particular are worth reusing rather than reinventing: the
 **upload queue** (notes will attach documents, and the same bytes-in-memory
 rule applies) and the **activity section**, which is the same audit trail
 with a different target kind.
+
+---
+
+## 9. Decision log additions
+
+| # | Decision | Status | Note |
+|---|---|---|---|
+| D122 | The app holds the document kinds in both languages, as the mock's source and as a fallback; the **server's** label wins when it sent one | **Implemented** | §3. Deliberately the opposite of `CategoryLabels`' rule. Held in step by §4's test |
+| D123 | The upload queue persists the record of a scan and never the image | **Implemented** | §3. Survives backgrounding, not a kill; an interrupted scan says so |
+| D124 | Goldens stay a local review artefact; a layout sweep across three widths and three text scales is the portable gate | **Implemented** | §3. Settles the gap Stage 4 flagged. Found four overflows, and R38 |
+| D125 | The scan screen polls a running reading every three seconds, and only while it is queued or running | **Implemented** | §3. Replaced by a push channel when one exists |
+| D126 | The mock wallet persists nothing between launches | **Implemented** | §3, the same reasoning as D123 |
+| D127 | The entry point is one button in the dashboard header until the Organize tab (D69) | **Implemented** | §2. Additive and removable |
+
+## 10. Risk register additions
+
+| # | Risk | Status |
+|---|---|---|
+| **R38** | *(new)* At **2.0× text the dashboard overflows** in two shared widgets — a `ChartContainer` row and a card row — and has done since before this phase. The wallet's layout sweep separates its own screens from it rather than reporting somebody else's bug under this feature's name, so nothing automated covers the dashboard at that scale | **Open**, pre-existing, and out of this stage's scope |
+| **R39** | *(new)* A mock build words its refusals in **English only**. The server words them in both languages and an API build shows the server's sentence, so this affects reviewers rather than users — the same trade the voice and assistant mocks already make | Accepted |
+| **R40** | *(new)* The scan screen's poll is a **timer**, so a reading that finishes while the app is backgrounded is seen on the next visit rather than announced. Phase 3's notifications are the right answer | Accepted, and the reason D125 names its replacement |
+| **R7** | Offline scope | **Still open.** Narrowed: the upload queue survives a dropped connection; nothing else in the module does |
+
+---
+
+**Stage 5 is complete.** Module A is finished end to end: a person can
+photograph a card, watch it arrive, have its text read when they ask, see
+what is about to expire, show one document to somebody without an account,
+and read what has happened to it — in either language, with no number on a
+list and every opening recorded.
+
+**Stage 6 — Notepad's backend — starts on your instruction.** Two things
+from this stage are worth carrying into it rather than reinventing: the
+repository pair held to the server by a Python test that reads Dart, and the
+upload queue, since notes attach documents and the same bytes-in-memory rule
+applies.
