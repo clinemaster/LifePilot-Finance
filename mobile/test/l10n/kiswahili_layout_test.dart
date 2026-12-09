@@ -69,15 +69,18 @@ void main() {
   }
 
   group('and the words are actually Kiswahili', () {
-    testWidgets('the five tabs', (tester) async {
+    testWidgets('the four tabs', (tester) async {
       await L10nHarness.pump(tester, language: AppLanguage.swahili);
 
-      for (final label in ['Mwanzo', 'Miamala', 'Bajeti', 'Malengo', 'Msaidizi']) {
+      // Four since Stage 12 (D69): Miamala, Bajeti and Malengo are
+      // sections of Fedha now, and Panga has the place they left.
+      for (final label in ['Mwanzo', 'Fedha', 'Panga', 'Msaidizi']) {
         expect(find.text(label), findsWidgets, reason: '$label is missing');
       }
       // And not the English ones underneath.
       expect(find.text('Home'), findsNothing);
-      expect(find.text('Activity'), findsNothing);
+      expect(find.text('Finance'), findsNothing);
+      expect(find.text('Organize'), findsNothing);
     });
 
     testWidgets('the dashboard greeting and its figures', (tester) async {

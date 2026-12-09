@@ -462,7 +462,16 @@ void main() {
       await tester.tap(find.text('Confirm & save'));
       await tester.pumpAndSettle();
 
-      await tester.tap(find.text('Activity'));
+      // Two taps since Stage 12: Activity is a section of the Finance
+      // hub now rather than a tab of its own (D69).
+      await tester.tap(
+        find.descendant(
+          of: find.byType(AppBottomNav),
+          matching: find.text('Finance'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Activity').last);
       await tester.pumpAndSettle();
 
       expect(find.text('Chakula'), findsOneWidget);

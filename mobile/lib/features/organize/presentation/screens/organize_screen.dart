@@ -13,15 +13,15 @@ import '../../../wallet/presentation/providers/wallet_providers.dart';
 ///
 /// ## Why a hub, and why now
 ///
-/// Decision **D69** gives this an **Organize tab** in Stage 12, beside
-/// Home, Finance and the Assistant. That stage rearranges navigation,
-/// which is a change nobody has approved yet — so this is the same screen
-/// reached from one button in the dashboard header, and Stage 12 promotes
-/// it to a tab with a router change rather than new UI.
+/// Decision **D69**, and since Stage 12 this is a **tab** beside Home,
+/// Finance and the Assistant. It was the same screen before, reached from
+/// one button in the dashboard header; promoting it was a router change
+/// rather than new UI, and the button is gone because two ways into one
+/// screen is two things to keep in step.
 ///
-/// The alternative was a fifth icon in the dashboard header for every
-/// module. Two is already a lot for a header, three is a toolbar, and the
-/// directive asks for dashboards that are not crowded.
+/// The alternative was a header icon per module. Two is already a lot for
+/// a header, three is a toolbar, and the directive asks for dashboards
+/// that are not crowded.
 ///
 /// ## What each row says
 ///
@@ -37,6 +37,10 @@ class OrganizeScreen extends ConsumerWidget {
     final strings = context.strings;
 
     return Scaffold(
+      // `showBack` stays true and draws nothing at the root of its own
+      // branch: `AppTopBar` asks whether anything can be popped before
+      // offering the arrow (D187), and this screen is reachable both as a
+      // tab root and — from a notification or a deep link — pushed.
       appBar: AppTopBar(title: strings.organizeTitle, showBack: true),
       body: SafeArea(
         child: ListView(
@@ -55,7 +59,7 @@ class OrganizeScreen extends ConsumerWidget {
             ),
             const SizedBox(height: AppSpacing.sectionGap),
 
-            _Module(
+            HubRow(
               icon: AppIcons.document,
               title: strings.organizeWallet,
               why: strings.organizeWalletWhy,
@@ -64,7 +68,7 @@ class OrganizeScreen extends ConsumerWidget {
             ),
             const SizedBox(height: AppSpacing.md),
 
-            _Module(
+            HubRow(
               icon: AppIcons.note,
               title: strings.organizeNotes,
               why: strings.organizeNotesWhy,
@@ -76,7 +80,7 @@ class OrganizeScreen extends ConsumerWidget {
             // Phase 2 Stage 11. Third and last, which is also the order
             // the modules arrived in and the order of how often somebody
             // opens them.
-            _Module(
+            HubRow(
               icon: AppIcons.meeting,
               title: strings.organizeMeetings,
               why: strings.organizeMeetingsWhy,
@@ -107,80 +111,4 @@ class OrganizeScreen extends ConsumerWidget {
         AsyncData(:final value) => strings.meetCount(value.total),
         _ => null,
       };
-}
-
-class _Module extends StatelessWidget {
-  const _Module({
-    required this.icon,
-    required this.title,
-    required this.why,
-    required this.onTap,
-    this.summary,
-  });
-
-  final IconData icon;
-  final String title;
-  final String why;
-  final String? summary;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final finance = context.finance;
-
-    return AppCard(
-      onTap: onTap,
-      child: Row(
-        children: [
-          Container(
-            width: AppSpacing.minTouchTarget,
-            height: AppSpacing.minTouchTarget,
-            decoration: BoxDecoration(
-              color: finance.infoSurface,
-              borderRadius: AppRadius.smAll,
-            ),
-            alignment: Alignment.center,
-            child: Icon(icon, size: AppIconSize.md, color: finance.infoText),
-          ),
-          const SizedBox(width: AppSpacing.md),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  style: AppTypography.titleCard.copyWith(
-                    color: finance.textPrimary,
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.xxs),
-                Text(
-                  why,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: AppTypography.bodySmall.copyWith(
-                    color: finance.textSecondary,
-                  ),
-                ),
-                if (summary != null) ...[
-                  const SizedBox(height: AppSpacing.xs),
-                  Text(
-                    summary!,
-                    style: AppTypography.caption.copyWith(
-                      color: finance.textTertiary,
-                    ),
-                  ),
-                ],
-              ],
-            ),
-          ),
-          Icon(
-            AppIcons.chevronRight,
-            size: AppIconSize.sm,
-            color: finance.textTertiary,
-          ),
-        ],
-      ),
-    );
-  }
 }

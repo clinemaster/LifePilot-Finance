@@ -1294,7 +1294,12 @@ that has never heard of a LifePilot session.
 
 A token names one storage key, is signed with the server's key so a client
 cannot produce one, and stops being honoured after five minutes. Both
-endpoints carry their own throttle, stricter than the default.
+endpoints carry their own throttle, stricter than the default — and since
+Phase 2 Stage 12 they carry **different** ones: `LIFEPILOT_UPLOAD_RATE`
+(20/min) for the PUT and `LIFEPILOT_FILES_RATE` (60/min) for the GET. One
+rate covered both while the largest upload was a 10 MB scan; ninety
+minutes of audio is 150 MB, and the same number then permits fifteen times
+the bandwidth.
 
 ```
 PUT /api/v1/files/upload/{token}/

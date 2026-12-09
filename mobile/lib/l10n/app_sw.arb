@@ -1256,8 +1256,30 @@
   "walletActivityTitle": "Matukio",
   "walletActivityEmpty": "Hakuna lililotokea kwa hati hii bado.",
   "walletActivityFrom": "kutoka {address}",
+  "navFinance": "Fedha",
+  "financeSubtitle": "Kila kitu kuhusu pesa, mahali pamoja.",
+  "financeActivityWhy": "Kila muamala, unaoweza kutafutwa",
+  "financeBudgetsWhy": "Ulichopanga, na kilichosalia",
+  "financeGoalsWhy": "Unachowekea akiba",
+  "financeReportsWhy": "Pesa zilipokwenda, mwezi kwa mwezi",
+  "financeBudgetCount": "{count, plural, =0{Hakuna bajeti mwezi huu} =1{Bajeti 1 mwezi huu} other{Bajeti {count} mwezi huu}}",
+  "@financeBudgetCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "financeGoalCount": "{count, plural, =0{Hakuna malengo bado} =1{Lengo 1} other{Malengo {count}}}",
+  "@financeGoalCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "organizeTitle": "Panga",
-  "organizeSubtitle": "Hati na madokezo yako, mahali pamoja.",
+  "organizeSubtitle": "Hati zako, madokezo yako na mikutano yako.",
   "organizeWallet": "Mkoba Wangu",
   "organizeWalletWhy": "Vitambulisho, leseni na vyeti",
   "organizeNotes": "Daftari",

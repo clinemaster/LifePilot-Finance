@@ -92,10 +92,13 @@ void main() {
       expect(find.text(en.notesCount(2)), findsOneWidget);
     });
 
-    testWidgets('is one button away from the dashboard', (tester) async {
+    testWidgets('is one tab away from anywhere', (tester) async {
+      // Was one button in the dashboard header until Stage 12, which
+      // gave the hub a tab of its own (D69) and took the button away:
+      // two ways into one screen is two things to keep in step.
       await NotesHarness.pump(tester, route: Routes.home);
 
-      await tester.tap(find.byTooltip(en.organizeTitle));
+      await tester.tap(find.text(en.organizeTitle).last);
       await tester.pumpAndSettle();
 
       expect(find.text(en.organizeNotes), findsOneWidget);

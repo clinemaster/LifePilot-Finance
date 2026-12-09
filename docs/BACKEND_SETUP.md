@@ -79,10 +79,16 @@ the server refuses to start or refuses every request without them.
 | `LIFEPILOT_DEBUG` | no | Development only. Never on a server that answers from outside the machine. |
 | `LIFEPILOT_DEFAULT_RATE` | no | Requests per account per minute, for every endpoint that does not set a stricter ceiling of its own. Defaults to `180/min` — far above what a person produces, far below what a loop or a stolen credential does. See `backend/api/throttling.py`. |
 | `LIFEPILOT_JOB_RUNNER` | no | Where background work runs: `inline` (the default — in the request that asked for it, which is what the tests use), or `thread` (a daemon thread plus `manage.py run_jobs`). `celery` is deliberately absent until Q4 answers where this deploys. `backend/jobs/runner.py`. |
-| `LIFEPILOT_FILES_RATE` | no | Upload and download requests per caller per minute. Defaults to `60/min`. Stricter than the floor: moving bytes is the most expensive thing per request. |
+| `LIFEPILOT_FILES_RATE` | no | **Download** requests per caller per minute. Defaults to `60/min`. Stricter than the floor: moving bytes is the most expensive thing per request. |
+| `LIFEPILOT_UPLOAD_RATE` | no | **Upload** requests per caller per minute. Defaults to `20/min`, and separate from the line above since Stage 12's throttle review. One rate covered both directions while the largest upload was a 10 MB scan; Stage 9 raised the ceiling to 150 MB of audio, so the same number quietly went from permitting 600 MB a minute to 9 GB. What should bound the total is the storage quota, and audio does not count against it yet (R51). |
 | `LIFEPILOT_DRAFT_RATE` | no | Note autosaves per caller per minute. Defaults to `120/min`. Its own scope because a per-view ceiling **replaces** the floor rather than stacking with it — without it, ten minutes of typing would spend a third of the account's whole allowance on drafts. |
 | `LIFEPILOT_FIELD_KEYS` | for document numbers **and OCR text** | The keys a document number is encrypted with, newest first: `k2:<key>,k1:<key>`. The first encrypts; the rest only decrypt, which is what makes rotation a configuration change. Generate one with `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"`. **Unset means a document number cannot be stored, and a document cannot be read** — both say so rather than keeping plaintext. See `docs/WALLET.md`. |
 | `LIFEPILOT_STORAGE_QUOTA_BYTES` | no | What one account may store. Defaults to 100 MB. A cost ceiling, not a product tier. |
+| `LIFEPILOT_RETAIN_ORPHAN_HOURS` | no | How long an abandoned upload is kept. Default 24. |
+| `LIFEPILOT_RETAIN_DELETED_DAYS` | no | How long a soft-deleted document, note, folder, recording or set of minutes is kept. Default 30. |
+| `LIFEPILOT_RETAIN_SHARE_DAYS` | no | How long an expired or revoked share link's row is kept. Default 7. |
+| `LIFEPILOT_RETAIN_JOB_DAYS` | no | How long a finished job row is kept. Default 30. |
+| `LIFEPILOT_RETAIN_AUDIT_DAYS` | no | How long an audit entry is kept. Default 400 — thirteen months, which is a year of *who opened my passport* plus a month to notice. This is the one warning W2 was about, because this table holds addresses. |
 | `LIFEPILOT_OCR_PROVIDER` | no | Which engine reads a document. `local` by default: `pypdf` lifts a PDF's text layer in-process, and Tesseract reads a photograph — which needs a **system package** (`apt install tesseract-ocr`) plus the `[ocr]` extra, and says `wallet.ocr.unavailable` without it. `docs/WALLET.md`. |
 | `LIFEPILOT_OCR_DAILY_LIMIT` | no | How many documents one account may have read in a day. Default 50. A cost ceiling counted from the job table, not a product tier. |
 | `LIFEPILOT_TRANSCRIPTION_PROVIDER` | no | Which engine transcribes a meeting. `local` is `meetings.transcribe`: a `whisper`-compatible CLI, in-process, and the audio never leaves this server. Needs a **system package** — there is no zero-dependency path for speech the way a PDF's text layer is one for OCR — and says `meetings.transcription.unavailable` rather than pretending when it is missing. **No cloud provider is implemented**, deliberately: a meeting holds other people's words, and which engine hears them is R5 and R13. `docs/MEETINGS.md`. |
@@ -121,13 +127,12 @@ For anything beyond the local machine, run it behind a reverse proxy that
 terminates TLS and keep the application bound to loopback. A bearer token on
 an unencrypted connection is a token anyone on the path can read and replay.
 
-### Two optional timers
-
-Neither is required and nothing breaks without them.
+### Three timers — two optional, one a promise
 
 ```cron
 */5 * * * *  cd /srv/lifepilot/backend && python manage.py run_jobs
 0   7 * * *  cd /srv/lifepilot/backend && python manage.py sweep_reminders
+30  3 * * *  cd /srv/lifepilot/backend && python manage.py sweep_retention
 ```
 
 The first is the worker: it returns jobs a restart stranded and drains
@@ -141,9 +146,23 @@ is for the person who has *not* opened it — whose licence is quietly
 expiring. Run it twice and it costs nothing: every layer is idempotent, by
 design rather than by luck (`docs/NOTIFICATIONS.md` §11).
 
-A command that exits is deliberate for both: a timer that fires while the
-previous run is still going overlaps harmlessly, because the queue's
-`claim` makes a second worker a no-op on the same row.
+The third is the one that is **not** merely optional, and it is new in
+Phase 2 Stage 12. It removes what the retention policy no longer keeps:
+abandoned uploads, rows somebody deleted a month ago, dead share links,
+finished jobs, and audit entries older than thirteen months. Strategy §7
+promises deletion, and *a retained row is a deletion that did not happen*
+— so an installation without this line keeps everything forever and
+nothing in the product notices (risk **R59**).
+
+Run `python manage.py sweep_retention --dry-run` first. The first real run
+on a database that has never been swept is the one that removes a year of
+accumulated rows, and there is no undo. `docs/RETENTION.md` is the policy,
+the windows and the reasoning; `--policy` prints what is in force.
+
+A command that exits is deliberate for all three: a timer that fires while
+the previous run is still going overlaps harmlessly, because the queue's
+`claim` makes a second worker a no-op on the same row, and the retention
+sweep removes whatever it touches.
 
 ---
 

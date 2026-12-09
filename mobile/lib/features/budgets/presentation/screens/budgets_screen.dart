@@ -32,6 +32,11 @@ class BudgetsScreen extends ConsumerWidget {
     return Scaffold(
       appBar: AppTopBar(
         title: strings.budgetsTitle,
+        // A section of the Finance hub since Stage 12, not a tab root, so
+        // there is somewhere to go back to. `AppTopBar` draws the arrow
+        // only when something can actually be popped, which is what makes
+        // this safe on a deep link straight to this path.
+        showBack: true,
         actions: [
           AppIconButton(
             icon: AppIcons.add,

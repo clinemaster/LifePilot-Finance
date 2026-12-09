@@ -89,7 +89,7 @@ log = logging.getLogger(__name__)
 
 
 class FileTransferThrottle(AccountScopedThrottle):
-    """A ceiling on moving bytes.
+    """A ceiling on reading bytes back.
 
     Stricter than the default floor, and keyed by address rather than by
     account for most callers here, because these two views take no
@@ -99,6 +99,19 @@ class FileTransferThrottle(AccountScopedThrottle):
     """
 
     scope = "files"
+
+
+class FileUploadThrottle(AccountScopedThrottle):
+    """A stricter ceiling on writing them.
+
+    Separate from the download scope since Stage 12. One rate covered both
+    directions while the largest upload was a 10 MB scan; Stage 9 raised
+    the ceiling to 150 MB of audio, and a rate chosen for the first number
+    permits fifteen times the bandwidth at the second. The comment on
+    `LIFEPILOT_UPLOAD_RATE` has the arithmetic.
+    """
+
+    scope = "uploads"
 
 
 class RawStream(BaseParser):
@@ -146,7 +159,7 @@ class FileUpload(APIView):
     authentication_classes: list = []
     permission_classes = [AllowAny]
     parser_classes = [RawStream]
-    throttle_classes = [FileTransferThrottle]
+    throttle_classes = [FileUploadThrottle]
 
     def put(self, request, token: str):
         try:

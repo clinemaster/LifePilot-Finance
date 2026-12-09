@@ -277,8 +277,7 @@ void main() {
     await start(tester, store);
     await completeOnboarding(tester);
 
-    await tester.tap(find.text('Budgets'));
-    await tester.pumpAndSettle();
+    await openFinanceSection(tester, 'Budgets');
     await tester.tap(find.byTooltip('Create budget'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField).first, '75000');
@@ -297,8 +296,7 @@ void main() {
     // And it comes back on the next launch, on screen rather than only
     // in storage.
     await start(tester, store);
-    await tester.tap(find.text('Budgets'));
-    await tester.pumpAndSettle();
+    await openFinanceSection(tester, 'Budgets');
     await BudgetsOnScreen.scrollTo(tester, find.text('Health'));
 
     expect(find.text('Health'), findsOneWidget);
@@ -332,8 +330,7 @@ void main() {
     expect(BudgetStore(store).read(), isEmpty);
 
     await start(tester, store);
-    await tester.tap(find.text('Budgets'));
-    await tester.pumpAndSettle();
+    await openFinanceSection(tester, 'Budgets');
 
     expect(find.text('Start planning your spending.'), findsOneWidget);
   });
@@ -354,8 +351,7 @@ void main() {
     );
 
     await start(tester, store);
-    await tester.tap(find.text('Budgets'));
-    await tester.pumpAndSettle();
+    await openFinanceSection(tester, 'Budgets');
     await BudgetsOnScreen.scrollTo(tester, find.text('Food'));
 
     expect(find.textContaining('of TSh 321,000'), findsOneWidget);
@@ -369,8 +365,7 @@ void main() {
     await start(tester, store);
     await completeOnboarding(tester);
 
-    await tester.tap(find.text('Goals'));
-    await tester.pumpAndSettle();
+    await openFinanceSection(tester, 'Goals');
     await tester.tap(find.byTooltip('Create goal'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField).at(0), 'Boda boda');
@@ -389,8 +384,7 @@ void main() {
     // And it comes back on the next launch, on screen rather than only
     // in storage.
     await start(tester, store);
-    await tester.tap(find.text('Goals'));
-    await tester.pumpAndSettle();
+    await openFinanceSection(tester, 'Goals');
     await tester.dragUntilVisible(
       find.text('Boda boda'),
       find.byType(ListView).last,
@@ -438,8 +432,7 @@ void main() {
     );
 
     await start(tester, store);
-    await tester.tap(find.text('Goals'));
-    await tester.pumpAndSettle();
+    await openFinanceSection(tester, 'Goals');
     await tester.tap(find.text(goal.name));
     await tester.pumpAndSettle();
     await tester.dragUntilVisible(
@@ -476,8 +469,7 @@ void main() {
     expect(SavingsStore(store).readMovements(), isEmpty);
 
     await start(tester, store);
-    await tester.tap(find.text('Goals'));
-    await tester.pumpAndSettle();
+    await openFinanceSection(tester, 'Goals');
 
     expect(find.text('No savings goals yet.'), findsOneWidget);
   });
@@ -493,4 +485,23 @@ void main() {
     final second = await start(tester, store);
     expect(second.read(themeModeProvider), ThemeMode.dark);
   });
+}
+
+/// Opens one section of the Finance hub.
+///
+/// Activity, Budgets and Goals had a tab each until Stage 12; decision
+/// D69 made them sections of Finance, so reaching one is two taps. The
+/// first tap is on the **bar**, found by its ancestor rather than by its
+/// label, because the hub's own title says "Finance" too and tapping a
+/// title does nothing at all.
+Future<void> openFinanceSection(WidgetTester tester, String section) async {
+  await tester.tap(
+    find.descendant(
+      of: find.byType(AppBottomNav),
+      matching: find.text('Finance'),
+    ),
+  );
+  await tester.pumpAndSettle();
+  await tester.tap(find.text(section).last);
+  await tester.pumpAndSettle();
 }

@@ -402,8 +402,7 @@ void main() {
 
       await tester.tap(find.byTooltip('Back'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Activity'));
-      await tester.pumpAndSettle();
+      await openFinanceSection(tester, 'Activity');
 
       expect(find.text('Set aside today'), findsNothing);
       expect(harness.savings.allMovements, hasLength(1));
@@ -505,4 +504,23 @@ void main() {
       });
     }
   });
+}
+
+/// Opens one section of the Finance hub.
+///
+/// Activity, Budgets and Goals had a tab each until Stage 12; decision
+/// D69 made them sections of Finance, so reaching one is two taps. The
+/// first tap is on the **bar**, found by its ancestor rather than by its
+/// label, because the hub's own title says "Finance" too and tapping a
+/// title does nothing at all.
+Future<void> openFinanceSection(WidgetTester tester, String section) async {
+  await tester.tap(
+    find.descendant(
+      of: find.byType(AppBottomNav),
+      matching: find.text('Finance'),
+    ),
+  );
+  await tester.pumpAndSettle();
+  await tester.tap(find.text(section).last);
+  await tester.pumpAndSettle();
 }

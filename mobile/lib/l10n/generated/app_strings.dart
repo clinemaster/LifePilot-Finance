@@ -7703,6 +7703,54 @@ abstract class AppStrings {
   /// **'from {address}'**
   String walletActivityFrom(String address);
 
+  /// No description provided for @navFinance.
+  ///
+  /// In en, this message translates to:
+  /// **'Finance'**
+  String get navFinance;
+
+  /// No description provided for @financeSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Everything about money, in one place.'**
+  String get financeSubtitle;
+
+  /// No description provided for @financeActivityWhy.
+  ///
+  /// In en, this message translates to:
+  /// **'Every transaction, searchable'**
+  String get financeActivityWhy;
+
+  /// No description provided for @financeBudgetsWhy.
+  ///
+  /// In en, this message translates to:
+  /// **'What you planned, and what is left'**
+  String get financeBudgetsWhy;
+
+  /// No description provided for @financeGoalsWhy.
+  ///
+  /// In en, this message translates to:
+  /// **'What you are saving toward'**
+  String get financeGoalsWhy;
+
+  /// No description provided for @financeReportsWhy.
+  ///
+  /// In en, this message translates to:
+  /// **'Where the money went, month by month'**
+  String get financeReportsWhy;
+
+  /// No description provided for @financeBudgetCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =0{No budgets this month} =1{1 budget this month} other{{count} budgets this month}}'**
+  String financeBudgetCount(int count);
+
+  /// No description provided for @financeGoalCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =0{No goals yet} =1{1 goal} other{{count} goals}}'**
+  String financeGoalCount(int count);
+
   /// No description provided for @organizeTitle.
   ///
   /// In en, this message translates to:
@@ -7712,7 +7760,7 @@ abstract class AppStrings {
   /// No description provided for @organizeSubtitle.
   ///
   /// In en, this message translates to:
-  /// **'Your documents and your notes, in one place.'**
+  /// **'Your documents, your notes and your meetings.'**
   String get organizeSubtitle;
 
   /// No description provided for @organizeWallet.

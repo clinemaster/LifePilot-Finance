@@ -7,7 +7,7 @@ import 'harness.dart';
 
 void main() {
   group('bottom navigation', () {
-    testWidgets('offers the five destinations', (tester) async {
+    testWidgets('offers the four destinations', (tester) async {
       await DashboardHarness.pump(tester);
 
       expect(find.byType(AppBottomNav), findsOneWidget);
@@ -17,7 +17,11 @@ void main() {
       final destinations = MainShell.destinations(
         tester.element(find.byType(AppBottomNav)),
       );
-      expect(destinations, hasLength(5));
+      // Four since Stage 12. There were five and all five were finance;
+      // decision D69 folded Activity, Budgets and Goals into Finance and
+      // gave the place they left to Organize, because the bar cannot
+      // carry more than five and Phase 2 added three modules.
+      expect(destinations, hasLength(4));
 
       for (final item in destinations) {
         expect(
@@ -35,9 +39,8 @@ void main() {
     });
 
     for (final (label, heading) in [
-      ('Activity', 'Activity'),
-      ('Budgets', 'Budgets'),
-      ('Goals', 'Goals'),
+      ('Finance', 'Finance'),
+      ('Organize', 'Organize'),
       ('Assistant', 'Assistant'),
     ]) {
       testWidgets('$label opens its own screen', (tester) async {
@@ -52,10 +55,54 @@ void main() {
       });
     }
 
+    // The heading is the screen's own title, which is not always the
+    // label on the row: Activity opens *Transactions*. The test this
+    // replaced asserted the label, and a label that is still in the
+    // bottom bar matches whether or not anything navigated.
+    for (final (section, heading) in [
+      ('Activity', 'Transactions'),
+      ('Budgets', 'Budgets'),
+      ('Goals', 'Goals'),
+    ]) {
+      testWidgets('$section is a section of Finance, one tap in', (
+        tester,
+      ) async {
+        // The three that used to be tabs. They are reached in two taps
+        // now rather than one, which is the cost D69 accepted — and the
+        // bar stays on screen, so the trade is a tap and not a dead end.
+        await DashboardHarness.pump(tester);
+
+        await tester.tap(find.text('Finance').last);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(section).last);
+        await tester.pumpAndSettle();
+
+        expect(find.text(heading), findsWidgets);
+        expect(find.byType(AppBottomNav), findsOneWidget);
+      });
+    }
+
+    testWidgets('and a section can be left again', (tester) async {
+      // A back arrow, because these are pushed inside the branch rather
+      // than being its root. Without one, somebody who taps Budgets can
+      // only leave by pressing the tab they are already on.
+      await DashboardHarness.pump(tester);
+
+      await tester.tap(find.text('Finance').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Budgets').last);
+      await tester.pumpAndSettle();
+
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+
+      expect(find.text('Everything about money, in one place.'), findsOneWidget);
+    });
+
     testWidgets('the bar stays put while switching tabs', (tester) async {
       await DashboardHarness.pump(tester);
 
-      await tester.tap(find.text('Goals').last);
+      await tester.tap(find.text('Organize').last);
       await tester.pumpAndSettle();
 
       expect(find.byType(AppBottomNav), findsOneWidget);
@@ -64,7 +111,7 @@ void main() {
     testWidgets('returning to Home brings the dashboard back', (tester) async {
       await DashboardHarness.pump(tester);
 
-      await tester.tap(find.text('Budgets').last);
+      await tester.tap(find.text('Finance').last);
       await tester.pumpAndSettle();
       await tester.tap(find.text('Home').last);
       await tester.pumpAndSettle();
@@ -80,7 +127,7 @@ void main() {
       await DashboardHarness.scrollTo(tester, find.text('Recent activity'));
       expect(find.textContaining('Good morning, Amina'), findsNothing);
 
-      await tester.tap(find.text('Goals').last);
+      await tester.tap(find.text('Organize').last);
       await tester.pumpAndSettle();
       await tester.tap(find.text('Home').last);
       await tester.pumpAndSettle();
@@ -88,6 +135,25 @@ void main() {
       // Still scrolled down where it was left.
       expect(find.text('Recent activity'), findsOneWidget);
       expect(find.textContaining('Good morning, Amina'), findsNothing);
+    });
+
+    testWidgets('and so does a section inside Finance', (tester) async {
+      // The branch remembers two levels, not one: the point of folding
+      // three tabs into one would be lost if coming back to Finance
+      // landed on the hub every time.
+      await DashboardHarness.pump(tester);
+
+      await tester.tap(find.text('Finance').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Goals').last);
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Home').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Finance').last);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Goals'), findsWidgets);
     });
   });
 
@@ -166,7 +232,9 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('Activity'), findsWidgets);
+      // The screen, not the label: there is no Activity label in the bar
+      // to match by accident any more.
+      expect(find.text('Transactions'), findsWidgets);
     });
   });
 }

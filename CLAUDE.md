@@ -20,8 +20,9 @@ backend/              Django REST Framework over the engine (optional extra)
   notes/              folders, notes, tags — the rules, and four tables
   meetings/           recordings, transcripts and minutes — the rules, and five tables
 mobile/               Flutter app — presentation only
-                      (features/organize/ is the hub over the three
-                      non-money modules; it is the app's, not the backend's)
+                      (features/finance/ and features/organize/ are the two
+                      hubs behind the bar's middle tabs; both are the app's,
+                      not the backend's)
 tests/                pytest: domain, CLI, web, the API, and cross-account isolation
 docs/                 architecture, API contract, per-feature design records
 ```
@@ -113,6 +114,24 @@ work every time the app opens, which is enough for somebody who opens it; this i
 person who has not, and whose licence is quietly expiring. Nothing breaks without it —
 every layer of the sweep is idempotent, which is what makes two ways in safe. See
 `docs/NOTIFICATIONS.md` §11.
+
+```bash
+python manage.py sweep_retention             # purge what the policy no longer keeps
+python manage.py sweep_retention --dry-run   # report, purge nothing
+python manage.py sweep_retention --policy    # print the windows in force
+```
+
+The other timer, and the **most destructive code in the repository** (Phase 2 Stage 12,
+warning W2 — *"forever" is a choice, not a default*). Abandoned uploads after a day,
+soft-deleted rows after a month, dead share links after a week, finished jobs after a
+month, audit entries after thirteen months. `docs/RETENTION.md` is the policy and
+`backend/lifepilot_api/retention.py` is all of it on one screen.
+
+Three things to know before running it: **start with `--dry-run`** (the first run on a
+database that has never been swept is the one that removes a year of rows); **a window of
+zero means *keep*, not *delete now***; and **nothing triggers it automatically**, for the
+same reason nothing triggers OCR automatically. Bytes go before rows, always — a row is
+the only record of its storage key.
 
 Only for a ledger that predates migration v9, which defaulted `user_id` to
 `db.UNASSIGNED_OWNER`. The migration states the question; the command answers it, because
@@ -363,6 +382,25 @@ Feature-first with `domain/` (pure Dart), `data/`, `presentation/{providers,scre
 under each of `mobile/lib/features/*`. Riverpod + go_router + hand-written repositories over
 `core/api/api_client.dart`.
 
+**Four tabs, and they are branches of one `StatefulShellRoute`** — Home, Finance,
+Organize, Assistant (decision **D69**, Phase 2 Stage 12). There were five and all five
+were finance; three modules that are not about money needed the room, and the bar cannot
+carry more than five without the targets getting too narrow for a thumb. Activity,
+Budgets and Goals are sections of the Finance hub now, and the wallet, the notepad and
+the recorder are sections of Organize.
+
+Two rules come out of that, and `test/core/router_test.dart` holds both:
+
+- **A branch holds roots; errands go over the shell.** A list is a destination and keeps
+  the bottom bar. A form, an editor, the recorder, a single scan, a transcript, the
+  minutes — each wants the whole screen and a keyboard, so each covers the bar. Keeping
+  them out of the branches is also what keeps route order unchanged, so `/documents/new`
+  is still matched before `/documents/:id`.
+- **No path changed when the tabs did.** A branch decides which stack a screen hangs in,
+  not what it is called. Every constant in `core/router/routes.dart` is the string it
+  always was, which is why no deep link and no bookmark broke — and the router test reads
+  that file so a route added later cannot slip past it unclassified.
+
 Every feature has **two repositories** — `api_*_repository.dart` and `mock_*_repository.dart`
 — selected by whether `API_BASE_URL` was compiled in. The mock plays the server (including
 its refusals) so the app stays reviewable without provisioning a backend; the API repository
@@ -509,7 +547,7 @@ all followed. Read the code before trusting them:
   shipped is Django REST Framework in `backend/`. Its §3 rules are current and binding.
 - `API_REFERENCE.md`, `BACKEND_SETUP.md`, `LOCALIZATION.md`, `REPORTING.md`, `BUDGETS.md`,
   `SAVINGS.md`, `VOICE.md`, `ASSISTANT.md`, `NOTIFICATIONS.md`, `STORAGE.md`,
-  `WALLET.md`, `NOTES.md`, `MEETINGS.md` describe what exists. The `RELEASE_1_PHASE_1B_STEP_*.md` records are per-step design records: what was
+  `WALLET.md`, `NOTES.md`, `MEETINGS.md`, `RETENTION.md` describe what exists. The `RELEASE_1_PHASE_1B_STEP_*.md` records are per-step design records: what was
   built, and which decision (`D<n>`) it honours.
 
 ## Other things worth knowing

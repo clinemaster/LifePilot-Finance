@@ -4660,10 +4660,52 @@ class AppStringsSw extends AppStrings {
   }
 
   @override
+  String get navFinance => 'Fedha';
+
+  @override
+  String get financeSubtitle => 'Kila kitu kuhusu pesa, mahali pamoja.';
+
+  @override
+  String get financeActivityWhy => 'Kila muamala, unaoweza kutafutwa';
+
+  @override
+  String get financeBudgetsWhy => 'Ulichopanga, na kilichosalia';
+
+  @override
+  String get financeGoalsWhy => 'Unachowekea akiba';
+
+  @override
+  String get financeReportsWhy => 'Pesa zilipokwenda, mwezi kwa mwezi';
+
+  @override
+  String financeBudgetCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Bajeti $count mwezi huu',
+      one: 'Bajeti 1 mwezi huu',
+      zero: 'Hakuna bajeti mwezi huu',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String financeGoalCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Malengo $count',
+      one: 'Lengo 1',
+      zero: 'Hakuna malengo bado',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String get organizeTitle => 'Panga';
 
   @override
-  String get organizeSubtitle => 'Hati na madokezo yako, mahali pamoja.';
+  String get organizeSubtitle => 'Hati zako, madokezo yako na mikutano yako.';
 
   @override
   String get organizeWallet => 'Mkoba Wangu';

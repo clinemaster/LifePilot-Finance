@@ -25,6 +25,12 @@ abstract final class AppIcons {
   static const IconData budgets = Icons.account_balance_wallet_rounded;
   static const IconData goals = Icons.flag_rounded;
   static const IconData insights = Icons.insights_rounded;
+
+  /// The Finance tab (Stage 12, D69). Coins rather than the wallet or the
+  /// receipt, both of which are already a section *inside* it — a tab
+  /// wearing one of its own sections' icons tells somebody they are in
+  /// the section when they are in the hub.
+  static const IconData finance = Icons.payments_rounded;
   static const IconData settings = Icons.settings_rounded;
   static const IconData profile = Icons.person_rounded;
 

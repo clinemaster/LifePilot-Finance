@@ -4659,10 +4659,53 @@ class AppStringsEn extends AppStrings {
   }
 
   @override
+  String get navFinance => 'Finance';
+
+  @override
+  String get financeSubtitle => 'Everything about money, in one place.';
+
+  @override
+  String get financeActivityWhy => 'Every transaction, searchable';
+
+  @override
+  String get financeBudgetsWhy => 'What you planned, and what is left';
+
+  @override
+  String get financeGoalsWhy => 'What you are saving toward';
+
+  @override
+  String get financeReportsWhy => 'Where the money went, month by month';
+
+  @override
+  String financeBudgetCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count budgets this month',
+      one: '1 budget this month',
+      zero: 'No budgets this month',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String financeGoalCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count goals',
+      one: '1 goal',
+      zero: 'No goals yet',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String get organizeTitle => 'Organize';
 
   @override
-  String get organizeSubtitle => 'Your documents and your notes, in one place.';
+  String get organizeSubtitle =>
+      'Your documents, your notes and your meetings.';
 
   @override
   String get organizeWallet => 'My Wallet';

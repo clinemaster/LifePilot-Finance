@@ -153,7 +153,9 @@ The local provider's upload URL points at its own endpoint, so the client flow i
 development and production and the mock repositories in the Flutter app stay honest.
 
 The cost is an orphan when a client abandons between 2 and 3, which is what `upload_state` and
-a scheduled sweep are for (`RELEASE_1_PHASE_1_REVIEW.md` §7.3).
+a scheduled sweep are for (`RELEASE_1_PHASE_1_REVIEW.md` §7.3). **Phase 2 Stage 12 built that
+sweep**: `manage.py sweep_retention` removes a ticket nobody used after a day, bytes first —
+see `docs/RETENTION.md`.
 
 ---
 
@@ -174,6 +176,15 @@ a machine only one person uses.
 `forget_everything_for(owner_id)` removes an account's whole directory. Strategy §7 promises
 deletion, which has to mean the bytes are gone rather than merely unreferenced — a row deleted
 while its file stays is a deletion that did not happen.
+
+**And a file deleted while its row stays is worse**, which is why the retention sweep goes in
+that order: a row is the only record of its storage key, so removing the row first strands the
+object beyond anything's reach. `lifepilot_api.retention` deletes the object, then the row,
+and a store that cannot delete leaves the row for the next run rather than stopping the sweep
+(`docs/RETENTION.md` §4).
+
+`delete` returning `False` is therefore not an error anywhere: the object may already be gone,
+and the only thing a caller does with the answer is count it.
 
 ---
 

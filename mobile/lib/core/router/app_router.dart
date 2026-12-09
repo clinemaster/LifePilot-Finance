@@ -10,6 +10,7 @@ import '../../features/assistant/presentation/screens/assistant_screen.dart';
 import '../../features/assistant/presentation/screens/conversation_history_screen.dart';
 import '../../features/notifications/presentation/screens/notification_inbox_screen.dart';
 import '../../features/dashboard/presentation/screens/dashboard_screen.dart';
+import '../../features/finance/presentation/screens/finance_screen.dart';
 import '../../features/savings/domain/goal_movement.dart';
 import '../../features/savings/presentation/screens/goal_detail_screen.dart';
 import '../../features/savings/presentation/screens/goal_edit_screen.dart';
@@ -67,13 +68,29 @@ import 'routes.dart';
 /// app. One `redirect` means the rule is stated once and applies to every
 /// entry, including deep links and the back button.
 ///
-/// ## Why the five tabs are a StatefulShellRoute
+/// ## Why the four tabs are a StatefulShellRoute
 ///
-/// Each branch keeps its own navigation stack, so opening something in
-/// Activity, switching to Budgets and coming back leaves Activity where it
-/// was. A single shared Navigator cannot do that, and the alternative —
-/// rebuilding each tab from its root on every switch — loses scroll
-/// position and any half-finished work on the screen.
+/// Each branch keeps its own navigation stack, so opening a document in
+/// Organize, checking a budget in Finance and coming back leaves the
+/// document open. A single shared Navigator cannot do that, and the
+/// alternative — rebuilding each tab from its root on every switch —
+/// loses scroll position and any half-finished work on the screen.
+///
+/// ## What Stage 12 moved, and what it deliberately did not
+///
+/// There were five tabs and all five were finance (decision **D69**).
+/// Activity, Budgets and Goals are now **routes inside the Finance
+/// branch**, and the Wallet, Notepad and Recorder lists are routes inside
+/// the Organize branch. Every path is the path it always was: a branch
+/// decides which stack a screen hangs in, not what it is called, so no
+/// deep link, no bookmark and no `Routes` constant changed.
+///
+/// Only the **roots** moved in. Forms, editors, the recorder, a single
+/// scan, the transcript and the minutes all stay over the shell, where
+/// they were: they want the whole screen and a keyboard, and a bottom bar
+/// under a form is somewhere to lose a tap. Keeping them out also keeps
+/// the route order unchanged — `/documents/new` is still matched before
+/// `/documents/:id`, in the same list, for the same reason.
 final routerProvider = Provider<GoRouter>((ref) {
   // go_router needs a Listenable to know when to re-run the guard. Bridging
   // Riverpod to it with a counter is the smallest thing that works: the
@@ -113,7 +130,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       }
 
       // Onboarding is done: welcome and the onboarding steps are behind
-      // them. Everything else — the five tabs, settings, quick actions —
+      // them. Everything else — the four tabs, settings, quick actions —
       // is theirs to navigate.
       return location.startsWith(Routes.onboardingPrefix) ||
               location == Routes.welcome
@@ -151,27 +168,47 @@ final routerProvider = Provider<GoRouter>((ref) {
               ),
             ],
           ),
+          // Finance: the hub, and the three sections pushed inside it.
           StatefulShellBranch(
             routes: [
+              GoRoute(
+                path: Routes.finance,
+                builder: (context, state) => const FinanceScreen(),
+              ),
               GoRoute(
                 path: Routes.transactions,
                 builder: (context, state) => const TransactionsScreen(),
               ),
-            ],
-          ),
-          StatefulShellBranch(
-            routes: [
               GoRoute(
                 path: Routes.budgets,
                 builder: (context, state) => const BudgetsScreen(),
               ),
-            ],
-          ),
-          StatefulShellBranch(
-            routes: [
               GoRoute(
                 path: Routes.goals,
                 builder: (context, state) => const GoalsScreen(),
+              ),
+            ],
+          ),
+          // Organize: the hub, and one list per module. The lists are
+          // destinations and keep the bar; everything opened from them is
+          // an errand and covers it.
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: Routes.organize,
+                builder: (context, state) => const OrganizeScreen(),
+              ),
+              GoRoute(
+                path: Routes.documents,
+                builder: (context, state) => const DocumentsScreen(),
+              ),
+              GoRoute(
+                path: Routes.notes,
+                builder: (context, state) => const NotesScreen(),
+              ),
+              GoRoute(
+                path: Routes.recordings,
+                builder: (context, state) => const RecordingsScreen(),
               ),
             ],
           ),
@@ -312,12 +349,8 @@ final routerProvider = Provider<GoRouter>((ref) {
         builder: (context, state) => const VoiceEntryScreen(),
       ),
 
-      // My Wallet. Pushed over the shell: the Organize tab that will hold
-      // these is decision D69 and arrives with Stage 12.
-      GoRoute(
-        path: Routes.documents,
-        builder: (context, state) => const DocumentsScreen(),
-      ),
+      // My Wallet. The list lives in the Organize branch above; these
+      // are the errands it leads to.
       GoRoute(
         path: Routes.documentNew,
         builder: (context, state) => const DocumentFormScreen(),
@@ -341,15 +374,8 @@ final routerProvider = Provider<GoRouter>((ref) {
             DocumentDetailScreen(documentId: state.pathParameters['id']!),
       ),
 
-      // Notepad, and the hub both modules are reached through.
-      GoRoute(
-        path: Routes.organize,
-        builder: (context, state) => const OrganizeScreen(),
-      ),
-      GoRoute(
-        path: Routes.notes,
-        builder: (context, state) => const NotesScreen(),
-      ),
+      // Notepad. Same arrangement: the list is a destination, the
+      // editor is an errand.
       GoRoute(
         path: Routes.noteNew,
         builder: (context, state) => const NoteEditorScreen(),
@@ -367,10 +393,6 @@ final routerProvider = Provider<GoRouter>((ref) {
 
       // Module C, Phase 2 Stage 11. `recorder` before the detail
       // pattern, because `/recordings/new` would otherwise match `:id`.
-      GoRoute(
-        path: Routes.recordings,
-        builder: (context, state) => const RecordingsScreen(),
-      ),
       GoRoute(
         path: Routes.recorder,
         builder: (context, state) => const RecorderScreen(),

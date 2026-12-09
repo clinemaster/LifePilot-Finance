@@ -3,8 +3,10 @@ import 'package:material_ui/material_ui.dart';
 import '../l10n/strings.dart';
 import '../design_system/theme/context_ext.dart';
 import '../design_system/tokens/app_icons.dart';
+import '../design_system/tokens/app_shape.dart';
 import '../design_system/tokens/app_spacing.dart';
 import '../design_system/tokens/app_typography.dart';
+import 'app_card.dart';
 
 /// The app bar.
 ///
@@ -40,6 +42,19 @@ class AppTopBar extends StatelessWidget implements PreferredSizeWidget {
   Size get preferredSize =>
       Size.fromHeight(subtitle == null ? kToolbarHeight : kToolbarHeight + 18);
 
+  /// Whether the back arrow would do anything if somebody pressed it.
+  ///
+  /// `showBack` alone used to be enough, and stopped being enough in
+  /// Stage 12: a screen reached from a hub has something to pop, and the
+  /// **same screen reached by a deep link** is the root of its branch and
+  /// has not. `maybePop` on the second one does nothing at all, which is
+  /// an affordance that lies — so the arrow is not drawn.
+  ///
+  /// A screen that passes [onBack] is saying it knows where back goes
+  /// without a stack, so that counts too.
+  bool _backWorks(BuildContext context) =>
+      showBack && (onBack != null || Navigator.of(context).canPop());
+
   @override
   Widget build(BuildContext context) {
     final finance = context.finance;
@@ -49,15 +64,17 @@ class AppTopBar extends StatelessWidget implements PreferredSizeWidget {
       // A bar with no colour of its own must not tint on scroll either,
       // or the canvas behind it changes as the list moves.
       scrolledUnderElevation: backgroundColor == null ? null : 0,
-      leading: showBack
+      leading: _backWorks(context)
           ? IconButton(
               icon: const Icon(AppIcons.back),
               tooltip: context.strings.actionBack,
               onPressed: onBack ?? () => Navigator.of(context).maybePop(),
             )
           : leading,
-      automaticallyImplyLeading: showBack,
-      titleSpacing: showBack || leading != null ? 0 : AppSpacing.lg,
+      automaticallyImplyLeading: _backWorks(context),
+      titleSpacing: _backWorks(context) || leading != null
+          ? 0
+          : AppSpacing.lg,
       title: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -148,6 +165,109 @@ class AppBottomNav extends StatelessWidget {
               label: item.label,
               tooltip: item.label,
             ),
+        ],
+      ),
+    );
+  }
+}
+
+/// One row in a hub: where it goes, why you would, and how much is in it.
+///
+/// ## Why this is a component rather than each hub's own widget
+///
+/// There are two hubs — Finance and Organize — and they were written
+/// three stages apart. The second one copied the first's row, which is
+/// how two things that should look identical stop looking identical: a
+/// padding changes on one, nobody notices, and the app has two kinds of
+/// row that are nearly the same. One component, two callers.
+///
+/// ## The summary is the point
+///
+/// A hub whose rows say only their own names is a menu, and a menu is one
+/// more tap for no information. [summary] is what the row knows — *three
+/// budgets this month*, *12 files* — and it is always a figure the server
+/// worked out, never one assembled here.
+///
+/// It is optional because not everything has one: a ledger and a report
+/// are not collections, and a count of either would be a number with no
+/// meaning rather than a useful one.
+class HubRow extends StatelessWidget {
+  const HubRow({
+    required this.icon,
+    required this.title,
+    required this.why,
+    required this.onTap,
+    this.summary,
+    super.key,
+  });
+
+  final IconData icon;
+  final String title;
+
+  /// One line on what the section is for. Two lines at most on screen.
+  final String why;
+
+  /// What the server says is in there, or null when there is no such
+  /// figure.
+  final String? summary;
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final finance = context.finance;
+
+    return AppCard(
+      onTap: onTap,
+      child: Row(
+        children: [
+          Container(
+            width: AppSpacing.minTouchTarget,
+            height: AppSpacing.minTouchTarget,
+            decoration: BoxDecoration(
+              color: finance.infoSurface,
+              borderRadius: AppRadius.smAll,
+            ),
+            alignment: Alignment.center,
+            child: Icon(icon, size: AppIconSize.md, color: finance.infoText),
+          ),
+          const SizedBox(width: AppSpacing.md),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: AppTypography.titleCard.copyWith(
+                    color: finance.textPrimary,
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.xxs),
+                Text(
+                  why,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppTypography.bodySmall.copyWith(
+                    color: finance.textSecondary,
+                  ),
+                ),
+                if (summary != null) ...[
+                  const SizedBox(height: AppSpacing.xs),
+                  Text(
+                    summary!,
+                    style: AppTypography.caption.copyWith(
+                      color: finance.textTertiary,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          Icon(
+            AppIcons.chevronRight,
+            size: AppIconSize.sm,
+            color: finance.textTertiary,
+          ),
         ],
       ),
     );

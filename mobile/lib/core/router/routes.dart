@@ -20,25 +20,51 @@ abstract final class Routes {
   /// Prefix guard for the whole onboarding section.
   static const String onboardingPrefix = '/onboarding';
 
-  // --------------------------------------------------- the app's five tabs
+  // --------------------------------------------------- the app's four tabs
   //
   // Each is a branch of the navigation shell, so switching tabs preserves
   // where the user was in the one they left.
+  //
+  // **There were five, and all five were finance** (decision D69). Phase 2
+  // added three modules that are not about money and the bar had no room
+  // for them, so Activity, Budgets and Goals became sections of a Finance
+  // tab and Organize took the place they left. Every path below is the
+  // path it always was: a tab is where a screen hangs, not what it is
+  // called, so no deep link and no bookmark changed.
 
   /// Tab 1 — the dashboard.
   static const String home = '/home';
 
-  /// Tab 2 — full transaction history. Placeholder until Phase 05.
+  /// Tab 2 — the finance hub: activity, budgets, goals, reports.
+  static const String finance = '/finance';
+
+  /// Tab 3 — the modules that are not about money.
+  ///
+  /// Was reached from one button in the dashboard header until Stage 12,
+  /// which is why that button is gone: a hub behind a header icon and a
+  /// hub behind a tab are the same screen, and two ways in would have
+  /// been two things to keep in step.
+  static const String organize = '/organize';
+
+  /// Tab 4 — the assistant.
+  static const String assistant = '/assistant';
+
+  // ------------------------------------------- inside the Finance branch
+  //
+  // Destinations rather than errands, so they keep the bottom bar and the
+  // branch keeps its place when somebody switches tabs and comes back.
+  // The cost D69 named and accepted: these three shared no stack before
+  // and share one now, so *go to budgets, then back* lands on the finance
+  // hub rather than on whatever tab you were in.
+
+  /// Full transaction history.
   static const String transactions = '/transactions';
 
-  /// Tab 3 — budgets.
+  /// Budgets.
   static const String budgets = '/budgets';
 
-  /// Tab 4 — savings goals.
+  /// Savings goals.
   static const String goals = '/goals';
-
-  /// Tab 5 — the assistant.
-  static const String assistant = '/assistant';
 
   /// Everything asked before. Full screen over the shell: a list of
   /// conversations wants the width to say what each one was about.
@@ -121,9 +147,10 @@ abstract final class Routes {
 
   static String goalWithdraw(String id) => '/goals/$id/withdraw';
 
-  /// Reports and analytics. Reached from the dashboard and from the
-  /// transactions screen, not given a sixth tab — five is the bar's
-  /// limit, and reports are somewhere you visit rather than work.
+  /// Reports and analytics. Reached from the dashboard, from the
+  /// transactions screen, and since Stage 12 from the Finance hub, where
+  /// it is the fourth section rather than a tab of its own — reports are
+  /// somewhere you visit rather than work.
   static const String reports = '/reports';
   static const String reportsAnnual = '/reports/annual';
   static const String reportsCompare = '/reports/compare';
@@ -137,11 +164,9 @@ abstract final class Routes {
 
   // ----------------------------------------------------------- My Wallet
   //
-  // Pushed over the shell for now. The Organize tab that will hold these
-  // properly is decision D69 and arrives with Stage 12; until then the
-  // entry point is one button in the dashboard header, which is additive
-  // and removable rather than a rearrangement of navigation nobody has
-  // approved yet.
+  // Inside the Organize branch since Stage 12, which is what D69 asked
+  // for. The lists and the detail screens are destinations and keep the
+  // bar; the forms and the one-scan viewer are errands and cover it.
 
   /// Every document the account holds.
   static const String documents = '/documents';
@@ -166,8 +191,8 @@ abstract final class Routes {
 
   // ------------------------------------------------------------- Notepad
   //
-  // Phase 2 Stage 7. Reached through the Organize hub below, which is the
-  // shape the tab in D69 will take.
+  // Phase 2 Stage 7, and in the Organize branch since Stage 12. The
+  // editor is an errand: it wants the whole screen and a keyboard.
 
   /// Every note the account holds.
   static const String notes = '/notes';
@@ -186,8 +211,10 @@ abstract final class Routes {
 
   // ------------------------------------------- Smart Meeting Recorder
   //
-  // Phase 2 Stage 11. Reached through the Organize hub below, like the
-  // other two modules.
+  // Phase 2 Stage 11, and in the Organize branch since Stage 12, like the
+  // other two modules. The recorder, the transcript and the minutes are
+  // errands over the shell — a bottom bar under a recording in progress
+  // is somewhere to lose a tap.
 
   /// Every meeting the account has recorded.
   static const String recordings = '/recordings';
@@ -212,13 +239,6 @@ abstract final class Routes {
   static const String minutesPattern = '/recordings/:id/minutes';
 
   static String minutes(String id) => '/recordings/$id/minutes';
-
-  /// Where the modules that are not about money live.
-  ///
-  /// One screen with two rows now, and the **Organize tab** in Stage 12
-  /// (decision D69) — which is a router change rather than new UI,
-  /// because this is already the thing that tab holds.
-  static const String organize = '/organize';
 
   /// The Phase 02 design system showcase.
   ///

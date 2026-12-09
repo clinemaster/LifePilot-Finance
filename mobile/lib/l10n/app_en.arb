@@ -3050,8 +3050,30 @@
       }
     }
   },
+  "navFinance": "Finance",
+  "financeSubtitle": "Everything about money, in one place.",
+  "financeActivityWhy": "Every transaction, searchable",
+  "financeBudgetsWhy": "What you planned, and what is left",
+  "financeGoalsWhy": "What you are saving toward",
+  "financeReportsWhy": "Where the money went, month by month",
+  "financeBudgetCount": "{count, plural, =0{No budgets this month} =1{1 budget this month} other{{count} budgets this month}}",
+  "@financeBudgetCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "financeGoalCount": "{count, plural, =0{No goals yet} =1{1 goal} other{{count} goals}}",
+  "@financeGoalCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "organizeTitle": "Organize",
-  "organizeSubtitle": "Your documents and your notes, in one place.",
+  "organizeSubtitle": "Your documents, your notes and your meetings.",
   "organizeWallet": "My Wallet",
   "organizeWalletWhy": "IDs, licences and certificates",
   "organizeNotes": "Notepad",

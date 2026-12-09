@@ -383,14 +383,30 @@ LIFEPILOT_ASSISTANT_DAILY_LIMIT = int(
 # loop or a stolen credential does.
 LIFEPILOT_DEFAULT_RATE = os.environ.get("LIFEPILOT_DEFAULT_RATE", "180/min")
 
-#: Moving bytes, per caller per minute.
+#: Reading bytes back, per caller per minute.
 #:
-#: Stricter than the floor, because an upload or a download is the most
-#: expensive thing this service does per request and the only one whose
-#: cost is partly paid in somebody else's bandwidth. Both file endpoints
-#: take no credential — the signed token is the capability — so for most
-#: callers this counts per address.
+#: Stricter than the floor, because moving bytes is the most expensive
+#: thing this service does per request and the only one whose cost is
+#: partly paid in somebody else's bandwidth. Both file endpoints take no
+#: credential — the signed token is the capability — so for most callers
+#: this counts per address.
 LIFEPILOT_FILES_RATE = os.environ.get("LIFEPILOT_FILES_RATE", "60/min")
+
+#: **Writing** bytes, per caller per minute. Stricter again, and separate
+#: since Stage 12's throttle review found why.
+#:
+#: One rate used to cover both directions, chosen in Stage 1 when the
+#: largest thing anybody could upload was a 10 MB scan. Stage 9 raised the
+#: per-request ceiling to 150 MB for ninety minutes of audio — so the
+#: same 60/min quietly went from permitting 600 MB a minute to permitting
+#: 9 GB, which is not a decision anybody took.
+#:
+#: 20/min is still far more than a person produces: a document is a
+#: handful of scans and a meeting is one file. What bounds the *total*
+#: should be the storage quota rather than a request rate, and audio does
+#: not count against it yet (risk R51) — until it does, this rate is
+#: doing work it should not have to.
+LIFEPILOT_UPLOAD_RATE = os.environ.get("LIFEPILOT_UPLOAD_RATE", "20/min")
 
 #: Autosaving a note's draft, per caller per minute.
 #:
@@ -431,6 +447,7 @@ REST_FRAMEWORK = {
     "DEFAULT_THROTTLE_RATES": {
         "account": LIFEPILOT_DEFAULT_RATE,
         "files": LIFEPILOT_FILES_RATE,
+        "uploads": LIFEPILOT_UPLOAD_RATE,
         "drafts": LIFEPILOT_DRAFT_RATE,
         "shares": LIFEPILOT_SHARE_RATE,
         "voice": LIFEPILOT_VOICE_RATE,

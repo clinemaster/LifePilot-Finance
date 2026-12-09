@@ -269,3 +269,138 @@ def test_the_address_falls_back_to_something_rather_than_nothing(api):
         META: dict = {}
 
     assert source_address(Nowhere) == "unknown"
+
+
+# --- the review, held as a property ---------------------------------------
+#
+# Stage 12's scope included a throttle review. A review is a thing somebody
+# does once; what follows is the part of it that keeps being true, because
+# the finding was not a wrong number — it was that nothing said what the
+# numbers had to be true *of*.
+
+
+def _every_view():
+    """Every view class `api/urls.py` serves, with the path it serves."""
+    from api import urls
+
+    found = []
+    for entry in urls.urlpatterns:
+        view = getattr(entry.callback, "cls", None)
+        if view is not None:
+            found.append((str(entry.pattern), view))
+    return found
+
+
+def _declared_scopes():
+    """Every scope named by a throttle class **of this service's own**.
+
+    Found by walking the subclasses rather than by listing them, so a
+    seventh throttle added later is included without anybody remembering.
+
+    Two filters, and both earn their place. `__module__` keeps DRF's own
+    `AnonRateThrottle` and `UserRateThrottle` out — they carry the scopes
+    `anon` and `user`, which this service configures no rate for and does
+    not use. `"scope" in __dict__` keeps `AccountScopedThrottle` out: it
+    is the abstract base every throttle here extends, and it inherits
+    DRF's `user` scope without meaning to claim it.
+    """
+    import importlib
+    import pkgutil
+
+    import api
+    from rest_framework.throttling import SimpleRateThrottle
+
+    for module in pkgutil.iter_modules(api.__path__):
+        importlib.import_module(f"api.{module.name}")
+
+    def descendants(cls):
+        for child in cls.__subclasses__():
+            yield child
+            yield from descendants(child)
+
+    return {
+        child.scope: child.__name__
+        for child in descendants(SimpleRateThrottle)
+        if child.__module__.startswith("api.") and "scope" in child.__dict__
+    }
+
+
+def test_the_view_walk_sees_the_whole_table():
+    views = _every_view()
+
+    assert len(views) >= 60, len(views)
+    assert any(path == "categories/" for path, _ in views)
+
+
+def test_every_endpoint_has_a_ceiling():
+    """A view with `throttle_classes = []` would be unthrottled.
+
+    The floor comes from `DEFAULT_THROTTLE_CLASSES`, so an endpoint is
+    covered by doing nothing — which is the right default and the reason
+    nobody would notice the one view that opted out. This is what notices.
+    """
+    unthrottled = [
+        path for path, view in _every_view() if not view.throttle_classes
+    ]
+
+    assert unthrottled == [], unthrottled
+
+
+def test_every_rate_is_claimed_by_a_throttle():
+    """A rate nothing reads is a limit somebody thinks is in force.
+
+    The same argument as a dead translation key: it looks like protection,
+    so the next person to need a ceiling writes a second one.
+    """
+    from django.conf import settings
+
+    configured = set(settings.REST_FRAMEWORK["DEFAULT_THROTTLE_RATES"])
+    claimed = set(_declared_scopes())
+
+    assert configured - claimed == set(), configured - claimed
+
+
+def test_every_throttle_has_a_rate():
+    """The other direction, and this one is a 500 rather than a hole.
+
+    `SimpleRateThrottle.get_rate` raises `ImproperlyConfigured` on a scope
+    with no rate — on the first request that reaches the view, which is to
+    say in production rather than here.
+    """
+    from django.conf import settings
+
+    configured = set(settings.REST_FRAMEWORK["DEFAULT_THROTTLE_RATES"])
+    scopes = _declared_scopes()
+
+    missing = {scope: name for scope, name in scopes.items() if scope not in configured}
+
+    assert missing == {}, missing
+
+
+def test_writing_bytes_is_capped_harder_than_reading_them():
+    """The Stage 12 finding, as a relationship rather than a number.
+
+    One rate covered both directions while the largest upload was a 10 MB
+    scan. Stage 9 raised the per-request ceiling to 150 MB of audio, which
+    multiplied what the same rate permitted by fifteen without anybody
+    deciding to. The numbers may move again; what must stay true is that
+    the direction that spends the service's disk is not the looser one.
+    """
+    from api.files import FileTransferThrottle, FileUploadThrottle
+
+    def per_second(throttle_class) -> float:
+        # Instantiating is what reads the rate: `SimpleRateThrottle` does
+        # it in `__init__`, which is also why it cannot be instantiated
+        # on its own.
+        throttle = throttle_class()
+        return throttle.num_requests / throttle.duration
+
+    assert per_second(FileUploadThrottle) < per_second(FileTransferThrottle)
+
+
+def test_the_upload_endpoint_uses_the_stricter_one():
+    """And the view that takes the bytes is the one that carries it."""
+    from api.files import FileDownload, FileUpload, FileUploadThrottle
+
+    assert FileUpload.throttle_classes == [FileUploadThrottle]
+    assert FileUploadThrottle not in FileDownload.throttle_classes

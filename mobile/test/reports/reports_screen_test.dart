@@ -219,16 +219,18 @@ void main() {
       expect(find.textContaining('Amina'), findsWidgets);
     });
 
-    testWidgets('reports is not a sixth bottom tab', (tester) async {
-      // Five is the bar's limit; a sixth would narrow every target.
+    testWidgets('reports is not a tab of its own', (tester) async {
+      // Four destinations since Stage 12, and reports is a section of the
+      // Finance hub rather than the fifth: five is the bar's limit and
+      // three modules that are not about money needed the room.
       await ReportsHarness.pump(tester, route: Routes.home);
 
       final destinations = MainShell.destinations(
         tester.element(find.byType(MainShell)),
       );
-      expect(destinations, hasLength(5));
+      expect(destinations, hasLength(4));
       expect(
-        destinations.map((d) => d.label),
+        destinations.map((one) => one.label),
         isNot(contains('Reports')),
       );
     });

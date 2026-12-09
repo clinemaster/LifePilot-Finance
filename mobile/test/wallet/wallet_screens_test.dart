@@ -675,16 +675,15 @@ void main() {
   });
 
   group('the way in', () {
-    testWidgets('one button on the dashboard, through the Organize hub', (
-      tester,
-    ) async {
-      // Stage 7 put Notepad beside the wallet, and a second header icon
-      // per module is how a dashboard the directive asks to keep
-      // uncrowded stops being uncrowded. So the button opens the hub, and
-      // Stage 12 promotes that hub to a tab (D69).
+    testWidgets('the Organize tab, then the hub row', (tester) async {
+      // Stage 7 put Notepad beside the wallet and Stage 11 added the
+      // recorder; a header icon per module is how a dashboard the
+      // directive asks to keep uncrowded stops being uncrowded. Stage 12
+      // settled it: the hub is a tab (D69), and the header button that
+      // used to open it is gone.
       await WalletHarness.pump(tester, route: Routes.home);
 
-      await tester.tap(find.byTooltip(en.organizeTitle));
+      await tester.tap(find.text(en.organizeTitle).last);
       await tester.pumpAndSettle();
 
       expect(find.text(en.organizeWallet), findsOneWidget);
