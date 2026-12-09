@@ -1176,3 +1176,105 @@ class TestActivity:
         assert "folder_created" in events
         assert "folder_updated" in events
         assert "folder_deleted" in events
+
+
+# --- the Flutter half, kept in step ---------------------------------------
+#
+# The same arrangement `test_api_documents.py` has, and for the same reason
+# it earned there: `mock_notes_repository.dart` *plays this server* when the
+# app is built without a backend, so every notepad screen is designed and
+# reviewed against its figures. The wallet's mock had drifted in three
+# places within an hour of being written, and nothing would have noticed.
+
+from pathlib import Path  # noqa: E402  (grouped with the Dart-reading tests)
+import re  # noqa: E402
+
+DART_NOTES_MOCK = (
+    Path(__file__).resolve().parent.parent
+    / "mobile/lib/features/notes/data/mock_notes_repository.dart"
+)
+DART_REMINDER_STATE = (
+    Path(__file__).resolve().parent.parent
+    / "mobile/lib/features/notes/domain/reminder_state.dart"
+)
+
+
+def _dart_const(source: str, name: str) -> int:
+    match = re.search(rf"static const int {name} = ([0-9 */+]+);", source)
+    assert match, f"{name} is no longer declared in the Dart"
+    return int(eval(match.group(1), {"__builtins__": {}}))  # noqa: S307
+
+
+class TestTheAppAgreesWithTheServer:
+    def test_every_ceiling_is_the_same_number(self):
+        from notes import limits
+
+        source = DART_NOTES_MOCK.read_text(encoding="utf-8")
+
+        assert _dart_const(source, "maxTitle") == limits.MAX_TITLE
+        assert (
+            _dart_const(source, "maxBodyCharacters")
+            == limits.MAX_BODY_CHARACTERS
+        )
+        assert _dart_const(source, "maxTagsPerNote") == limits.MAX_TAGS_PER_NOTE
+        assert _dart_const(source, "maxTagLength") == limits.MAX_TAG_LENGTH
+        assert (
+            _dart_const(source, "maxDocumentsPerNote")
+            == limits.MAX_DOCUMENTS_PER_NOTE
+        )
+        assert _dart_const(source, "maxFolderName") == limits.MAX_FOLDER_NAME
+        assert (
+            _dart_const(source, "folderDepthLimit") == limits.MAX_FOLDER_DEPTH
+        )
+        assert _dart_const(source, "maxSearchTerms") == limits.MAX_SEARCH_TERMS
+        assert (
+            _dart_const(source, "maxReminderDays") == limits.MAX_REMINDER_DAYS
+        )
+
+    def test_the_excerpt_and_the_page_are_the_same_size(self):
+        """Both are `api/notes_views`' numbers rather than `limits`', because
+        both are about a payload rather than about what a note may be."""
+        from api import notes_views
+
+        source = DART_NOTES_MOCK.read_text(encoding="utf-8")
+
+        assert (
+            _dart_const(source, "excerptCharacters")
+            == notes_views.EXCERPT_CHARACTERS
+        )
+        assert _dart_const(source, "pageSize") == notes_views.DEFAULT_LIMIT
+
+    def test_the_apps_reminder_states_are_the_servers(self):
+        from notes import reminders
+
+        source = DART_REMINDER_STATE.read_text(encoding="utf-8")
+
+        parsed = set(re.findall(r"'([a-z]+)' => ReminderState\.", source))
+        # `none` is the fallback rather than a parsed word, which is why it
+        # is the one state the Dart does not spell in its switch.
+        assert parsed | {reminders.NONE} == set(reminders.STATES)
+
+    def test_the_app_knows_both_sources_a_note_can_have(self):
+        from notes.models import Source
+
+        source = (
+            Path(__file__).resolve().parent.parent
+            / "mobile/lib/features/notes/domain/note.dart"
+        ).read_text(encoding="utf-8")
+
+        # A closed set of two, and the second is the one Stage 10 writes.
+        assert "NoteSource.minutes" in source
+        assert set(Source.values) == {"written", "minutes"}
+
+    def test_the_app_sends_no_source_at_all(self):
+        """`source` is the server's to set. The app parses it and never
+        sends it, which is the half of that rule living in Dart."""
+        repository = (
+            Path(__file__).resolve().parent.parent
+            / "mobile/lib/features/notes/data/api_notes_repository.dart"
+        ).read_text(encoding="utf-8")
+
+        body = repository[repository.index("_editBody") :]
+        body = body[: body.index("_folderBody")]
+
+        assert "'source'" not in body

@@ -7,6 +7,7 @@ import '../design_system/tokens/app_shape.dart';
 import '../design_system/tokens/app_spacing.dart';
 import '../design_system/tokens/app_typography.dart';
 import 'app_button.dart';
+import 'app_inputs.dart';
 
 /// Modal confirmations.
 ///
@@ -101,6 +102,42 @@ abstract final class AppDialog {
       },
     );
   }
+
+  /// Asks for one short piece of text. Returns it trimmed, or null.
+  ///
+  /// ## Why this is in the design system
+  ///
+  /// Notepad needed it for a folder's name and hand-rolled an
+  /// `AlertDialog` with a `TextEditingController` beside it. Two things
+  /// went wrong, and both are the kind that only a test or a user finds:
+  /// the controller was disposed while the dialog was still animating
+  /// out — *"A TextEditingController was used after being disposed"* — and
+  /// the field inside an unbounded `content` overflowed by a comical
+  /// number of pixels.
+  ///
+  /// Both are lifecycle and layout, which is what a component is for. The
+  /// next feature that needs a name gets this instead.
+  static Future<String?> prompt(
+    BuildContext context, {
+    required String title,
+    required String label,
+    String initial = '',
+    String? hint,
+    String? helper,
+    String? saveLabel,
+    String? cancelLabel,
+  }) => showDialog<String>(
+    context: context,
+    builder: (context) => _Prompt(
+      title: title,
+      label: label,
+      initial: initial,
+      hint: hint,
+      helper: helper,
+      saveLabel: saveLabel,
+      cancelLabel: cancelLabel,
+    ),
+  );
 
   /// An informational dialog with a single dismiss action.
   static Future<void> info(
@@ -265,3 +302,92 @@ abstract final class AppSnackbar {
 }
 
 enum _Tone { success, error, info }
+
+/// The inside of [AppDialog.prompt].
+///
+/// A `StatefulWidget` because a text field needs a controller whose life
+/// is the dialog's own — which is precisely what the hand-rolled version
+/// got wrong.
+class _Prompt extends StatefulWidget {
+  const _Prompt({
+    required this.title,
+    required this.label,
+    required this.initial,
+    this.hint,
+    this.helper,
+    this.saveLabel,
+    this.cancelLabel,
+  });
+
+  final String title;
+  final String label;
+  final String initial;
+  final String? hint;
+  final String? helper;
+  final String? saveLabel;
+  final String? cancelLabel;
+
+  @override
+  State<_Prompt> createState() => _PromptState();
+}
+
+class _PromptState extends State<_Prompt> {
+  late final TextEditingController _controller = TextEditingController(
+    text: widget.initial,
+  );
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _save() => Navigator.of(context).pop(_controller.text.trim());
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = context.strings;
+
+    return AlertDialog(
+      title: Text(widget.title),
+      // Width-constrained and height-shrunk: a field in an unbounded
+      // `content` is what overflowed the first version of this.
+      content: SizedBox(
+        width: 320,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            AppTextField(
+              label: widget.label,
+              hint: widget.hint,
+              helper: widget.helper,
+              controller: _controller,
+              autofocus: true,
+              textInputAction: TextInputAction.done,
+              // Enter saves, because a one-field dialogue with a keyboard
+              // open should not need the keyboard put away first.
+              onSubmitted: (_) => _save(),
+            ),
+          ],
+        ),
+      ),
+      actionsPadding: const EdgeInsets.fromLTRB(
+        AppSpacing.xl,
+        0,
+        AppSpacing.xl,
+        AppSpacing.xl,
+      ),
+      actions: [
+        AppButton.text(
+          label: widget.cancelLabel ?? strings.actionCancel,
+          onPressed: () => Navigator.of(context).pop(),
+        ),
+        const SizedBox(width: AppSpacing.sm),
+        AppButton.primary(
+          label: widget.saveLabel ?? strings.actionSave,
+          onPressed: _save,
+        ),
+      ],
+    );
+  }
+}

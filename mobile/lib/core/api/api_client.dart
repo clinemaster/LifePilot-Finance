@@ -203,6 +203,19 @@ class ApiClient {
             body: jsonEncode(body),
           ));
 
+  /// For an endpoint that **replaces** rather than merges.
+  ///
+  /// One caller: a note's autosaved draft, which is a whole draft every
+  /// time and not a patch to one. A `PATCH` there would invite a client to
+  /// send half a draft and leave the server holding two halves typed at
+  /// different moments.
+  Future<Map<String, dynamic>> put(String path, Map<String, Object?> body) =>
+      _send(() async => _client.put(
+            _url(path),
+            headers: await _headers(withBody: true),
+            body: jsonEncode(body),
+          ));
+
   Future<void> delete(String path) async {
     await _send(
       () async => _client.delete(_url(path), headers: await _headers()),

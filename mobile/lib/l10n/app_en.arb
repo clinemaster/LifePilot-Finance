@@ -2627,5 +2627,181 @@
         "type": "String"
       }
     }
-  }
+  },
+  "organizeTitle": "Organize",
+  "organizeSubtitle": "Your documents and your notes, in one place.",
+  "organizeWallet": "My Wallet",
+  "organizeWalletWhy": "IDs, licences and certificates",
+  "organizeNotes": "Notepad",
+  "organizeNotesWhy": "Notes, folders and reminders",
+  "noteUntitled": "Untitled",
+  "noteSourceWritten": "Written",
+  "noteSourceMinutes": "From a meeting",
+  "noteReminderNone": "No reminder",
+  "noteReminderScheduled": "Reminder set",
+  "noteReminderDue": "Due now",
+  "noteReminderSent": "Reminded",
+  "noteReminderToday": "Today",
+  "noteReminderLabel": "Remind me",
+  "noteReminderChoose": "When?",
+  "noteReminderClear": "No reminder",
+  "noteReminderThisEvening": "This evening",
+  "noteReminderTomorrow": "Tomorrow morning",
+  "noteReminderNextWeek": "In a week",
+  "noteReminderPick": "Choose a day and time",
+  "noteReminderNotAllowed": "LifePilot needs permission to remind you. You can allow it in settings.",
+  "notesTitle": "Notepad",
+  "notesSearchHint": "Search notes",
+  "notesEmptyTitle": "Nothing written yet",
+  "notesEmptyBody": "Keep a thought, a phone number, or what a meeting decided.",
+  "notesNoMatchesTitle": "Nothing matches",
+  "notesNoMatchesBody": "Try a different word, or show everything.",
+  "notesShowAll": "Show all",
+  "notesLoadFailedTitle": "Could not load your notes",
+  "notesFilterAll": "All",
+  "notesFilterUnfiled": "Unfiled",
+  "notesFilterReminders": "With a reminder",
+  "notesFilterBin": "Bin",
+  "noteNew": "New note",
+  "notesFolders": "Folders",
+  "noteTitleHint": "Title",
+  "noteBodyHint": "Write something",
+  "noteSave": "Save",
+  "noteSaved": "Saved",
+  "noteSaveFailed": "Could not save. What you wrote is still here.",
+  "noteSaving": "Saving…",
+  "noteUnsaved": "Not saved yet",
+  "noteEmpty": "A note needs a title or something written in it.",
+  "noteDelete": "Delete note",
+  "noteDeleteConfirm": "Delete this note? You can get it back from the bin.",
+  "noteDeleted": "Note deleted",
+  "noteRestore": "Restore",
+  "noteRestored": "Note restored",
+  "noteInBin": "This note is in the bin.",
+  "noteGoneTitle": "This note is no longer here",
+  "noteGoneBody": "It may have been deleted on another device.",
+  "noteDraftFoundTitle": "Unsaved changes",
+  "noteDraftFoundBody": "LifePilot kept what you were typing. Keep it, or go back to the saved note?",
+  "noteDraftKeep": "Keep typing",
+  "noteDraftDiscard": "Use the saved note",
+  "noteDraftKeptNote": "What you type is kept on this phone until it is saved.",
+  "noteFolderLabel": "Folder",
+  "noteFolderNone": "No folder",
+  "noteFolderChoose": "Choose a folder",
+  "noteTagsLabel": "Tags",
+  "noteTagsHint": "Add a tag",
+  "noteAttachmentsLabel": "Documents",
+  "noteAttach": "Attach a document",
+  "noteAttachNone": "Nothing attached",
+  "noteAttachEmptyWallet": "Your wallet is empty. Add a document first.",
+  "noteDetach": "Remove",
+  "foldersTitle": "Folders",
+  "folderEmpty": "Empty",
+  "folderNew": "New folder",
+  "folderRename": "Rename",
+  "folderMove": "Move",
+  "folderMoveToTop": "Top level",
+  "folderDelete": "Delete folder",
+  "folderDeleteConfirm": "Delete this folder? What is inside moves up one level — nothing is lost.",
+  "folderDeleted": "Folder deleted",
+  "folderNameLabel": "Name",
+  "folderNameHint": "Work",
+  "foldersEmptyTitle": "No folders yet",
+  "foldersEmptyBody": "Folders are optional. A note with none is still a note.",
+  "noteReminderInDays": "{count, plural, =1{In one day} other{In {count} days}}",
+  "@noteReminderInDays": {
+    "description": "A count, in the notepad.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "noteReminderWasDue": "{count, plural, =1{Was due yesterday} other{Was due {count} days ago}}",
+  "@noteReminderWasDue": {
+    "description": "A count, in the notepad.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "folderNoteCount": "{count, plural, =0{No notes} =1{1 note} other{{count} notes}}",
+  "@folderNoteCount": {
+    "description": "A count, in the notepad.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "folderChildCount": "{count, plural, =1{1 folder} other{{count} folders}}",
+  "@folderChildCount": {
+    "description": "A count, in the notepad.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "noteAttachmentCount": "{count, plural, =1{1 document} other{{count} documents}}",
+  "@noteAttachmentCount": {
+    "description": "A count, in the notepad.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "notesCount": "{count, plural, =0{No notes} =1{1 note} other{{count} notes}}",
+  "@notesCount": {
+    "description": "A count, in the notepad.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "folderDepthReached": "{count, plural, other{Folders can be {count} levels deep.}}",
+  "@folderDepthReached": {
+    "description": "A count, in the notepad.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "noteDraftSavedAt": "Kept at {when}",
+  "@noteDraftSavedAt": {
+    "description": "A moment, already formatted by DateLabels.",
+    "placeholders": {
+      "when": {
+        "type": "String"
+      }
+    }
+  },
+  "noteSavedAt": "Saved {when}",
+  "@noteSavedAt": {
+    "description": "A moment, already formatted by DateLabels.",
+    "placeholders": {
+      "when": {
+        "type": "String"
+      }
+    }
+  },
+  "noteReminderAt": "Remind me {when}",
+  "@noteReminderAt": {
+    "description": "A moment, already formatted by DateLabels.",
+    "placeholders": {
+      "when": {
+        "type": "String"
+      }
+    }
+  },
+  "actionMore": "More",
+  "settingsNotesScenario": "Notepad behaviour",
+  "settingsNotesScenarioNormal": "Everything works",
+  "settingsNotesScenarioDraft": "Unsaved changes waiting",
+  "settingsNotesScenarioSaving": "Saving fails",
+  "settingsNotesScenarioLoading": "Loading fails"
 }

@@ -164,6 +164,33 @@ abstract final class Routes {
   static String documentFile(String id, String fileId) =>
       '/documents/$id/files/$fileId';
 
+  // ------------------------------------------------------------- Notepad
+  //
+  // Phase 2 Stage 7. Reached through the Organize hub below, which is the
+  // shape the tab in D69 will take.
+
+  /// Every note the account holds.
+  static const String notes = '/notes';
+
+  /// A new one. Declared before the editor pattern in the router, because
+  /// `/notes/new` would otherwise match `:id`.
+  static const String noteNew = '/notes/new';
+
+  static const String noteEditorPattern = '/notes/:id';
+
+  static String noteEditor(String id) => '/notes/$id';
+
+  /// The folder tree, which is a screen rather than a sheet because
+  /// moving and renaming need room.
+  static const String folders = '/folders';
+
+  /// Where the modules that are not about money live.
+  ///
+  /// One screen with two rows now, and the **Organize tab** in Stage 12
+  /// (decision D69) — which is a router change rather than new UI,
+  /// because this is already the thing that tab holds.
+  static const String organize = '/organize';
+
   /// The Phase 02 design system showcase.
   ///
   /// Kept reachable so the visual language stays reviewable now that it is no

@@ -3909,4 +3909,364 @@ class AppStringsSw extends AppStrings {
   String walletActivityFrom(String address) {
     return 'kutoka $address';
   }
+
+  @override
+  String get organizeTitle => 'Panga';
+
+  @override
+  String get organizeSubtitle => 'Hati na madokezo yako, mahali pamoja.';
+
+  @override
+  String get organizeWallet => 'Mkoba Wangu';
+
+  @override
+  String get organizeWalletWhy => 'Vitambulisho, leseni na vyeti';
+
+  @override
+  String get organizeNotes => 'Daftari';
+
+  @override
+  String get organizeNotesWhy => 'Madokezo, folda na vikumbusho';
+
+  @override
+  String get noteUntitled => 'Bila kichwa';
+
+  @override
+  String get noteSourceWritten => 'Iliyoandikwa';
+
+  @override
+  String get noteSourceMinutes => 'Kutoka kwenye mkutano';
+
+  @override
+  String get noteReminderNone => 'Hakuna ukumbusho';
+
+  @override
+  String get noteReminderScheduled => 'Ukumbusho umewekwa';
+
+  @override
+  String get noteReminderDue => 'Umefika';
+
+  @override
+  String get noteReminderSent => 'Umekumbushwa';
+
+  @override
+  String get noteReminderToday => 'Leo';
+
+  @override
+  String get noteReminderLabel => 'Nikumbushe';
+
+  @override
+  String get noteReminderChoose => 'Lini?';
+
+  @override
+  String get noteReminderClear => 'Bila ukumbusho';
+
+  @override
+  String get noteReminderThisEvening => 'Jioni hii';
+
+  @override
+  String get noteReminderTomorrow => 'Kesho asubuhi';
+
+  @override
+  String get noteReminderNextWeek => 'Wiki ijayo';
+
+  @override
+  String get noteReminderPick => 'Chagua siku na saa';
+
+  @override
+  String get noteReminderNotAllowed =>
+      'LifePilot inahitaji ruhusa ili kukukumbusha. Unaweza kuruhusu kwenye mipangilio.';
+
+  @override
+  String get notesTitle => 'Daftari';
+
+  @override
+  String get notesSearchHint => 'Tafuta madokezo';
+
+  @override
+  String get notesEmptyTitle => 'Hakuna kilichoandikwa bado';
+
+  @override
+  String get notesEmptyBody =>
+      'Weka wazo, namba ya simu, au kilichoamuliwa kwenye mkutano.';
+
+  @override
+  String get notesNoMatchesTitle => 'Hakuna kinacholingana';
+
+  @override
+  String get notesNoMatchesBody => 'Jaribu neno lingine, au onyesha yote.';
+
+  @override
+  String get notesShowAll => 'Onyesha yote';
+
+  @override
+  String get notesLoadFailedTitle => 'Haikuweza kupakia madokezo yako';
+
+  @override
+  String get notesFilterAll => 'Yote';
+
+  @override
+  String get notesFilterUnfiled => 'Hazipo kwenye folda';
+
+  @override
+  String get notesFilterReminders => 'Zenye ukumbusho';
+
+  @override
+  String get notesFilterBin => 'Tupio';
+
+  @override
+  String get noteNew => 'Dokeza jipya';
+
+  @override
+  String get notesFolders => 'Folda';
+
+  @override
+  String get noteTitleHint => 'Kichwa';
+
+  @override
+  String get noteBodyHint => 'Andika kitu';
+
+  @override
+  String get noteSave => 'Hifadhi';
+
+  @override
+  String get noteSaved => 'Imehifadhiwa';
+
+  @override
+  String get noteSaveFailed => 'Haikuhifadhiwa. Ulichoandika kingali hapa.';
+
+  @override
+  String get noteSaving => 'Inahifadhi…';
+
+  @override
+  String get noteUnsaved => 'Haijahifadhiwa bado';
+
+  @override
+  String get noteEmpty =>
+      'Dokezo linahitaji kichwa au kitu kilichoandikwa ndani.';
+
+  @override
+  String get noteDelete => 'Futa dokezo';
+
+  @override
+  String get noteDeleteConfirm =>
+      'Futa dokezo hili? Unaweza kulirudisha kutoka kwenye tupio.';
+
+  @override
+  String get noteDeleted => 'Dokezo limefutwa';
+
+  @override
+  String get noteRestore => 'Rudisha';
+
+  @override
+  String get noteRestored => 'Dokezo limerudishwa';
+
+  @override
+  String get noteInBin => 'Dokezo hili lipo kwenye tupio.';
+
+  @override
+  String get noteGoneTitle => 'Dokezo hili halipo tena';
+
+  @override
+  String get noteGoneBody => 'Inawezekana lilifutwa kwenye kifaa kingine.';
+
+  @override
+  String get noteDraftFoundTitle => 'Mabadiliko hayajahifadhiwa';
+
+  @override
+  String get noteDraftFoundBody =>
+      'LifePilot ilihifadhi ulichokuwa unaandika. Ukitake, au urudi kwenye dokezo lililohifadhiwa?';
+
+  @override
+  String get noteDraftKeep => 'Endelea nacho';
+
+  @override
+  String get noteDraftDiscard => 'Tumia dokezo lililohifadhiwa';
+
+  @override
+  String get noteDraftKeptNote =>
+      'Unachoandika huhifadhiwa kwenye simu hii hadi kihifadhiwe.';
+
+  @override
+  String get noteFolderLabel => 'Folda';
+
+  @override
+  String get noteFolderNone => 'Hakuna folda';
+
+  @override
+  String get noteFolderChoose => 'Chagua folda';
+
+  @override
+  String get noteTagsLabel => 'Lebo';
+
+  @override
+  String get noteTagsHint => 'Ongeza lebo';
+
+  @override
+  String get noteAttachmentsLabel => 'Hati';
+
+  @override
+  String get noteAttach => 'Ambatisha hati';
+
+  @override
+  String get noteAttachNone => 'Hakuna kilichoambatishwa';
+
+  @override
+  String get noteAttachEmptyWallet =>
+      'Mkoba wako ni mtupu. Ongeza hati kwanza.';
+
+  @override
+  String get noteDetach => 'Ondoa';
+
+  @override
+  String get foldersTitle => 'Folda';
+
+  @override
+  String get folderEmpty => 'Tupu';
+
+  @override
+  String get folderNew => 'Folda jipya';
+
+  @override
+  String get folderRename => 'Badilisha jina';
+
+  @override
+  String get folderMove => 'Hamisha';
+
+  @override
+  String get folderMoveToTop => 'Kiwango cha juu';
+
+  @override
+  String get folderDelete => 'Futa folda';
+
+  @override
+  String get folderDeleteConfirm =>
+      'Futa folda hii? Vilivyomo vitapanda kiwango kimoja — hakuna kinachopotea.';
+
+  @override
+  String get folderDeleted => 'Folda imefutwa';
+
+  @override
+  String get folderNameLabel => 'Jina';
+
+  @override
+  String get folderNameHint => 'Kazi';
+
+  @override
+  String get foldersEmptyTitle => 'Hakuna folda bado';
+
+  @override
+  String get foldersEmptyBody =>
+      'Folda ni za hiari. Dokezo lisilo na folda bado ni dokezo.';
+
+  @override
+  String noteReminderInDays(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Baada ya siku $count',
+      one: 'Baada ya siku moja',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String noteReminderWasDue(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Ulipaswa siku $count zilizopita',
+      one: 'Ulipaswa jana',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String folderNoteCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Madokezo $count',
+      one: 'Dokezo 1',
+      zero: 'Hakuna madokezo',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String folderChildCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Folda $count',
+      one: 'Folda 1',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String noteAttachmentCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Hati $count',
+      one: 'Hati 1',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String notesCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Madokezo $count',
+      one: 'Dokezo 1',
+      zero: 'Hakuna madokezo',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String folderDepthReached(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Folda zinaweza kuwa na viwango $count.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String noteDraftSavedAt(String when) {
+    return 'Imehifadhiwa saa $when';
+  }
+
+  @override
+  String noteSavedAt(String when) {
+    return 'Imehifadhiwa $when';
+  }
+
+  @override
+  String noteReminderAt(String when) {
+    return 'Nikumbushe $when';
+  }
+
+  @override
+  String get actionMore => 'Zaidi';
+
+  @override
+  String get settingsNotesScenario => 'Tabia ya Daftari';
+
+  @override
+  String get settingsNotesScenarioNormal => 'Kila kitu kinafanya kazi';
+
+  @override
+  String get settingsNotesScenarioDraft => 'Mabadiliko yanasubiri';
+
+  @override
+  String get settingsNotesScenarioSaving => 'Kuhifadhi kunashindikana';
+
+  @override
+  String get settingsNotesScenarioLoading => 'Kupakia kunashindikana';
 }

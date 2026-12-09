@@ -203,6 +203,19 @@ abstract final class AppIcons {
   static const IconData car = Icons.directions_car_rounded;
   static const IconData certificate = Icons.workspace_premium_rounded;
 
+  // ---------------------------------------------------------------- notepad
+  //
+  // Added for Notepad in Stage 7.
+
+  static const IconData note = Icons.sticky_note_2_rounded;
+  static const IconData folder = Icons.folder_rounded;
+  static const IconData folderOpen = Icons.folder_open_rounded;
+  static const IconData tag = Icons.sell_rounded;
+  static const IconData reminder = Icons.alarm_rounded;
+  static const IconData bin = Icons.delete_sweep_rounded;
+  static const IconData restore = Icons.restore_from_trash_rounded;
+  static const IconData organize = Icons.grid_view_rounded;
+
   /// The icon for a document kind, falling back to [document].
   ///
   /// Keyed on the server's ids. A kind this build has never heard of gets

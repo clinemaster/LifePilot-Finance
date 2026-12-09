@@ -3904,4 +3904,363 @@ class AppStringsEn extends AppStrings {
   String walletActivityFrom(String address) {
     return 'from $address';
   }
+
+  @override
+  String get organizeTitle => 'Organize';
+
+  @override
+  String get organizeSubtitle => 'Your documents and your notes, in one place.';
+
+  @override
+  String get organizeWallet => 'My Wallet';
+
+  @override
+  String get organizeWalletWhy => 'IDs, licences and certificates';
+
+  @override
+  String get organizeNotes => 'Notepad';
+
+  @override
+  String get organizeNotesWhy => 'Notes, folders and reminders';
+
+  @override
+  String get noteUntitled => 'Untitled';
+
+  @override
+  String get noteSourceWritten => 'Written';
+
+  @override
+  String get noteSourceMinutes => 'From a meeting';
+
+  @override
+  String get noteReminderNone => 'No reminder';
+
+  @override
+  String get noteReminderScheduled => 'Reminder set';
+
+  @override
+  String get noteReminderDue => 'Due now';
+
+  @override
+  String get noteReminderSent => 'Reminded';
+
+  @override
+  String get noteReminderToday => 'Today';
+
+  @override
+  String get noteReminderLabel => 'Remind me';
+
+  @override
+  String get noteReminderChoose => 'When?';
+
+  @override
+  String get noteReminderClear => 'No reminder';
+
+  @override
+  String get noteReminderThisEvening => 'This evening';
+
+  @override
+  String get noteReminderTomorrow => 'Tomorrow morning';
+
+  @override
+  String get noteReminderNextWeek => 'In a week';
+
+  @override
+  String get noteReminderPick => 'Choose a day and time';
+
+  @override
+  String get noteReminderNotAllowed =>
+      'LifePilot needs permission to remind you. You can allow it in settings.';
+
+  @override
+  String get notesTitle => 'Notepad';
+
+  @override
+  String get notesSearchHint => 'Search notes';
+
+  @override
+  String get notesEmptyTitle => 'Nothing written yet';
+
+  @override
+  String get notesEmptyBody =>
+      'Keep a thought, a phone number, or what a meeting decided.';
+
+  @override
+  String get notesNoMatchesTitle => 'Nothing matches';
+
+  @override
+  String get notesNoMatchesBody => 'Try a different word, or show everything.';
+
+  @override
+  String get notesShowAll => 'Show all';
+
+  @override
+  String get notesLoadFailedTitle => 'Could not load your notes';
+
+  @override
+  String get notesFilterAll => 'All';
+
+  @override
+  String get notesFilterUnfiled => 'Unfiled';
+
+  @override
+  String get notesFilterReminders => 'With a reminder';
+
+  @override
+  String get notesFilterBin => 'Bin';
+
+  @override
+  String get noteNew => 'New note';
+
+  @override
+  String get notesFolders => 'Folders';
+
+  @override
+  String get noteTitleHint => 'Title';
+
+  @override
+  String get noteBodyHint => 'Write something';
+
+  @override
+  String get noteSave => 'Save';
+
+  @override
+  String get noteSaved => 'Saved';
+
+  @override
+  String get noteSaveFailed => 'Could not save. What you wrote is still here.';
+
+  @override
+  String get noteSaving => 'Saving…';
+
+  @override
+  String get noteUnsaved => 'Not saved yet';
+
+  @override
+  String get noteEmpty => 'A note needs a title or something written in it.';
+
+  @override
+  String get noteDelete => 'Delete note';
+
+  @override
+  String get noteDeleteConfirm =>
+      'Delete this note? You can get it back from the bin.';
+
+  @override
+  String get noteDeleted => 'Note deleted';
+
+  @override
+  String get noteRestore => 'Restore';
+
+  @override
+  String get noteRestored => 'Note restored';
+
+  @override
+  String get noteInBin => 'This note is in the bin.';
+
+  @override
+  String get noteGoneTitle => 'This note is no longer here';
+
+  @override
+  String get noteGoneBody => 'It may have been deleted on another device.';
+
+  @override
+  String get noteDraftFoundTitle => 'Unsaved changes';
+
+  @override
+  String get noteDraftFoundBody =>
+      'LifePilot kept what you were typing. Keep it, or go back to the saved note?';
+
+  @override
+  String get noteDraftKeep => 'Keep typing';
+
+  @override
+  String get noteDraftDiscard => 'Use the saved note';
+
+  @override
+  String get noteDraftKeptNote =>
+      'What you type is kept on this phone until it is saved.';
+
+  @override
+  String get noteFolderLabel => 'Folder';
+
+  @override
+  String get noteFolderNone => 'No folder';
+
+  @override
+  String get noteFolderChoose => 'Choose a folder';
+
+  @override
+  String get noteTagsLabel => 'Tags';
+
+  @override
+  String get noteTagsHint => 'Add a tag';
+
+  @override
+  String get noteAttachmentsLabel => 'Documents';
+
+  @override
+  String get noteAttach => 'Attach a document';
+
+  @override
+  String get noteAttachNone => 'Nothing attached';
+
+  @override
+  String get noteAttachEmptyWallet =>
+      'Your wallet is empty. Add a document first.';
+
+  @override
+  String get noteDetach => 'Remove';
+
+  @override
+  String get foldersTitle => 'Folders';
+
+  @override
+  String get folderEmpty => 'Empty';
+
+  @override
+  String get folderNew => 'New folder';
+
+  @override
+  String get folderRename => 'Rename';
+
+  @override
+  String get folderMove => 'Move';
+
+  @override
+  String get folderMoveToTop => 'Top level';
+
+  @override
+  String get folderDelete => 'Delete folder';
+
+  @override
+  String get folderDeleteConfirm =>
+      'Delete this folder? What is inside moves up one level — nothing is lost.';
+
+  @override
+  String get folderDeleted => 'Folder deleted';
+
+  @override
+  String get folderNameLabel => 'Name';
+
+  @override
+  String get folderNameHint => 'Work';
+
+  @override
+  String get foldersEmptyTitle => 'No folders yet';
+
+  @override
+  String get foldersEmptyBody =>
+      'Folders are optional. A note with none is still a note.';
+
+  @override
+  String noteReminderInDays(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'In $count days',
+      one: 'In one day',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String noteReminderWasDue(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Was due $count days ago',
+      one: 'Was due yesterday',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String folderNoteCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count notes',
+      one: '1 note',
+      zero: 'No notes',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String folderChildCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count folders',
+      one: '1 folder',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String noteAttachmentCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count documents',
+      one: '1 document',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String notesCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count notes',
+      one: '1 note',
+      zero: 'No notes',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String folderDepthReached(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Folders can be $count levels deep.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String noteDraftSavedAt(String when) {
+    return 'Kept at $when';
+  }
+
+  @override
+  String noteSavedAt(String when) {
+    return 'Saved $when';
+  }
+
+  @override
+  String noteReminderAt(String when) {
+    return 'Remind me $when';
+  }
+
+  @override
+  String get actionMore => 'More';
+
+  @override
+  String get settingsNotesScenario => 'Notepad behaviour';
+
+  @override
+  String get settingsNotesScenarioNormal => 'Everything works';
+
+  @override
+  String get settingsNotesScenarioDraft => 'Unsaved changes waiting';
+
+  @override
+  String get settingsNotesScenarioSaving => 'Saving fails';
+
+  @override
+  String get settingsNotesScenarioLoading => 'Loading fails';
 }

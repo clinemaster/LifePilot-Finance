@@ -12,6 +12,8 @@ import '../../notifications/presentation/providers/notification_providers.dart';
 import '../../../core/design_system/design_system.dart';
 import '../../../core/router/routes.dart';
 import '../../assistant/presentation/providers/assistant_providers.dart';
+import '../../notes/data/mock_notes_repository.dart';
+import '../../notes/presentation/providers/notes_providers.dart';
 import '../../wallet/data/mock_wallet_repository.dart';
 import '../../wallet/presentation/providers/wallet_providers.dart';
 import '../../dashboard/data/mock_dashboard_repository.dart';
@@ -305,6 +307,19 @@ class SettingsScreen extends ConsumerWidget {
                     onTap: () => _pickWalletScenario(context, ref),
                   ),
                   const AppDivider(),
+                  // Notepad's are the states a reviewer cannot type their
+                  // way into: a draft waiting to be recovered needs the
+                  // app to have been killed at the right moment, and a
+                  // failure needs a server that is down.
+                  SettingsRow(
+                    title: strings.settingsNotesScenario,
+                    subtitle: _notesScenarioLabel(
+                      strings,
+                      ref.watch(mockNotesScenarioProvider),
+                    ),
+                    onTap: () => _pickNotesScenario(context, ref),
+                  ),
+                  const AppDivider(),
                   SettingsRow(
                     title: strings.settingsShowcase,
                     onTap: () => context.go(Routes.showcase),
@@ -397,4 +412,45 @@ Future<void> _pickWalletScenario(BuildContext context, WidgetRef ref) async {
 
   if (chosen == null) return;
   ref.read(mockWalletScenarioProvider.notifier).select(chosen);
+}
+
+/// What a notepad scenario is called.
+String _notesScenarioLabel(AppStrings strings, MockNotesScenario scenario) =>
+    switch (scenario) {
+      MockNotesScenario.normal => strings.settingsNotesScenarioNormal,
+      MockNotesScenario.draftWaiting => strings.settingsNotesScenarioDraft,
+      MockNotesScenario.savingFails => strings.settingsNotesScenarioSaving,
+      MockNotesScenario.loadingFails => strings.settingsNotesScenarioLoading,
+    };
+
+/// Offers the four, keeping the notebook while switching between them —
+/// see `MockNotesScenarioController.select`.
+Future<void> _pickNotesScenario(BuildContext context, WidgetRef ref) async {
+  final strings = context.strings;
+  final chosen = await AppBottomSheet.show<MockNotesScenario>(
+    context,
+    title: strings.settingsNotesScenario,
+    child: Padding(
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.lg,
+        0,
+        AppSpacing.lg,
+        AppSpacing.lg,
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final scenario in MockNotesScenario.values)
+            SettingsRow(
+              title: _notesScenarioLabel(strings, scenario),
+              onTap: () => Navigator.of(context).pop(scenario),
+            ),
+        ],
+      ),
+    ),
+  );
+
+  if (chosen == null) return;
+  ref.read(mockNotesScenarioProvider.notifier).select(chosen);
 }

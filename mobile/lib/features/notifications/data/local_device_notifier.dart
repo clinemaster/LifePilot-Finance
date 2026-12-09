@@ -82,6 +82,25 @@ class LocalDeviceNotifier implements DeviceNotifier {
   static const int _transactionReminderBase = 1000;
   static const int _savingsReminderBase = 2000;
 
+  /// Where a note's one-off reminders live.
+  ///
+  /// Its own range, so replacing the note reminders cannot cancel the
+  /// weekly ones and a weekly reschedule cannot cancel a note's. An id is
+  /// derived from the note id and kept inside the range, which is what
+  /// makes rescheduling the same note replace rather than stack.
+  static const int _noteReminderBase = 3000;
+  static const int _noteReminderRange = 100000;
+
+  /// The alarm id for a note. Stable for a given id, and inside the range.
+  ///
+  /// A collision between two notes is possible and its consequence is
+  /// small: the second reminder replaces the first, so somebody is
+  /// reminded about one note rather than two. The alternative — keeping a
+  /// map of note ids to alarm ids on disk — is a second thing to keep in
+  /// step for a failure nobody would notice.
+  static int noteAlarmId(String noteId) =>
+      _noteReminderBase + (noteId.hashCode.abs() % _noteReminderRange);
+
   bool _ready = false;
 
   @override
@@ -184,6 +203,62 @@ class LocalDeviceNotifier implements DeviceNotifier {
         body: strings.reminderSavingsBody,
         payload: 'savings:',
       );
+    }
+  }
+
+  @override
+  Future<void> scheduleNoteReminders(List<NoteReminder> reminders) async {
+    if (!await _initialise()) return;
+
+    // Replace rather than add: every pending alarm in the note range goes,
+    // and then the wanted ones are scheduled. That is what makes calling
+    // this with the current list the way to stop a reminder that was
+    // moved or removed.
+    await cancelNoteReminders();
+
+    final now = tz.TZDateTime.now(tz.local);
+
+    for (final reminder in reminders) {
+      final when = tz.TZDateTime.from(reminder.at, tz.local);
+
+      // A moment that has already passed cannot be scheduled, and must
+      // not be silently dropped either: `zonedSchedule` with a past date
+      // throws on some platforms and fires immediately on others. A
+      // reminder whose day arrived while the phone was off is the
+      // server's to mention, through the inbox.
+      if (!when.isAfter(now)) continue;
+
+      await _plugin.zonedSchedule(
+        id: noteAlarmId(reminder.noteId),
+        title: reminder.title,
+        body: reminder.body,
+        scheduledDate: when,
+        notificationDetails: NotificationDetails(android: _reminderChannel),
+        // Inexact, like the weekly ones: an exact alarm needs a permission
+        // Android grants grudgingly, and a reminder does not need the
+        // second it lands on.
+        androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+        payload: 'notes:${reminder.noteId}',
+      );
+    }
+  }
+
+  @override
+  Future<void> cancelNoteReminders() async {
+    if (!await _initialise()) return;
+
+    // Asked rather than remembered: the platform knows what is pending
+    // and the alternative is a list on disk that drifts from it.
+    try {
+      final pending = await _plugin.pendingNotificationRequests();
+      for (final request in pending) {
+        if (request.id >= _noteReminderBase &&
+            request.id < _noteReminderBase + _noteReminderRange) {
+          await _plugin.cancel(id: request.id);
+        }
+      }
+    } on Object {
+      // A platform that cannot list them cannot have scheduled any.
     }
   }
 

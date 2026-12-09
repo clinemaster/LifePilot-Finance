@@ -39,6 +39,7 @@ class AppTextField extends StatelessWidget {
     this.enabled = true,
     this.maxLines = 1,
     this.onChanged,
+    this.onSubmitted,
     this.textInputAction,
     this.autofocus = false,
     this.isRequired = false,
@@ -51,6 +52,12 @@ class AppTextField extends StatelessWidget {
 
   /// Non-null puts the field in its error state.
   final String? error;
+
+  /// Called when the keyboard's action key is pressed.
+  ///
+  /// Added for `AppDialog.prompt`: a dialogue with one field should save
+  /// on Enter rather than making somebody put the keyboard away first.
+  final ValueChanged<String>? onSubmitted;
 
   final IconData? prefixIcon;
   final Widget? suffix;
@@ -111,6 +118,7 @@ class AppTextField extends StatelessWidget {
             keyboardType: keyboardType,
             maxLines: obscureText ? 1 : maxLines,
             onChanged: onChanged,
+            onSubmitted: onSubmitted,
             textInputAction: textInputAction,
             autofocus: autofocus,
             style: AppTypography.bodyLarge.copyWith(

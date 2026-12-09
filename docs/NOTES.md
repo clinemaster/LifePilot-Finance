@@ -4,9 +4,10 @@ What somebody writes down, and where they keep it. `backend/notes/` is the
 code and `backend/api/notes_views.py` is the HTTP; this is why they are
 shaped that way.
 
-**Built in Phase 2 Stage 6.** Folders as a tree, notes, tags, links to
-wallet documents, reminders, search that narrows, and server-side drafts.
-Module B's backend is complete; its Flutter side is Stage 7.
+**Built in Phase 2 Stages 6 and 7.** Folders as a tree, notes, tags,
+links to wallet documents, reminders, search that narrows, server-side
+drafts — and the app that writes them, with autosave, recovery and the
+phone's own alarms. Module B is complete.
 
 ---
 
@@ -358,6 +359,155 @@ stage that is allowed to touch Stage 2's code.
 
 ---
 
+## The app half
+
+Stage 7. Everything above is the server; this is what a person touches.
+`mobile/lib/features/notes/` follows the house layout and has the two
+repositories every feature here has.
+
+### Three screens, three sheets, and a hub
+
+| Where | What it is for |
+|---|---|
+| **The hub** (`/organize`) | My Wallet and Notepad, with how much is in each |
+| **The list** (`/notes`) | What was touched last, search, four filters, the account's tags |
+| **The editor** (`/notes/new`, `/notes/:id`) | Writing, autosave, recovery, folder, tags, reminder, attachments |
+| **The folders** (`/folders`) | The tree: new, rename, move, delete |
+| *Folder sheet* | Choosing where a note — or a folder — goes |
+| *Reminder sheet* | Three quick answers and a picker |
+| *Attach sheet* | A wallet document, from the wallet's own list |
+
+### Why a hub, and why the wallet moved behind it
+
+Decision **D69** gives this an **Organize tab** in Stage 12. Until then it
+is one button in the dashboard header, and the alternative was a header
+icon per module — two is already a lot, three is a toolbar, and the
+directive asks for dashboards that are not crowded.
+
+So Stage 5's wallet button became the hub's button. One extra tap for the
+wallet, and Stage 12 takes it back by promoting the hub to a tab, which is
+a router change rather than new UI. Decision **D137**.
+
+### Nothing on a screen is computed
+
+`excerpt`, `character_count`, `document_count`, `reminder_state`,
+`days_until_reminder`, a folder's `depth`, its `path` and its counts all
+arrive finished. `test/notes/architecture_test.dart` fails the build if a
+Dart file above the repository decides a reminder is due, cuts an excerpt
+or counts a tree — *a client that disagrees with the server about whether
+a reminder has arrived is a client that nags at the wrong time*.
+
+It also holds two rules of its own: **nothing in the app folds a tag for
+display** (matched folded and shown as first typed is the server's rule,
+and an app that lowered one would show `nssf` to somebody who typed
+`NSSF`), and **`draft_store.dart` is the only file that writes a note down
+on the phone** — see D136 below.
+
+### Autosave, and the recovery that makes it safe
+
+Decision **D74** asked for a local draft and a cheap server one. What they
+survive is different, which is why there are two:
+
+| | Written after | Survives |
+|---|---|---|
+| **Local** (`KeyValueStore`) | 0.6s of silence | the process being killed, the battery dying, no signal |
+| **Server** (`PUT /notes/{id}/draft/`) | 3s of silence | a new phone |
+
+The local one also covers the case the server cannot: a note with no id
+yet, where everything typed before the first save exists only on the phone.
+
+**On opening, whichever is found is _offered_ and never applied.** The
+banner shows what was kept and two choices — keep typing, or go back to
+the saved note. Replacing what somebody saved with what they abandoned is
+the one way this feature could lose work, and a draft identical to the
+note is not offered at all, which is what a save followed by one more
+autosave produces.
+
+The editor is a state machine for that reason: `opening`, `settled`,
+`dirty`, `saving`, `failed`, `gone`. **`failed` keeps what was typed** and
+shows the server's own sentence, which is the state the whole arrangement
+exists for.
+
+### Why the local draft is allowed to hold a body
+
+Stage 5 refused to put a scan of a NIDA card in `KeyValueStore`
+(decision D123) and this is the same store, so the difference has to be
+stated rather than assumed.
+
+It is what the server does with the same data. A document number is
+encrypted at rest and a scan is private to its owner, so a plaintext copy
+on the phone would be a **downgrade** from what the product promises. A
+note's body is deliberately in the clear on the server (**D128**, so that
+search can work), so a local draft is the *same* posture — and what it
+buys is somebody's unsaved writing surviving a crash.
+
+Decision **D136**. If D128 is ever reversed, this moves with it.
+
+### A reminder is the phone's job
+
+`DeviceNotifier` gained `scheduleNoteReminders`, beside the weekly nudges
+it already had, because a reminder is a moment somebody chose and
+**nothing has happened** to trigger — and a server cannot ring a phone
+about something that has not happened.
+
+- **Replaces, never adds.** Every reconcile hands over the whole list, so
+  a reminder that was moved or cleared stops ringing without anybody
+  remembering to cancel it. The alarms live in their own id range, so this
+  cannot disturb the weekly ones.
+- **Only `scheduled` and `due`.** A reminder already sent is not scheduled
+  again; one whose moment passed while the phone was off still is, once.
+- **It asks the phone what it can do, and never prompts.** A permission
+  dialogue raised by a background reconcile is a dialogue nobody asked
+  for — `prepare` lives in the sheet where somebody chooses a reminder.
+- **A failure leaves the alarms alone.** A phone that forgot its reminders
+  because a request timed out is worse than one briefly out of date.
+- **The words are written when the alarm is set**, because an alarm has
+  already left by the time it fires. That is the one place a note reminder
+  differs from an inbox notice, which the server stores as a shape and the
+  app words on reading (`docs/NOTIFICATIONS.md` §5).
+
+Decision **D138**, and **R45**: Stage 8 adds the server's own notice for
+the same reminder, and has to make sure the two do not say it twice — its
+gate already says *"a notice appears once and not twice"*.
+
+### What the design system gained
+
+`AppDialog.prompt`, because the folders screen needed a name and
+hand-rolled an `AlertDialog` first. That version disposed its controller
+while the dialog was still animating out — *"A TextEditingController was
+used after being disposed"* — and put a text field in an unbounded box,
+which overflowed by ninety-nine thousand pixels. Both are lifecycle and
+layout, which is what a component is for; `AppTextField` gained
+`onSubmitted` with it, so a one-field dialogue saves on Enter.
+
+Also eight icons (`note`, `folder`, `folderOpen`, `tag`, `reminder`,
+`bin`, `restore`, `organize`) and one string the app had needed for a
+while and never named (`actionMore`).
+
+### Layout is checked rather than photographed
+
+`test/notes/layout_test.dart`, the same sweep the wallet got (**D124**):
+three phone widths × three text scales × both languages, failing on the
+layout exception. The recovery banner has its own group, because it has
+the longest words in the app — two sentences and two buttons — and
+Kiswahili runs about a third longer before any scaling applies.
+
+### The mock plays this server, and is held to it
+
+`MockNotesRepository` reproduces the excerpt, the reminder states, the
+tree, the tag folding and every refusal, so a build with no backend has
+something true to show.
+`tests/test_api_notes.py::TestTheAppAgreesWithTheServer` reads the Dart and
+fails on drift — every ceiling, the excerpt length, the page size, the
+reminder vocabulary, both note sources, and that the app never sends
+`source`.
+
+Four Review controls, under Profile & settings, for the states that cannot
+be reached by using the app: a draft waiting to be recovered, a save that
+fails, a load that fails, and everything working.
+
+---
+
 ## What is deliberately not here
 
 - **A diary.** See the top of this file. It is the one feature this module
@@ -375,3 +525,11 @@ stage that is allowed to touch Stage 2's code.
 - **Hard deletes and a purge.** The wallet's purge sweep is not written
   either; both need the same scheduled job, and it belongs where the bytes
   are removed.
+- **Rich text.** A body is text, and the whitespace is kept exactly so a
+  client may draw Markdown if it likes. Nothing in the app does yet.
+- **Paging the list.** The server offers `next_offset` and the app reads
+  it; nothing asks for a second page, and the list says how many there are
+  instead. Fifty notes is more than a screen and less than a problem.
+- **Offline.** R7 again. The local draft is the one thing that survives a
+  dropped connection; the list, the editor and the tree all need a server.
+- **A note shared with somebody.** Still deliberately absent — see above.

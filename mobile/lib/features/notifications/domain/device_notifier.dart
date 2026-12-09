@@ -62,8 +62,24 @@ abstract interface class DeviceNotifier {
   /// for. Cancels them all when it asks for none.
   Future<void> scheduleReminders(NotificationSettings settings);
 
+  /// Replaces every **note** reminder with exactly [reminders].
+  ///
+  /// Phase 2 Stage 7. A note's reminder is a moment the user chose and
+  /// nothing has happened to trigger, which is the same thing
+  /// [scheduleReminders] is for and the reason it is the device's job: a
+  /// server cannot ring a phone about something that has not happened.
+  ///
+  /// **Replaces** rather than adds, so calling it with the current list is
+  /// always safe and is how a reminder that was moved or removed stops
+  /// ringing. The one-off alarms live in their own id range, so this
+  /// cannot disturb the weekly ones.
+  Future<void> scheduleNoteReminders(List<NoteReminder> reminders);
+
   /// Removes every scheduled reminder.
   Future<void> cancelReminders();
+
+  /// Removes every note reminder, leaving the weekly ones alone.
+  Future<void> cancelNoteReminders();
 
   /// Delivers the tap that *launched* the app, if one did.
   ///
@@ -82,4 +98,31 @@ abstract interface class DeviceNotifier {
   /// Opens the system settings page, for the one case the app cannot
   /// fix.
   Future<void> openSystemSettings();
+}
+
+/// One note asking to be looked at again, at a moment.
+///
+/// Carries the words rather than the note, because what reaches the phone
+/// is a title and a line — and because a notifier that held a `Note`
+/// would be a notifier that depends on the notepad.
+class NoteReminder {
+  const NoteReminder({
+    required this.noteId,
+    required this.at,
+    required this.title,
+    required this.body,
+  });
+
+  final String noteId;
+  final DateTime at;
+
+  /// What the notification says. Already in the reader's language: a
+  /// reminder is scheduled now and read later, and the phone has no way
+  /// to re-word it when it fires.
+  ///
+  /// That is the one place a note reminder differs from a notice in the
+  /// inbox, which the server stores as a shape and the app words on
+  /// reading (`docs/NOTIFICATIONS.md` §5). An alarm has already left.
+  final String title;
+  final String body;
 }

@@ -17,6 +17,10 @@ import '../../features/savings/presentation/screens/goal_form_screen.dart';
 import '../../features/savings/presentation/screens/goal_movement_screen.dart';
 import '../../features/savings/presentation/screens/goals_screen.dart';
 import '../../features/transactions/domain/transaction_draft.dart';
+import '../../features/notes/presentation/screens/folders_screen.dart';
+import '../../features/notes/presentation/screens/note_editor_screen.dart';
+import '../../features/notes/presentation/screens/notes_screen.dart';
+import '../../features/organize/presentation/screens/organize_screen.dart';
 import '../../features/voice/presentation/screens/voice_entry_screen.dart';
 import '../../features/wallet/presentation/screens/document_detail_screen.dart';
 import '../../features/wallet/presentation/screens/document_file_screen.dart';
@@ -330,6 +334,30 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: Routes.documentDetailPattern,
         builder: (context, state) =>
             DocumentDetailScreen(documentId: state.pathParameters['id']!),
+      ),
+
+      // Notepad, and the hub both modules are reached through.
+      GoRoute(
+        path: Routes.organize,
+        builder: (context, state) => const OrganizeScreen(),
+      ),
+      GoRoute(
+        path: Routes.notes,
+        builder: (context, state) => const NotesScreen(),
+      ),
+      GoRoute(
+        path: Routes.noteNew,
+        builder: (context, state) => const NoteEditorScreen(),
+      ),
+      GoRoute(
+        path: Routes.folders,
+        builder: (context, state) => const FoldersScreen(),
+      ),
+      // Last of the note paths, for the reason the document one is last.
+      GoRoute(
+        path: Routes.noteEditorPattern,
+        builder: (context, state) =>
+            NoteEditorScreen(noteId: state.pathParameters['id']!),
       ),
 
       GoRoute(

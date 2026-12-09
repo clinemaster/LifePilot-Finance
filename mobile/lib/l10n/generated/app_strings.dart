@@ -6514,6 +6514,582 @@ abstract class AppStrings {
   /// In en, this message translates to:
   /// **'from {address}'**
   String walletActivityFrom(String address);
+
+  /// No description provided for @organizeTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Organize'**
+  String get organizeTitle;
+
+  /// No description provided for @organizeSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Your documents and your notes, in one place.'**
+  String get organizeSubtitle;
+
+  /// No description provided for @organizeWallet.
+  ///
+  /// In en, this message translates to:
+  /// **'My Wallet'**
+  String get organizeWallet;
+
+  /// No description provided for @organizeWalletWhy.
+  ///
+  /// In en, this message translates to:
+  /// **'IDs, licences and certificates'**
+  String get organizeWalletWhy;
+
+  /// No description provided for @organizeNotes.
+  ///
+  /// In en, this message translates to:
+  /// **'Notepad'**
+  String get organizeNotes;
+
+  /// No description provided for @organizeNotesWhy.
+  ///
+  /// In en, this message translates to:
+  /// **'Notes, folders and reminders'**
+  String get organizeNotesWhy;
+
+  /// No description provided for @noteUntitled.
+  ///
+  /// In en, this message translates to:
+  /// **'Untitled'**
+  String get noteUntitled;
+
+  /// No description provided for @noteSourceWritten.
+  ///
+  /// In en, this message translates to:
+  /// **'Written'**
+  String get noteSourceWritten;
+
+  /// No description provided for @noteSourceMinutes.
+  ///
+  /// In en, this message translates to:
+  /// **'From a meeting'**
+  String get noteSourceMinutes;
+
+  /// No description provided for @noteReminderNone.
+  ///
+  /// In en, this message translates to:
+  /// **'No reminder'**
+  String get noteReminderNone;
+
+  /// No description provided for @noteReminderScheduled.
+  ///
+  /// In en, this message translates to:
+  /// **'Reminder set'**
+  String get noteReminderScheduled;
+
+  /// No description provided for @noteReminderDue.
+  ///
+  /// In en, this message translates to:
+  /// **'Due now'**
+  String get noteReminderDue;
+
+  /// No description provided for @noteReminderSent.
+  ///
+  /// In en, this message translates to:
+  /// **'Reminded'**
+  String get noteReminderSent;
+
+  /// No description provided for @noteReminderToday.
+  ///
+  /// In en, this message translates to:
+  /// **'Today'**
+  String get noteReminderToday;
+
+  /// No description provided for @noteReminderLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Remind me'**
+  String get noteReminderLabel;
+
+  /// No description provided for @noteReminderChoose.
+  ///
+  /// In en, this message translates to:
+  /// **'When?'**
+  String get noteReminderChoose;
+
+  /// No description provided for @noteReminderClear.
+  ///
+  /// In en, this message translates to:
+  /// **'No reminder'**
+  String get noteReminderClear;
+
+  /// No description provided for @noteReminderThisEvening.
+  ///
+  /// In en, this message translates to:
+  /// **'This evening'**
+  String get noteReminderThisEvening;
+
+  /// No description provided for @noteReminderTomorrow.
+  ///
+  /// In en, this message translates to:
+  /// **'Tomorrow morning'**
+  String get noteReminderTomorrow;
+
+  /// No description provided for @noteReminderNextWeek.
+  ///
+  /// In en, this message translates to:
+  /// **'In a week'**
+  String get noteReminderNextWeek;
+
+  /// No description provided for @noteReminderPick.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a day and time'**
+  String get noteReminderPick;
+
+  /// No description provided for @noteReminderNotAllowed.
+  ///
+  /// In en, this message translates to:
+  /// **'LifePilot needs permission to remind you. You can allow it in settings.'**
+  String get noteReminderNotAllowed;
+
+  /// No description provided for @notesTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Notepad'**
+  String get notesTitle;
+
+  /// No description provided for @notesSearchHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Search notes'**
+  String get notesSearchHint;
+
+  /// No description provided for @notesEmptyTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing written yet'**
+  String get notesEmptyTitle;
+
+  /// No description provided for @notesEmptyBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep a thought, a phone number, or what a meeting decided.'**
+  String get notesEmptyBody;
+
+  /// No description provided for @notesNoMatchesTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing matches'**
+  String get notesNoMatchesTitle;
+
+  /// No description provided for @notesNoMatchesBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Try a different word, or show everything.'**
+  String get notesNoMatchesBody;
+
+  /// No description provided for @notesShowAll.
+  ///
+  /// In en, this message translates to:
+  /// **'Show all'**
+  String get notesShowAll;
+
+  /// No description provided for @notesLoadFailedTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not load your notes'**
+  String get notesLoadFailedTitle;
+
+  /// No description provided for @notesFilterAll.
+  ///
+  /// In en, this message translates to:
+  /// **'All'**
+  String get notesFilterAll;
+
+  /// No description provided for @notesFilterUnfiled.
+  ///
+  /// In en, this message translates to:
+  /// **'Unfiled'**
+  String get notesFilterUnfiled;
+
+  /// No description provided for @notesFilterReminders.
+  ///
+  /// In en, this message translates to:
+  /// **'With a reminder'**
+  String get notesFilterReminders;
+
+  /// No description provided for @notesFilterBin.
+  ///
+  /// In en, this message translates to:
+  /// **'Bin'**
+  String get notesFilterBin;
+
+  /// No description provided for @noteNew.
+  ///
+  /// In en, this message translates to:
+  /// **'New note'**
+  String get noteNew;
+
+  /// No description provided for @notesFolders.
+  ///
+  /// In en, this message translates to:
+  /// **'Folders'**
+  String get notesFolders;
+
+  /// No description provided for @noteTitleHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Title'**
+  String get noteTitleHint;
+
+  /// No description provided for @noteBodyHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Write something'**
+  String get noteBodyHint;
+
+  /// No description provided for @noteSave.
+  ///
+  /// In en, this message translates to:
+  /// **'Save'**
+  String get noteSave;
+
+  /// No description provided for @noteSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Saved'**
+  String get noteSaved;
+
+  /// No description provided for @noteSaveFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not save. What you wrote is still here.'**
+  String get noteSaveFailed;
+
+  /// No description provided for @noteSaving.
+  ///
+  /// In en, this message translates to:
+  /// **'Saving…'**
+  String get noteSaving;
+
+  /// No description provided for @noteUnsaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Not saved yet'**
+  String get noteUnsaved;
+
+  /// No description provided for @noteEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'A note needs a title or something written in it.'**
+  String get noteEmpty;
+
+  /// No description provided for @noteDelete.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete note'**
+  String get noteDelete;
+
+  /// No description provided for @noteDeleteConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete this note? You can get it back from the bin.'**
+  String get noteDeleteConfirm;
+
+  /// No description provided for @noteDeleted.
+  ///
+  /// In en, this message translates to:
+  /// **'Note deleted'**
+  String get noteDeleted;
+
+  /// No description provided for @noteRestore.
+  ///
+  /// In en, this message translates to:
+  /// **'Restore'**
+  String get noteRestore;
+
+  /// No description provided for @noteRestored.
+  ///
+  /// In en, this message translates to:
+  /// **'Note restored'**
+  String get noteRestored;
+
+  /// No description provided for @noteInBin.
+  ///
+  /// In en, this message translates to:
+  /// **'This note is in the bin.'**
+  String get noteInBin;
+
+  /// No description provided for @noteGoneTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'This note is no longer here'**
+  String get noteGoneTitle;
+
+  /// No description provided for @noteGoneBody.
+  ///
+  /// In en, this message translates to:
+  /// **'It may have been deleted on another device.'**
+  String get noteGoneBody;
+
+  /// No description provided for @noteDraftFoundTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Unsaved changes'**
+  String get noteDraftFoundTitle;
+
+  /// No description provided for @noteDraftFoundBody.
+  ///
+  /// In en, this message translates to:
+  /// **'LifePilot kept what you were typing. Keep it, or go back to the saved note?'**
+  String get noteDraftFoundBody;
+
+  /// No description provided for @noteDraftKeep.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep typing'**
+  String get noteDraftKeep;
+
+  /// No description provided for @noteDraftDiscard.
+  ///
+  /// In en, this message translates to:
+  /// **'Use the saved note'**
+  String get noteDraftDiscard;
+
+  /// No description provided for @noteDraftKeptNote.
+  ///
+  /// In en, this message translates to:
+  /// **'What you type is kept on this phone until it is saved.'**
+  String get noteDraftKeptNote;
+
+  /// No description provided for @noteFolderLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Folder'**
+  String get noteFolderLabel;
+
+  /// No description provided for @noteFolderNone.
+  ///
+  /// In en, this message translates to:
+  /// **'No folder'**
+  String get noteFolderNone;
+
+  /// No description provided for @noteFolderChoose.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a folder'**
+  String get noteFolderChoose;
+
+  /// No description provided for @noteTagsLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Tags'**
+  String get noteTagsLabel;
+
+  /// No description provided for @noteTagsHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Add a tag'**
+  String get noteTagsHint;
+
+  /// No description provided for @noteAttachmentsLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Documents'**
+  String get noteAttachmentsLabel;
+
+  /// No description provided for @noteAttach.
+  ///
+  /// In en, this message translates to:
+  /// **'Attach a document'**
+  String get noteAttach;
+
+  /// No description provided for @noteAttachNone.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing attached'**
+  String get noteAttachNone;
+
+  /// No description provided for @noteAttachEmptyWallet.
+  ///
+  /// In en, this message translates to:
+  /// **'Your wallet is empty. Add a document first.'**
+  String get noteAttachEmptyWallet;
+
+  /// No description provided for @noteDetach.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove'**
+  String get noteDetach;
+
+  /// No description provided for @foldersTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Folders'**
+  String get foldersTitle;
+
+  /// No description provided for @folderEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'Empty'**
+  String get folderEmpty;
+
+  /// No description provided for @folderNew.
+  ///
+  /// In en, this message translates to:
+  /// **'New folder'**
+  String get folderNew;
+
+  /// No description provided for @folderRename.
+  ///
+  /// In en, this message translates to:
+  /// **'Rename'**
+  String get folderRename;
+
+  /// No description provided for @folderMove.
+  ///
+  /// In en, this message translates to:
+  /// **'Move'**
+  String get folderMove;
+
+  /// No description provided for @folderMoveToTop.
+  ///
+  /// In en, this message translates to:
+  /// **'Top level'**
+  String get folderMoveToTop;
+
+  /// No description provided for @folderDelete.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete folder'**
+  String get folderDelete;
+
+  /// No description provided for @folderDeleteConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete this folder? What is inside moves up one level — nothing is lost.'**
+  String get folderDeleteConfirm;
+
+  /// No description provided for @folderDeleted.
+  ///
+  /// In en, this message translates to:
+  /// **'Folder deleted'**
+  String get folderDeleted;
+
+  /// No description provided for @folderNameLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Name'**
+  String get folderNameLabel;
+
+  /// No description provided for @folderNameHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Work'**
+  String get folderNameHint;
+
+  /// No description provided for @foldersEmptyTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'No folders yet'**
+  String get foldersEmptyTitle;
+
+  /// No description provided for @foldersEmptyBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Folders are optional. A note with none is still a note.'**
+  String get foldersEmptyBody;
+
+  /// A count, in the notepad.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{In one day} other{In {count} days}}'**
+  String noteReminderInDays(int count);
+
+  /// A count, in the notepad.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Was due yesterday} other{Was due {count} days ago}}'**
+  String noteReminderWasDue(int count);
+
+  /// A count, in the notepad.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =0{No notes} =1{1 note} other{{count} notes}}'**
+  String folderNoteCount(int count);
+
+  /// A count, in the notepad.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 folder} other{{count} folders}}'**
+  String folderChildCount(int count);
+
+  /// A count, in the notepad.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 document} other{{count} documents}}'**
+  String noteAttachmentCount(int count);
+
+  /// A count, in the notepad.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =0{No notes} =1{1 note} other{{count} notes}}'**
+  String notesCount(int count);
+
+  /// A count, in the notepad.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, other{Folders can be {count} levels deep.}}'**
+  String folderDepthReached(int count);
+
+  /// A moment, already formatted by DateLabels.
+  ///
+  /// In en, this message translates to:
+  /// **'Kept at {when}'**
+  String noteDraftSavedAt(String when);
+
+  /// A moment, already formatted by DateLabels.
+  ///
+  /// In en, this message translates to:
+  /// **'Saved {when}'**
+  String noteSavedAt(String when);
+
+  /// A moment, already formatted by DateLabels.
+  ///
+  /// In en, this message translates to:
+  /// **'Remind me {when}'**
+  String noteReminderAt(String when);
+
+  /// No description provided for @actionMore.
+  ///
+  /// In en, this message translates to:
+  /// **'More'**
+  String get actionMore;
+
+  /// No description provided for @settingsNotesScenario.
+  ///
+  /// In en, this message translates to:
+  /// **'Notepad behaviour'**
+  String get settingsNotesScenario;
+
+  /// No description provided for @settingsNotesScenarioNormal.
+  ///
+  /// In en, this message translates to:
+  /// **'Everything works'**
+  String get settingsNotesScenarioNormal;
+
+  /// No description provided for @settingsNotesScenarioDraft.
+  ///
+  /// In en, this message translates to:
+  /// **'Unsaved changes waiting'**
+  String get settingsNotesScenarioDraft;
+
+  /// No description provided for @settingsNotesScenarioSaving.
+  ///
+  /// In en, this message translates to:
+  /// **'Saving fails'**
+  String get settingsNotesScenarioSaving;
+
+  /// No description provided for @settingsNotesScenarioLoading.
+  ///
+  /// In en, this message translates to:
+  /// **'Loading fails'**
+  String get settingsNotesScenarioLoading;
 }
 
 class _AppStringsDelegate extends LocalizationsDelegate<AppStrings> {

@@ -7,67 +7,14 @@ import 'package:lifepilot_finance/core/router/app_router.dart';
 import 'package:lifepilot_finance/core/router/routes.dart';
 import 'package:lifepilot_finance/features/notifications/data/local_device_notifier.dart';
 import 'package:lifepilot_finance/features/notifications/domain/notice_destination.dart';
-import 'package:lifepilot_finance/features/notifications/domain/app_notification.dart';
 import 'package:lifepilot_finance/features/notifications/domain/device_notifier.dart';
-import 'package:lifepilot_finance/features/notifications/domain/notification_settings.dart';
 import 'package:lifepilot_finance/features/notifications/presentation/providers/notification_providers.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'fake_backend.dart';
+import 'recording_notifier.dart';
 import 'live_harness.dart';
 
-/// A phone that records what it was asked to do instead of doing it.
-///
-/// A widget test has no notification tray and must never ask for one.
-/// What is worth testing is the decision — which notices get raised,
-/// when permission is asked, whether the alarms are re-laid — and all of
-/// that is observable from here.
-class RecordingNotifier implements DeviceNotifier {
-  RecordingNotifier({this.result = const NotifierStatus(canNotify: true)});
-
-  /// What the platform claims it can do.
-  final NotifierStatus result;
-
-  final List<AppNotification> shown = [];
-  final List<bool> shownQuietly = [];
-  final List<NotificationSettings> scheduled = [];
-
-  int prepareCalls = 0;
-
-  /// How many times the app asked whether a notification launched it.
-  int launchTapCalls = 0;
-
-  @override
-  Future<void> deliverLaunchTap() async {
-    launchTapCalls++;
-  }
-
-  @override
-  Future<NotifierStatus> prepare() async {
-    prepareCalls++;
-    return result;
-  }
-
-  @override
-  Future<NotifierStatus> status() async => result;
-
-  @override
-  Future<void> show(AppNotification notice, {required bool quiet}) async {
-    shown.add(notice);
-    shownQuietly.add(quiet);
-  }
-
-  @override
-  Future<void> scheduleReminders(NotificationSettings settings) async {
-    scheduled.add(settings);
-  }
-
-  @override
-  Future<void> cancelReminders() async {}
-
-  @override
-  Future<void> openSystemSettings() async {}
-}
 
 void main() {
   late RecordingNotifier phone;

@@ -18,6 +18,7 @@ backend/              Django REST Framework over the engine (optional extra)
   jobs/               one row per slow thing: OCR, transcription, minutes, sweeps
   wallet/             documents and their scans — the rules, and four tables
   notes/              folders, notes, tags — the rules, and four tables
+  organize/           one hub over the modules that are not about money
 mobile/               Flutter app — presentation only
 tests/                pytest: domain, CLI, web, the API, and cross-account isolation
 docs/                 architecture, API contract, per-feature design records
@@ -312,10 +313,17 @@ test with the rule — a mock quietly disagreeing with the server is worse than 
 because every screen is then reviewed against behaviour that does not ship. It caught three
 drifts the hour it was written.
 
-Anything the device owns rather than the server — the microphone, the camera — sits behind
-an **interface with a device implementation and a fake** (`SpeechService`,
-`DocumentPicker`), chosen by a `--dart-define`. That is what makes the states worth testing
-reachable: a permission refused, a pick cancelled, a send that fails.
+Anything the device owns rather than the server — the microphone, the camera, the
+notification tray — sits behind an **interface with a device implementation and a fake**
+(`SpeechService`, `DocumentPicker`, `DeviceNotifier`), chosen by a `--dart-define` or by a
+test override. That is what makes the states worth testing reachable: a permission refused,
+a pick cancelled, a send that fails, an alarm scheduled for a moment that has not come.
+
+A **mock also needs a scenario for every state a screen can show**, including the ones a
+working server never produces. Every list in this app has an error state, and until Stage 7
+nothing in a build without a backend could reach one — `MockNotesScenario.loadingFails` is
+that, and the wallet still lacks it (R46). Review controls, under Profile & settings, are
+where those scenarios are chosen.
 
 The design system is one barrel import
 (`package:lifepilot_finance/core/design_system/design_system.dart`). No literal colours,
@@ -323,6 +331,15 @@ text styles, radii or paddings in a screen — a screen that needs something the
 adds it to the system. Secrets go to `CredentialStore` (keystore); everything else to
 `KeyValueStore` (`shared_preferences`), which has no "secure" flag so nothing in the app can
 write a credential to the wrong place by mistake.
+
+A note's unsaved typing **is** "everything else", and the difference from a
+scan is worth stating because the store is the same one: a note's body is in
+the clear on the server by design (D128, so search can work), so a local
+draft is the same posture rather than a worse one — where a plaintext NIDA
+scan on the phone would be a downgrade from what the product promises.
+`features/notes/data/draft_store.dart` is the only file allowed to write
+one, and `test/notes/architecture_test.dart` keeps it that way. Decision
+D136.
 
 **Somebody's identity document is not "everything else".** The upload queue
 (`features/wallet/presentation/providers/upload_queue.dart`) keeps the *record* of a scan in

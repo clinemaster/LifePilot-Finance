@@ -44,14 +44,16 @@ class DashboardHeader extends ConsumerWidget {
         Row(
           children: [
             const Spacer(),
-            // My Wallet lives here until the Organize tab arrives with
-            // Stage 12 (decision D69). One button rather than a fourth
-            // quick action: a dashboard the directive asks to keep
-            // uncrowded does not get a new tile for every module.
+            // The way to everything that is not money: My Wallet in
+            // Stage 5, Notepad in Stage 7, the Recorder later. One button
+            // rather than one per module — a dashboard the directive asks
+            // to keep uncrowded does not get a new icon every stage — and
+            // the screen behind it is what decision D69's Organize tab
+            // will hold in Stage 12.
             AppIconButton(
-              icon: AppIcons.document,
-              tooltip: strings.walletTitle,
-              onPressed: () => context.push(Routes.documents),
+              icon: AppIcons.organize,
+              tooltip: strings.organizeTitle,
+              onPressed: () => context.push(Routes.organize),
             ),
             const SizedBox(width: AppSpacing.xs),
             AppIconButton(

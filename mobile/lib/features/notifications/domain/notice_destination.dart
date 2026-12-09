@@ -30,6 +30,12 @@ abstract final class NoticeDestination {
     'savings' => targetId.isEmpty ? Routes.goals : Routes.goalDetail(targetId),
     'reports' => Routes.reports,
     'transactions' => Routes.transactions,
+    // Phase 2. A tapped document or note reminder opens the thing it is
+    // about, which is the whole reason the payload carries an id.
+    'documents' => targetId.isEmpty
+        ? Routes.documents
+        : Routes.documentDetail(targetId),
+    'notes' => targetId.isEmpty ? Routes.notes : Routes.noteEditor(targetId),
     _ => null,
   };
 }
