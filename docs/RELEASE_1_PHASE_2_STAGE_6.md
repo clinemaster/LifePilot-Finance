@@ -1,6 +1,6 @@
 # Release 1, Phase 2 — Stage 6: Notepad's backend
 
-**Status: complete.** 1,925 Python tests passing (183 of them this
+**Status: complete.** 1,929 Python tests passing (187 of them this
 stage's), 22 skipped, both languages complete, `manage.py check` clean, and
 nothing that existed before this stage changed except four additive edits
 named in §2.
@@ -18,7 +18,7 @@ it:
 | Gate | Where it is held |
 |---|---|
 | **Folder cycle refused** | `test_api_notes.py::TestFolderCycles` — a folder inside itself, inside its own child, inside a grandchild, and the tree left untouched after each refusal. `test_notes.py::TestCycles` holds the same rule without a database |
-| **A second search word narrows on both engines** | `test_api_notes.py::TestSearch::test_a_second_word_narrows`. **Both engines were run**, not deferred: all 102 HTTP tests pass against PostgreSQL 17 as well as SQLite, and `tests/test_notes.py` and `tests/test_api_notes.py` are now in `ci.yml`'s PostgreSQL job for the two reasons that put the wallet there — `icontains` is `ILIKE` on one engine and `LIKE` on the other, and the reminder ordering asks for nulls last |
+| **A second search word narrows on both engines** | `test_api_notes.py::TestSearch::test_a_second_word_narrows`. **Both engines were run**, not deferred: every HTTP test passes against PostgreSQL 17 as well as SQLite, and so do the 122 isolation tests, and `tests/test_notes.py` and `tests/test_api_notes.py` are now in `ci.yml`'s PostgreSQL job for the two reasons that put the wallet there — `icontains` is `ILIKE` on one engine and `LIKE` on the other, and the reminder ordering asks for nulls last |
 | **Soft delete hides without destroying** | `TestDeletingANote::test_it_hides_without_destroying` plus the restore, and `TestDeletingAFolder` for the harder half — a folder whose contents **move up** rather than going with it |
 
 ---
@@ -46,7 +46,7 @@ Five of the seven import no Django — decision D67's division, and
 |---|---|
 | `backend/api/notes_views.py` | 1,201 lines. Eleven endpoints, every derived figure, and one place that reads a form |
 | `tests/test_notes.py` | 64 tests, no database |
-| `tests/test_api_notes.py` | 102 tests over HTTP |
+| `tests/test_api_notes.py` | 106 tests over HTTP |
 | `docs/NOTES.md` | The feature's design record |
 
 ### Changed — existing files
@@ -231,8 +231,8 @@ one.
 
 | Check | Result |
 |---|---|
-| `pytest` | 1,925 passing, 22 skipped (was 1,742) |
-| `pytest` on **PostgreSQL 17** | `test_api_notes.py` 102/102, `test_notes.py` and `test_isolation.py` clean. The search, the nulls-last ordering, the folded-tag constraint and the `LIKE`-wildcard escaping all behave the same on both |
+| `pytest` | 1,929 passing, 22 skipped (was 1,742) |
+| `pytest` on **PostgreSQL 17** | 102/102 then 106/106 for `test_api_notes.py`, and 186/186 for `test_notes.py` + `test_isolation.py` together. The search, the nulls-last ordering, the folded-tag constraint and the `LIKE`-wildcard escaping all behave the same on both |
 | `manage.py check` | No issues |
 | `manage.py makemigrations --check` | Nothing further to generate |
 | Both languages complete, no dead codes | `test_api_refusals.py`, `test_phrases.py` passing |

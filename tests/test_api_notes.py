@@ -850,6 +850,48 @@ class TestTags:
         assert listed["results"][0]["note_count"] == 0
 
 
+class TestWhereANoteCameFrom:
+    """`source` is the server's to set, and Stage 10 is what sets it.
+
+    A note written from approved meeting minutes says so, and a reader is
+    entitled to know that what they are looking at was generated from a
+    recording rather than typed. Which means a client must not be able to
+    claim it.
+    """
+
+    def test_a_client_cannot_claim_a_note_came_from_a_meeting(self, notepad):
+        created = notepad.post(
+            NOTES,
+            {"title": "Not really minutes", "body": "x", "source": "minutes"},
+            format="json",
+        )
+
+        assert created.status_code == 201
+        assert created.json()["source"] == "written"
+
+    def test_nor_by_editing_one(self, notepad):
+        note = a_note(notepad)
+
+        changed = notepad.patch(
+            f"{NOTES}{note}/", {"source": "minutes"}, format="json"
+        )
+
+        assert changed.status_code == 200
+        assert changed.json()["source"] == "written"
+
+    def test_the_filter_knows_both_values(self, notepad):
+        a_note(notepad, title="Typed")
+
+        assert titles(notepad.get(f"{NOTES}?source=written").json()) == ["Typed"]
+        assert notepad.get(f"{NOTES}?source=minutes").json()["total_count"] == 0
+
+    def test_a_source_that_is_neither_is_refused(self, notepad):
+        refused = notepad.get(f"{NOTES}?source=invented")
+
+        assert refused.status_code == 400
+        assert "source" in refused.json()
+
+
 class TestOrderingByReminder:
     """`nulls_last` is the one piece of ordering here that differs between
     the two engines if it is left to the dialect, which is why the ordering
