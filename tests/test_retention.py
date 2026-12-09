@@ -607,3 +607,88 @@ def test_the_command_can_print_the_policy(capsys):
     printed = capsys.readouterr().out
     assert "audit_entries" in printed
     assert "LIFEPILOT_RETAIN_AUDIT_DAYS" in printed
+
+
+# --- the deployment check (R59) -------------------------------------------
+
+
+def test_the_check_passes_on_a_swept_database(wallet, capsys):
+    from django.core.management import call_command
+
+    a_document(wallet)
+
+    call_command("sweep_retention", "--check")
+
+    assert "being enforced" in capsys.readouterr().out
+
+
+def test_the_check_tolerates_rows_that_only_just_came_due(wallet):
+    """A deployment whose timer ran last night has to pass.
+
+    Between a cutoff and the nightly run, rows are legitimately due. A
+    check that failed on those would fail every morning and be switched
+    off within a week, which is how a gate stops being a gate.
+    """
+    from django.core.management import call_command
+
+    from lifepilot_api import retention
+    from wallet.models import Document
+
+    document_id = a_document(wallet)
+    window = retention.window_for("soft_deleted")
+    just_overdue = timezone.now() - timedelta(hours=window.hours + 1)
+    Document.across_accounts.filter(pk=document_id).update(
+        deleted_at=just_overdue
+    )
+
+    call_command("sweep_retention", "--check")
+
+
+def test_the_check_fails_when_nothing_has_ever_swept(wallet, long_ago, capsys):
+    """Risk R59, caught. A year of rows nobody removed is a policy that
+    exists on paper."""
+    from django.core.management import call_command
+    from django.core.management.base import CommandError
+
+    from wallet.models import Document
+
+    document_id = a_document(wallet)
+    Document.across_accounts.filter(pk=document_id).update(deleted_at=long_ago)
+
+    with pytest.raises(CommandError, match="still here"):
+        call_command("sweep_retention", "--check")
+
+    assert "overdue: soft_deleted" in capsys.readouterr().out
+
+
+def test_the_check_changes_nothing(wallet, long_ago):
+    """Like the backfill's, which is the precedent: a check that had a
+    side effect would not be a check."""
+    from django.core.management import call_command
+    from django.core.management.base import CommandError
+
+    from wallet.models import Document
+
+    document_id = a_document(wallet)
+    Document.across_accounts.filter(pk=document_id).update(deleted_at=long_ago)
+
+    with pytest.raises(CommandError):
+        call_command("sweep_retention", "--check")
+
+    assert Document.across_accounts.filter(pk=document_id).exists()
+
+
+def test_a_disabled_window_is_not_an_unenforced_one(
+    wallet, long_ago, monkeypatch
+):
+    """A deployment that turned a sweep off has decided, not failed."""
+    from django.core.management import call_command
+
+    from wallet.models import Document
+
+    document_id = a_document(wallet)
+    Document.across_accounts.filter(pk=document_id).update(deleted_at=long_ago)
+
+    monkeypatch.setenv("LIFEPILOT_RETAIN_DELETED_DAYS", "0")
+
+    call_command("sweep_retention", "--check")

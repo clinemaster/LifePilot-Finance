@@ -88,6 +88,8 @@ the server refuses to start or refuses every request without them.
 | `LIFEPILOT_RETAIN_DELETED_DAYS` | no | How long a soft-deleted document, note, folder, recording or set of minutes is kept. Default 30. |
 | `LIFEPILOT_RETAIN_SHARE_DAYS` | no | How long an expired or revoked share link's row is kept. Default 7. |
 | `LIFEPILOT_RETAIN_JOB_DAYS` | no | How long a finished job row is kept. Default 30. |
+| `LIFEPILOT_RETAIN_EXPORT_HOURS` | no | How long an exported copy of an account is kept. Default 24 — the shortest window in the policy, because the file holds document numbers and whole transcripts in plain text. |
+| `LIFEPILOT_RETAIN_DELETION_DAYS` | no | How long somebody has to change their mind after asking to be deleted. Default 14. The account keeps working throughout; this is the grace period, not how long the data survives. |
 | `LIFEPILOT_RETAIN_AUDIT_DAYS` | no | How long an audit entry is kept. Default 400 — thirteen months, which is a year of *who opened my passport* plus a month to notice. This is the one warning W2 was about, because this table holds addresses. |
 | `LIFEPILOT_OCR_PROVIDER` | no | Which engine reads a document. `local` by default: `pypdf` lifts a PDF's text layer in-process, and Tesseract reads a photograph — which needs a **system package** (`apt install tesseract-ocr`) plus the `[ocr]` extra, and says `wallet.ocr.unavailable` without it. `docs/WALLET.md`. |
 | `LIFEPILOT_OCR_DAILY_LIMIT` | no | How many documents one account may have read in a day. Default 50. A cost ceiling counted from the job table, not a product tier. |
@@ -153,6 +155,11 @@ finished jobs, and audit entries older than thirteen months. Strategy §7
 promises deletion, and *a retained row is a deletion that did not happen*
 — so an installation without this line keeps everything forever and
 nothing in the product notices (risk **R59**).
+
+`python manage.py sweep_retention --check` is the deployment gate for it,
+the same shape as `backfill_ownership --check`: it exits non-zero when rows
+the policy no longer keeps are still here, which is what an installation
+with no timer looks like (R59). Add it beside the other checks.
 
 Run `python manage.py sweep_retention --dry-run` first. The first real run
 on a database that has never been swept is the one that removes a year of

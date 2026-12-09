@@ -94,14 +94,19 @@ what the tests use), `thread`, and `celery` once Q4 says where this deploys. The
 runner is the fast path and cannot survive a restart, which is what `--reclaim-only` is
 for on a frequent timer.
 
-Four handlers are registered, and *which* `AppConfig.ready` registers each one says whose
-work it is. **OCR** by `wallet.apps`, because reading a document's text is the wallet's.
-**TRANSCRIPTION** and **MINUTES** by `meetings.apps`, because listening to a meeting and
-summarising it are the recorder's. **SWEEP** by `jobs.apps`, because looking for expiring
-documents and due note reminders in one pass belongs to no feature. Never by the view that
-queues the job: the worker is the process that has to run it, and a worker never imports a
-view. `EXPORT` is the only kind with no handler, and `tests/test_jobs.py` is what keeps
-that an open decision rather than a forgotten one.
+**Every kind has a handler**, which became true in Phase 2 Stage 13 and had not been
+before. *Which* `AppConfig.ready` registers each one says whose work it is. **OCR** by
+`wallet.apps`, because reading a document's text is the wallet's. **TRANSCRIPTION** and
+**MINUTES** by `meetings.apps`, because listening to a meeting and summarising it are the
+recorder's. **SWEEP** and **EXPORT** by `jobs.apps`, because looking for expiring documents
+in one pass, and copying out everything an account holds, belong to no feature — both read
+across all of them. Never by the view that queues the job: the worker is the process that
+has to run it, and a worker never imports a view.
+
+`tests/test_jobs.py` still holds *a kind with no handler is refused*, by unregistering one
+for the length of the test. It used to name whichever kind was unbuilt — OCR, then
+TRANSCRIPTION, then MINUTES, then EXPORT — and moving it along was how each stage proved it
+had built something.
 
 ```bash
 python manage.py sweep_reminders             # queue a sweep per account with something due
@@ -246,6 +251,19 @@ computes a figure.
 
 - **`accounts.User`** (step 3). Identity is custody of a person's record, and the engine
   could not hold it anyway because Rule 3 keeps `src/lifepilot/` framework-free.
+
+  **Two deletion columns, not one** (Stage 13), and the difference is the whole safety
+  property of account deletion. `deletion_requested_at` is the grace window and leaves
+  the account **usable**, because somebody who asked by mistake has to be able to sign in
+  and say so; `deleted_at` is the point of no return, set by the purge as it begins, and
+  `is_usable` is false from there. An account that cannot sign in cannot change its mind.
+
+- **`accounts.AccountExport`** (Stage 13). Where one copy of everything an account holds
+  is waiting to be fetched: an owner, a storage key, a size and a checksum. Byte custody,
+  which is D67's test. It is the shortest-lived row in the product — the artefact holds
+  document numbers and transcripts in plain text, so the retention policy removes it after
+  a day — and the key lives here rather than on the job row for the reason that table
+  holds no content.
 - **`audit.AuditEntry`** (step 7). What happened to somebody's records, append-only:
   `save()` refuses to rewrite an existing row, and there is no update or delete API. A row
   is an event type from a closed list, the account, optionally a target kind and id,
@@ -316,6 +334,14 @@ computes a figure.
   extracted item points at one*. Nothing may add an item by hand, for the
   same reason. See `docs/MEETINGS.md`.
 
+**Three modules read across every app**, and they all live in `backend/lifepilot_api/`
+for the same reason: each reads several features, none is HTTP, and Rule 3 keeps the engine
+unable to see Django at all. `sweeps.py` (Stage 8) writes notices for expiring documents
+and due reminders; `retention.py` (Stage 12) is the whole retention policy on one screen;
+`export.py` (Stage 13) builds the copy of everything an account holds. A new cross-module
+read goes here and keeps that property. The first of the three is the one worth reading
+first:
+
 **Where the two feature apps meet the engine's tables** is one module, and it was
 added in Phase 2 Stage 8 for one reason: a document's expiry date and a note's
 reminder both deserve a notice, the notification pipeline is in the engine, and
@@ -366,6 +392,15 @@ covered without anybody remembering to add it.
 admits only the configured owner. That is decision D50, taken deliberately on 2026-12-07 after
 the technical blockers were cleared: registration policy is a product question. Removing that
 one function opens registration; an allow-list of several addresses goes in the same place.
+
+**Leaving is built, and it reaches both databases** (Stage 13). `DELETE /account/` opens a
+fourteen-day window and destroys nothing; `sweep_retention` carries it out when the window
+closes, through `retention.purge_account`. The step that is easy to forget is step four:
+`db.forget_owner` deletes the **engine's** rows, because there is no foreign key from a
+transaction to `accounts_user` — two runners over one database — so Django's cascade stops
+at the ORM and would leave the whole ledger behind, owned by an id that resolves to
+nobody. `tests/test_ownership.py` walks the schema and fails if a table carrying `user_id`
+is missing from the purge.
 
 What this means for new work:
 
@@ -547,7 +582,8 @@ all followed. Read the code before trusting them:
   shipped is Django REST Framework in `backend/`. Its §3 rules are current and binding.
 - `API_REFERENCE.md`, `BACKEND_SETUP.md`, `LOCALIZATION.md`, `REPORTING.md`, `BUDGETS.md`,
   `SAVINGS.md`, `VOICE.md`, `ASSISTANT.md`, `NOTIFICATIONS.md`, `STORAGE.md`,
-  `WALLET.md`, `NOTES.md`, `MEETINGS.md`, `RETENTION.md` describe what exists. The `RELEASE_1_PHASE_1B_STEP_*.md` records are per-step design records: what was
+  `WALLET.md`, `NOTES.md`, `MEETINGS.md`, `RETENTION.md` describe what exists (and
+  `RETENTION.md` covers the account purge, which is where deletion actually happens). The `RELEASE_1_PHASE_1B_STEP_*.md` records are per-step design records: what was
   built, and which decision (`D<n>`) it honours.
 
 ## Other things worth knowing

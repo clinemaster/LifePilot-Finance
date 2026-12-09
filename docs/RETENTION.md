@@ -26,9 +26,11 @@ happen.**
 | Anything soft-deleted | **30 days** | `LIFEPILOT_RETAIN_DELETED_DAYS` | Deleted means deleted, after a month in which somebody who deleted the wrong thing can say so |
 | An expired or revoked share | **7 days** | `LIFEPILOT_RETAIN_SHARE_DAYS` | A dead link is already refused on resolution. The row outlives it only so the owner can see that it existed |
 | A finished job | **30 days** | `LIFEPILOT_RETAIN_JOB_DAYS` | One row per slow thing. A succeeded job is of no interest once its result is on screen |
+| An exported copy | **24 hours** | `LIFEPILOT_RETAIN_EXPORT_HOURS` | A copy of an entire account, in plain text, including document numbers and whole transcripts. The shortest window here, and short on purpose |
+| A deletion request | **14 days** | `LIFEPILOT_RETAIN_DELETION_DAYS` | The grace period after somebody asks to be deleted. The account keeps working throughout, so this is how long they have to change their mind — not how long their data survives them |
 | An audit entry | **400 days** | `LIFEPILOT_RETAIN_AUDIT_DAYS` | Thirteen months: a full year of *who opened my passport*, plus a month to notice. This is the table W2 is about |
 
-All five are hours internally, days at the edge, and every one is a
+All seven are hours internally, days at the edge, and every one is a
 setting because a deployment's answer is not this repository's to give.
 
 **A window of zero means *keep*, not *delete now*.** The ambiguity is
@@ -44,6 +46,7 @@ disables its sweep, and the report says `disabled`.
 python manage.py sweep_retention             # purge, and report
 python manage.py sweep_retention --dry-run   # report, purge nothing
 python manage.py sweep_retention --policy    # print the windows and exit
+python manage.py sweep_retention --check     # fail if the policy is not in force
 ```
 
 Meant for a daily timer:
@@ -61,6 +64,17 @@ entry point being a person at a shell.
 **Start with `--dry-run`.** The first run on a database that has never
 been swept is the one that removes a year of accumulated rows. The dry run
 reports exactly what the real one would touch and touches nothing.
+
+`--check` is the deployment gate, added in Stage 13 for risk **R59**: the
+policy is only enforced while somebody runs the timer, and an installation
+that never added the cron line keeps everything forever with nothing
+anywhere to say so. It asks *what should already be gone and is not*,
+allows two days of slack so a deployment whose timer ran last night
+passes, and exits non-zero with the counts otherwise. It writes nothing.
+
+The same shape as `backfill_ownership --check`, which is the precedent: a
+deployment whose data work never ran should fail the deploy rather than
+look fine.
 
 ---
 
@@ -108,10 +122,39 @@ it removes.
 - **A queued or running job.** Terminal states only. A queued job older
   than the window is either waiting for a worker that is coming back or
   evidence that one is not, and deleting it would hide the second case.
-- **An account.** `DELETE /account/` and `POST /account/export/` are
-  strategy §7's data rights and are still unbuilt; `User.deleted_at`
-  exists and nothing sets it. The account purge in §7.3 of the inspection
-  belongs with them, not here.
+- **An account inside its grace window.** Everything it owns stays, and
+  the account keeps working: `DELETE /account/` opens a fourteen-day
+  window, not a deletion. Only when the window closes does
+  `purge_account` run.
+
+### The account purge (Stage 13)
+
+The last sweep, and the only irreversible one. When a deletion request
+falls out of its window, `retention.purge_account` deletes **everything**,
+in this order and for these reasons:
+
+1. **`deleted_at` first**, which locks the account out — nothing can be
+   written while the rows are going, and a purge that dies part-way leaves
+   an account that cannot be used rather than one half gone and still
+   answering. The next run finishes it.
+2. **Bytes before rows**, everywhere, for the reason in §4.
+3. **The ORM's tables** — documents, recordings, notes, folders, tags,
+   jobs, exports. Children cascade; listing them here would be a second
+   copy of the schema.
+4. **The engine's tables**, through `db.forget_owner`. This is the step
+   nothing else in the product needs and the one most likely to have been
+   forgotten: there is **no foreign key** from a transaction to
+   `accounts_user` — two migration runners over one database (Rule 4) — so
+   Django's cascade stops at the ORM and the whole ledger would be left
+   behind, owned by an id that resolves to nobody. Invisible,
+   undeletable, still on disk.
+5. **The store's own sweep** for keys nothing had a row for.
+6. **The audit trail**, last of the rows: it is the record of what
+   happened to the account and outlives everything except the account.
+7. **The account row.**
+
+`tests/test_isolation.py` holds the property that matters most about it:
+purging one account leaves the other untouched, in both databases.
 
 ---
 
@@ -146,10 +189,8 @@ row this command touches is one somebody wanted gone.
 
 ## 8. Open
 
-- **R59** — the policy is enforced only when the timer is installed. A
-  deployment that never adds the cron line keeps everything forever, and
-  nothing in the product notices. The deployment check (`T13`'s
-  precedent) would be the place to say so.
-- **The account purge** waits for account deletion to exist (§5).
+- ~~R59~~ — closed in Stage 13 by `--check`, above. A deployment can now
+  be made to fail rather than quietly keeping everything.
+- ~~The account purge~~ — built in Stage 13, above.
 - **Q4** still decides where this deploys, which decides whether the
   timer is cron, a systemd timer, or Celery beat.

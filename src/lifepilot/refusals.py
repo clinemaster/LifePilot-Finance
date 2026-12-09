@@ -686,6 +686,33 @@ CATALOGUE: dict[str, dict[str, str]] = {
         ENGLISH: "A country is two letters, like TZ.",
         SWAHILI: "Nchi ni herufi mbili, kama TZ.",
     },
+    # --- taking your data, and leaving --------------------------------
+    #
+    # Phase 2 Stage 13, strategy section 7. Both answers are refusals of
+    # timing rather than of permission: the account may always ask, and
+    # what it cannot do is ask for the same copy twice in a day or be two
+    # places at once in its own deletion.
+    "account.export.pending": {
+        ENGLISH: "Your copy is still being prepared. We will have it shortly.",
+        SWAHILI: "Nakala yako inaendelea kutayarishwa. Tutaipata hivi karibuni.",
+    },
+    "account.export.none": {
+        ENGLISH: "You have not asked for a copy of your data yet.",
+        SWAHILI: "Hujaomba nakala ya taarifa zako bado.",
+    },
+    "account.export.failed": {
+        ENGLISH: "We could not prepare your copy. Please ask again.",
+        SWAHILI: "Hatukuweza kutayarisha nakala yako. Tafadhali omba tena.",
+    },
+    "account.deletion.in_progress": {
+        ENGLISH: (
+            "Your account is already being deleted and can no longer be "
+            "changed."
+        ),
+        SWAHILI: (
+            "Akaunti yako inafutwa tayari na haiwezi kubadilishwa zaidi."
+        ),
+    },
     # --- the wallet -----------------------------------------------------
     #
     # Phase 2 Stage 2. A document is the first thing this product stores

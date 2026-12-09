@@ -70,14 +70,18 @@ class TrendChartSection extends StatelessWidget {
         data.income.semanticLabel,
         data.expenses.semanticLabel,
       ),
-      legend: Row(
+      // A `Wrap` and not a `Row`: two legend items are 20 pixels wider
+      // than a small phone at 1.3x text, and a legend that overflows is
+      // a chart nobody can read the key to (R54).
+      legend: Wrap(
+        spacing: AppSpacing.lg,
+        runSpacing: AppSpacing.xs,
         children: [
           ChartLegendItem(
             color: finance.income,
             label: strings.dashSeriesIncome,
             isLine: useLine,
           ),
-          const SizedBox(width: AppSpacing.lg),
           ChartLegendItem(
             color: finance.expense,
             label: strings.dashSeriesSpending,

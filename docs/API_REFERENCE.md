@@ -1147,7 +1147,8 @@ could name.
   "preferred_currency": "TZS",
   "preferred_language": "sw",
   "created_at": "2026-12-07T08:12:00+00:00",
-  "last_seen_at": "2026-12-09T06:40:00+00:00"
+  "last_seen_at": "2026-12-09T06:40:00+00:00",
+  "deletion": null
 }
 ```
 
@@ -1185,6 +1186,134 @@ the bin.
 nothing in this product bills and no plan exists, so an `{"ocr": false}` would
 be false because the feature is unbuilt rather than unpaid-for — a distinction
 a client cannot see and would cache.
+
+`deletion` is `null` unless this account has asked to be deleted, and
+otherwise says when and until when:
+
+```json
+"deletion": {
+  "requested_at": "2026-12-10T09:00:00+00:00",
+  "purge_after": "2026-12-24T09:00:00+00:00",
+  "can_cancel": true
+}
+```
+
+On the profile rather than behind an endpoint of its own, because every
+screen that shows the account has to be able to say *this is being deleted
+on the 24th* — a banner nobody can draw is a grace window nobody can use.
+`purge_after` is computed from the window in force rather than stored, so
+lengthening the grace period helps the people already inside it.
+
+---
+
+## `DELETE /api/v1/account/`
+
+Asks to be deleted. **Nothing is destroyed by this request** — strategy §7
+promises deletion, not instant deletion.
+
+```
+DELETE /api/v1/account/
+
+202 { "email": "...", "deletion": { "requested_at": "...",
+                                    "purge_after": "...",
+                                    "can_cancel": true }, ... }
+```
+
+**The account keeps working.** It can read, write, export and sign in on
+another device for the whole grace window, because the person who asked has
+to be able to change their mind and an account that cannot sign in cannot.
+`sweep_retention` carries the deletion out once the window closes
+(`LIFEPILOT_RETAIN_DELETION_DAYS`, fourteen days by default), and from the
+moment the purge begins the credential stops working.
+
+Idempotent: asking twice returns the same window rather than restarting it,
+so a retried request cannot quietly extend the deadline. A **409**
+(`account.deletion.in_progress`) once the purge has begun — by then there is
+nothing left to change.
+
+The purge is irreversible and reaches both of this service's databases: the
+ORM's tables and the **engine's**, which have no foreign key to the account
+row and so would otherwise be left behind owned by an id that resolves to
+nobody. `docs/RETENTION.md` describes the order it works in.
+
+---
+
+## `POST /api/v1/account/restore/`
+
+Takes the deletion back.
+
+```
+POST /api/v1/account/restore/
+
+200 { "email": "...", "deletion": null, ... }
+```
+
+Idempotent, and deliberately **not** a refusal when there is nothing to
+cancel: *do not delete my account* is a sentence whose answer should be the
+account, however many times it is said. A **409** once the purge has begun.
+
+---
+
+## `POST` `GET /api/v1/account/export/`
+
+A copy of everything the account holds, as one JSON document. Strategy §7's
+other half.
+
+`POST` queues the work and answers at once, because building the document
+reads every table the account owns:
+
+```
+POST /api/v1/account/export/
+
+202 { "job": { "id": 41, "kind": "export", "state": "queued", ... } }
+```
+
+The client watches `GET /jobs/{id}/` as it does for OCR, transcription and
+minutes. **One copy a day**: the idempotency key is `export:<date>`, so
+asking twice returns the same job rather than a second pass over everything.
+
+`GET` reports where it got to, and hands back the link when there is one:
+
+| | |
+|---|---|
+| **200** | the artefact, with a signed expiring `url` |
+| **409** + `Retry-After: 5` | `account.export.pending` — still being built |
+| **409** | the job failed, carrying **its own** failure code |
+| **404** | `account.export.none` — never asked for |
+
+```json
+{
+  "created_at": "2026-12-10T09:05:00+00:00",
+  "byte_size": 184310,
+  "checksum_sha256": "…",
+  "content_type": "application/json",
+  "url": "/api/v1/files/<signed>/",
+  "expires_in_seconds": 300
+}
+```
+
+### What the document contains
+
+Every row the account owns: the ledger's transactions, rules, budget plans,
+goals and movements, conversations and messages, notices and preferences;
+the wallet's documents, files and OCR text; the notepad's folders, notes and
+tags, **with whole bodies** rather than the excerpts a list sends; the
+recorder's recordings, transcripts, segments and minutes; and the job table
+and the audit trail.
+
+**No derived figures.** No report, no budget board, no savings rate — every
+one of them is computed from the rows that are in the file (rule 1), and a
+figure written into a document goes stale.
+
+**No bytes.** Scans and audio are named, measured, checksummed and given the
+path that serves them; a hundred megabytes of base64 inside a JSON document
+is a file nothing can open.
+
+**It holds document numbers and transcripts in the clear**, which is the
+point of portability and also makes it the most sensitive single object this
+service produces. It says so in its own header in both languages, the link
+is signed and short-lived, and the retention policy removes the artefact
+after a day (`LIFEPILOT_RETAIN_EXPORT_HOURS`).
 
 ---
 
@@ -2454,12 +2583,14 @@ exports — the meeting happened.
 No CSV upload, no incremental sync endpoint, and no exchange rates.
 Amounts are never converted between currencies — see rule 3 above.
 
-**No export and no account deletion.** `GET`/`PATCH /account/` and
-`GET /account/activity/` exist as of Phase 2 Stage 1; `POST /account/export/`
-and `DELETE /account/` do not. Both are strategy §7 data rights and both are
-features rather than endpoints — an export has to contain something, and a
-purge has to know every table holding a person's records — so they wait for
-the tables they are about.
+**No account registration.** One address signs in, the configured owner's
+(decision D50). Everything underneath is multi-user and tested as such; what
+is absent is a policy for who may create an account, which is a product
+question rather than a technical one.
+
+~~No export and no account deletion.~~ Both arrived in Phase 2 Stage 13, which
+is also when there was finally something to export and every table a purge
+has to know about. See `DELETE /account/` and `POST /account/export/` above.
 
 **No storage usage and no entitlements** on the account payload, for the same
 reason: nothing to compute them from until documents exist. Both arrive

@@ -116,7 +116,13 @@ class FakeBackend {
     final path = request.url.path;
     final isCollection = path.endsWith('/transactions/');
 
-    if (request.method == 'DELETE') return const _Reply(status: 204, body: '');
+    if (request.method == 'DELETE') {
+      // 204 and nothing, which is what every delete in this product
+      // answers — **except** `DELETE /account/`, whose answer is the
+      // account and the date its grace window closes (Stage 13). So a
+      // described endpoint wins, and the empty 204 is the fallback.
+      return _keyed(path) ?? const _Reply(status: 204, body: '');
+    }
 
     if (request.method != 'GET') {
       if (_writes.isNotEmpty) {

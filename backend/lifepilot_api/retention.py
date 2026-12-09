@@ -102,6 +102,15 @@ class Window:
     def cutoff(self, now: datetime) -> datetime:
         return now - timedelta(hours=self.hours)
 
+    def cutoff_from(self, moment: datetime) -> datetime:
+        """When [moment] falls out of this window.
+
+        The inverse of `cutoff`, for the one caller that has to say *when*
+        rather than *what is due*: an account inside its deletion grace
+        period is shown the date it ends.
+        """
+        return moment + timedelta(hours=self.hours)
+
 
 def windows() -> list[Window]:
     """The policy, read from the environment at call time.
@@ -150,6 +159,27 @@ def windows() -> list[Window]:
             ),
         ),
         Window(
+            kind="exports",
+            setting="LIFEPILOT_RETAIN_EXPORT_HOURS",
+            hours=_hours("LIFEPILOT_RETAIN_EXPORT_HOURS", 24),
+            why=(
+                "A copy of an entire account, in plain text, including "
+                "document numbers and whole transcripts. The shortest "
+                "window in the policy, and short on purpose."
+            ),
+        ),
+        Window(
+            kind="accounts",
+            setting="LIFEPILOT_RETAIN_DELETION_DAYS",
+            hours=24 * _hours("LIFEPILOT_RETAIN_DELETION_DAYS", 14),
+            why=(
+                "The grace period after somebody asks to be deleted. The "
+                "account keeps working throughout, so this is how long "
+                "they have to change their mind — not how long their data "
+                "survives them."
+            ),
+        ),
+        Window(
             kind="audit_entries",
             setting="LIFEPILOT_RETAIN_AUDIT_DAYS",
             hours=24 * _hours("LIFEPILOT_RETAIN_AUDIT_DAYS", 400),
@@ -160,6 +190,15 @@ def windows() -> list[Window]:
             ),
         ),
     ]
+
+
+def window_for(kind: str) -> Window:
+    """One window by name, for a caller that needs the dates rather than
+    the sweep — the account payload that says when a deletion falls due."""
+    for window in windows():
+        if window.kind == kind:
+            return window
+    raise KeyError(kind)
 
 
 @dataclass(frozen=True)
@@ -351,21 +390,206 @@ def _audit_entries(cutoff: datetime, *, dry_run: bool) -> Swept:
     return Swept(kind="audit_entries", rows=removed)
 
 
+def _exports(cutoff: datetime, *, dry_run: bool) -> Swept:
+    """Copies of whole accounts, which do not get to sit around."""
+    from accounts.models import AccountExport
+
+    rows = files = 0
+    for one in AccountExport.across_accounts.filter(
+        created_at__lt=cutoff
+    ).iterator():
+        rows += 1
+        if dry_run:
+            continue
+        if _forget(one.storage_key, one.owner_id):
+            files += 1
+        one.delete()
+
+    return Swept(kind="exports", rows=rows, files=files)
+
+
+def purge_account(owner, *, dry_run: bool = False) -> dict[str, int]:
+    """Delete one account and everything it holds. **Irreversible.**
+
+    Strategy §7, and the end of the road `DELETE /account/` starts. What
+    makes this the most careful function in the codebase is that there is
+    no undo and no second chance to get the order right:
+
+    1. `deleted_at` first, which locks the account out — `is_usable` is
+       false from here, so nothing can be written while the rows are
+       going, and a purge that dies part-way leaves an account that cannot
+       be used rather than one half gone and still answering;
+    2. **bytes before rows**, everywhere, because a row is the only record
+       of its storage key;
+    3. the engine's tables, which Django cannot reach: there is no foreign
+       key from a transaction to `accounts_user`, so the cascade that
+       takes the ORM rows would leave the whole ledger behind, owned by an
+       id that resolves to nobody (`db.forget_owner`);
+    4. the store's own sweep for keys nothing had a row for;
+    5. the audit trail, last of the rows — it is the record of what
+       happened to the account, and it outlives everything except the
+       account itself;
+    6. the account row.
+
+    Returns what it removed, per table. A dry run reports the same counts
+    and changes nothing.
+    """
+    from django.utils import timezone
+
+    from accounts.models import AccountExport
+    from audit.models import AuditEntry
+    from jobs.models import ProcessingJob
+    from meetings.models import Recording
+    from notes.models import Folder, Note, Tag
+    from wallet.models import Document, DocumentFile
+
+    from api.ledger import ledger
+
+    from . import storage
+
+    removed: dict[str, int] = {}
+
+    if not dry_run and owner.deleted_at is None:
+        owner.deleted_at = timezone.now()
+        owner.save(update_fields=["deleted_at"])
+
+    # --- the bytes ----------------------------------------------------
+    files = 0
+    for one in DocumentFile.objects.filter(
+        document__owner=owner
+    ).iterator():
+        if not dry_run and _forget(one.storage_key, owner.pk):
+            files += 1
+    for recording in Recording.across_accounts.filter(owner=owner).iterator():
+        if not dry_run and _forget(recording.storage_key, owner.pk):
+            files += 1
+    for export in AccountExport.across_accounts.filter(owner=owner).iterator():
+        if not dry_run and _forget(export.storage_key, owner.pk):
+            files += 1
+
+    # --- the ORM rows -------------------------------------------------
+    #
+    # Parents only: files, OCR results, shares, transcripts, segments,
+    # minutes and items all cascade. Listing them here would be a second
+    # copy of the schema that could drift from it.
+    for label, query in (
+        ("documents", Document.across_accounts.filter(owner=owner)),
+        ("recordings", Recording.across_accounts.filter(owner=owner)),
+        ("notes", Note.across_accounts.filter(owner=owner)),
+        ("folders", Folder.across_accounts.filter(owner=owner)),
+        ("tags", Tag.across_accounts.filter(owner=owner)),
+        ("jobs", ProcessingJob.across_accounts.filter(owner=owner)),
+        ("exports", AccountExport.across_accounts.filter(owner=owner)),
+    ):
+        if dry_run:
+            removed[label] = query.count()
+        else:
+            count, _ = query.delete()
+            removed[label] = count
+
+    # --- the ledger ---------------------------------------------------
+    with ledger() as conn:
+        from lifepilot import db
+
+        if dry_run:
+            # Counted rather than deleted, which needs the same walk the
+            # purge does — so it is spelled out here rather than adding a
+            # dry-run mode to an engine function whose only job is to
+            # delete.
+            for table in db.OWNED_TABLES:
+                row = conn.execute(
+                    f"SELECT COUNT(*) FROM {table} WHERE user_id = ?",
+                    (owner.pk,),
+                ).fetchone()
+                removed[f"ledger.{table}"] = int(row[0])
+        else:
+            for table, count in db.forget_owner(
+                conn, owner_id=owner.pk
+            ).items():
+                removed[f"ledger.{table}"] = count
+
+    # --- anything the store still holds -------------------------------
+    if not dry_run:
+        try:
+            files += storage.provider().forget_everything_for(owner.pk)
+        except Exception:
+            log.exception("A store could not forget an account")
+
+    # --- the trail, then the account ----------------------------------
+    trail = AuditEntry.objects.filter(user_id=owner.pk)
+    if dry_run:
+        removed["audit_entries"] = trail.count()
+        removed["account"] = 1
+    else:
+        count, _ = trail.delete()
+        removed["audit_entries"] = count
+        owner.delete()
+        removed["account"] = 1
+
+    removed["files"] = files
+    return removed
+
+
+def _accounts(cutoff: datetime, *, dry_run: bool) -> Swept:
+    """Accounts whose grace period has run out.
+
+    Also picks up an account whose `deleted_at` is set and whose row is
+    still here, which means a purge died part-way: it is locked out
+    already, and finishing it is the only thing left to do.
+    """
+    from django.contrib.auth import get_user_model
+
+    from django.db.models import Q
+
+    leaving = get_user_model().objects.filter(
+        Q(deletion_requested_at__lt=cutoff) | Q(deleted_at__isnull=False)
+    )
+
+    rows = files = 0
+    for owner in leaving:
+        done = purge_account(owner, dry_run=dry_run)
+        rows += 1
+        files += done.get("files", 0)
+
+    return Swept(kind="accounts", rows=rows, files=files)
+
+
 _SWEEPS = {
     "orphan_uploads": _orphan_uploads,
     "soft_deleted": _soft_deleted,
     "expired_shares": _expired_shares,
     "finished_jobs": _finished_jobs,
+    "exports": _exports,
+    "accounts": _accounts,
     "audit_entries": _audit_entries,
 }
 
 
-def sweep(*, now: datetime | None = None, dry_run: bool = False) -> list[Swept]:
+#: How late a row has to be before `--check` calls the policy unenforced.
+#:
+#: Not zero, and the reason is the honest one: between a cutoff and the
+#: nightly run, rows are legitimately due. A check that failed on those
+#: would fail every morning and be switched off within a week. Two days
+#: is longer than any sane timer interval and far shorter than "never".
+CHECK_GRACE_HOURS = 48
+
+
+def sweep(
+    *,
+    now: datetime | None = None,
+    dry_run: bool = False,
+    grace_hours: int = 0,
+) -> list[Swept]:
     """Apply the whole policy once, and report what it did.
 
     Idempotent: a second run finds nothing, because everything it touches
     it removes. Ordered as `windows()` is, which puts the orphan sweep
     first so that bytes nothing can reach are the first thing to go.
+
+    [grace_hours] pushes every cutoff further into the past, which is only
+    useful with `dry_run`: it answers *what is **long** overdue* rather
+    than *what is due*, and that is the difference between a deployment
+    whose timer ran last night and one that has no timer at all.
     """
     moment = now or timezone.now()
 
@@ -374,8 +598,27 @@ def sweep(*, now: datetime | None = None, dry_run: bool = False) -> list[Swept]:
         if not window.enabled:
             done.append(Swept(kind=window.kind, disabled=True))
             continue
-        done.append(
-            _SWEEPS[window.kind](window.cutoff(moment), dry_run=dry_run)
-        )
+        cutoff = window.cutoff(moment) - timedelta(hours=grace_hours)
+        done.append(_SWEEPS[window.kind](cutoff, dry_run=dry_run))
 
     return done
+
+
+def overdue(*, now: datetime | None = None) -> list[Swept]:
+    """What the policy says should already be gone, and is not.
+
+    Risk **R59**: the policy is only in force while somebody runs the
+    timer, and an installation that never added the cron line keeps
+    everything forever with nothing to say so. This is what says so —
+    read-only, and the deployment check is built on it.
+
+    A disabled window reports nothing, because a deployment that turned
+    one off has not failed to enforce it; it has decided.
+    """
+    return [
+        one
+        for one in sweep(
+            now=now, dry_run=True, grace_hours=CHECK_GRACE_HOURS
+        )
+        if not one.disabled and one.rows
+    ]

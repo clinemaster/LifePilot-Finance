@@ -40,6 +40,21 @@ urlpatterns = [
         account.AccountActivity.as_view(),
         name="account-activity",
     ),
+    # Strategy section 7, data rights, Phase 2 Stage 13. `export/` is
+    # asked for and then fetched, because building it reads every table
+    # the account owns; `restore/` is how somebody takes back a deletion
+    # inside the grace window, and the deletion itself is `DELETE` on the
+    # account above.
+    path(
+        "account/export/",
+        account.AccountExportView.as_view(),
+        name="account-export",
+    ),
+    path(
+        "account/restore/",
+        account.AccountRestore.as_view(),
+        name="account-restore",
+    ),
     # Bytes. Both take no credential: the signed token *is* the capability,
     # which is what keeps the client's upload path identical against the
     # local store and against an object store. See `api/files.py`.

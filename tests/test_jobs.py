@@ -138,27 +138,29 @@ def test_an_unknown_kind_is_refused(owner):
     assert refused.value.code == "jobs.kind.unknown"
 
 
-def test_a_kind_with_no_handler_is_refused(owner):
+def test_a_kind_with_no_handler_is_refused(owner, monkeypatch):
     """Rather than stored. A job nothing can run would sit in `queued`
     forever looking like a slow server.
 
-    `EXPORT` is the example because it genuinely has no handler: it is
-    the data-rights work from strategy section 7, and nothing in the
-    roadmap has reached it.
+    **Every kind has a handler now.** This test named whichever one did
+    not: `OCR` until Stage 3, `TRANSCRIPTION` until Stage 9, `MINUTES`
+    until Stage 10, `EXPORT` until Stage 13 — and moving it along was how
+    each of those stages proved it had built something.
 
-    It was `MINUTES` until Stage 10 gave that one a handler,
-    `TRANSCRIPTION` until Stage 9, and `OCR` before that — which is the
-    shape of this test's whole life: it names whichever kind nothing can
-    run yet, and moving it along is how a stage proves it built
-    something. When `EXPORT` acquires a handler there will be no kind
-    left to name here, and the honest change then is to register a
-    throwaway kind for the test rather than to delete the property.
+    With nothing left to name, the honest change is the one this test's
+    own docstring asked for: unregister a handler for the length of the
+    test rather than delete the property. A real kind with its handler
+    taken away is exactly the state a half-deployed worker is in, which
+    makes this closer to the failure it protects against than naming an
+    unbuilt feature ever was.
     """
-    from jobs import queue
+    from jobs import queue, registry
     from jobs.models import Kind, ProcessingJob
 
+    monkeypatch.delitem(registry.HANDLERS, Kind.OCR)
+
     with pytest.raises(queue.JobRefused) as refused:
-        queue.enqueue(owner=owner, kind=Kind.EXPORT)
+        queue.enqueue(owner=owner, kind=Kind.OCR)
 
     assert refused.value.code == "jobs.kind.unhandled"
     assert ProcessingJob.across_accounts.count() == 0
@@ -539,15 +541,17 @@ def test_the_handlers_are_registered_by_their_app_and_not_by_a_view():
     assert Kind.MINUTES in HANDLERS
     assert HANDLERS[Kind.MINUTES].__module__ == "meetings.draft"
 
-    # An export is the only kind left with no handler — the data-rights
-    # work from strategy section 7 — and this is what makes its absence a
-    # decision somebody revisits rather than a fact nobody notices.
-    assert set(HANDLERS) == {
-        Kind.OCR,
-        Kind.SWEEP,
-        Kind.TRANSCRIPTION,
-        Kind.MINUTES,
-    }
+    # Stage 13. An export reads the ledger, the wallet, the notepad, the
+    # recorder, the job table and the audit trail, so it owns no feature
+    # either — registered by `jobs.apps` beside the sweep, for the reason
+    # the sweep is.
+    assert Kind.EXPORT in HANDLERS
+    assert HANDLERS[Kind.EXPORT].__module__ == "lifepilot_api.export_job"
+
+    # Every kind now has one, which is the first time that has been true.
+    # The assertion stays: it is what makes a new `Kind` with no handler
+    # fail here rather than in a worker.
+    assert set(HANDLERS) == set(Kind.values)
 
 
 # --- the worker command ---------------------------------------------------

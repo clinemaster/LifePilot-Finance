@@ -12,6 +12,8 @@ import '../../notifications/presentation/providers/notification_providers.dart';
 import '../../../core/design_system/design_system.dart';
 import '../../../core/router/routes.dart';
 import '../../assistant/presentation/providers/assistant_providers.dart';
+import '../../account/data/mock_account_repository.dart';
+import '../../account/presentation/providers/account_providers.dart';
 import '../../notes/data/mock_notes_repository.dart';
 import '../../notes/presentation/providers/notes_providers.dart';
 import '../../wallet/data/mock_wallet_repository.dart';
@@ -320,6 +322,20 @@ class SettingsScreen extends ConsumerWidget {
                     onTap: () => _pickNotesScenario(context, ref),
                   ),
                   const AppDivider(),
+                  // The data rights (Stage 13). Three of the four states
+                  // cannot be produced by using the app at all: a copy
+                  // that never finishes needs a server with no worker, and
+                  // a purge that has begun locks the account out, so a
+                  // client can never see that answer on a real server.
+                  SettingsRow(
+                    title: strings.settingsAccountScenario,
+                    subtitle: _accountScenarioLabel(
+                      strings,
+                      ref.watch(mockAccountScenarioProvider),
+                    ),
+                    onTap: () => _pickAccountScenario(context, ref),
+                  ),
+                  const AppDivider(),
                   SettingsRow(
                     title: strings.settingsShowcase,
                     onTap: () => context.go(Routes.showcase),
@@ -422,6 +438,51 @@ String _notesScenarioLabel(AppStrings strings, MockNotesScenario scenario) =>
       MockNotesScenario.savingFails => strings.settingsNotesScenarioSaving,
       MockNotesScenario.loadingFails => strings.settingsNotesScenarioLoading,
     };
+
+String _accountScenarioLabel(
+  AppStrings strings,
+  MockAccountScenario scenario,
+) => switch (scenario) {
+  MockAccountScenario.normal => strings.settingsAccountScenarioNormal,
+  MockAccountScenario.exportNeverFinishes =>
+    strings.settingsAccountScenarioSlow,
+  MockAccountScenario.exportFails => strings.settingsAccountScenarioFails,
+  MockAccountScenario.deletionStarted =>
+    strings.settingsAccountScenarioPurging,
+};
+
+/// Offers the four states of the two rights that take or destroy
+/// everything. The mock keeps whatever has been asked for while
+/// switching, like the other two pickers.
+Future<void> _pickAccountScenario(BuildContext context, WidgetRef ref) async {
+  final strings = context.strings;
+  final chosen = await AppBottomSheet.show<MockAccountScenario>(
+    context,
+    title: strings.settingsAccountScenario,
+    child: Padding(
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.lg,
+        0,
+        AppSpacing.lg,
+        AppSpacing.lg,
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final scenario in MockAccountScenario.values)
+            SettingsRow(
+              title: _accountScenarioLabel(strings, scenario),
+              onTap: () => Navigator.of(context).pop(scenario),
+            ),
+        ],
+      ),
+    ),
+  );
+
+  if (chosen == null) return;
+  ref.read(mockAccountScenarioProvider.notifier).select(chosen);
+}
 
 /// Offers the four, keeping the notebook while switching between them —
 /// see `MockNotesScenarioController.select`.

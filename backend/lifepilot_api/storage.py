@@ -210,10 +210,47 @@ def check_owner(key: str, owner_id: int) -> str:
 # --- checking the bytes ---------------------------------------------------
 
 
-def declared_type(content_type: str) -> str:
-    """Normalise and allow-list a content type."""
+#: What the **server** may write that no client may upload.
+#:
+#: Phase 2 Stage 13, for the account export. The two lists are separate
+#: and that separation is the point: *what a client may upload* and *what
+#: this service may write* are different questions, and answering them
+#: with one list is how Stage 9 nearly let an `image/jpeg` be stored as a
+#: meeting's audio. Widening `MAX_BYTES` to let the export through would
+#: have widened the document ticket at the same time.
+#:
+#: Nothing reachable from an HTTP request writes one of these: the only
+#: caller is `export_job`, in the worker.
+ARTEFACT_BYTES = {
+    # Everything one account holds, as JSON. Ten thousand transactions
+    # with their descriptions is a few megabytes; 64 leaves room for an
+    # account with a decade of records and a wallet full of OCR text, and
+    # still refuses to be a file host.
+    "application/json": 64 * 1024 * 1024,
+}
+
+def limits() -> dict[str, int]:
+    """Every limit this store knows, whoever the writer is.
+
+    A function and not a constant, because a constant would snapshot
+    `MAX_BYTES` at import — and `tests/test_api_files.py` lowers that
+    table to prove the ceiling is enforced as the bytes land. A snapshot
+    of a mutable table is a second copy of it, and the test is the canary
+    that noticed.
+    """
+    return {**MAX_BYTES, **ARTEFACT_BYTES}
+
+
+def declared_type(content_type: str, *, allowed=None) -> str:
+    """Normalise and allow-list a content type.
+
+    [allowed] is the allow-list to check against, and it defaults to the
+    types a **client** may upload. `put` passes `limits()`, which adds the
+    artefacts the server produces; every other caller wants the default,
+    and that is why it is the default.
+    """
     normalised = (content_type or "").split(";")[0].strip().lower()
-    if normalised not in SIGNATURES:
+    if normalised not in (MAX_BYTES if allowed is None else allowed):
         raise StorageRefused("storage.file.type.unsupported")
     return normalised
 
@@ -280,7 +317,19 @@ def sniff(head: bytes) -> str | None:
 
 def check_contents(head: bytes, content_type: str) -> str:
     """Refuse bytes that are not what they were declared to be."""
-    declared = declared_type(content_type)
+    declared = declared_type(content_type, allowed=limits())
+
+    if declared in ARTEFACT_BYTES:
+        # JSON has no magic number, so the evidence is the grammar: the
+        # first non-space byte of a document this service wrote is always
+        # `{`. Weaker than a signature and still worth doing — it is the
+        # difference between *validated by content* and *trusted because
+        # we wrote it*, and the second is how a path that only the server
+        # can reach stops being one.
+        if head.lstrip()[:1] != b"{":
+            raise StorageRefused("storage.file.content.mismatch")
+        return declared
+
     actual = sniff(head)
     if actual is None or actual != declared:
         raise StorageRefused("storage.file.content.mismatch")
@@ -450,6 +499,16 @@ class StorageProvider(Protocol):
 
     def exists(self, key: str, *, owner_id: int) -> bool: ...
 
+    def forget_everything_for(self, owner_id: int) -> int:
+        """Remove every object belonging to one account. Returns how many.
+
+        Part of the Protocol since Phase 2 Stage 13, because deletion
+        became a promise the product keeps rather than one it describes:
+        the account purge deletes every key it has a row for, and this is
+        what covers the keys nothing has a row for. On a local store it is
+        one directory; on an object store it is a prefix.
+        """
+
 
 class LocalFileStorage:
     """A directory on this machine. The default, and credential-free.
@@ -516,13 +575,13 @@ class LocalFileStorage:
     def put(
         self, key: str, stream: BinaryIO, *, owner_id: int, content_type: str
     ) -> Stored:
-        kind = declared_type(content_type)
+        kind = declared_type(content_type, allowed=limits())
         destination = self._path(key, owner_id=owner_id)
         destination.parent.mkdir(parents=True, exist_ok=True, mode=self.DIRECTORY_MODE)
 
         digest = hashlib.sha256()
         written = 0
-        limit = MAX_BYTES[kind]
+        limit = limits()[kind]
         head = b""
 
         # Written to a temporary name and moved into place, so a transfer

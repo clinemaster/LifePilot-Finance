@@ -128,22 +128,34 @@ class BudgetOverviewSection extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: AppSpacing.md),
-                Row(
+                // **Wraps**, rather than sharing one line at any cost.
+                //
+                // *TSh 45,000 left* beside *across 6 categories* does not
+                // fit a 320-wide card at 1.3x text, and the second `Text`
+                // had no flex — so the row overflowed, and R54 was the
+                // dashboard showing a user yellow-and-black stripes on
+                // the first screen of the app. Module C's layout sweep
+                // found it three stages later, from the outside.
+                //
+                // Not an ellipsis: both halves are figures, and half a
+                // figure is worse than a second line.
+                Wrap(
+                  spacing: AppSpacing.md,
+                  runSpacing: AppSpacing.xxs,
+                  crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
-                    Expanded(
-                      child: Text(
-                        current.remaining.isNegative
-                            ? strings.dashAmountOver(
-                                current.remaining.format(),
-                              )
-                            : strings.dashAmountLeft(
-                                current.remaining.format(),
-                              ),
-                        style: AppTypography.bodySmall.copyWith(
-                          color: current.remaining.isNegative
-                              ? finance.expenseText
-                              : finance.textSecondary,
-                        ),
+                    Text(
+                      current.remaining.isNegative
+                          ? strings.dashAmountOver(
+                              current.remaining.format(),
+                            )
+                          : strings.dashAmountLeft(
+                              current.remaining.format(),
+                            ),
+                      style: AppTypography.bodySmall.copyWith(
+                        color: current.remaining.isNegative
+                            ? finance.expenseText
+                            : finance.textSecondary,
                       ),
                     ),
                     Text(

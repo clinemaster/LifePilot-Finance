@@ -20,7 +20,12 @@ class JobsConfig(AppConfig):
         only by an HTTP import would be missing from the one place it is
         needed.
 
-        `sweep_job` imports no feature at module scope, so this costs the
-        app registry nothing while it is still being built.
+        Stage 13 added the second one: `Kind.EXPORT`, which reads the
+        ledger, the wallet, the notepad, the recorder, the job table and
+        the audit trail. It owns no feature either, so it is registered
+        here beside the sweep.
+
+        Neither imports a feature at module scope, so this costs the app
+        registry nothing while it is still being built.
         """
-        from lifepilot_api import sweep_job  # noqa: F401  (for its @register)
+        from lifepilot_api import export_job, sweep_job  # noqa: F401

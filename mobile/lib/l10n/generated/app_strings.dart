@@ -4676,30 +4676,6 @@ abstract class AppStrings {
   /// **'Transactions, budgets, goals and conversations are stored on this device. No server has them, because there is no server yet.'**
   String get secOnThisPhoneBody;
 
-  /// No description provided for @secExport.
-  ///
-  /// In en, this message translates to:
-  /// **'Export your data'**
-  String get secExport;
-
-  /// No description provided for @secExportSubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'A copy of everything you have recorded.'**
-  String get secExportSubtitle;
-
-  /// No description provided for @secExportBody.
-  ///
-  /// In en, this message translates to:
-  /// **'This will produce a file holding every transaction, budget, savings goal and assistant conversation on this device.'**
-  String get secExportBody;
-
-  /// No description provided for @secExportNote.
-  ///
-  /// In en, this message translates to:
-  /// **'The export itself is built with the account service. Nothing is written or sent today.'**
-  String get secExportNote;
-
   /// No description provided for @secPrivacyPolicy.
   ///
   /// In en, this message translates to:
@@ -4724,47 +4700,11 @@ abstract class AppStrings {
   /// **'Leaving'**
   String get secLeaving;
 
-  /// No description provided for @secDeleteSubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Removes your profile and everything recorded against it.'**
-  String get secDeleteSubtitle;
-
   /// No description provided for @secDeleteNote.
   ///
   /// In en, this message translates to:
   /// **'Deleting is permanent once the account service is live. In this build nothing is removed — the screen is here so the wording and the confirmation can be reviewed first.'**
   String get secDeleteNote;
-
-  /// No description provided for @secDeleteQuestion.
-  ///
-  /// In en, this message translates to:
-  /// **'Delete your account?'**
-  String get secDeleteQuestion;
-
-  /// No description provided for @secDeleteBody.
-  ///
-  /// In en, this message translates to:
-  /// **'This would remove your profile and every transaction, budget, goal and conversation recorded against it. It cannot be undone.'**
-  String get secDeleteBody;
-
-  /// No description provided for @secNothingDeletedTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Nothing was deleted'**
-  String get secNothingDeletedTitle;
-
-  /// No description provided for @secNothingDeletedBody.
-  ///
-  /// In en, this message translates to:
-  /// **'You confirmed, and on purpose nothing happened: this build has no account service to delete from, and faking it would leave your data here while telling you it had gone.'**
-  String get secNothingDeletedBody;
-
-  /// No description provided for @secNothingDeletedNote.
-  ///
-  /// In en, this message translates to:
-  /// **'When deletion is real it will remove everything named in the confirmation, and sign you out on the spot.'**
-  String get secNothingDeletedNote;
 
   /// No description provided for @helpGettingHelp.
   ///
@@ -7750,6 +7690,192 @@ abstract class AppStrings {
   /// In en, this message translates to:
   /// **'{count, plural, =0{No goals yet} =1{1 goal} other{{count} goals}}'**
   String financeGoalCount(int count);
+
+  /// No description provided for @accountCopyTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'A copy of your data'**
+  String get accountCopyTitle;
+
+  /// No description provided for @accountCopyNone.
+  ///
+  /// In en, this message translates to:
+  /// **'Everything in your account, as one file you can keep.'**
+  String get accountCopyNone;
+
+  /// No description provided for @accountCopyAsk.
+  ///
+  /// In en, this message translates to:
+  /// **'Prepare a copy'**
+  String get accountCopyAsk;
+
+  /// No description provided for @accountCopyWorking.
+  ///
+  /// In en, this message translates to:
+  /// **'Preparing your copy'**
+  String get accountCopyWorking;
+
+  /// No description provided for @accountCopyWorkingBody.
+  ///
+  /// In en, this message translates to:
+  /// **'This can take a minute. You can leave this screen.'**
+  String get accountCopyWorkingBody;
+
+  /// No description provided for @accountCopyReady.
+  ///
+  /// In en, this message translates to:
+  /// **'Your copy is ready'**
+  String get accountCopyReady;
+
+  /// No description provided for @accountCopyLink.
+  ///
+  /// In en, this message translates to:
+  /// **'The link below works for a few minutes.'**
+  String get accountCopyLink;
+
+  /// No description provided for @accountCopyAgain.
+  ///
+  /// In en, this message translates to:
+  /// **'Prepare a new copy'**
+  String get accountCopyAgain;
+
+  /// No description provided for @accountCopyWarning.
+  ///
+  /// In en, this message translates to:
+  /// **'This file holds your document numbers and the full text of your meetings, in plain text. Keep it somewhere safe.'**
+  String get accountCopyWarning;
+
+  /// No description provided for @accountCopyFailedAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Try again'**
+  String get accountCopyFailedAction;
+
+  /// No description provided for @accountExportPending.
+  ///
+  /// In en, this message translates to:
+  /// **'Your copy is still being prepared.'**
+  String get accountExportPending;
+
+  /// No description provided for @accountExportNone.
+  ///
+  /// In en, this message translates to:
+  /// **'You have not asked for a copy yet.'**
+  String get accountExportNone;
+
+  /// No description provided for @accountExportFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'We could not prepare your copy.'**
+  String get accountExportFailed;
+
+  /// No description provided for @accountDeletionStarted.
+  ///
+  /// In en, this message translates to:
+  /// **'Your account is already being deleted.'**
+  String get accountDeletionStarted;
+
+  /// No description provided for @accountLeaveTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete my account'**
+  String get accountLeaveTitle;
+
+  /// No description provided for @accountLeaveBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Everything goes: your transactions, budgets, goals, documents, notes and recordings.'**
+  String get accountLeaveBody;
+
+  /// No description provided for @accountLeaveQuestion.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete your account?'**
+  String get accountLeaveQuestion;
+
+  /// No description provided for @accountLeaveExplain.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing is deleted today. Your account keeps working, and you can cancel any time before the date we give you.'**
+  String get accountLeaveExplain;
+
+  /// No description provided for @accountLeaveConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Yes, delete it'**
+  String get accountLeaveConfirm;
+
+  /// No description provided for @accountLeavingTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Your account is scheduled for deletion'**
+  String get accountLeavingTitle;
+
+  /// No description provided for @accountLeavingOn.
+  ///
+  /// In en, this message translates to:
+  /// **'Everything will be deleted on {date}.'**
+  String accountLeavingOn(String date);
+
+  /// No description provided for @accountLeavingNoDate.
+  ///
+  /// In en, this message translates to:
+  /// **'A date has not been set yet.'**
+  String get accountLeavingNoDate;
+
+  /// No description provided for @accountLeavingKeep.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep my account'**
+  String get accountLeavingKeep;
+
+  /// No description provided for @accountLeavingKept.
+  ///
+  /// In en, this message translates to:
+  /// **'Your account is no longer scheduled for deletion.'**
+  String get accountLeavingKept;
+
+  /// No description provided for @accountLeavingNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Until then nothing changes: your account works as it always has, and cancelling costs nothing.'**
+  String get accountLeavingNote;
+
+  /// No description provided for @accountRightsFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'We could not reach your account just now.'**
+  String get accountRightsFailed;
+
+  /// No description provided for @settingsAccountScenario.
+  ///
+  /// In en, this message translates to:
+  /// **'Data rights'**
+  String get settingsAccountScenario;
+
+  /// No description provided for @settingsAccountScenarioNormal.
+  ///
+  /// In en, this message translates to:
+  /// **'Everything works'**
+  String get settingsAccountScenarioNormal;
+
+  /// No description provided for @settingsAccountScenarioSlow.
+  ///
+  /// In en, this message translates to:
+  /// **'The copy is never ready'**
+  String get settingsAccountScenarioSlow;
+
+  /// No description provided for @settingsAccountScenarioFails.
+  ///
+  /// In en, this message translates to:
+  /// **'Preparing the copy fails'**
+  String get settingsAccountScenarioFails;
+
+  /// No description provided for @settingsAccountScenarioPurging.
+  ///
+  /// In en, this message translates to:
+  /// **'The deletion has already begun'**
+  String get settingsAccountScenarioPurging;
 
   /// No description provided for @organizeTitle.
   ///

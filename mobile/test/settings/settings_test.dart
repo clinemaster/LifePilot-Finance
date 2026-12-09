@@ -382,51 +382,20 @@ void main() {
       }
     });
 
-    testWidgets('export says what it will do, and does not do it', (
-      tester,
-    ) async {
-      await SettingsHarness.pump(tester, route: Routes.settingsPrivacy);
-
-      await SettingsHarness.open(tester, 'Export your data');
-
-      expect(
-        find.textContaining('Nothing is written or sent today'),
-        findsOneWidget,
-      );
-    });
-
-    testWidgets('deleting asks first, and then deletes nothing', (
-      tester,
-    ) async {
-      final harness = await SettingsHarness.pump(
-        tester,
-        route: Routes.settingsPrivacy,
-      );
-
-      await SettingsHarness.open(tester, 'Delete account');
-      expect(find.text('Delete your account?'), findsOneWidget);
-      expect(find.textContaining('cannot be undone'), findsOneWidget);
-
-      await tester.tap(find.widgetWithText(AppButton, 'Delete account').last);
-      await tester.pumpAndSettle();
-
-      expect(find.text('Nothing was deleted'), findsOneWidget);
-      // Still signed in, with the profile intact.
-      expect(
-        harness.container.read(onboardingControllerProvider).draft,
-        isNotNull,
-      );
-    });
-
-    testWidgets('cancelling the deletion says nothing at all', (tester) async {
-      await SettingsHarness.pump(tester, route: Routes.settingsPrivacy);
-
-      await SettingsHarness.open(tester, 'Delete account');
-      await tester.tap(find.text('Cancel'));
-      await tester.pumpAndSettle();
-
-      expect(find.text('Nothing was deleted'), findsNothing);
-    });
+    // **The three placeholder tests that were here are gone**, and the
+    // thing they were protecting moved rather than disappearing.
+    //
+    // They asserted that *Export your data* and *Delete account* said
+    // what they would do and then did nothing — which was the honest
+    // behaviour from Stage 5 to Stage 12, while there was no endpoint
+    // behind either. Stage 13 built both (strategy section 7), so the
+    // sentences they looked for are gone and the tests would have been
+    // asserting the lie the placeholders existed to avoid.
+    //
+    // `test/settings/data_rights_test.dart` is where those two controls
+    // are tested now, including the properties these had — that a
+    // confirmation comes first, and that backing out of it asks the
+    // server for nothing.
   });
 
   group('the subscription', () {

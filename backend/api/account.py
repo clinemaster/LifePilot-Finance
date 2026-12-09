@@ -54,12 +54,16 @@ from rest_framework import serializers
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from rest_framework import status as http
+
 from audit import trail
 from audit.models import Event
 from lifepilot import currencies
 from wallet import quota
 
-from .errors import refusal, refused
+from . import language
+from .errors import detail, refusal, refused
+from .jobs_views import payload as job_payload
 from .serializers import Refusing
 from .views import BadRequest, _int_param
 
@@ -104,6 +108,12 @@ def profile(user) -> dict:
             document_count=documents,
             file_count=files,
         ),
+        # `null` unless this account has asked to be deleted. On the
+        # payload rather than behind an endpoint of its own, because every
+        # screen that shows the account has to be able to say *this is
+        # being deleted on the 23rd* — a banner nobody can draw is a grace
+        # window nobody can use.
+        "deletion": deletion_payload(user),
     }
 
 
@@ -125,10 +135,47 @@ class ProfilePatch(Refusing):
 
 
 class Account(APIView):
-    """`GET` and `PATCH /api/v1/account/`."""
+    """`GET`, `PATCH` and `DELETE /api/v1/account/`."""
 
     def get(self, request):
         return Response(profile(request.user))
+
+    def delete(self, request):
+        """Ask to be deleted. **Nothing is destroyed by this request.**
+
+        Strategy §7 promises deletion, not instant deletion. This opens
+        the grace window; `sweep_retention` carries the deletion out when
+        the window closes, and `POST /account/restore/` cancels it until
+        then.
+
+        ## Why the account keeps working
+
+        Because the person who asked has to be able to change their mind,
+        and an account that cannot sign in cannot. `is_usable` is
+        deliberately **not** false here — that is what `deleted_at` is
+        for, and the purge sets it as it begins.
+
+        Idempotent: asking twice returns the same window rather than
+        restarting it, so a retried request cannot quietly extend
+        somebody deadline.
+        """
+        from django.utils import timezone
+
+        if request.user.deleted_at is not None:
+            return detail(
+                request, "account.deletion.in_progress", http.HTTP_409_CONFLICT
+            )
+
+        if request.user.deletion_requested_at is None:
+            request.user.deletion_requested_at = timezone.now()
+            request.user.save(update_fields=["deletion_requested_at"])
+            trail.record(
+                Event.DELETION_REQUESTED,
+                user_id=request.user.pk,
+                request=request,
+            )
+
+        return Response(profile(request.user), status=http.HTTP_202_ACCEPTED)
 
     def patch(self, request):
         form = ProfilePatch(data=request.data if isinstance(request.data, dict) else {})
@@ -171,6 +218,196 @@ class Account(APIView):
         for field, value in changes.items():
             setattr(request.user, field, value)
         request.user.save(update_fields=list(changes))
+
+        return Response(profile(request.user))
+
+
+def deletion_payload(user) -> dict | None:
+    """When this account asked to go, and how long it has to change its mind.
+
+    `purge_after` is computed from the window in force rather than stored,
+    so lengthening the grace period helps the people already inside it
+    instead of only the next ones — and shortening it cannot move
+    somebody deadline into the past, because the sweep reads the same
+    window.
+    """
+    if user.deletion_requested_at is None:
+        return None
+
+    from lifepilot_api import retention
+
+    window = retention.window_for("accounts")
+
+    return {
+        "requested_at": user.deletion_requested_at.isoformat(timespec="seconds"),
+        "purge_after": (
+            window.cutoff_from(user.deletion_requested_at).isoformat(
+                timespec="seconds"
+            )
+            if window.enabled
+            else None
+        ),
+        # The sweep is a timer somebody has to install (R59), so the
+        # honest answer to *when* is "not before this" rather than "then".
+        "can_cancel": True,
+    }
+
+
+class AccountExportView(APIView):
+    """`POST` and `GET /api/v1/account/export/` — strategy §7, portability.
+
+    ## Why asking and fetching are two requests
+
+    Building the document reads every table the account owns, which is a
+    job (`lifepilot_api/export_job.py`) rather than something to do inside
+    a request — the directive's *long-running tasks must not block API
+    requests*, and the same arrangement OCR, transcription and minutes
+    already use. So `POST` queues and answers immediately, and `GET`
+    reports where it got to.
+
+    ## One copy a day
+
+    The idempotency key is `export:<date>`, so a client that asks twice
+    gets the same job back rather than a second pass over everything. A
+    copy of an entire account is the most expensive read in the product
+    and the most sensitive object it writes; a fresh one every tap would
+    be both bills at once.
+    """
+
+    def post(self, request):
+        from datetime import timezone as tz
+
+        from django.utils import timezone
+        from jobs import queue
+        from jobs.models import Kind, ProcessingJob, State
+
+        today = timezone.now().astimezone(tz.utc).date()
+        key = f"export:{today.isoformat()}"
+
+        asked_before = (
+            ProcessingJob.objects.owned_by(request.user)
+            .filter(idempotency_key=key)
+            .exists()
+        )
+
+        try:
+            job = queue.enqueue(
+                owner=request.user,
+                kind=Kind.EXPORT,
+                idempotency_key=key,
+            )
+        except queue.JobRefused as refused_job:
+            return detail(
+                request,
+                refused_job.code,
+                http.HTTP_503_SERVICE_UNAVAILABLE,
+                **refused_job.params,
+            )
+
+        if asked_before:
+            # Asking again has to do something, the same way asking for
+            # minutes again does: a failed job is retried and a queued one
+            # is handed to the runner, because a job sitting at `queued` on
+            # a deployment with no worker standing by is a job nothing will
+            # pick up.
+            if job.state == State.FAILED:
+                job = queue.retry(job)
+            elif job.state == State.QUEUED:
+                queue.submit(job)
+            job.refresh_from_db()
+
+        trail.record(
+            Event.EXPORT_REQUESTED, user_id=request.user.pk, request=request
+        )
+
+        return Response(
+            {"job": job_payload(job, tongue=language.requested(request))},
+            status=http.HTTP_202_ACCEPTED,
+        )
+
+    def get(self, request):
+        from accounts.models import AccountExport
+        from jobs.models import Kind, ProcessingJob, State
+        from lifepilot_api import storage
+
+        found = (
+            AccountExport.objects.owned_by(request.user)
+            .order_by("-created_at")
+            .first()
+        )
+
+        if found is None:
+            job = (
+                ProcessingJob.objects.owned_by(request.user)
+                .filter(kind=Kind.EXPORT)
+                .order_by("-requested_at")
+                .first()
+            )
+            if job is None:
+                return detail(
+                    request, "account.export.none", http.HTTP_404_NOT_FOUND
+                )
+            if job.state in (State.QUEUED, State.RUNNING):
+                answer = detail(
+                    request, "account.export.pending", http.HTTP_409_CONFLICT
+                )
+                # The same convention the transcript and the minutes use:
+                # a client told to wait is told how long for.
+                answer["Retry-After"] = "5"
+                return answer
+            return detail(
+                request,
+                job.failure_code or "account.export.failed",
+                http.HTTP_409_CONFLICT,
+            )
+
+        trail.record(
+            Event.EXPORT_DOWNLOADED, user_id=request.user.pk, request=request
+        )
+
+        return Response(
+            {
+                "created_at": found.created_at.isoformat(timespec="seconds"),
+                "byte_size": found.byte_size,
+                "checksum_sha256": found.checksum_sha256,
+                "content_type": "application/json",
+                # Signed and expiring, like every other way bytes leave
+                # this service. An export is not a document, so this is
+                # the store's own link rather than the wallet's download
+                # endpoint.
+                "url": storage.provider().url(
+                    found.storage_key, owner_id=request.user.pk
+                ),
+                "expires_in_seconds": storage.DEFAULT_TTL,
+            }
+        )
+
+
+class AccountRestore(APIView):
+    """`POST /api/v1/account/restore/` — changing your mind.
+
+    Idempotent, and deliberately not a refusal when there is nothing to
+    cancel: *do not delete my account* is a sentence whose answer should
+    be the account, however many times it is said.
+
+    It stops working once the purge has begun, which is what `deleted_at`
+    means. By then there is nothing left to restore.
+    """
+
+    def post(self, request):
+        if request.user.deleted_at is not None:
+            return detail(
+                request, "account.deletion.in_progress", http.HTTP_409_CONFLICT
+            )
+
+        if request.user.deletion_requested_at is not None:
+            request.user.deletion_requested_at = None
+            request.user.save(update_fields=["deletion_requested_at"])
+            trail.record(
+                Event.DELETION_CANCELLED,
+                user_id=request.user.pk,
+                request=request,
+            )
 
         return Response(profile(request.user))
 

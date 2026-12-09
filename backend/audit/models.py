@@ -163,9 +163,22 @@ class Event(models.TextChoices):
     #: forwarded to somebody who was not in the room.
     MINUTES_EXPORTED = "minutes_exported", "Meeting record exported"
 
-    # Strategy §7, data rights — not yet raised.
+    # Strategy §7, data rights. Raised from Phase 2 Stage 13, which built
+    # them — the comment here said "not yet raised" for twelve stages.
     EXPORT_REQUESTED = "export_requested", "Data export requested"
+
+    #: Fetching one, which is a separate act from asking for it: the
+    #: export is the most sensitive single object this product makes, and
+    #: *when was a copy of everything taken* is a question its owner may
+    #: want answered later.
+    EXPORT_DOWNLOADED = "export_downloaded", "Data export downloaded"
+
     DELETION_REQUESTED = "deletion_requested", "Account deletion requested"
+
+    #: Changing one's mind inside the grace window. Worth a row for the
+    #: same reason the request is: between them they are the record that
+    #: the account was never actually deleted.
+    DELETION_CANCELLED = "deletion_cancelled", "Account deletion cancelled"
 
 
 class AuditEntry(models.Model):

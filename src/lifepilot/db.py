@@ -80,6 +80,27 @@ OWNED_TABLES = (
     "notification_settings",
 )
 
+#: Tables whose rows reach their owner through a parent row.
+#:
+#: The two `OWNED_TABLES` deliberately leaves out. They need naming for the
+#: same reason the owned ones do: `forget_owner` has to delete them, and a
+#: child left behind by a purge is somebody's deleted record still readable
+#: through its parent's id.
+OWNED_THROUGH = {
+    "goal_movements": ("goal_id", "savings_goals"),
+    "conversation_messages": ("conversation_id", "conversations"),
+}
+
+#: Tables that predate ownership and have no `user_id` at all.
+#:
+#: `budgets` is the dead table Rule 4 forbids dropping; `notification_prefs`
+#: is the single-user settings row that `notification_settings` replaced in
+#: v10. Nothing reads either for any account, and neither can be attributed
+#: to one — so `forget_owner` clears them only when the owner it is
+#: forgetting is the **last** one in the file, where there is nobody else
+#: they could belong to.
+BEFORE_OWNERSHIP = ("budgets", "notification_prefs")
+
 #: Tables created after v9, so they have no rows predating ownership.
 #:
 #: `count_unassigned` and `assign_owner` still cover them — a row copied
@@ -885,6 +906,66 @@ def owners_present(conn: Connection) -> set[int]:
             found.add(int(row[0]))
     found.discard(UNASSIGNED_OWNER)
     return found
+
+
+def forget_owner(conn: Connection, *, owner_id: int) -> dict[str, int]:
+    """Delete every record in this file belonging to [owner_id].
+
+    The engine half of account deletion. Strategy §7 promises deletion, and
+    **Django's cascade cannot reach here**: the finance tables go through
+    this module's own migration runner and have no foreign key to
+    `accounts_user`, which is the price of two runners over one database
+    (Rule 4). Deleting the account row would leave every transaction,
+    budget and goal behind, owned by an id that no longer resolves to
+    anybody — invisible, undeletable, and still on disk.
+
+    Returns the rows removed per table, which is what the purge reports.
+
+    ## What it covers
+
+    Every table with a `user_id`, every table that reaches one through a
+    parent, and — only when this was the file's last owner — the two tables
+    that predate ownership. `tests/test_ownership.py` walks the schema and
+    fails if a table carrying `user_id` is missing from the result, so a
+    table added later cannot quietly survive a purge.
+
+    ## Children first
+
+    `goal_movements` before `savings_goals`, because the subquery that
+    finds them reads the parent. The reverse order leaves the movements
+    behind with nothing to join to.
+
+    ## One transaction
+
+    A purge that half-happened is the worst outcome available: the account
+    is gone from one table and present in another, and nothing says which.
+    """
+    owner = validated_owner(owner_id)
+
+    removed: dict[str, int] = {}
+    with conn:
+        for table, (column, parent) in OWNED_THROUGH.items():
+            cursor = conn.execute(
+                f"DELETE FROM {table} WHERE {column} IN "
+                f"(SELECT id FROM {parent} WHERE user_id = ?)",
+                (owner,),
+            )
+            removed[table] = cursor.rowcount
+
+        for table in OWNED_TABLES:
+            cursor = conn.execute(
+                f"DELETE FROM {table} WHERE user_id = ?", (owner,)
+            )
+            removed[table] = cursor.rowcount
+
+        # Read inside the transaction, after the deletes: if anybody else
+        # owns anything, these tables are not this account's to clear.
+        if not owners_present(conn):
+            for table in BEFORE_OWNERSHIP:
+                cursor = conn.execute(f"DELETE FROM {table}")
+                removed[table] = cursor.rowcount
+
+    return removed
 
 
 def local_owner(conn: Connection) -> int:

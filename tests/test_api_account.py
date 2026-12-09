@@ -33,6 +33,11 @@ def test_the_profile_is_what_onboarding_collected(api, owner_email):
         "last_seen_at",
         # Stage 2. See `test_storage_arrived_as_stage_1_promised`.
         "storage",
+        # Stage 13. `null` for an account that has not asked to be
+        # deleted, which is every account that has not asked — on the
+        # payload rather than behind its own endpoint, because every
+        # screen showing the account has to be able to draw the banner.
+        "deletion",
     }
 
 

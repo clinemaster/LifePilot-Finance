@@ -2729,20 +2729,6 @@ class AppStringsEn extends AppStrings {
       'Transactions, budgets, goals and conversations are stored on this device. No server has them, because there is no server yet.';
 
   @override
-  String get secExport => 'Export your data';
-
-  @override
-  String get secExportSubtitle => 'A copy of everything you have recorded.';
-
-  @override
-  String get secExportBody =>
-      'This will produce a file holding every transaction, budget, savings goal and assistant conversation on this device.';
-
-  @override
-  String get secExportNote =>
-      'The export itself is built with the account service. Nothing is written or sent today.';
-
-  @override
   String get secPrivacyPolicy => 'Privacy policy';
 
   @override
@@ -2757,30 +2743,8 @@ class AppStringsEn extends AppStrings {
   String get secLeaving => 'Leaving';
 
   @override
-  String get secDeleteSubtitle =>
-      'Removes your profile and everything recorded against it.';
-
-  @override
   String get secDeleteNote =>
       'Deleting is permanent once the account service is live. In this build nothing is removed — the screen is here so the wording and the confirmation can be reviewed first.';
-
-  @override
-  String get secDeleteQuestion => 'Delete your account?';
-
-  @override
-  String get secDeleteBody =>
-      'This would remove your profile and every transaction, budget, goal and conversation recorded against it. It cannot be undone.';
-
-  @override
-  String get secNothingDeletedTitle => 'Nothing was deleted';
-
-  @override
-  String get secNothingDeletedBody =>
-      'You confirmed, and on purpose nothing happened: this build has no account service to delete from, and faking it would leave your data here while telling you it had gone.';
-
-  @override
-  String get secNothingDeletedNote =>
-      'When deletion is real it will remove everything named in the confirmation, and sign you out on the spot.';
 
   @override
   String get helpGettingHelp => 'Getting help';
@@ -4699,6 +4663,108 @@ class AppStringsEn extends AppStrings {
     );
     return '$_temp0';
   }
+
+  @override
+  String get accountCopyTitle => 'A copy of your data';
+
+  @override
+  String get accountCopyNone =>
+      'Everything in your account, as one file you can keep.';
+
+  @override
+  String get accountCopyAsk => 'Prepare a copy';
+
+  @override
+  String get accountCopyWorking => 'Preparing your copy';
+
+  @override
+  String get accountCopyWorkingBody =>
+      'This can take a minute. You can leave this screen.';
+
+  @override
+  String get accountCopyReady => 'Your copy is ready';
+
+  @override
+  String get accountCopyLink => 'The link below works for a few minutes.';
+
+  @override
+  String get accountCopyAgain => 'Prepare a new copy';
+
+  @override
+  String get accountCopyWarning =>
+      'This file holds your document numbers and the full text of your meetings, in plain text. Keep it somewhere safe.';
+
+  @override
+  String get accountCopyFailedAction => 'Try again';
+
+  @override
+  String get accountExportPending => 'Your copy is still being prepared.';
+
+  @override
+  String get accountExportNone => 'You have not asked for a copy yet.';
+
+  @override
+  String get accountExportFailed => 'We could not prepare your copy.';
+
+  @override
+  String get accountDeletionStarted => 'Your account is already being deleted.';
+
+  @override
+  String get accountLeaveTitle => 'Delete my account';
+
+  @override
+  String get accountLeaveBody =>
+      'Everything goes: your transactions, budgets, goals, documents, notes and recordings.';
+
+  @override
+  String get accountLeaveQuestion => 'Delete your account?';
+
+  @override
+  String get accountLeaveExplain =>
+      'Nothing is deleted today. Your account keeps working, and you can cancel any time before the date we give you.';
+
+  @override
+  String get accountLeaveConfirm => 'Yes, delete it';
+
+  @override
+  String get accountLeavingTitle => 'Your account is scheduled for deletion';
+
+  @override
+  String accountLeavingOn(String date) {
+    return 'Everything will be deleted on $date.';
+  }
+
+  @override
+  String get accountLeavingNoDate => 'A date has not been set yet.';
+
+  @override
+  String get accountLeavingKeep => 'Keep my account';
+
+  @override
+  String get accountLeavingKept =>
+      'Your account is no longer scheduled for deletion.';
+
+  @override
+  String get accountLeavingNote =>
+      'Until then nothing changes: your account works as it always has, and cancelling costs nothing.';
+
+  @override
+  String get accountRightsFailed => 'We could not reach your account just now.';
+
+  @override
+  String get settingsAccountScenario => 'Data rights';
+
+  @override
+  String get settingsAccountScenarioNormal => 'Everything works';
+
+  @override
+  String get settingsAccountScenarioSlow => 'The copy is never ready';
+
+  @override
+  String get settingsAccountScenarioFails => 'Preparing the copy fails';
+
+  @override
+  String get settingsAccountScenarioPurging => 'The deletion has already begun';
 
   @override
   String get organizeTitle => 'Organize';

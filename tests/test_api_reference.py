@@ -23,10 +23,10 @@ table row (`| `GET` | `/notes/{id}/` | …`) and a section heading
 
 ## The exemptions say "not yet", on purpose
 
-Two endpoints are described as absent — the export and the account
-deletion in strategy §7. A contract that says *this does not exist yet* is
-doing its job, and a test that forced those sentences out would make the
-document less useful, not more honest.
+A contract that says *this does not exist yet* is doing its job, and a
+test that forced those sentences out would make the document less useful
+rather than more honest. So `PROMISED_NOT_BUILT` holds them — and it is
+empty now, because Stage 13 built the two that were in it.
 """
 
 from __future__ import annotations
@@ -37,10 +37,12 @@ import re
 #: Described as deliberately absent. Each must stay absent *and* keep
 #: saying so: if one is built, it moves out of this list and into the
 #: table, and the test is what makes somebody do that.
-PROMISED_NOT_BUILT = {
-    "/account/export/",
-    "/account/delete/",
-}
+#:
+#: **Empty since Stage 13**, which built both of the two that were here —
+#: the export and the account deletion — and this test is what noticed
+#: that the contract still said they did not exist. The mechanism stays
+#: for the next endpoint that is promised before it is written.
+PROMISED_NOT_BUILT: set[str] = set()
 
 
 def reference() -> str:

@@ -43,6 +43,8 @@ from django.contrib.auth.base_user import AbstractBaseUser, BaseUserManager
 from django.db import models
 from django.utils import timezone
 
+from lifepilot_api.ownership import OwnedManager
+
 #: The two languages the whole product speaks. Not a free-text column: the
 #: app, the CLI, the dashboard and every refusal are complete in both and in
 #: nothing else, so a third value here would be a language with no words.
@@ -195,9 +197,27 @@ class User(AbstractBaseUser):
     #: `api.authentication.touch`.
     last_seen_at = models.DateTimeField(null=True, blank=True)
 
-    #: Set when deletion is requested; the purge is a separate job, so that a
-    #: request made by mistake is recoverable for as long as the retention
-    #: window allows. Strategy §7 promises deletion, not instant deletion.
+    #: Set when the account asks to be deleted, and **the account keeps
+    #: working**. Phase 2 Stage 13.
+    #:
+    #: Two columns rather than one, because the other one locks the account
+    #: out: `is_usable` is false the moment `deleted_at` is set, and an
+    #: account that cannot sign in cannot change its mind. The comment
+    #: below always said a request made by mistake should be recoverable —
+    #: recoverable *by the person who made it* needs a window they can
+    #: still reach.
+    #:
+    #: So this is the grace period, `deleted_at` is the point of no return
+    #: that the purge sets as it begins, and `POST /account/restore/`
+    #: clears this one while it is still the only one set.
+    deletion_requested_at = models.DateTimeField(null=True, blank=True)
+
+    #: Set by the purge as it starts, which is the last thing that reads
+    #: this account: from here the rows are going. The purge deletes this
+    #: row too, so a value here on a live account means a purge that died
+    #: part-way and has to be run again.
+    #:
+    #: Strategy §7 promises deletion, not instant deletion.
     deleted_at = models.DateTimeField(null=True, blank=True)
 
     objects = UserManager()
@@ -216,7 +236,76 @@ class User(AbstractBaseUser):
         """Whether this account may be let in at all.
 
         Separate from `is_active` so the reason is readable at the call
-        site: an account is unusable if it was deactivated *or* if deletion
-        has been requested and the purge has not run yet.
+        site: an account is unusable if it was deactivated *or* if its
+        purge has begun.
+
+        **A pending deletion request does not make an account unusable**,
+        and that is the point of the two columns: somebody who asked for
+        deletion by mistake has to be able to sign in and say so, and they
+        have until the grace window closes.
         """
         return self.is_active and self.deleted_at is None
+
+    @property
+    def is_leaving(self) -> bool:
+        """Whether deletion has been asked for and not yet carried out."""
+        return self.deletion_requested_at is not None and self.deleted_at is None
+
+
+class AccountExport(models.Model):
+    """One copy of everything an account holds, waiting to be fetched.
+
+    Phase 2 Stage 13, strategy §7. The document itself is built by
+    `lifepilot_api.export` in a `Kind.EXPORT` job and written to the
+    storage seam; this row is the only record of where it went.
+
+    ## Why a table and not a column on the job
+
+    `ProcessingJob` holds ids, states, counts and times and **no content**,
+    for the reason the audit trail has none. A storage key is not content,
+    but a key *is* the one thing that leads to the most sensitive object
+    this product can produce, and a column on the job table would put it
+    beside every OCR and transcription row in the system. Byte custody is
+    the ORM's by decision D67, and it is this row's only job.
+
+    ## It is the shortest-lived row in the product
+
+    The artefact holds document numbers and transcripts in plain text, so
+    the retention policy removes it after a day
+    (`LIFEPILOT_RETAIN_EXPORT_HOURS`) — bytes first, like everything else.
+    There is deliberately no way to ask for a longer one.
+    """
+
+    owner = models.ForeignKey(
+        # Named as a string rather than through `AUTH_USER_MODEL`: this
+        # module *defines* that model, and a setting pointing back at the
+        # class above it is a circle with no benefit.
+        "accounts.User",
+        on_delete=models.CASCADE,
+        related_name="exports",
+        db_index=True,
+    )
+
+    #: Server-generated, `"{owner}/{random}"`, never supplied by a caller.
+    storage_key = models.CharField(max_length=120, unique=True)
+
+    byte_size = models.BigIntegerField(default=0)
+
+    #: So somebody can tell the file arrived whole.
+    checksum_sha256 = models.CharField(max_length=64, blank=True)
+
+    created_at = models.DateTimeField(default=timezone.now, db_index=True)
+
+    objects = OwnedManager()
+
+    #: Housekeeping crosses accounts by name. The retention sweep is the
+    #: only caller.
+    across_accounts = models.Manager()
+
+    class Meta:
+        base_manager_name = "across_accounts"
+        default_manager_name = "across_accounts"
+        indexes = [models.Index(fields=["owner", "-created_at"])]
+
+    def __str__(self) -> str:
+        return f"Export #{self.pk}"

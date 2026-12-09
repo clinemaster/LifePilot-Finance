@@ -2,9 +2,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lifepilot_finance/app.dart';
 import 'package:lifepilot_finance/core/config/auth_config.dart';
+import 'package:lifepilot_finance/core/l10n/strings.dart';
 import 'package:lifepilot_finance/core/router/app_router.dart';
 import 'package:lifepilot_finance/core/router/routes.dart';
 import 'package:lifepilot_finance/core/storage/key_value_store.dart';
+import 'package:lifepilot_finance/features/account/data/mock_account_repository.dart';
+import 'package:lifepilot_finance/features/account/presentation/providers/account_providers.dart';
 import 'package:lifepilot_finance/features/budgets/data/mock_budget_repository.dart';
 import 'package:lifepilot_finance/features/budgets/presentation/providers/budget_providers.dart';
 import 'package:lifepilot_finance/features/dashboard/data/mock_dashboard_repository.dart';
@@ -26,9 +29,15 @@ import 'package:material_ui/material_ui.dart';
 /// it does in the app: these tests exercise the settings over a
 /// completed setup rather than over a stub.
 class SettingsHarness {
-  SettingsHarness._(this.container, this.store);
+  SettingsHarness._(this.container, this.store, this.account);
 
   final ProviderContainer container;
+
+  /// The account's own rights, played locally — Stage 13. Held so a test
+  /// can assert that a request *happened* rather than only that a screen
+  /// changed, which for *delete my account* is the difference that
+  /// matters.
+  final MockAccountRightsRepository account;
 
   /// The storage behind the preferences, for relaunch tests.
   final KeyValueStore store;
@@ -51,6 +60,7 @@ class SettingsHarness {
     KeyValueStore? store,
     Size size = phone,
     AuthConfig config = const AuthConfig(),
+    MockAccountScenario accountScenario = MockAccountScenario.normal,
   }) async {
     tester.view
       ..physicalSize = size
@@ -76,9 +86,17 @@ class SettingsHarness {
     );
     final savings = MockSavingsRepository(now: () => now, delay: Duration.zero);
 
+    final account = MockAccountRightsRepository(
+      now: () => now,
+      strings: lookupAppStrings(const Locale('en')),
+      delay: Duration.zero,
+      scenario: accountScenario,
+    );
+
     final container = ProviderContainer(
       overrides: [
         clockProvider.overrideWithValue(() => now),
+        accountRightsRepositoryProvider.overrideWithValue(account),
         keyValueStoreProvider.overrideWithValue(keyValue),
         authConfigProvider.overrideWithValue(config),
         authRepositoryProvider.overrideWithValue(
@@ -119,7 +137,7 @@ class SettingsHarness {
       await tester.pumpAndSettle();
     }
 
-    return SettingsHarness._(container, keyValue);
+    return SettingsHarness._(container, keyValue, account);
   }
 
   /// Scrolls the screen until [finder] is visible, if it is not already.

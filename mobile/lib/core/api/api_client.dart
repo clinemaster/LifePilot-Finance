@@ -237,6 +237,16 @@ class ApiClient {
     );
   }
 
+  /// A `DELETE` whose answer is a payload rather than an empty 204.
+  ///
+  /// One caller: `DELETE /account/`, which asks to be deleted and comes
+  /// back with the account and the date its grace window closes. Every
+  /// other delete in this product answers 204, which is why the method
+  /// above throws the body away.
+  Future<Map<String, dynamic>> deleteJson(String path) => _send(
+    () async => _client.delete(_url(path), headers: await _headers()),
+  );
+
   /// Fetches a response that is **not JSON**, as text.
   ///
   /// One caller: a meeting's exported minutes, which the server answers as

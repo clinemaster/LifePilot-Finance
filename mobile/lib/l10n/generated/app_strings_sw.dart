@@ -2726,20 +2726,6 @@ class AppStringsSw extends AppStrings {
       'Miamala, bajeti, malengo na mazungumzo yamehifadhiwa kwenye kifaa hiki. Hakuna seva iliyo nayo, kwa sababu hakuna seva bado.';
 
   @override
-  String get secExport => 'Hamisha data yako';
-
-  @override
-  String get secExportSubtitle => 'Nakala ya kila kitu ulichoweka.';
-
-  @override
-  String get secExportBody =>
-      'Hii itatengeneza faili lenye kila muamala, bajeti, lengo la akiba na mazungumzo ya msaidizi yaliyo kwenye kifaa hiki.';
-
-  @override
-  String get secExportNote =>
-      'Uhamishaji wenyewe unatengenezwa pamoja na huduma ya akaunti. Hakuna kinachoandikwa au kutumwa leo.';
-
-  @override
   String get secPrivacyPolicy => 'Sera ya faragha';
 
   @override
@@ -2754,30 +2740,8 @@ class AppStringsSw extends AppStrings {
   String get secLeaving => 'Kuondoka';
 
   @override
-  String get secDeleteSubtitle =>
-      'Huondoa wasifu wako na kila kilichowekwa kwake.';
-
-  @override
   String get secDeleteNote =>
       'Kufuta ni kwa kudumu huduma ya akaunti ikianza. Katika toleo hili hakuna kinachoondolewa — skrini ipo hapa ili maneno na uthibitisho vikaguliwe kwanza.';
-
-  @override
-  String get secDeleteQuestion => 'Futa akaunti yako?';
-
-  @override
-  String get secDeleteBody =>
-      'Hii itaondoa wasifu wako na kila muamala, bajeti, lengo na mazungumzo yaliyowekwa kwake. Haiwezi kurudishwa.';
-
-  @override
-  String get secNothingDeletedTitle => 'Hakuna kilichofutwa';
-
-  @override
-  String get secNothingDeletedBody =>
-      'Ulithibitisha, na kwa makusudi hakuna kilichotokea: toleo hili halina huduma ya akaunti ya kufuta kutoka, na kuigiza kungeacha data yako hapa wakati kinakuambia imeondoka.';
-
-  @override
-  String get secNothingDeletedNote =>
-      'Kufuta kutakapokuwa halisi kutaondoa kila kilichotajwa katika uthibitisho, na kukutoa papo hapo.';
 
   @override
   String get helpGettingHelp => 'Kupata msaada';
@@ -4700,6 +4664,110 @@ class AppStringsSw extends AppStrings {
     );
     return '$_temp0';
   }
+
+  @override
+  String get accountCopyTitle => 'Nakala ya taarifa zako';
+
+  @override
+  String get accountCopyNone =>
+      'Kila kitu kwenye akaunti yako, kama faili moja unaloweza kulihifadhi.';
+
+  @override
+  String get accountCopyAsk => 'Tayarisha nakala';
+
+  @override
+  String get accountCopyWorking => 'Tunatayarisha nakala yako';
+
+  @override
+  String get accountCopyWorkingBody =>
+      'Hii inaweza kuchukua dakika moja. Unaweza kuondoka kwenye skrini hii.';
+
+  @override
+  String get accountCopyReady => 'Nakala yako ipo tayari';
+
+  @override
+  String get accountCopyLink =>
+      'Kiungo kilicho hapa chini kinafanya kazi kwa dakika kadhaa.';
+
+  @override
+  String get accountCopyAgain => 'Tayarisha nakala mpya';
+
+  @override
+  String get accountCopyWarning =>
+      'Faili hili lina namba za hati zako na maandishi yote ya mikutano yako, kwa maandishi ya wazi. Liweke mahali salama.';
+
+  @override
+  String get accountCopyFailedAction => 'Jaribu tena';
+
+  @override
+  String get accountExportPending => 'Nakala yako inaendelea kutayarishwa.';
+
+  @override
+  String get accountExportNone => 'Hujaomba nakala bado.';
+
+  @override
+  String get accountExportFailed => 'Hatukuweza kutayarisha nakala yako.';
+
+  @override
+  String get accountDeletionStarted => 'Akaunti yako inafutwa tayari.';
+
+  @override
+  String get accountLeaveTitle => 'Futa akaunti yangu';
+
+  @override
+  String get accountLeaveBody =>
+      'Kila kitu kitaondoka: miamala, bajeti, malengo, hati, madokezo na rekodi zako.';
+
+  @override
+  String get accountLeaveQuestion => 'Ufute akaunti yako?';
+
+  @override
+  String get accountLeaveExplain =>
+      'Hakuna kinachofutwa leo. Akaunti yako inaendelea kufanya kazi, na unaweza kusitisha wakati wowote kabla ya tarehe tutakayokupa.';
+
+  @override
+  String get accountLeaveConfirm => 'Ndiyo, ifute';
+
+  @override
+  String get accountLeavingTitle => 'Akaunti yako imepangwa kufutwa';
+
+  @override
+  String accountLeavingOn(String date) {
+    return 'Kila kitu kitafutwa tarehe $date.';
+  }
+
+  @override
+  String get accountLeavingNoDate => 'Tarehe haijawekwa bado.';
+
+  @override
+  String get accountLeavingKeep => 'Nitunzie akaunti yangu';
+
+  @override
+  String get accountLeavingKept =>
+      'Akaunti yako haipo tena kwenye mpango wa kufutwa.';
+
+  @override
+  String get accountLeavingNote =>
+      'Hadi wakati huo hakuna kinachobadilika: akaunti yako inafanya kazi kama kawaida, na kusitisha hakuna gharama.';
+
+  @override
+  String get accountRightsFailed => 'Hatukuweza kufikia akaunti yako kwa sasa.';
+
+  @override
+  String get settingsAccountScenario => 'Haki za taarifa';
+
+  @override
+  String get settingsAccountScenarioNormal => 'Kila kitu kinafanya kazi';
+
+  @override
+  String get settingsAccountScenarioSlow => 'Nakala haiwi tayari kamwe';
+
+  @override
+  String get settingsAccountScenarioFails =>
+      'Kutayarisha nakala kunashindikana';
+
+  @override
+  String get settingsAccountScenarioPurging => 'Ufutaji umeanza tayari';
 
   @override
   String get organizeTitle => 'Panga';

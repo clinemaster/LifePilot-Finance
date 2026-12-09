@@ -3,6 +3,7 @@
     python manage.py sweep_retention             # purge, and report
     python manage.py sweep_retention --dry-run   # report, purge nothing
     python manage.py sweep_retention --policy    # print the windows and exit
+    python manage.py sweep_retention --check     # fail if the policy is not in force
 
 Phase 2 Stage 12, answering warning **W2**. Meant for a daily timer:
 
@@ -31,6 +32,19 @@ removes a year of accumulated rows, and it is worth seeing the counts
 before the deletion rather than after. `--dry-run` reports exactly what
 the real run would touch, and touches nothing.
 
+## `--check`, and why a deployment wants it (R59)
+
+The policy is enforced by a timer, and an installation that never added
+the cron line keeps everything forever with nothing anywhere to say so.
+That is risk R59, and it is the same shape as T13 — the backfill that
+never ran, where `backfill_ownership --check` refuses the deploy rather
+than letting somebody open an empty ledger and wonder.
+
+So this has the same gate. It asks *what should already be gone and is
+not*, allowing two days of slack so a deployment whose timer ran last
+night passes, and exits non-zero with the counts when the answer is
+anything at all. It writes nothing, and it needs no configured owner.
+
 ## What is logged
 
 Counts and kinds. Never a title, never a key, never an address — the same
@@ -42,7 +56,7 @@ from __future__ import annotations
 
 import logging
 
-from django.core.management.base import BaseCommand
+from django.core.management.base import BaseCommand, CommandError
 
 log = logging.getLogger(__name__)
 
@@ -61,6 +75,14 @@ class Command(BaseCommand):
             action="store_true",
             help="Print the windows in force, and do nothing else.",
         )
+        parser.add_argument(
+            "--check",
+            action="store_true",
+            help=(
+                "Exit non-zero if rows the policy no longer keeps are still "
+                "here, which means the timer is not running. Changes nothing."
+            ),
+        )
 
     def handle(self, *args, **options):
         from lifepilot_api import retention
@@ -71,6 +93,20 @@ class Command(BaseCommand):
                 self.stdout.write(f"{window.kind}: {state} ({window.setting})")
                 self.stdout.write(f"    {window.why}")
             return
+
+        if options["check"]:
+            late = retention.overdue()
+            if not late:
+                self.stdout.write("The retention policy is being enforced.")
+                return
+
+            for one in late:
+                self.stdout.write(f"overdue: {one}")
+            raise CommandError(
+                "Rows the retention policy no longer keeps are still here. "
+                "Is `sweep_retention` installed as a timer? See "
+                "docs/RETENTION.md."
+            )
 
         dry_run = options["dry_run"]
         swept = retention.sweep(dry_run=dry_run)

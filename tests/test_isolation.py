@@ -1020,6 +1020,12 @@ NOT_ACCOUNT_SCOPED = {
     # The caller's own account, by definition: there is no id to confuse.
     "account/": "the caller",
     "account/activity/": "the caller",
+    # Stage 13, strategy section 7. Both act on the caller's own account
+    # and neither takes an id — and the export's *contents* are scoped
+    # row by row, which `tests/test_data_rights.py` holds by building a
+    # full account and reading the document back.
+    "account/export/": "the caller",
+    "account/restore/": "the caller",
     # Bytes, reached by a signed capability rather than by a session. The
     # owner is inside the key and `LocalFileStorage._path` checks it against
     # the owner's own directory — `tests/test_api_files.py` holds that.
@@ -2042,3 +2048,139 @@ def test_an_export_does_not_reach_across_accounts(both_have_minutes):
     )
     assert theirs.status_code == 404
     assert b"Amina" not in theirs.content
+
+# --- the account export, and the purge (Stage 13) -------------------------
+#
+# The export is the only thing in this product that reads **every** table at
+# once, which makes it the one place where a single forgotten `owned_by`
+# would hand somebody another account's whole life. The purge is the only
+# thing that deletes across every table at once, where the same mistake
+# deletes it instead.
+
+
+@pytest.fixture
+def both_have_everything(two_accounts, tmp_path, settings_override):
+    """One of each row for two accounts, with a store behind them."""
+    from lifepilot_api import fieldcrypt
+
+    amina, juma = two_accounts
+
+    with settings_override(
+        LIFEPILOT_STORAGE_PROVIDER="local",
+        LIFEPILOT_STORAGE_ROOT=str(tmp_path / "files"),
+        LIFEPILOT_FIELD_KEYS=f"k1:{fieldcrypt.generate_key()}",
+    ):
+        for client, marker in ((amina, "Amina"), (juma, "Juma")):
+            assert client.post(
+                "/api/v1/transactions/",
+                {
+                    "type": "expense",
+                    "amount_minor": 12_000,
+                    "currency": "TZS",
+                    "category": "food",
+                    "date": "2026-11-20",
+                    "description": f"{marker} lunch",
+                },
+                format="json",
+            ).status_code == 201
+            assert client.post(
+                "/api/v1/documents/",
+                {"kind": "nida", "title": f"{marker} ID"},
+                format="json",
+            ).status_code == 201
+            assert client.post(
+                "/api/v1/notes/",
+                {"title": f"{marker} note", "body": f"{marker} wrote this"},
+                format="json",
+            ).status_code == 201
+            assert client.post(
+                "/api/v1/recordings/",
+                {
+                    "consent_acknowledged": True,
+                    "duration_ms": 60_000,
+                    "language_hint": "mixed",
+                    "title": f"{marker} meeting",
+                },
+                format="json",
+            ).status_code == 201
+
+        yield amina, juma
+
+
+def read_export(client) -> str:
+    """Ask for an export and read the document back as text."""
+    from accounts.models import AccountExport
+    from lifepilot_api import storage
+
+    asked = client.post("/api/v1/account/export/")
+    assert asked.status_code == 202, asked.json()
+
+    owner_id = asked.wsgi_request.user.pk
+    row = (
+        AccountExport.across_accounts.filter(owner_id=owner_id)
+        .order_by("-created_at")
+        .first()
+    )
+    assert row is not None
+
+    with storage.provider().open(row.storage_key, owner_id=owner_id) as handle:
+        return handle.read().decode("utf-8")
+
+
+def test_an_account_export_holds_nothing_of_anybody_else(both_have_everything):
+    """The worst leak available in this product, in one file.
+
+    Every other endpoint hands over one kind of row. This one hands over
+    all of them, so a forgotten scope here is not a leak of a document —
+    it is a leak of a life.
+    """
+    amina, juma = both_have_everything
+
+    mine = read_export(amina)
+
+    assert "Amina lunch" in mine
+    assert "Amina ID" in mine
+    assert "Amina wrote this" in mine
+    assert "Amina meeting" in mine
+
+    assert "Juma" not in mine
+
+
+def test_each_account_gets_its_own_export(both_have_everything):
+    amina, juma = both_have_everything
+
+    theirs = read_export(juma)
+
+    assert "Juma wrote this" in theirs
+    assert "Amina" not in theirs
+
+
+def test_purging_one_account_leaves_the_other_untouched(both_have_everything):
+    """The irreversible half. There is no undo for getting this wrong."""
+    from django.contrib.auth import get_user_model
+    from django.utils import timezone
+
+    from lifepilot_api import retention
+    from notes.models import Note
+    from wallet.models import Document
+
+    amina, juma = both_have_everything
+
+    leaving = get_user_model().objects.get(email="amina.hassan@gmail.com")
+    staying = get_user_model().objects.get(email="juma.said@gmail.com")
+
+    retention.purge_account(leaving)
+
+    assert not get_user_model().objects.filter(pk=leaving.pk).exists()
+    assert get_user_model().objects.filter(pk=staying.pk).exists()
+
+    assert Document.across_accounts.count() == 1
+    assert Document.across_accounts.first().owner_id == staying.pk
+    assert Note.across_accounts.count() == 1
+    assert Note.across_accounts.first().owner_id == staying.pk
+
+    # And the one everything else would have missed: the ledger, which
+    # Django's cascade cannot reach.
+    theirs = juma.get("/api/v1/transactions/").json()
+    assert theirs["count"] == 1
+    assert theirs["results"][0]["description"] == "Juma lunch"

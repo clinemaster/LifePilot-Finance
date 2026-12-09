@@ -19,7 +19,7 @@ from datetime import date
 import pytest
 
 from lifepilot import db
-from lifepilot.models import Rule, Transaction
+from lifepilot.models import Budget, Rule, Transaction
 
 #: The account every record in these tests belongs to.
 #:
@@ -172,6 +172,205 @@ def test_every_owned_table_is_covered(conn):
     """
     assert set(db.count_unassigned(conn)) == set(db.OWNED_TABLES)
     assert set(db.assign_owner(conn, 1)) == set(db.OWNED_TABLES)
+
+
+# --- forgetting an owner --------------------------------------------------
+#
+# The other direction, added in Stage 13 for account deletion. The backfill
+# may only ever touch rows belonging to nobody; the purge may only ever
+# touch rows belonging to **one** account, and must leave none of them.
+
+
+def a_whole_ledger(conn, owner: int) -> None:
+    """One row in every table a purge has to reach.
+
+    Written through the engine's own writers, so the rows are shaped the
+    way real ones are — except `rules`, which nothing has written since
+    v10 replaced it with `categorization_rules` and which still carries a
+    `user_id` a purge must clear.
+    """
+    db.add_transaction(
+        conn,
+        Transaction(date(2026, 11, 4), "Lunch", -12_000, currency="TZS"),
+        owner_id=owner,
+    )
+    db.add_rule(conn, Rule("lunch", "food"), owner_id=owner)
+    # The pattern carries the owner because this table's uniqueness does
+    # not: `(pattern, category)` alone, which is the defect D40 replaced it
+    # over and the reason two accounts cannot share a legacy rule.
+    conn.execute(
+        "INSERT INTO rules (user_id, pattern, category, priority, is_regex) "
+        "VALUES (?, ?, 'food', 100, 0)",
+        (owner, f"legacy-{owner}"),
+    )
+    conn.commit()
+    db.set_budget(conn, Budget("food", 200_000), owner_id=owner)
+    goal_id = db.add_savings_goal(
+        conn, name="Boda", target=500_000, currency="TZS", owner_id=owner
+    )
+    db.add_goal_movement(
+        conn,
+        goal_id=goal_id,
+        kind="contribution",
+        amount=50_000,
+        currency="TZS",
+        date="2026-11-06",
+        owner_id=owner,
+    )
+    conversation_id = db.add_conversation(conn, title="Hello", owner_id=owner)
+    db.add_message(
+        conn,
+        conversation_id=conversation_id,
+        role="user",
+        content="How much did I spend?",
+        owner_id=owner,
+    )
+    db.add_notification(
+        conn,
+        owner_id=owner,
+        key=f"{owner}-notice",
+        kind="budget",
+        title="Over budget",
+        body="Food is over.",
+    )
+    db.write_preferences(
+        conn,
+        owner_id=owner,
+        channels={"budget_alerts": True},
+        quiet_content=True,
+        reminder_minute=1200,
+        reminder_days=(),
+        enabled=True,
+    )
+
+
+def rows_for(conn, owner: int) -> dict[str, int]:
+    """How many rows each owned table holds for [owner], child rows too."""
+    counts = {}
+    for table in db.OWNED_TABLES:
+        row = conn.execute(
+            f"SELECT COUNT(*) FROM {table} WHERE user_id = ?", (owner,)
+        ).fetchone()
+        counts[table] = int(row[0])
+    for table, (column, parent) in db.OWNED_THROUGH.items():
+        row = conn.execute(
+            f"SELECT COUNT(*) FROM {table} WHERE {column} IN "
+            f"(SELECT id FROM {parent} WHERE user_id = ?)",
+            (owner,),
+        ).fetchone()
+        counts[table] = int(row[0])
+    return counts
+
+
+def test_a_purge_leaves_nothing_of_the_account(conn):
+    a_whole_ledger(conn, OWNER)
+    assert all(count > 0 for count in rows_for(conn, OWNER).values())
+
+    db.forget_owner(conn, owner_id=OWNER)
+
+    assert rows_for(conn, OWNER) == dict.fromkeys(rows_for(conn, OWNER), 0)
+
+
+def test_a_purge_reaches_the_child_tables(conn):
+    """A movement or a message left behind is a deleted record still there.
+
+    Neither carries `user_id` — they reach their owner through a parent —
+    so a purge that only walked `OWNED_TABLES` would delete the goal and
+    keep its history.
+    """
+    a_whole_ledger(conn, OWNER)
+
+    removed = db.forget_owner(conn, owner_id=OWNER)
+
+    assert removed["goal_movements"] == 1
+    assert removed["conversation_messages"] == 1
+    assert conn.execute("SELECT COUNT(*) FROM goal_movements").fetchone()[0] == 0
+    assert (
+        conn.execute("SELECT COUNT(*) FROM conversation_messages").fetchone()[0]
+        == 0
+    )
+
+
+def test_a_purge_touches_nobody_else(conn):
+    """The property with no undo. One account's deletion, not two."""
+    a_whole_ledger(conn, OWNER)
+    a_whole_ledger(conn, 7)
+
+    db.forget_owner(conn, owner_id=OWNER)
+
+    survived = rows_for(conn, 7)
+    assert all(count > 0 for count in survived.values()), survived
+
+
+def test_the_sentinel_cannot_be_purged(conn):
+    """`forget_owner(0)` would delete every row that belongs to nobody.
+
+    On a ledger mid-upgrade that is the whole file. The same guard
+    `assign_owner` has, for the same reason and with more at stake.
+    """
+    an_upgraded_ledger(conn)
+
+    with pytest.raises(ValueError):
+        db.forget_owner(conn, owner_id=db.UNASSIGNED_OWNER)
+
+    assert db.count_unassigned(conn)["transactions"] == 2
+
+
+def test_every_table_carrying_an_owner_is_purged(conn):
+    """A table added later cannot quietly survive a purge.
+
+    Read from the schema rather than from a list, so the test does not
+    agree with the code by construction: whatever tables exist, the ones
+    with a `user_id` are the ones a purge has to report.
+    """
+    db.forget_owner(conn, owner_id=OWNER)
+    reported = set(db.forget_owner(conn, owner_id=OWNER))
+
+    named = {
+        table
+        for table in _tables(conn)
+        if "user_id" in conn.dialect.table_columns(conn, table)
+    }
+
+    assert named <= reported, named - reported
+
+
+def test_the_tables_that_predate_ownership_go_with_the_last_owner(conn):
+    """`budgets` and `notification_prefs` carry no owner at all.
+
+    Nothing reads either and neither can be attributed, so they are left
+    alone while anybody else still owns anything — and cleared when the
+    account being forgotten is the last one, where there is nobody they
+    could belong to.
+    """
+    a_whole_ledger(conn, OWNER)
+    conn.execute(
+        "INSERT INTO budgets (category, monthly_cents) VALUES ('food', 100000)"
+    )
+    conn.commit()
+
+    a_whole_ledger(conn, 7)
+    removed = db.forget_owner(conn, owner_id=OWNER)
+    assert "budgets" not in removed
+    assert conn.execute("SELECT COUNT(*) FROM budgets").fetchone()[0] == 1
+
+    removed = db.forget_owner(conn, owner_id=7)
+    assert removed["budgets"] == 1
+    assert conn.execute("SELECT COUNT(*) FROM budgets").fetchone()[0] == 0
+
+
+def _tables(conn) -> list[str]:
+    """Every table in this file, on either engine."""
+    if conn.dialect.name == "postgres":
+        rows = conn.execute(
+            "SELECT table_name FROM information_schema.tables "
+            "WHERE table_schema = current_schema()"
+        ).fetchall()
+    else:
+        rows = conn.execute(
+            "SELECT name FROM sqlite_master WHERE type = 'table'"
+        ).fetchall()
+    return [str(row[0]) for row in rows if not str(row[0]).startswith("sqlite_")]
 
 
 # --- the command ----------------------------------------------------------
