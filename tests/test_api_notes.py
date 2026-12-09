@@ -978,6 +978,10 @@ class TestAttachments:
         client.delete(f"{DOCUMENTS}{document}/")
 
         assert client.get(f"{NOTES}{note}/documents/").json()["results"] == []
+        # And the count agrees with the list, which is the half that is easy
+        # to get wrong: a paperclip drawn for an attachment nobody can open.
+        assert client.get(f"{NOTES}{note}/").json()["document_count"] == 0
+        assert client.get(NOTES).json()["results"][0]["document_count"] == 0
 
     def test_too_many_attachments_are_refused(self, api):
         from notes import limits

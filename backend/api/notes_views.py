@@ -170,7 +170,15 @@ def note_payload(note: Note, *, now, body: bool = False, language: str = "en") -
         "folder_name": note.folder.name if note.folder_id else "",
         "source": note.source,
         "tags": [tag.name for tag in note.tags.all()],
-        "document_count": len(note.attachments.all()),
+        # Live documents only, so the count and the list cannot disagree:
+        # a document that has been deleted drops out of `documents` below,
+        # and a count that still included it would have a client drawing a
+        # paperclip for an attachment nobody can open.
+        "document_count": sum(
+            1
+            for link in note.attachments.all()
+            if link.document.deleted_at is None
+        ),
         "remind_at": (
             note.remind_at.isoformat(timespec="seconds") if note.remind_at else None
         ),
