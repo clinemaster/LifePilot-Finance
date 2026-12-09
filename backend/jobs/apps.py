@@ -6,11 +6,21 @@ class JobsConfig(AppConfig):
     verbose_name = "Background work"
 
     def ready(self) -> None:
-        """Import whatever registers a handler.
+        """Import whatever registers a handler that belongs to nobody.
 
-        Empty today: the first handler is OCR in Stage 3, and it will be
-        imported here so that a worker process has the registry populated
-        without having to know which features exist. A handler registered
-        only by an HTTP view's import would be missing from the worker,
-        which is the one process that has to be able to run it.
+        A feature's handler is registered by the feature — OCR by
+        `wallet.apps`, because reading a document's text is the wallet's
+        work. What is imported *here* is work no feature owns: the sweep
+        for `Kind.SWEEP`, which looks at a wallet and a notepad in one
+        pass and could not sensibly be registered by either.
+
+        Either way the point is the same one this method was written for:
+        the **worker** is the process that has to be able to run a
+        handler, and a worker never imports a view. A handler registered
+        only by an HTTP import would be missing from the one place it is
+        needed.
+
+        `sweep_job` imports no feature at module scope, so this costs the
+        app registry nothing while it is still being built.
         """
+        from lifepilot_api import sweep_job  # noqa: F401  (for its @register)

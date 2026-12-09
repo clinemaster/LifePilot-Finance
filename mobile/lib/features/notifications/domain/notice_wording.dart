@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/l10n/category_labels.dart';
 import '../../../core/l10n/date_labels.dart';
 import '../../../core/l10n/strings.dart';
+import '../../wallet/domain/document_kind_labels.dart';
 import 'app_notification.dart';
 
 /// A notice's words, written in the language the reader is in *now*.
@@ -51,6 +52,12 @@ class NoticeWording {
     // user nothing to have on a lock screen.
     NoticeKind.monthlySummary ||
     NoticeKind.budgetPeriod => title(notice),
+    // Phase 2 Stage 8. These two have the opposite problem from a
+    // summary: their plain title is the one thing that identifies a
+    // person. "Amina's passport expires tomorrow" and the heading of
+    // somebody's own writing are both for the inside of the app.
+    NoticeKind.documentExpiry => strings.noticeQuietDocumentTitle,
+    NoticeKind.noteReminder => strings.noticeQuietNoteTitle,
     _ => notice.quietTitle.isEmpty
         ? strings.noticeQuietGenericTitle
         : notice.quietTitle,
@@ -62,6 +69,8 @@ class NoticeWording {
     NoticeKind.savingsMilestone => strings.noticeQuietSavingsBody,
     NoticeKind.monthlySummary => strings.noticeQuietSummaryBody,
     NoticeKind.budgetPeriod => strings.noticeQuietPeriodBody,
+    NoticeKind.documentExpiry => strings.noticeQuietDocumentBody,
+    NoticeKind.noteReminder => strings.noticeQuietNoteBody,
     _ => notice.quietBody.isEmpty
         ? strings.noticeQuietGenericBody
         : notice.quietBody,
@@ -96,6 +105,16 @@ class NoticeWording {
       'period_budgets' => strings.noticePeriodBudgetsTitle(
         _monthName(params['month']),
       ),
+      'document_expiring' => _int(params['days']) == 0
+          ? strings.noticeDocumentExpiringTodayTitle(_documentName(params))
+          : strings.noticeDocumentExpiringTitle(_documentName(params)),
+      'document_expired' => strings.noticeDocumentExpiredTitle(
+        _documentName(params),
+      ),
+      // A note's headline is the note's own title, which is the user's
+      // writing and is not something to translate. The only word the app
+      // supplies is the one for a note that has no title.
+      'note_reminder_due' => _noteName(params),
       _ => null,
     };
   }
@@ -126,8 +145,45 @@ class NoticeWording {
       'period_budgets' => strings.noticePeriodBudgetsBody(
         _int(params['count']),
       ),
+      // The day count is the server's figure, sent as a magnitude with
+      // the state in the template. Nothing here subtracts dates — which
+      // is Rule 1 applied to a date rather than to an amount, and the
+      // reason `wallet/architecture_test.dart` exists.
+      'document_expiring' => strings.noticeDocumentExpiringBody(
+        _int(params['days']),
+        _documentName(params),
+      ),
+      'document_expired' => strings.noticeDocumentExpiredBody(
+        _int(params['days']),
+        _documentName(params),
+      ),
+      'note_reminder_due' => strings.noticeNoteReminderBody,
       _ => null,
     };
+  }
+
+  /// A document's own title, as the owner wrote it.
+  ///
+  /// Falls back to the app's word for the kind — which it has in both
+  /// languages already — rather than leaving a sentence with a hole in
+  /// it. A document cannot be filed without a title, so this is the
+  /// defensive half rather than the ordinary case.
+  String _documentName(Map<String, Object?> params) {
+    final title = _text(params['title']).trim();
+    if (title.isNotEmpty) return title;
+    return DocumentKindLabels.of(strings, _text(params['kind']));
+  }
+
+  /// A note's own title, or the app's word for an untitled one.
+  ///
+  /// The same chain `Note.heading` uses on screen: the title, then the
+  /// note's opening words, then *Untitled* — and the server sends the
+  /// first two of those already, because they are the user's writing
+  /// rather than a word in a language. Only the last is the app's, and
+  /// it is reached only by a note the API would have refused.
+  String _noteName(Map<String, Object?> params) {
+    final title = _text(params['title']).trim();
+    return title.isEmpty ? strings.noteUntitled : title;
   }
 
   String _summaryBody(Map<String, Object?> params) => strings.noticeSummaryBody(

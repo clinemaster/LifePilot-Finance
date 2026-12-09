@@ -1669,7 +1669,7 @@ class AppStringsSw extends AppStrings {
 
   @override
   String get noticeInboxEmptyBody =>
-      'Bajeti ikikaribia kikomo au lengo la akiba likifika hatua muhimu, kitaonekana hapa.';
+      'Bajeti ikikaribia kikomo, lengo la akiba likifika hatua muhimu au muda wa hati ukikaribia kuisha, kitaonekana hapa.';
 
   @override
   String get noticeMarkAllRead => 'Soma zote';
@@ -2814,6 +2814,81 @@ class AppStringsSw extends AppStrings {
 
   @override
   String get noticeQuietGenericBody => 'Fungua LifePilot kuona kipya.';
+
+  @override
+  String noticeDocumentExpiringTitle(String title) {
+    return '$title inaisha karibuni';
+  }
+
+  @override
+  String noticeDocumentExpiringTodayTitle(String title) {
+    return '$title inaisha leo';
+  }
+
+  @override
+  String noticeDocumentExpiringBody(int days, String title) {
+    String _temp0 = intl.Intl.pluralLogic(
+      days,
+      locale: localeName,
+      other: 'Muda wa $title unaisha baada ya siku $days.',
+      one: 'Muda wa $title unaisha kesho.',
+      zero: 'Muda wa $title unaisha leo.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String noticeDocumentExpiredTitle(String title) {
+    return 'Muda wa $title umeisha';
+  }
+
+  @override
+  String noticeDocumentExpiredBody(int days, String title) {
+    String _temp0 = intl.Intl.pluralLogic(
+      days,
+      locale: localeName,
+      other: 'Muda wa $title uliisha siku $days zilizopita.',
+      one: 'Muda wa $title uliisha jana.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get noticeNoteReminderBody =>
+      'Uliomba kukumbushwa kuhusu dokezo hili.';
+
+  @override
+  String get noticeQuietDocumentTitle => 'Kuna hati inayohitaji kuhuishwa';
+
+  @override
+  String get noticeQuietDocumentBody => 'Fungua LifePilot kuona ni ipi.';
+
+  @override
+  String get noticeQuietNoteTitle => 'Kuna dokezo linalokusubiri';
+
+  @override
+  String get noticeQuietNoteBody => 'Fungua LifePilot kulisoma.';
+
+  @override
+  String get noticeGroupThings => 'Hati na madokezo';
+
+  @override
+  String get noticeGroupThingsSubtitle =>
+      'Tarehe ulizoomba LifePilot azifuatilie.';
+
+  @override
+  String get noticeChannelDocumentExpiry => 'Kuisha kwa muda wa hati';
+
+  @override
+  String get noticeChannelDocumentExpiryWhy =>
+      'Kabla muda wa hati kuisha, na baada ya kuisha.';
+
+  @override
+  String get noticeChannelNoteReminders => 'Vikumbusho vya madokezo';
+
+  @override
+  String get noticeChannelNoteRemindersWhy =>
+      'Dokezo ulilojiwekea kikumbusho likifika wakati wake.';
 
   @override
   String get txnStripIn => 'Zilizoingia';

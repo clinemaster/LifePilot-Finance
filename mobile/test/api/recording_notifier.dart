@@ -34,8 +34,18 @@ class RecordingNotifier implements DeviceNotifier {
     return result;
   }
 
+  /// How many times the app asked whether the phone *could* notify.
+  ///
+  /// Worth counting and not only the notifications themselves: on some
+  /// Android versions asking is itself what can raise a dialogue, so
+  /// "shows nothing" and "asks nothing" are two different claims.
+  int statusCalls = 0;
+
   @override
-  Future<NotifierStatus> status() async => result;
+  Future<NotifierStatus> status() async {
+    statusCalls++;
+    return result;
+  }
 
   @override
   Future<void> show(AppNotification notice, {required bool quiet}) async {

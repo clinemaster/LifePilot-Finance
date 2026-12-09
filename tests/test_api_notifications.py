@@ -7,11 +7,13 @@ crossing the next threshold writes something different, and that a
 channel the user turned off writes nothing at all.
 """
 
+import re
 from datetime import date
+from pathlib import Path
 
 import pytest
 
-from lifepilot import db
+from lifepilot import db, notifications
 from lifepilot.models import Transaction
 
 #: The account every record in these tests belongs to.
@@ -801,3 +803,253 @@ class TestWhatTheMilestoneSays:
 
         assert "complete" in notice["title"].lower()
         assert "120" not in notice["title"]
+
+
+# --- the wallet and the notepad, through the same endpoint ----------------
+
+
+class TestTheSyncSweepsTwoMoreThings:
+    """Phase 2 Stage 8. A document running out, and a reminder on a note.
+
+    They come through `sync` rather than through an endpoint of their own
+    because this is the only thing that reliably runs: the scheduled job
+    added in the same stage is an option an installation may never add,
+    and a notice that only a cron line can produce is a feature that
+    silently does not exist on most installations.
+
+    The sweep itself is `tests/test_sweeps.py`. What is checked here is
+    that the endpoint reaches it, scopes it, and returns it in the shape
+    the app already handles.
+    """
+
+    @staticmethod
+    def account(api, email="amina.hassan@gmail.com"):
+        """The owner's row, which exists once a request has been made."""
+        from django.contrib.auth import get_user_model
+
+        api.get(INBOX)
+        return get_user_model().objects.get(email=email)
+
+    @staticmethod
+    def document(owner, *, expires_in, title="Passport"):
+        from datetime import timedelta
+
+        from wallet.models import Document
+
+        return Document.objects.create_for(
+            owner,
+            kind="passport",
+            title=title,
+            expires_on=date(2026, 11, 29) + timedelta(days=expires_in),
+            remind_days_before=30,
+        )
+
+    @staticmethod
+    def note(owner, *, hours_ago, title="Call the clinic"):
+        from datetime import timedelta
+
+        from django.utils import timezone
+
+        from notes.models import Note
+
+        return Note.objects.create_for(
+            owner,
+            title=title,
+            body="Ask about the results.",
+            remind_at=timezone.now() - timedelta(hours=hours_ago),
+        )
+
+    def test_an_expiring_document_arrives_as_a_notice(self, api, ledger):
+        owner = self.account(api)
+        document = self.document(owner, expires_in=9)
+
+        [notice] = [
+            row for row in synced(api)["new"] if row["kind"] == "document_expiry"
+        ]
+
+        assert notice["target"] == "documents"
+        assert notice["target_id"] == str(document.pk)
+        assert notice["params"]["days"] == 9
+        assert notice["params"]["kind"] == "passport"
+
+    def test_a_due_note_reminder_arrives_as_a_notice(self, api, ledger):
+        owner = self.account(api)
+        note = self.note(owner, hours_ago=2)
+
+        [notice] = [
+            row for row in synced(api)["new"] if row["kind"] == "note_reminder"
+        ]
+
+        assert notice["target"] == "notes"
+        assert notice["target_id"] == str(note.pk)
+
+    def test_the_second_sync_returns_neither_again(self, api, ledger):
+        owner = self.account(api)
+        self.document(owner, expires_in=9)
+        self.note(owner, hours_ago=2)
+
+        first = synced(api)["new"]
+        again = synced(api)["new"]
+
+        assert len(first) >= 2
+        assert again == []
+
+    def test_both_land_in_the_inbox_beside_everything_else(self, api, ledger):
+        owner = self.account(api)
+        self.document(owner, expires_in=9)
+        self.note(owner, hours_ago=2)
+
+        synced(api)
+
+        kinds = {row["kind"] for row in inbox(api)["results"]}
+        assert {"document_expiry", "note_reminder"} <= kinds
+
+    def test_a_switched_off_channel_writes_neither(self, api, ledger):
+        owner = self.account(api)
+        self.document(owner, expires_in=9)
+        self.note(owner, hours_ago=2)
+
+        prefer(api, channels={"document_expiry": False, "note_reminders": False})
+
+        assert synced(api)["new"] == []
+
+    def test_both_channels_are_on_before_anybody_chooses(self, api):
+        """Which is what makes the feature exist for somebody who never
+        opens the settings screen."""
+        preferences = api.get(PREFERENCES).json()
+
+        assert preferences["channels"]["document_expiry"] is True
+        assert preferences["channels"]["note_reminders"] is True
+
+    def test_a_document_title_does_not_reach_the_log(self, api, ledger, caplog):
+        import logging
+
+        owner = self.account(api)
+        self.document(owner, expires_in=9, title="Amina's passport")
+        self.note(owner, hours_ago=2, title="Call the clinic back")
+
+        with caplog.at_level(logging.DEBUG):
+            synced(api)
+
+        assert "Amina" not in caplog.text
+        assert "clinic" not in caplog.text
+
+    def test_a_stranger_never_sees_the_owner_s_expiry(self, api, ledger):
+        """The endpoint sweeps `request.user`, and nothing else.
+
+        Worth asserting here rather than only in `test_sweeps.py` because
+        this is the one place the owner comes from a *token* rather than
+        from a test's own argument.
+        """
+        from django.contrib.auth import get_user_model
+
+        owner = self.account(api)
+        self.document(owner, expires_in=9)
+
+        api.credentials(HTTP_AUTHORIZATION="Bearer stranger-token")
+        response = sync(api)
+
+        # The stranger is refused the door entirely (D50), so there is no
+        # sweep to scope — and no notice either way.
+        assert response.status_code in (401, 403)
+        assert not get_user_model().objects.filter(
+            email="someone.else@gmail.com"
+        ).exists()
+
+
+# --- the app's side of the same rules -------------------------------------
+
+
+class TestTheAppAgreesWithTheServer:
+    """A test that reads the Dart, the way the wallet's does.
+
+    The convention from `tests/test_api_documents.py`: a rule the app
+    reproduces is held to the server's copy by a test that reads both
+    sides. Three closed lists live on both sides of this feature — the
+    kinds, the channels and the templates — and a disagreement in any of
+    them is invisible until somebody has something to be told.
+
+    The app side is a *superset* in each case, not an equal: it has to
+    carry a build newer than its server, and an unknown name has a
+    documented fallback either way. What must never happen is the other
+    direction — a server kind the app has never heard of, which lands in
+    the inbox as the wrong icon, the wrong screen, or a sentence with a
+    hole in it.
+    """
+
+    MOBILE = Path(__file__).resolve().parent.parent / "mobile/lib"
+
+    def dart(self, path: str) -> str:
+        return (self.MOBILE / path).read_text(encoding="utf-8")
+
+    def test_the_app_knows_every_kind_the_server_sends(self):
+        source = self.dart("features/notifications/domain/app_notification.dart")
+
+        known = set(re.findall(r"'([a-z_]+)' => NoticeKind\.", source))
+
+        assert set(notifications.KINDS) <= known, (
+            set(notifications.KINDS) - known
+        )
+
+    def test_the_app_knows_every_channel_the_server_stores(self):
+        source = self.dart(
+            "features/notifications/domain/notification_settings.dart"
+        )
+
+        # `[,;]` because the last member of a Dart enum ends the list.
+        known = set(re.findall(r"\w+\('([a-z_]+)'\)[,;]", source))
+
+        assert set(notifications.ALL_CHANNELS) <= known, (
+            set(notifications.ALL_CHANNELS) - known
+        )
+
+    def test_the_app_words_every_template_the_server_writes(self):
+        """A template with no case falls back to the server's English.
+
+        Which is right for a *newer* server and wrong for this one: it
+        would mean a notice this build can word arriving in one language
+        regardless of who is reading it.
+        """
+        source = self.dart("features/notifications/domain/notice_wording.dart")
+
+        worded = set(re.findall(r"'([a-z_]+)' (?:\|\||=>)", source))
+
+        assert set(notifications.TEMPLATES) <= worded, (
+            set(notifications.TEMPLATES) - worded
+        )
+
+    def test_the_app_can_open_every_target_the_server_names(self):
+        source = self.dart("features/notifications/domain/notice_destination.dart")
+
+        known = set(re.findall(r"'([a-z]+)' =>", source))
+
+        assert set(notifications.TARGETS.values()) <= known, (
+            set(notifications.TARGETS.values()) - known
+        )
+
+    def test_the_two_sides_start_with_the_same_switches_on(self):
+        """The default is a product decision and there are two copies of it.
+
+        The server's is what a fresh account gets; the app's is what the
+        settings screen shows before the first fetch answers. They
+        disagreeing means a switch that appears to flip itself.
+        """
+        source = self.dart(
+            "features/notifications/domain/notification_settings.dart"
+        )
+        block = re.search(r"initial = NotificationSettings\((.*?)\n  \);", source, re.S)
+        assert block, "NotificationSettings.initial is no longer declared"
+
+        app = {
+            name: value == "true"
+            for name, value in re.findall(
+                r"NoticeChannel\.(\w+): (true|false),", block.group(1)
+            )
+        }
+
+        # The Dart names are camelCase and the server's are snake_case, so
+        # they are matched through `NoticeChannel`'s own declared key.
+        keys = dict(re.findall(r"(\w+)\('([a-z_]+)'\)[,;]", source))
+        by_channel = {keys[name]: on for name, on in app.items() if name in keys}
+
+        assert by_channel == dict(notifications.DEFAULT_CHANNELS)

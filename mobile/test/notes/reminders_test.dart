@@ -17,7 +17,7 @@ final DateTime now = DateTime(2026, 12, 9, 11, 30);
 
 /// The scheduler over a mock server and a phone that records.
 ({ProviderContainer container, RecordingNotifier phone, MockNotesRepository notes})
-harness({List<HeldNote>? notes, NotifierStatus? status}) {
+harness({List<HeldNote>? notes, NotifierStatus? status, bool wanted = true}) {
   final repository = MockNotesRepository(
     now: () => now,
     strings: en,
@@ -36,6 +36,10 @@ harness({List<HeldNote>? notes, NotifierStatus? status}) {
       keyValueStoreProvider.overrideWithValue(InMemoryKeyValueStore()),
       notesRepositoryProvider.overrideWithValue(repository),
       deviceNotifierProvider.overrideWithValue(phone),
+      // The user's answer to "do you want note reminders at all?" —
+      // Stage 8's channel. Overridden rather than reached through the
+      // notification controller, which would need a server.
+      noteRemindersWantedProvider.overrideWithValue(wanted),
     ],
   );
   addTearDown(container.dispose);
@@ -227,6 +231,32 @@ void main() {
       // background reconcile is a dialogue nobody asked for — the sheet
       // where somebody chooses a reminder is where `prepare` belongs.
       expect(h.phone.prepareCalls, 0);
+    });
+
+    test('the channel off takes the alarms away', () async {
+      // Phase 2 Stage 8 gave note reminders a switch on the settings
+      // screen, and it governs both halves: the server stops writing the
+      // inbox record, and the phone stops ringing. A switch that only did
+      // the first would be a switch that lies.
+      final h = harness(notes: [withAReminder()], wanted: false);
+
+      final scheduled = await h.container
+          .read(noteReminderSchedulerProvider.notifier)
+          .reconcile();
+
+      expect(scheduled, 0);
+      expect(h.phone.noteRemindersCancelled, 1);
+      expect(h.phone.pendingNoteReminders, isEmpty);
+    });
+
+    test('and the server is not even asked what has one', () async {
+      // Cheaper, and the point: a channel somebody switched off is not a
+      // reason to go and read their notes.
+      final h = harness(notes: [withAReminder()], wanted: false);
+
+      await h.container.read(noteReminderSchedulerProvider.notifier).reconcile();
+
+      expect(h.phone.statusCalls, 0);
     });
 
     test('a failure leaves the alarms alone', () async {

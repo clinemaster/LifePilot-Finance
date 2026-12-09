@@ -754,3 +754,154 @@ class TestTheSuccessorTables:
             assert after == before, "the retry duplicated the copied rules"
         finally:
             again.close()
+
+
+class TestTwoMoreChannels:
+    """Migration v11, Phase 2 Stage 8, decision D68.
+
+    A document running out of time and a reminder on a note go through the
+    existing notification pipeline, which means each needs the one thing
+    every notice is keyed on: a preference channel. Two columns, additive,
+    with defaults — Rule 4's whole shape, and the first schema change this
+    phase has made to the engine.
+    """
+
+    def test_a_v10_database_gains_the_two_columns(self, tmp_path):
+        """The stage's acceptance gate, spelled out.
+
+        Built as v1 and walked up — which is how every other database in
+        this suite is built — then rewound to v10 and upgraded again, so
+        the step under test is v11 and nothing else.
+        """
+        path = tmp_path / "v1.db"
+        build_v1(path)
+
+        conn = db.connect(path)
+        db.assign_owner(conn, OWNER)
+        # Back to v10, with the columns removed the only way Rule 4 allows
+        # anybody to remove one: by rebuilding the table without them.
+        conn.execute("DROP TABLE notification_settings")
+        conn.execute(
+            """CREATE TABLE notification_settings (
+                   user_id               INTEGER PRIMARY KEY,
+                   budget_alerts         INTEGER NOT NULL DEFAULT 1,
+                   savings_milestones    INTEGER NOT NULL DEFAULT 1,
+                   savings_reminders     INTEGER NOT NULL DEFAULT 0,
+                   transaction_reminders INTEGER NOT NULL DEFAULT 0,
+                   monthly_summary       INTEGER NOT NULL DEFAULT 0,
+                   quiet_content         INTEGER NOT NULL DEFAULT 1,
+                   reminder_minute       INTEGER NOT NULL DEFAULT 1200,
+                   reminder_days         TEXT    NOT NULL DEFAULT '',
+                   enabled               INTEGER NOT NULL DEFAULT 1,
+                   updated_at            TEXT    NOT NULL DEFAULT ''
+               )"""
+        )
+        conn.execute(
+            """INSERT INTO notification_settings
+                   (user_id, budget_alerts, savings_milestones, quiet_content,
+                    reminder_minute, reminder_days, enabled, updated_at)
+               VALUES (?, 0, 1, 1, 930, '1,3', 1, '2026-01-01T00:00:00+00:00')""",
+            (OWNER,),
+        )
+        conn.dialect.set_schema_version(conn, 10)
+        conn.commit()
+        conn.close()
+
+        again = db.connect(path)
+        try:
+            assert again.dialect.schema_version(again) == db.SCHEMA_VERSION
+
+            held = again.dialect.table_columns(again, "notification_settings")
+            assert "document_expiry" in held
+            assert "note_reminders" in held
+        finally:
+            again.close()
+
+    def test_an_existing_row_gets_both_switched_on(self, tmp_path):
+        """A column with a default is not only about new rows.
+
+        Somebody who had set their preferences before this release should
+        find the two new channels **on**, because one of them delivers a
+        reminder they asked for and the other is about a licence expiring.
+        """
+        path = tmp_path / "v1.db"
+        build_v1(path)
+
+        conn = db.connect(path)
+        db.assign_owner(conn, OWNER)
+        db.write_preferences(
+            conn,
+            owner_id=OWNER,
+            channels={"budget_alerts": False, "savings_milestones": True},
+            quiet_content=True,
+            reminder_minute=930,
+            reminder_days=(1, 3),
+            enabled=True,
+        )
+        conn.close()
+
+        again = db.connect(path)
+        try:
+            carried = db.read_preferences(again, owner_id=OWNER)
+            assert carried is not None
+            # What was set is kept...
+            assert carried["channels"]["budget_alerts"] is False
+            assert carried["reminder_minute"] == 930
+            # ...and the two new ones arrive on.
+            assert carried["channels"]["document_expiry"] is True
+            assert carried["channels"]["note_reminders"] is True
+        finally:
+            again.close()
+
+    def test_the_preference_set_is_the_catalogue(self, tmp_path):
+        """Every channel the engine names is a column somebody can set.
+
+        A channel in `ALL_CHANNELS` with no column reads as a switch that
+        does nothing, which is worse than a missing switch: it looks
+        answered.
+        """
+        from lifepilot import notifications
+
+        path = tmp_path / "v1.db"
+        build_v1(path)
+
+        conn = db.connect(path)
+        try:
+            db.assign_owner(conn, OWNER)
+            held = conn.dialect.table_columns(conn, "notification_settings")
+
+            missing = [
+                channel
+                for channel in notifications.ALL_CHANNELS
+                if channel not in held
+            ]
+            assert missing == []
+        finally:
+            conn.close()
+
+    def test_the_step_survives_being_retried(self, tmp_path):
+        """`ALTER TABLE ADD COLUMN` is the easiest step to get wrong here.
+
+        The version is stamped only after the step commits, so an
+        interrupted upgrade retries it — and a bare `ADD COLUMN` fails the
+        second time with "duplicate column" and leaves the database stuck
+        at v10 for good. This caught exactly that before it shipped.
+        """
+        path = tmp_path / "v1.db"
+        build_v1(path)
+
+        conn = db.connect(path)
+        db.assign_owner(conn, OWNER)
+        conn.dialect.set_schema_version(conn, 10)
+        conn.close()
+
+        again = db.connect(path)
+        try:
+            # The whole property: the retry finished and the stamp moved.
+            # A failed `ADD COLUMN` leaves the version at 10 for ever.
+            assert again.dialect.schema_version(again) == db.SCHEMA_VERSION
+            held = again.dialect.table_columns(again, "notification_settings")
+            assert "document_expiry" in held
+            assert "note_reminders" in held
+        finally:
+            again.close()

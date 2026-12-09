@@ -1430,13 +1430,42 @@ def sync_notifications(
     3am to tell someone about their shopping is worse than one that does
     not.
     """
+    return record_notices(
+        conn,
+        _due_notices(conn, today=today, currency=currency, owner_id=owner_id),
+        owner_id=owner_id,
+    )
+
+
+def record_notices(conn, notices, *, owner_id: int) -> list[dict]:
+    """Write whatever of [notices] is wanted and not already said.
+
+    Returns the ones actually written, which is usually none.
+
+    ## Why this is a function of its own
+
+    Phase 2 Stage 8. Two kinds of notice now come from outside the engine:
+    a document that is running out of time and a reminder on a note both
+    live in Django's tables, which Rule 3 keeps this module unable to read.
+    So the sweep that reads them is `backend/lifepilot_api/sweeps.py`, and
+    it hands `Notice` objects here.
+
+    What must not be duplicated over there is the two rules this applies:
+    **a channel the user switched off is never written** — an inbox that
+    fills up with things somebody said they did not want is the same
+    intrusion by a quieter route — and **the key is what stops a situation
+    being reported twice**. Both were inline in `sync_notifications` and
+    are now in one place with two callers.
+    """
     preferences = notification_preferences(conn, owner_id=owner_id)
     if not preferences.enabled:
         return []
 
     written: list[dict] = []
 
-    for notice in _due_notices(conn, today=today, currency=currency, owner_id=owner_id):
+    for notice in notices:
+        if notice is None:
+            continue
         if not preferences.wants(notice.kind):
             continue
 

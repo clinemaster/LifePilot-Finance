@@ -713,7 +713,6 @@ void main() {
     });
 
     test('too many are refused', () async {
-      final repository = mock(notes: [held(id: '1')]);
       // The mock wallet seeds five documents, so the ceiling cannot be
       // reached by attaching real ones — which is what this asserts
       // instead: the limit is the server's number.

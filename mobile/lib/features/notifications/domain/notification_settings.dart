@@ -8,7 +8,10 @@ enum NoticeChannel {
   savingsMilestones('savings_milestones'),
   savingsReminders('savings_reminders'),
   transactionReminders('transaction_reminders'),
-  monthlySummary('monthly_summary');
+  monthlySummary('monthly_summary'),
+  // Phase 2 Stage 8. The two that are not about money.
+  documentExpiry('document_expiry'),
+  noteReminders('note_reminders');
 
   const NoticeChannel(this.key);
 
@@ -28,6 +31,12 @@ enum NoticeChannel {
   /// A reminder is an alarm: nothing has happened, the user simply
   /// asked to be prompted. The phone owns those, because a server
   /// cannot ring a phone that has not asked it anything.
+  /// Note reminders are **not** here, even though a note's reminder is
+  /// also an alarm the phone owns. What this flag selects is the two
+  /// channels that fire at [NotificationSettings.reminderMinute] on
+  /// [NotificationSettings.reminderDays] — a weekly nudge whose time the
+  /// user picks once. A note's reminder is a moment chosen per note, so
+  /// it has no business making a time picker appear.
   bool get isDeviceScheduled =>
       this == NoticeChannel.transactionReminders ||
       this == NoticeChannel.savingsReminders;
@@ -37,7 +46,9 @@ enum NoticeChannel {
 enum NoticeGroup {
   yourMoney,
   reminders,
-  summaries;
+  summaries,
+  /// Phase 2 Stage 8: the wallet and the notepad.
+  yourThings;
 
   List<NoticeChannel> get channels => switch (this) {
     NoticeGroup.yourMoney => const [
@@ -49,6 +60,10 @@ enum NoticeGroup {
       NoticeChannel.savingsReminders,
     ],
     NoticeGroup.summaries => const [NoticeChannel.monthlySummary],
+    NoticeGroup.yourThings => const [
+      NoticeChannel.documentExpiry,
+      NoticeChannel.noteReminders,
+    ],
   };
 }
 
@@ -74,6 +89,18 @@ class NotificationSettings {
       NoticeChannel.savingsReminders: false,
       NoticeChannel.transactionReminders: false,
       NoticeChannel.monthlySummary: false,
+      // On, unlike the two reminder channels above, and the difference is
+      // who is asking whom. A transaction reminder is the app asking the
+      // user to come and do some bookkeeping. An expiring passport is the
+      // user's own earlier request being answered: somebody who filed a
+      // document with an expiry date and a reminder window has already
+      // said they want to hear about it. Defaulting these off would mean
+      // the feature does nothing until a settings screen is found.
+      //
+      // Mirrors `notifications.DEFAULT_CHANNELS`, and is held to it by
+      // `tests/test_api_notifications.py`.
+      NoticeChannel.documentExpiry: true,
+      NoticeChannel.noteReminders: true,
     },
   );
 

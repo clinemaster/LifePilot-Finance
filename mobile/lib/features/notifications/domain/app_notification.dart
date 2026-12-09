@@ -5,14 +5,32 @@ enum NoticeKind {
   monthlySummary,
   budgetPeriod,
   transactionReminder,
-  savingsReminder;
+  savingsReminder,
+  // Phase 2 Stage 8. The first two notices that are not about money.
+  documentExpiry,
+  noteReminder;
+
+  /// Whether the phone has already rung for this before the server said
+  /// anything.
+  ///
+  /// True for exactly one kind. A note's reminder is scheduled as a local
+  /// alarm the moment it is set (decision D138), because a server cannot
+  /// ring a phone about a moment somebody chose and nothing triggered.
+  /// The server's notice for it is the *record* — so that it sits in the
+  /// inbox beside everything else, and so that somebody whose phone was
+  /// off still finds it — and raising it again on arrival would be the
+  /// same reminder twice.
+  ///
+  /// Risk R45, closed here: the alarm is the app's, so the reconciling is
+  /// the app's too.
+  bool get alreadyRang => this == NoticeKind.noteReminder;
 
   /// Read from the server's own name for it.
   ///
   /// An unknown kind reads as a budget-less, goal-less general notice
-  /// rather than throwing: a server that grows a seventh kind should
-  /// not blank an inbox on an older build, and the words are still
-  /// worth reading.
+  /// rather than throwing: a server that grows a ninth kind should not
+  /// blank an inbox on an older build, and the words are still worth
+  /// reading.
   static NoticeKind fromName(String? value) => switch (value) {
     'budget' => NoticeKind.budget,
     'savings_milestone' => NoticeKind.savingsMilestone,
@@ -20,6 +38,8 @@ enum NoticeKind {
     'budget_period' => NoticeKind.budgetPeriod,
     'transaction_reminder' => NoticeKind.transactionReminder,
     'savings_reminder' => NoticeKind.savingsReminder,
+    'document_expiry' => NoticeKind.documentExpiry,
+    'note_reminder' => NoticeKind.noteReminder,
     _ => NoticeKind.monthlySummary,
   };
 }

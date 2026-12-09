@@ -46,6 +46,16 @@ BUDGET_PERIOD = "budget_period"
 TRANSACTION_REMINDER = "transaction_reminder"
 SAVINGS_REMINDER = "savings_reminder"
 
+#: A document that is running out of time. Phase 2 Stage 8, decision D68:
+#: *through the existing notification pipeline as new templates*, because
+#: an expiring licence is the same shape of problem as a budget crossing a
+#: threshold — something true about the account that is worth one sentence.
+DOCUMENT_EXPIRY = "document_expiry"
+
+#: A reminder somebody set on a note. The phone has already rung for it
+#: (decision D138); this is the record in the inbox.
+NOTE_REMINDER = "note_reminder"
+
 KINDS = (
     BUDGET,
     SAVINGS_MILESTONE,
@@ -53,6 +63,8 @@ KINDS = (
     BUDGET_PERIOD,
     TRANSACTION_REMINDER,
     SAVINGS_REMINDER,
+    DOCUMENT_EXPIRY,
+    NOTE_REMINDER,
 )
 
 #: Which preference switch governs each kind. A notice whose channel is
@@ -66,6 +78,8 @@ CHANNELS = {
     BUDGET_PERIOD: "budget_alerts",
     TRANSACTION_REMINDER: "transaction_reminders",
     SAVINGS_REMINDER: "savings_reminders",
+    DOCUMENT_EXPIRY: "document_expiry",
+    NOTE_REMINDER: "note_reminders",
 }
 
 ALL_CHANNELS = (
@@ -74,6 +88,9 @@ ALL_CHANNELS = (
     "savings_reminders",
     "transaction_reminders",
     "monthly_summary",
+    # Phase 2 Stage 8, stored by schema v11.
+    "document_expiry",
+    "note_reminders",
 )
 
 #: What a fresh account starts with. The two that act on the user's own
@@ -85,6 +102,14 @@ DEFAULT_CHANNELS = {
     "savings_reminders": False,
     "transaction_reminders": False,
     "monthly_summary": False,
+    # Both **on**, which is the opposite of the two above them and worth
+    # the sentence: a nudge to record a transaction is the app asking for
+    # something, and these two are the app answering. A licence that
+    # expires costs somebody a morning at a government office, and a note
+    # reminder was explicitly asked for — switching it off by default
+    # would be ignoring a request the user had already made.
+    "document_expiry": True,
+    "note_reminders": True,
 }
 
 #: Where tapping a notice should land.
@@ -95,6 +120,8 @@ TARGETS = {
     SAVINGS_REMINDER: "savings",
     MONTHLY_SUMMARY: "reports",
     TRANSACTION_REMINDER: "transactions",
+    DOCUMENT_EXPIRY: "documents",
+    NOTE_REMINDER: "notes",
 }
 
 
@@ -198,6 +225,11 @@ SUMMARY_PLAIN = "summary_plain"
 SUMMARY_WITH_TOP = "summary_with_top"
 PERIOD_BUDGETS = "period_budgets"
 
+#: Phase 2 Stage 8. Three sentences the app has its own words for.
+DOCUMENT_EXPIRING = "document_expiring"
+DOCUMENT_EXPIRED = "document_expired"
+NOTE_REMINDER_DUE = "note_reminder_due"
+
 TEMPLATES = (
     BUDGET_OVER,
     BUDGET_PAST,
@@ -208,6 +240,9 @@ TEMPLATES = (
     SUMMARY_PLAIN,
     SUMMARY_WITH_TOP,
     PERIOD_BUDGETS,
+    DOCUMENT_EXPIRING,
+    DOCUMENT_EXPIRED,
+    NOTE_REMINDER_DUE,
 )
 
 
@@ -386,6 +421,129 @@ def budget_period_notice(*, month: str, month_name: str, count: int) -> Notice:
         target=TARGETS[BUDGET_PERIOD],
         template=PERIOD_BUDGETS,
         params={"month": month, "count": count},
+    )
+
+
+def document_expiry_notice(
+    *,
+    document_id: object,
+    title: str,
+    kind: str,
+    days: int,
+) -> Notice | None:
+    """What to say about a document that is running out, if anything.
+
+    ## Why this takes values rather than a document
+
+    A document is a Django row (`wallet.Document`) and Rule 3 keeps this
+    module framework-free, so the sweep that reads the table lives in
+    `backend/lifepilot_api/sweeps.py` and hands the parts over. What stays
+    here is the *sentence* and the *key*, for the same reason every other
+    notice shape does: they are the two things that must not be invented
+    twice.
+
+    [days] is the server's own figure (`wallet.expiry.days_until`),
+    negative once the date has passed. Nothing here subtracts dates.
+
+    ## Two notices per document, deliberately
+
+    The key carries the state, so *"expires in 30 days"* and *"expired"*
+    are different notices — they are different things to tell somebody,
+    and the second is the one that matters. Re-running the sweep inside
+    one state produces the same key and is dropped.
+    """
+    if days is None:
+        return None
+
+    expired = days < 0
+    passed = abs(int(days))
+
+    if expired:
+        template = DOCUMENT_EXPIRED
+        state = "expired"
+        headline = f"{title} has expired"
+        sentence = (
+            f"Your {title} expired {passed} days ago."
+            if passed != 1
+            else f"Your {title} expired yesterday."
+        )
+    else:
+        template = DOCUMENT_EXPIRING
+        state = "expiring"
+        headline = f"{title} expires soon"
+        sentence = (
+            f"Your {title} expires in {passed} days."
+            if passed != 1
+            else f"Your {title} expires tomorrow."
+        )
+        if passed == 0:
+            headline = f"{title} expires today"
+            sentence = f"Your {title} expires today."
+
+    return Notice(
+        # Keyed on the state rather than on the day count: a licence
+        # inside its window for a month is one notice, not thirty.
+        key=f"{DOCUMENT_EXPIRY}:{document_id}:{state}",
+        kind=DOCUMENT_EXPIRY,
+        title=headline,
+        body=sentence,
+        # The title of a document is the one thing here that identifies a
+        # person — "Amina's passport" — so the quiet wording drops it.
+        # That is what quiet wording is for, and an expiring document on a
+        # lock screen is exactly the case it was written for.
+        quiet_title="A document needs renewing",
+        quiet_body="Open LifePilot to see which one.",
+        target=TARGETS[DOCUMENT_EXPIRY],
+        target_id=str(document_id),
+        template=template,
+        # `kind` travels so the app can draw the right icon and use its
+        # own word for the kind; `title` is the user's own words and is
+        # carried as written.
+        params={"title": title, "kind": kind, "days": passed},
+    )
+
+
+def note_reminder_notice(*, note_id: object, title: str, at: str) -> Notice:
+    """A reminder somebody set on a note, as a notice.
+
+    ## This is the quietest notice in the product
+
+    The phone has already rung for it — a note reminder is scheduled as a
+    local alarm the moment it is set (Stage 7, decision D138), because a
+    server cannot ring a phone about something that has not happened.
+    This row is the **record**, so that the reminder is in the inbox
+    beside everything else and so that somebody whose phone was off still
+    finds it.
+
+    Which means the app must not raise it again: *"the phone rings for a
+    note reminder; the server records it"*. That rule lives in the app's
+    sync handler, where the alarm does — see `docs/NOTIFICATIONS.md`.
+
+    [at] is the reminder's own timestamp and it keys the notice, so moving
+    a reminder makes a new one — which is right, because a moved reminder
+    is a new request — and running the sweep twice makes none.
+    """
+    name = title.strip() or "A note"
+
+    return Notice(
+        key=f"{NOTE_REMINDER}:{note_id}:{at}",
+        kind=NOTE_REMINDER,
+        title=name,
+        body="You asked to be reminded about this note.",
+        # A note's title is whatever somebody wrote at the top of their
+        # own writing, which is not for a lock screen.
+        quiet_title="A note is waiting",
+        quiet_body="Open LifePilot to see which one.",
+        target=TARGETS[NOTE_REMINDER],
+        target_id=str(note_id),
+        template=NOTE_REMINDER_DUE,
+        # The title **as written**, empty included — not [name]. The
+        # stand-in above is English, for the CLI and the dashboard, which
+        # have no translation files; sending it as a parameter as well
+        # would leave a Kiswahili reader looking at the word "note". The
+        # app has its own word for an untitled note, which is the whole
+        # point of sending a shape rather than a sentence.
+        params={"title": title.strip()},
     )
 
 

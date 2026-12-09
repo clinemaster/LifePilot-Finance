@@ -251,11 +251,20 @@ allowance on autosaves and find the rest of the app refusing them.
 
 ---
 
-## Reminders are stored here and delivered in Stage 8
+## Reminders are stored here and delivered by the pipeline
 
 `remind_at` and `reminded_at`, decision **D68**: the notification pipeline
 does the delivering, as new templates, and nothing in this app knows
 anything about how a notice reaches a phone.
+
+Delivered since Phase 2 Stage 8. `backend/lifepilot_api/sweeps.py` reads
+`remind_at IS NOT NULL AND remind_at <= now AND reminded_at IS NULL`,
+writes a `note_reminder` notice through `services.record_notices`, and
+sets `reminded_at` with a conditional `UPDATE`. `reminded_at` is set
+**only when the notice was actually written**: marking a note whose
+channel the user switched off would be the quietest possible data loss —
+a reminder somebody set, silently consumed by a sweep that was never
+allowed to say anything about it. See `docs/NOTIFICATIONS.md` §11.
 
 What this stage decides:
 
@@ -466,9 +475,15 @@ about something that has not happened.
   differs from an inbox notice, which the server stores as a shape and the
   app words on reading (`docs/NOTIFICATIONS.md` §5).
 
-Decision **D138**, and **R45**: Stage 8 adds the server's own notice for
-the same reminder, and has to make sure the two do not say it twice — its
-gate already says *"a notice appears once and not twice"*.
+Decision **D138**, and **R45** — now closed. Stage 8 added the server's
+own notice for the same reminder, and the app does not raise it:
+`NoticeKind.alreadyRang` is true for exactly that one kind, and the sync
+handler does not even ask the phone whether it could show it. The alarm
+rings; the server records. Two more things followed from giving it a
+channel on the settings screen: switching `note_reminders` off cancels
+the alarms as well as stopping the record, and the channel is
+deliberately *not* `isDeviceScheduled`, because that flag is for the two
+nudges that fire at a daily time the user picked once.
 
 ### What the design system gained
 
@@ -521,7 +536,6 @@ fails, a load that fails, and everything working.
 - **Rich text.** A body is text. Markdown is a client's choice about how to
   draw it, which is why the whitespace is kept exactly.
 - **Note-to-note links.** Worth having, and not asked for.
-- **Reminder delivery.** Stage 8, through the existing pipeline (D68).
 - **Hard deletes and a purge.** The wallet's purge sweep is not written
   either; both need the same scheduled job, and it belongs where the bytes
   are removed.

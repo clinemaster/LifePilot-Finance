@@ -2897,7 +2897,7 @@ abstract class AppStrings {
   /// No description provided for @noticeInboxEmptyBody.
   ///
   /// In en, this message translates to:
-  /// **'When a budget gets close to its limit or a savings goal reaches a milestone, it will appear here.'**
+  /// **'When a budget gets close to its limit, a savings goal reaches a milestone or a document is about to expire, it will appear here.'**
   String get noticeInboxEmptyBody;
 
   /// Top-bar action on the notification inbox. Kept short in both languages: it shares the bar with the title and a settings icon, and a long label overflows it on a narrow phone.
@@ -4861,6 +4861,102 @@ abstract class AppStrings {
   /// In en, this message translates to:
   /// **'Open LifePilot to see what is new.'**
   String get noticeQuietGenericBody;
+
+  /// Headline of the notice for a document inside its own reminder window. The document's title is the user's own words and is never translated; what is translated is the sentence around it.
+  ///
+  /// In en, this message translates to:
+  /// **'{title} expires soon'**
+  String noticeDocumentExpiringTitle(String title);
+
+  /// Headline on the last day. Separate from the one above because 'expires soon' on the day it expires reads as if there were still time.
+  ///
+  /// In en, this message translates to:
+  /// **'{title} expires today'**
+  String noticeDocumentExpiringTodayTitle(String title);
+
+  /// The sentence under it. The figure is the server's own (wallet.expiry.days_until); nothing in the app subtracts dates.
+  ///
+  /// In en, this message translates to:
+  /// **'{days, plural, =0{Your {title} expires today.} =1{Your {title} expires tomorrow.} other{Your {title} expires in {days} days.}}'**
+  String noticeDocumentExpiringBody(int days, String title);
+
+  /// No description provided for @noticeDocumentExpiredTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'{title} has expired'**
+  String noticeDocumentExpiredTitle(String title);
+
+  /// The days are counted as a magnitude: the server sends how long ago, not a negative number.
+  ///
+  /// In en, this message translates to:
+  /// **'{days, plural, =1{Your {title} expired yesterday.} other{Your {title} expired {days} days ago.}}'**
+  String noticeDocumentExpiredBody(int days, String title);
+
+  /// The sentence under a note reminder in the inbox. The headline is the note's own title, which is the user's writing and is not translated.
+  ///
+  /// In en, this message translates to:
+  /// **'You asked to be reminded about this note.'**
+  String get noticeNoteReminderBody;
+
+  /// The lock-screen wording for an expiring document. It deliberately does not name the document: 'Amina's passport expires tomorrow' on a lock screen is nobody else's business.
+  ///
+  /// In en, this message translates to:
+  /// **'A document needs renewing'**
+  String get noticeQuietDocumentTitle;
+
+  /// No description provided for @noticeQuietDocumentBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Open LifePilot to see which one.'**
+  String get noticeQuietDocumentBody;
+
+  /// The lock-screen wording for a note reminder. A note's title is whatever somebody wrote at the top of their own writing, so it stays inside the app.
+  ///
+  /// In en, this message translates to:
+  /// **'A note is waiting'**
+  String get noticeQuietNoteTitle;
+
+  /// No description provided for @noticeQuietNoteBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Open LifePilot to read it.'**
+  String get noticeQuietNoteBody;
+
+  /// No description provided for @noticeGroupThings.
+  ///
+  /// In en, this message translates to:
+  /// **'Documents and notes'**
+  String get noticeGroupThings;
+
+  /// No description provided for @noticeGroupThingsSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Dates you asked LifePilot to keep an eye on.'**
+  String get noticeGroupThingsSubtitle;
+
+  /// No description provided for @noticeChannelDocumentExpiry.
+  ///
+  /// In en, this message translates to:
+  /// **'Document expiry'**
+  String get noticeChannelDocumentExpiry;
+
+  /// No description provided for @noticeChannelDocumentExpiryWhy.
+  ///
+  /// In en, this message translates to:
+  /// **'Before a document runs out, and once it has.'**
+  String get noticeChannelDocumentExpiryWhy;
+
+  /// No description provided for @noticeChannelNoteReminders.
+  ///
+  /// In en, this message translates to:
+  /// **'Note reminders'**
+  String get noticeChannelNoteReminders;
+
+  /// No description provided for @noticeChannelNoteRemindersWhy.
+  ///
+  /// In en, this message translates to:
+  /// **'When a note you set a reminder on comes due.'**
+  String get noticeChannelNoteRemindersWhy;
 
   /// Label over the income total on the transactions summary strip. Parallel with txnStripOut.
   ///

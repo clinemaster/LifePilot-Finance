@@ -22,7 +22,7 @@ from .dialect import Connection
 from .filters import TransactionQuery
 from .models import Budget, Rule, Transaction
 
-SCHEMA_VERSION = 10
+SCHEMA_VERSION = 11
 
 DEFAULT_DB_PATH = Path("data") / "finance.db"
 
@@ -739,6 +739,51 @@ def _to_v10(conn: Connection) -> None:
             )
 
 
+def _to_v11(conn: Connection) -> None:
+    """Two more things an account can ask to hear about.
+
+    Phase 2 Stage 8, decision **D68**: a document running out of time and a
+    reminder somebody set on a note go *through the existing notification
+    pipeline*, which means they need the one thing the pipeline keys every
+    notice on — a preference channel. Two columns, additive, with
+    defaults, which is Rule 4's whole shape.
+
+    ## Why both default to on
+
+    The two channels that were added off — a nudge to record a transaction,
+    a nudge to put money aside — are the **app asking the user for
+    something**. These two are the app answering: a licence that expires
+    costs somebody a morning at a government office, and a note reminder
+    was asked for explicitly. Defaulting that to off would be ignoring a
+    request the user had already made.
+
+    ## The one-row table is left alone
+
+    `notification_prefs` is the pre-v10 single-row table that v10 copied
+    out of and stopped reading. Adding columns to it would be adding
+    columns nothing reads; it stays as it is, because Rule 4 says no
+    `DROP` and nothing says to keep feeding it.
+    """
+    # Checked first, because the runner stamps a version only *after* the
+    # step commits — so an interrupted upgrade retries this, and a bare
+    # `ALTER TABLE ADD COLUMN` on the retry fails with "duplicate column"
+    # and leaves the database stuck at v10 for good.
+    # `tests/test_migrations.py` is that requirement, and it caught this
+    # one before it shipped.
+    held = conn.dialect.table_columns(conn, "notification_settings")
+
+    if "document_expiry" not in held:
+        conn.execute(
+            "ALTER TABLE notification_settings "
+            "ADD COLUMN document_expiry INTEGER NOT NULL DEFAULT 1"
+        )
+    if "note_reminders" not in held:
+        conn.execute(
+            "ALTER TABLE notification_settings "
+            "ADD COLUMN note_reminders INTEGER NOT NULL DEFAULT 1"
+        )
+
+
 MIGRATIONS = {
     2: _to_v2,
     3: _to_v3,
@@ -749,6 +794,7 @@ MIGRATIONS = {
     8: _to_v8,
     9: _to_v9,
     10: _to_v10,
+    11: _to_v11,
 }
 
 
@@ -2195,6 +2241,9 @@ def read_preferences(conn: Connection, *, owner_id: int) -> dict | None:
                 "savings_reminders",
                 "transaction_reminders",
                 "monthly_summary",
+                # v11.
+                "document_expiry",
+                "note_reminders",
             )
         },
         "quiet_content": bool(row["quiet_content"]),
@@ -2224,15 +2273,18 @@ def write_preferences(
             """INSERT INTO notification_settings
                    (user_id, budget_alerts, savings_milestones,
                     savings_reminders, transaction_reminders, monthly_summary,
+                    document_expiry, note_reminders,
                     quiet_content, reminder_minute, reminder_days, enabled,
                     updated_at)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                ON CONFLICT(user_id) DO UPDATE SET
                    budget_alerts = excluded.budget_alerts,
                    savings_milestones = excluded.savings_milestones,
                    savings_reminders = excluded.savings_reminders,
                    transaction_reminders = excluded.transaction_reminders,
                    monthly_summary = excluded.monthly_summary,
+                   document_expiry = excluded.document_expiry,
+                   note_reminders = excluded.note_reminders,
                    quiet_content = excluded.quiet_content,
                    reminder_minute = excluded.reminder_minute,
                    reminder_days = excluded.reminder_days,
@@ -2245,6 +2297,12 @@ def write_preferences(
                 int(channels.get("savings_reminders", False)),
                 int(channels.get("transaction_reminders", False)),
                 int(channels.get("monthly_summary", False)),
+                # v11. Defaulted to **True** where the five above default
+                # to False: a caller that does not mention these two is
+                # not asking for them to be switched off, and the schema's
+                # own default says on.
+                int(channels.get("document_expiry", True)),
+                int(channels.get("note_reminders", True)),
                 int(quiet_content),
                 reminder_minute,
                 ",".join(str(day) for day in reminder_days),

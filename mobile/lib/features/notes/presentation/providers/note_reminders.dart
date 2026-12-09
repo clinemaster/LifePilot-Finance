@@ -52,6 +52,12 @@ class NoteReminderScheduler extends Notifier<int> {
     // when the notes with reminders change.
     final notes = ref.watch(noteListProvider);
 
+    // And when the user's answer to "do you want these at all?" changes.
+    // Stage 8 gave note reminders a channel on the settings screen, and a
+    // switch that silenced the server's record while the phone kept
+    // ringing would be a switch that lies.
+    ref.watch(noteRemindersWantedProvider);
+
     // Only when there is something real to work from. A failure or a
     // first load must not cancel the alarms that are already scheduled —
     // a phone that forgot its reminders because a request timed out would
@@ -75,6 +81,16 @@ class NoteReminderScheduler extends Notifier<int> {
   /// on and what makes this worth being a `Notifier<int>`.
   Future<int> reconcile() async {
     final notifier = ref.read(deviceNotifierProvider);
+
+    // The channel first, because a switched-off channel means the alarms
+    // that exist have to *go*, which is work rather than the absence of
+    // it. Phase 2 Stage 8: one switch, one meaning — it governs both the
+    // phone's alarm and the server's notice.
+    if (!ref.read(noteRemindersWantedProvider)) {
+      await notifier.cancelNoteReminders();
+      state = 0;
+      return 0;
+    }
 
     // Nothing is asked of the platform unless it can actually notify.
     // `status` asks without prompting — a permission dialogue raised by a

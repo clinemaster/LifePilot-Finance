@@ -59,6 +59,22 @@ which is a different thing worth saying.
 `INSERT`: two syncs arriving together would both find nothing, both
 write, and the user would be told twice.
 
+Phase 2 Stage 8 added two more shapes of key, built on exactly the same
+reasoning:
+
+```
+document_expiry:7:expiring      the state, not the day count
+document_expiry:7:expired       a different thing to tell somebody
+note_reminder:3:2026-11-29T09:00:00
+```
+
+A licence inside its thirty-day window is **one** notice rather than
+thirty, because the key carries the state and not how many days are
+left. Crossing into `expired` is a different key, because that is a
+different thing to say. And a note reminder is keyed on the moment that
+was asked for, so moving a reminder makes a new notice — a moved
+reminder is a new request — while sweeping twice makes none.
+
 ### Dismissing does not reopen the hole
 
 A dismissed notice is **soft-deleted** — `dismissed = 1`, the row and its
@@ -156,12 +172,25 @@ words in English rather than show nothing. See `LOCALIZATION.md`.
 | `summary_plain` | `month`, `income`, `expense` |
 | `summary_with_top` | …and `top` |
 | `period_budgets` | `month`, `count` |
+| `document_expiring`, `document_expired` | `title`, `kind`, `days` |
+| `note_reminder_due` | `title` |
 
 `category` and `top` are category **ids**, so the app names them in the
 reader's language. `goal` is the user's own words and is carried as
 written — translating what somebody called their own savings goal would
 be presumptuous as well as wrong. `income` and `expense` arrive already
 formatted, because formatting money is the engine's job.
+
+A document's `title` and a note's `title` are the user's own words too,
+and travel as written. `kind` is a document-kind **id** (`passport`,
+`driving_licence`), so the app uses its own word for it — and so that a
+document filed with no title still produces a whole sentence. `days` is
+a **magnitude**, always positive: whether it is before or after is in
+the template, so that nothing in the app ever has to work out what a
+negative day count means. The figure itself is the server's
+(`wallet.expiry.days_until`), which is Rule 1 applied to a date — *a
+Dart file subtracting two dates to colour an expiry badge is the same
+defect as one adding two amounts*.
 
 ---
 
@@ -280,7 +309,123 @@ never supplied, so a tap opened the dashboard whatever it was about.
 
 ---
 
-## 11. What is served but not yet used
+## 11. The two notices that are not about money
+
+Phase 2 Stage 8. A document running out of time and a reminder somebody
+set on a note. Decision **D68** put both through this pipeline rather
+than through anything new: the same inbox, the same preferences, the
+same keys, the same quiet wording.
+
+They are the first notices here about something other than the ledger,
+and three things follow from that.
+
+### The sweep cannot live in the engine
+
+Documents and notes are Django tables, and Rule 3 keeps
+`src/lifepilot/` unable to import Django. So the division is:
+
+| | Where | Why |
+|---|---|---|
+| The sentence and the key | `lifepilot.notifications` | the two things that must not be invented twice |
+| Preferences and the dedup write | `lifepilot.services.record_notices` | extracted in this stage; two callers now |
+| Reading the two tables | `backend/lifepilot_api/sweeps.py` | not `wallet` (it reads notes), not `notes` (same), not `api` (it is not HTTP) |
+
+`sweeps.py` decides nothing. Whether a document is close enough to its
+expiry is `wallet.expiry`'s answer, how a reminder's state reads is
+`notes.reminders`', the sentence is `notifications`', and whether the
+user wants to hear it at all is `record_notices`'.
+
+### It can run without being asked
+
+Every other notice is about something the user just did, so the next
+sync is soon enough. A licence expiring is the opposite case: the person
+whose passport quietly runs out is exactly the person who has not opened
+the app in three weeks.
+
+So there are two ways in, and they do the same work:
+
+```bash
+# the app, every time it opens — the one that always runs
+POST /api/v1/notifications/sync/
+
+# a nightly timer, optional
+0 7 * * *  python manage.py sweep_reminders
+```
+
+The command queues a `Kind.SWEEP` job per account that has something
+due (`accounts_with_anything_due`, deliberately `across_accounts`) and
+`run_jobs` runs them. Nothing breaks on an installation that never adds
+the timer; the notices arrive on the next sync instead. That is why it
+is a command and not a dependency — and why the pull-only design in §1
+is unchanged rather than quietly abandoned.
+
+### Once, across all of that
+
+Four mechanisms, because they stop four different duplicates:
+
+1. **The notice key** (§2), which is what makes a sweep idempotent and
+   therefore what makes two ways in safe.
+2. **The job's idempotency key**, `sweep:<date>` per account, so a timer
+   that fires twice queues one sweep.
+3. **`Note.reminded_at`**, set by a conditional `UPDATE` as each note's
+   notice is written — this project's race-safe primitive, the same one
+   `jobs.queue.claim` uses. It takes the note out of the next sweep's
+   query *and* takes the phone's alarm away, because the app only
+   schedules an alarm for a reminder whose state still wants one.
+   Deliberately set only when the notice was actually written: marking a
+   note whose channel is switched off would be the quietest possible
+   data loss.
+4. **The app not ringing for a note reminder.** The phone has already
+   rung for it — a note's reminder is a local alarm, set the moment the
+   reminder was (decision **D138**), because a server cannot ring a
+   phone about a moment somebody chose and nothing triggered. The
+   server's notice is the *record*: the inbox row, and the copy that
+   reaches somebody whose phone was off. `NoticeKind.alreadyRang` is the
+   one kind the sync handler does not show, and it does not even ask the
+   phone whether it could — asking is itself what raises a dialogue on
+   some Android versions. That was risk **R45**, closed in the app
+   because the alarm is the app's.
+
+### Both channels default **on**
+
+Unlike the two reminder channels, which default off. The difference is
+who is asking whom: a transaction reminder is the app asking the user to
+come and do some bookkeeping, and an expiring passport is the user's own
+earlier request being answered. Somebody who filed a document with an
+expiry date and a reminder window has already said they want to hear
+about it, and defaulting that off would mean the feature does nothing
+until a settings screen is found.
+
+The default exists in two places — `notifications.DEFAULT_CHANNELS` and
+`NotificationSettings.initial` — because the app has to show something
+before the first fetch answers. `tests/test_api_notifications.py` reads
+the Dart and fails if they disagree, along with the kinds, the channels,
+the templates and the targets.
+
+### One switch, one meaning
+
+`note_reminders` governs **both** halves: the server stops writing the
+record, and the phone stops ringing. The scheduler cancels its alarms
+when the channel goes off and does not even ask the server what has a
+reminder. A switch that silenced the inbox while the phone kept ringing
+would be a switch that lies.
+
+The reverse is also deliberate: neither new channel is
+`isDeviceScheduled`. That flag selects the two channels that fire at the
+daily reminder time, and a note's reminder is a moment chosen per note —
+it has no business making a time picker appear.
+
+### The lock screen
+
+Both have more to hide than a budget does. *"Amina's passport expires
+tomorrow"* names a person and a document; a note's title is whatever
+somebody wrote at the top of their own writing. The quiet wording drops
+the title in both cases and says *"A document needs renewing"* /
+*"A note is waiting"*, in the reader's language.
+
+---
+
+## 12. What is served but not yet used
 
 `DELETE /api/v1/notifications/` clears the inbox and nothing calls it.
 The inbox offers *mark all read* and no *clear*, so the endpoint, its
@@ -292,7 +437,7 @@ first", which described a confirmation dialog that was never written.
 
 ---
 
-## 12. What is logged
+## 13. What is logged
 
 Counts, never content.
 
@@ -302,3 +447,10 @@ notification sync: new=3
 
 A title says what someone spent money on. The count is what a log needs
 to answer "is the sync running", and it is all it gets.
+
+Since Stage 8 a title can also name somebody's identity document, which
+makes the rule stricter rather than different: the sweep's job logs a
+notice count and an account id, the management command prints how many
+accounts and how many sweeps, and neither has ever been handed a title.
+`tests/test_sweeps.py` asserts that by putting a name in a document and
+reading the log back.

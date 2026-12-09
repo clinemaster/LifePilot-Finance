@@ -142,6 +142,17 @@ class _NotificationSettingsScreenState
             ),
             const SizedBox(height: AppSpacing.sectionGap),
 
+            // Phase 2 Stage 8. Below the money, because that is what this
+            // app is for, and above privacy, because both of these have
+            // more to hide on a lock screen than a budget does.
+            _group(
+              title: strings.noticeGroupThings,
+              subtitle: strings.noticeGroupThingsSubtitle,
+              group: NoticeGroup.yourThings,
+              settings: settings,
+            ),
+            const SizedBox(height: AppSpacing.sectionGap),
+
             SettingsSection(
               title: strings.noticePrivacy,
               subtitle: strings.noticePrivacySubtitle,
@@ -338,6 +349,8 @@ class _NotificationSettingsScreenState
         NoticeChannel.transactionReminders =>
           strings.noticeChannelTransactionReminders,
         NoticeChannel.monthlySummary => strings.noticeChannelMonthlySummary,
+        NoticeChannel.documentExpiry => strings.noticeChannelDocumentExpiry,
+        NoticeChannel.noteReminders => strings.noticeChannelNoteReminders,
       };
 
   static String _description(AppStrings strings, NoticeChannel channel) =>
@@ -351,6 +364,10 @@ class _NotificationSettingsScreenState
           strings.noticeChannelTransactionRemindersWhy,
         NoticeChannel.monthlySummary =>
           strings.noticeChannelMonthlySummaryWhy,
+        NoticeChannel.documentExpiry =>
+          strings.noticeChannelDocumentExpiryWhy,
+        NoticeChannel.noteReminders =>
+          strings.noticeChannelNoteRemindersWhy,
       };
 }
 

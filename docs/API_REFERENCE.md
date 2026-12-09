@@ -888,6 +888,13 @@ model and the costs; this is the wire.
 The one that does the work: reads the ledger, writes whatever is newly
 true, and answers with **only what it wrote**.
 
+Since Phase 2 Stage 8 it also sweeps two things that are not figures: a
+document inside its own expiry window (or past it) and a note whose
+reminder has arrived. They are here rather than behind an endpoint of
+their own because this is the request that always happens — the nightly
+`manage.py sweep_reminders` is optional, and a notice only a cron line
+could produce would be a feature most installations silently lack.
+
 ```json
 {"today": "2026-11-30", "currency": "TZS"}
 ```
@@ -907,6 +914,11 @@ notice written just after midnight is filed on the right day.
 `new` is not the inbox. The device raises a notification for each entry
 and nothing else — a week away from the app must not arrive as a week of
 buzzing.
+
+With one exception, which a client has to implement: a `note_reminder`
+has **already rung** on the phone as a local alarm, set when the
+reminder was. Its notice is the record, not the ring. A client that
+raises it again tells somebody the same thing twice.
 
 ### `GET /api/v1/notifications/`
 
@@ -945,13 +957,20 @@ page it.
 
 | Field | What it is |
 |---|---|
-| `kind` | `budget`, `savings_milestone`, `monthly_summary`, `budget_period`, `transaction_reminder`, `savings_reminder` |
+| `kind` | `budget`, `savings_milestone`, `monthly_summary`, `budget_period`, `transaction_reminder`, `savings_reminder`, `document_expiry`, `note_reminder` |
 | `title` / `body` | the sentence, in English — for a client with no translations of its own |
 | `quiet_*` | the same message with every figure removed, for a lock screen |
 | `target` / `target_id` | where tapping it should land, and which row |
 | `template` / `params` | the *shape* of the sentence and its parts, so a client can write the words in the reader's own language. See `NOTIFICATIONS.md` §5 |
 
-`params.category` and `params.top` are category **ids**, not labels.
+`params.category` and `params.top` are category **ids**, not labels, and
+so is `params.kind` on a `document_expiry` notice. `params.days` on one
+is a **magnitude** — whether it is before or after the date is in the
+`template` (`document_expiring` / `document_expired`), so a client never
+has to decide what a negative day count means. `params.title` on a
+document or note notice is the user's own words and is carried as
+written; an empty one on a note means the note has no title, and the
+client supplies its own word for that.
 
 ### Marking and dismissing
 
@@ -975,7 +994,9 @@ key and the next sync would write it again.
     "savings_milestones": true,
     "savings_reminders": false,
     "transaction_reminders": false,
-    "monthly_summary": false
+    "monthly_summary": false,
+    "document_expiry": true,
+    "note_reminders": true
   },
   "quiet_content": true,
   "reminder_minute": 1200,
@@ -987,6 +1008,11 @@ Those are the defaults a fresh account gets. `quiet_content` is on
 among them on purpose: a figure reaches a lock screen only once someone
 has asked for it to. `NOTIFICATIONS.md` §4 has the reasoning, and why
 the stored value is migrated rather than respected.
+
+The last two default **on**, unlike the two reminder channels. A
+transaction reminder is the app asking the user for something; an
+expiring passport is the user's own earlier request being answered —
+they filed the date and chose the window. `NOTIFICATIONS.md` §11.
 
 `PATCH` is partial: a client toggling one switch does not restate the
 rest and so cannot silently reset something it never showed.

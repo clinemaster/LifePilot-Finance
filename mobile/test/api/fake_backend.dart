@@ -880,6 +880,47 @@ Map<String, Object?> wireSyncResult({
   };
 }
 
+/// A document-expiry notice, as the sweep writes it (Phase 2 Stage 8).
+Map<String, Object?> wireExpiryNotice({
+  int id = 10,
+  int documentId = 7,
+  String title = 'Passport',
+  String kind = 'passport',
+  int days = 14,
+}) => wireNotice(
+  id: id,
+  kind: 'document_expiry',
+  title: '$title expires soon',
+  body: 'Your $title expires in $days days.',
+  quietTitle: 'A document needs renewing',
+  quietBody: 'Open LifePilot to see which one.',
+  target: 'documents',
+  targetId: '$documentId',
+  template: days < 0 ? 'document_expired' : 'document_expiring',
+  params: {'title': title, 'kind': kind, 'days': days.abs()},
+);
+
+/// A note reminder, as the sweep writes it.
+///
+/// The one notice the app records without raising: the phone has already
+/// rung for it (decision D138, risk R45).
+Map<String, Object?> wireNoteReminderNotice({
+  int id = 11,
+  int noteId = 3,
+  String title = 'Call the clinic',
+}) => wireNotice(
+  id: id,
+  kind: 'note_reminder',
+  title: title,
+  body: 'You asked to be reminded about this note.',
+  quietTitle: 'A note is waiting',
+  quietBody: 'Open LifePilot to read it.',
+  target: 'notes',
+  targetId: '$noteId',
+  template: 'note_reminder_due',
+  params: {'title': title},
+);
+
 /// The notification preferences, as `/notifications/preferences/` sends
 /// them.
 Map<String, Object?> wireNoticeSettings({
@@ -896,6 +937,9 @@ Map<String, Object?> wireNoticeSettings({
     'savings_reminders': false,
     'transaction_reminders': false,
     'monthly_summary': false,
+    // Phase 2 Stage 8, and on by default on the server too.
+    'document_expiry': true,
+    'note_reminders': true,
     ...?channels,
   },
   'quiet_content': quietContent,

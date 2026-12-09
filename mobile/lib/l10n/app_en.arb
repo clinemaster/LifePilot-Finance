@@ -1117,7 +1117,7 @@
   "validateMoreThanGoalHolds": "That is more than this goal holds",
   "validateDateTodayOrPast": "Choose today or a past date",
   "noticeInboxEmptyTitle": "Nothing to read",
-  "noticeInboxEmptyBody": "When a budget gets close to its limit or a savings goal reaches a milestone, it will appear here.",
+  "noticeInboxEmptyBody": "When a budget gets close to its limit, a savings goal reaches a milestone or a document is about to expire, it will appear here.",
   "noticeMarkAllRead": "Mark all read",
   "noticeSettingsTooltip": "Notification settings",
   "noticeDismiss": "Dismiss",
@@ -1664,6 +1664,76 @@
   "noticeQuietPeriodBody": "Open LifePilot to start the month.",
   "noticeQuietGenericTitle": "LifePilot update",
   "noticeQuietGenericBody": "Open LifePilot to see what is new.",
+  "noticeDocumentExpiringTitle": "{title} expires soon",
+  "@noticeDocumentExpiringTitle": {
+    "description": "Headline of the notice for a document inside its own reminder window. The document's title is the user's own words and is never translated; what is translated is the sentence around it.",
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "noticeDocumentExpiringTodayTitle": "{title} expires today",
+  "@noticeDocumentExpiringTodayTitle": {
+    "description": "Headline on the last day. Separate from the one above because 'expires soon' on the day it expires reads as if there were still time.",
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "noticeDocumentExpiringBody": "{days, plural, =0{Your {title} expires today.} =1{Your {title} expires tomorrow.} other{Your {title} expires in {days} days.}}",
+  "@noticeDocumentExpiringBody": {
+    "description": "The sentence under it. The figure is the server's own (wallet.expiry.days_until); nothing in the app subtracts dates.",
+    "placeholders": {
+      "days": {
+        "type": "int"
+      },
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "noticeDocumentExpiredTitle": "{title} has expired",
+  "@noticeDocumentExpiredTitle": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "noticeDocumentExpiredBody": "{days, plural, =1{Your {title} expired yesterday.} other{Your {title} expired {days} days ago.}}",
+  "@noticeDocumentExpiredBody": {
+    "description": "The days are counted as a magnitude: the server sends how long ago, not a negative number.",
+    "placeholders": {
+      "days": {
+        "type": "int"
+      },
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "noticeNoteReminderBody": "You asked to be reminded about this note.",
+  "@noticeNoteReminderBody": {
+    "description": "The sentence under a note reminder in the inbox. The headline is the note's own title, which is the user's writing and is not translated."
+  },
+  "noticeQuietDocumentTitle": "A document needs renewing",
+  "@noticeQuietDocumentTitle": {
+    "description": "The lock-screen wording for an expiring document. It deliberately does not name the document: 'Amina's passport expires tomorrow' on a lock screen is nobody else's business."
+  },
+  "noticeQuietDocumentBody": "Open LifePilot to see which one.",
+  "noticeQuietNoteTitle": "A note is waiting",
+  "@noticeQuietNoteTitle": {
+    "description": "The lock-screen wording for a note reminder. A note's title is whatever somebody wrote at the top of their own writing, so it stays inside the app."
+  },
+  "noticeQuietNoteBody": "Open LifePilot to read it.",
+  "noticeGroupThings": "Documents and notes",
+  "noticeGroupThingsSubtitle": "Dates you asked LifePilot to keep an eye on.",
+  "noticeChannelDocumentExpiry": "Document expiry",
+  "noticeChannelDocumentExpiryWhy": "Before a document runs out, and once it has.",
+  "noticeChannelNoteReminders": "Note reminders",
+  "noticeChannelNoteRemindersWhy": "When a note you set a reminder on comes due.",
   "@noticeMarkAllRead": {
     "description": "Top-bar action on the notification inbox. Kept short in both languages: it shares the bar with the title and a settings icon, and a long label overflows it on a narrow phone."
   },

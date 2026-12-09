@@ -37,6 +37,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from lifepilot import currencies, db, notifications, services
+from lifepilot_api import sweeps
 
 from .errors import detail, refusal, refused
 from .ledger import ledger
@@ -189,6 +190,16 @@ class NotificationSync(APIView):
     Returns only what it wrote — usually nothing, because most of what
     it finds has already been said. The app raises a local notification
     for each one returned; the rest are already in the inbox.
+
+    Since Phase 2 Stage 8 it looks at two more things that are not
+    figures: a document running out of time and a reminder somebody set
+    on a note (`lifepilot_api.sweeps`). They are here rather than in the
+    engine's own sweep because they live in Django's tables, and they are
+    here *at all* because this endpoint is the only thing that reliably
+    runs — the scheduled job added in the same stage is an option, not a
+    requirement. One of the two returned kinds the app does **not** ring
+    for: a note reminder has already rung as a local alarm, so the sync
+    hands back the record and the app files it silently.
     """
 
     def post(self, request):
@@ -211,6 +222,12 @@ class NotificationSync(APIView):
             written = services.sync_notifications(conn,
                 today=today,
                 currency=str(requested_currency) if requested_currency else None, owner_id=request.user.pk)
+            # The wallet and the notepad, in the same pass and through the
+            # same writer. [today] may have been pinned by the caller and
+            # is honoured for expiry dates; a note's reminder is a *moment*
+            # and is compared against the real clock, because a reminder
+            # that has arrived cannot be told it has not.
+            written.extend(sweeps.run(conn, request.user, today=today))
             unread = db.count_notifications(conn, unread_only=True,
                                             owner_id=request.user.pk)
             preferences = services.notification_preferences(conn, owner_id=request.user.pk)

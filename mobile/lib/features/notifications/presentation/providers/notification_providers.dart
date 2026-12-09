@@ -153,10 +153,22 @@ class NotificationController extends Notifier<NotificationState> {
         clearError: true,
       );
 
-      if (result.fresh.isNotEmpty && result.settings.enabled) {
+      // Phase 2 Stage 8 adds the one exception: a note reminder has
+      // already rung on this phone as a local alarm (decision D138),
+      // because a server cannot ring a phone about a moment somebody
+      // chose and nothing triggered. Its notice is the *record* — the
+      // inbox row, and the copy that reaches somebody whose phone was
+      // off — and showing it again would be the same reminder twice.
+      // Risk R45, closed here, because the alarm is the app's.
+      final toShow = [
+        for (final notice in result.fresh)
+          if (!notice.kind.alreadyRang) notice,
+      ];
+
+      if (toShow.isNotEmpty && result.settings.enabled) {
         final status = await _device.status();
         if (status.canNotify) {
-          for (final notice in result.fresh) {
+          for (final notice in toShow) {
             await _device.show(
               notice,
               quiet: result.settings.quietContent,
@@ -322,4 +334,22 @@ final notificationsProvider =
 /// Just the unread count, for the badge on the bell.
 final unreadNoticeCountProvider = Provider<int>(
   (ref) => ref.watch(notificationsProvider).inbox.unreadCount,
+);
+
+/// Whether note reminders are wanted at all.
+///
+/// A narrow provider rather than the whole state, because the thing that
+/// watches it — `NoteReminderScheduler` — makes platform calls, and
+/// waking it for every change to an inbox it does not read would be a
+/// platform call per notice.
+///
+/// It defaults to on before the settings have been fetched
+/// (`NotificationSettings.initial`), which is the safe direction: a
+/// scheduler that cancelled somebody's alarms while waiting for a
+/// request would lose reminders over a slow connection.
+final noteRemindersWantedProvider = Provider<bool>(
+  (ref) => ref
+      .watch(notificationsProvider)
+      .settings
+      .isOn(NoticeChannel.noteReminders),
 );

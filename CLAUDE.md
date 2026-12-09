@@ -89,9 +89,25 @@ python manage.py run_jobs --reclaim-only  # just return jobs a restart stranded
 The worker. `LIFEPILOT_JOB_RUNNER` decides where work runs — `inline` (the default, and
 what the tests use), `thread`, and `celery` once Q4 says where this deploys. The `thread`
 runner is the fast path and cannot survive a restart, which is what `--reclaim-only` is
-for on a frequent timer. One handler is registered: **OCR**, by `wallet.apps.ready` rather
-than by the view that queues it, because the worker is the process that has to run it and
-a worker never imports a view.
+for on a frequent timer.
+
+Two handlers are registered, and *which* `AppConfig.ready` registers each one says whose
+work it is. **OCR** by `wallet.apps`, because reading a document's text is the wallet's.
+**SWEEP** by `jobs.apps`, because looking for expiring documents and due note reminders in
+one pass belongs to no feature. Never by the view that queues the job: the worker is the
+process that has to run it, and a worker never imports a view.
+
+```bash
+python manage.py sweep_reminders             # queue a sweep per account with something due
+python manage.py sweep_reminders --dry-run   # report, queue nothing
+python manage.py sweep_reminders --run       # hand them to the runner now
+```
+
+Optional, and meant for a nightly timer. `POST /api/v1/notifications/sync/` does the same
+work every time the app opens, which is enough for somebody who opens it; this is for the
+person who has not, and whose licence is quietly expiring. Nothing breaks without it —
+every layer of the sweep is idempotent, which is what makes two ways in safe. See
+`docs/NOTIFICATIONS.md` §11.
 
 Only for a ledger that predates migration v9, which defaulted `user_id` to
 `db.UNASSIGNED_OWNER`. The migration states the question; the command answers it, because
@@ -245,6 +261,17 @@ computes a figure.
   instinct: the directive asks for search, a database cannot search what it
   cannot read, and a server that could would be one that decrypts every
   note to answer a query. See `docs/NOTES.md`.
+
+**Where the two feature apps meet the engine's tables** is one module, and it was
+added in Phase 2 Stage 8 for one reason: a document's expiry date and a note's
+reminder both deserve a notice, the notification pipeline is in the engine, and
+Rule 3 keeps the engine unable to read Django. `backend/lifepilot_api/sweeps.py`
+stands between them — not in `wallet` because it reads `notes`, not in `notes` for
+the same reason, not in `api` because it is not HTTP. It **decides nothing**: the
+state is `wallet.expiry`'s answer, the sentence and the key are
+`lifepilot.notifications`', and whether the user wants to hear it is
+`lifepilot.services.record_notices`'. A new cross-module read goes here and keeps
+that property.
 
 **Ownership in the ORM is not free the way it is in the engine.** Rule 5 is enforced by the
 interpreter in `src/lifepilot/`; `Document.objects.filter(id=pk)` with the owner forgotten

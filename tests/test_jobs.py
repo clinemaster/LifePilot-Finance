@@ -504,9 +504,15 @@ def test_the_handlers_are_registered_by_their_app_and_not_by_a_view():
     expected to be changed by Stage 3. This is that change.
 
     What it holds now is the property that mattered all along: a handler is
-    registered by its app's `ready()`, not by the HTTP module that queues
-    the job — because the **worker** is the process that has to be able to
-    run it, and a worker never imports a view.
+    registered by an `AppConfig.ready()`, not by the HTTP module that
+    queues the job — because the **worker** is the process that has to be
+    able to run it, and a worker never imports a view.
+
+    *Which* app's `ready()` depends on whose work it is. OCR is the
+    wallet's, so `wallet.apps` registers it. Stage 8's sweep belongs to no
+    feature — it reads a wallet and a notepad in one pass — so `jobs.apps`
+    registers it, which is what that method's docstring anticipated from
+    the start.
     """
     from jobs.models import Kind
     from jobs.registry import HANDLERS
@@ -514,10 +520,13 @@ def test_the_handlers_are_registered_by_their_app_and_not_by_a_view():
     assert Kind.OCR in HANDLERS
     assert HANDLERS[Kind.OCR].__module__ == "wallet.ocr"
 
+    assert Kind.SWEEP in HANDLERS
+    assert HANDLERS[Kind.SWEEP].__module__ == "lifepilot_api.sweep_job"
+
     # Nothing else has a customer yet. Transcription is Stage 9 and
     # minutes is Stage 10, and this is what makes their absence a decision
     # somebody revisits rather than a fact nobody notices.
-    assert set(HANDLERS) == {Kind.OCR}
+    assert set(HANDLERS) == {Kind.OCR, Kind.SWEEP}
 
 
 # --- the worker command ---------------------------------------------------

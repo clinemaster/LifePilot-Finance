@@ -1667,7 +1667,7 @@ class AppStringsEn extends AppStrings {
 
   @override
   String get noticeInboxEmptyBody =>
-      'When a budget gets close to its limit or a savings goal reaches a milestone, it will appear here.';
+      'When a budget gets close to its limit, a savings goal reaches a milestone or a document is about to expire, it will appear here.';
 
   @override
   String get noticeMarkAllRead => 'Mark all read';
@@ -2809,6 +2809,81 @@ class AppStringsEn extends AppStrings {
 
   @override
   String get noticeQuietGenericBody => 'Open LifePilot to see what is new.';
+
+  @override
+  String noticeDocumentExpiringTitle(String title) {
+    return '$title expires soon';
+  }
+
+  @override
+  String noticeDocumentExpiringTodayTitle(String title) {
+    return '$title expires today';
+  }
+
+  @override
+  String noticeDocumentExpiringBody(int days, String title) {
+    String _temp0 = intl.Intl.pluralLogic(
+      days,
+      locale: localeName,
+      other: 'Your $title expires in $days days.',
+      one: 'Your $title expires tomorrow.',
+      zero: 'Your $title expires today.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String noticeDocumentExpiredTitle(String title) {
+    return '$title has expired';
+  }
+
+  @override
+  String noticeDocumentExpiredBody(int days, String title) {
+    String _temp0 = intl.Intl.pluralLogic(
+      days,
+      locale: localeName,
+      other: 'Your $title expired $days days ago.',
+      one: 'Your $title expired yesterday.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get noticeNoteReminderBody =>
+      'You asked to be reminded about this note.';
+
+  @override
+  String get noticeQuietDocumentTitle => 'A document needs renewing';
+
+  @override
+  String get noticeQuietDocumentBody => 'Open LifePilot to see which one.';
+
+  @override
+  String get noticeQuietNoteTitle => 'A note is waiting';
+
+  @override
+  String get noticeQuietNoteBody => 'Open LifePilot to read it.';
+
+  @override
+  String get noticeGroupThings => 'Documents and notes';
+
+  @override
+  String get noticeGroupThingsSubtitle =>
+      'Dates you asked LifePilot to keep an eye on.';
+
+  @override
+  String get noticeChannelDocumentExpiry => 'Document expiry';
+
+  @override
+  String get noticeChannelDocumentExpiryWhy =>
+      'Before a document runs out, and once it has.';
+
+  @override
+  String get noticeChannelNoteReminders => 'Note reminders';
+
+  @override
+  String get noticeChannelNoteRemindersWhy =>
+      'When a note you set a reminder on comes due.';
 
   @override
   String get txnStripIn => 'In';

@@ -6,9 +6,11 @@ import 'package:lifepilot_finance/core/design_system/design_system.dart';
 import 'package:lifepilot_finance/core/router/app_router.dart';
 import 'package:lifepilot_finance/core/router/routes.dart';
 import 'package:lifepilot_finance/features/notifications/data/local_device_notifier.dart';
+import 'package:lifepilot_finance/features/notifications/domain/app_notification.dart';
 import 'package:lifepilot_finance/features/notifications/domain/notice_destination.dart';
 import 'package:lifepilot_finance/features/notifications/domain/device_notifier.dart';
 import 'package:lifepilot_finance/features/notifications/presentation/providers/notification_providers.dart';
+import 'package:lifepilot_finance/features/settings/presentation/widgets/settings_widgets.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'fake_backend.dart';
@@ -295,6 +297,61 @@ void main() {
       expect(phone.shown, isEmpty);
     });
 
+    testWidgets('an expiring document is raised like anything else', (
+      tester,
+    ) async {
+      await open(
+        tester,
+        backendWith(
+          syncResult: wireSyncResult(fresh: [wireExpiryNotice()]),
+        ),
+      );
+
+      expect(phone.shown.map((notice) => notice.kind), [
+        NoticeKind.documentExpiry,
+      ]);
+    });
+
+    testWidgets('a note reminder is recorded and not rung again', (
+      tester,
+    ) async {
+      // Risk R45. The phone has already rung for this: a note's reminder
+      // is a local alarm, set the moment the reminder was (decision
+      // D138), because a server cannot ring a phone about a moment
+      // somebody chose and nothing triggered. The server's notice is the
+      // record — the inbox row, and the copy that reaches somebody whose
+      // phone was off — and raising it again is the same reminder twice.
+      await open(
+        tester,
+        backendWith(
+          syncResult: wireSyncResult(
+            fresh: [wireExpiryNotice(), wireNoteReminderNotice()],
+          ),
+        ),
+      );
+
+      expect(phone.shown.map((notice) => notice.kind), [
+        NoticeKind.documentExpiry,
+      ]);
+    });
+
+    testWidgets('and a sync of only note reminders asks the phone nothing', (
+      tester,
+    ) async {
+      // Not merely "shows nothing": it must not even ask whether it
+      // could, because that is the call that can raise a permission
+      // dialogue on some Android versions.
+      await open(
+        tester,
+        backendWith(
+          syncResult: wireSyncResult(fresh: [wireNoteReminderNotice()]),
+        ),
+      );
+
+      expect(phone.shown, isEmpty);
+      expect(phone.statusCalls, 0);
+    });
+
     testWidgets('permission is never asked for at launch', (tester) async {
       // A prompt before anyone has asked for the feature is how people
       // learn to tap Deny by reflex.
@@ -353,6 +410,56 @@ void main() {
 
       await scrollTo(tester, find.text('Hide amounts'));
       expect(find.text('Hide amounts'), findsOneWidget);
+    });
+
+    testWidgets('the wallet and the notepad have switches too', (
+      tester,
+    ) async {
+      await openSettings(tester, backendWith());
+
+      await scrollTo(tester, find.text('Document expiry'));
+      expect(find.text('Document expiry'), findsOneWidget);
+      expect(find.text('Note reminders'), findsOneWidget);
+    });
+
+    testWidgets('and both are on before anybody chooses', (tester) async {
+      // On, unlike the two reminder channels, because both answer a
+      // request the user already made rather than asking for one. A
+      // default of off would mean the feature does nothing until a
+      // settings screen is found.
+      await openSettings(tester, backendWith());
+      await scrollTo(tester, find.text('Document expiry'));
+
+      for (final label in ['Document expiry', 'Note reminders']) {
+        final row = find.ancestor(
+          of: find.text(label),
+          matching: find.byType(SettingsRow),
+        );
+        final toggle = tester.widget<Switch>(
+          find.descendant(of: row, matching: find.byType(Switch)),
+        );
+        expect(toggle.value, isTrue, reason: label);
+      }
+    });
+
+    testWidgets('turning note reminders off takes the alarms away', (
+      tester,
+    ) async {
+      // One switch, one meaning. A switch that silenced the inbox record
+      // while the phone kept ringing would be a switch that lies.
+      final backend = backendWith();
+      await openSettings(tester, backend);
+      await scrollTo(tester, find.text('Note reminders'));
+
+      final row = find.ancestor(
+        of: find.text('Note reminders'),
+        matching: find.byType(SettingsRow),
+      );
+      await tester.tap(find.descendant(of: row, matching: find.byType(Switch)));
+      await tester.pumpAndSettle();
+
+      final patch = backend.requests.lastWhere((r) => r.method == 'PATCH');
+      expect(jsonBody(patch)['channels'], {'note_reminders': false});
     });
 
     testWidgets('a switch is sent to the server', (tester) async {
@@ -485,6 +592,17 @@ void main() {
 
     test('a summary leads to reports', () {
       expect(NoticeDestination.of('reports', ''), Routes.reports);
+    });
+
+    test('an expiry notice leads to the document it is about', () {
+      expect(
+        NoticeDestination.of('documents', '7'),
+        Routes.documentDetail('7'),
+      );
+    });
+
+    test('a note reminder leads to the note, open for reading', () {
+      expect(NoticeDestination.of('notes', '3'), Routes.noteEditor('3'));
     });
 
     test('a reminder leads to transactions', () {

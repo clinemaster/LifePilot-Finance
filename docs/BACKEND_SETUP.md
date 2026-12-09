@@ -116,6 +116,30 @@ For anything beyond the local machine, run it behind a reverse proxy that
 terminates TLS and keep the application bound to loopback. A bearer token on
 an unencrypted connection is a token anyone on the path can read and replay.
 
+### Two optional timers
+
+Neither is required and nothing breaks without them.
+
+```cron
+*/5 * * * *  cd /srv/lifepilot/backend && python manage.py run_jobs
+0   7 * * *  cd /srv/lifepilot/backend && python manage.py sweep_reminders
+```
+
+The first is the worker: it returns jobs a restart stranded and drains
+whatever is queued. Worth having even with `LIFEPILOT_JOB_RUNNER=thread`,
+which is fast and cannot survive the process.
+
+The second looks for documents running out of time and note reminders that
+have come due, and queues a sweep per account that has one. The app's own
+`POST /notifications/sync/` does the same work every time it opens, so this
+is for the person who has *not* opened it — whose licence is quietly
+expiring. Run it twice and it costs nothing: every layer is idempotent, by
+design rather than by luck (`docs/NOTIFICATIONS.md` §11).
+
+A command that exits is deliberate for both: a timer that fires while the
+previous run is still going overlaps harmlessly, because the queue's
+`claim` makes a second worker a no-op on the same row.
+
 ---
 
 ## Pointing the app at it

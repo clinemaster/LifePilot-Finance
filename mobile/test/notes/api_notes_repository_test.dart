@@ -1,6 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lifepilot_finance/features/notes/data/api_notes_repository.dart';
-import 'package:lifepilot_finance/features/notes/domain/note.dart';
 import 'package:lifepilot_finance/features/notes/domain/notes_repository.dart';
 import 'package:lifepilot_finance/features/notes/domain/reminder_state.dart';
 import 'package:lifepilot_finance/features/wallet/domain/expiry.dart';

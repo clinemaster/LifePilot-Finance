@@ -179,6 +179,31 @@ expired last week more than the one expiring next month.
 `?today=` is accepted everywhere it matters, because a phone in Dar es Salaam
 just past midnight is on tomorrow's date relative to UTC.
 
+### And a notice says so, since Stage 8
+
+A date on a row that nobody is told about is a filing cabinet, not a
+reminder. `backend/lifepilot_api/sweeps.py` reads this table — bounded by
+`MAX_REMIND_DAYS` and then asking `expiry.state_of` **per row**, because
+the window is per document and a query comparing everything against one
+date would be a second copy of this rule — and writes a
+`document_expiry` notice through the existing pipeline (decision D68).
+
+Two notices per document at most, and deliberately: the key carries the
+state, so *expiring* and *expired* are different things to say and a
+licence inside its window for a month is one notice rather than thirty.
+The channel defaults **on**, because somebody who filed a document with
+an expiry date and a reminder window has already asked.
+
+This is also the first notice in the product that is worth saying
+*before* being asked, which is why `manage.py sweep_reminders` exists:
+the person whose passport quietly runs out is exactly the person who has
+not opened the app in three weeks. It stays optional — the app's own
+sync does the same work — and `docs/NOTIFICATIONS.md` §11 is the whole
+account.
+
+The quiet wording drops the title. *"Amina's passport expires
+tomorrow"* on a lock screen names a person and a document they carry.
+
 ---
 
 ## Files: ticket, PUT, confirm
