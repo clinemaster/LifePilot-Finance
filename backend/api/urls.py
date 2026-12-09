@@ -88,6 +88,14 @@ urlpatterns = [
         documents.DocumentFileDownload.as_view(),
         name="document-file-download",
     ),
+    # Reading the text. `POST` is the **only** thing that ever starts one:
+    # confirming an upload does not, which is how expensive work stays
+    # under the owner's control.
+    path(
+        "documents/<int:pk>/files/<int:file_id>/ocr/",
+        documents.DocumentFileOcr.as_view(),
+        name="document-file-ocr",
+    ),
     path(
         "documents/<int:pk>/files/<int:file_id>/",
         documents.DocumentFileDetail.as_view(),

@@ -749,6 +749,36 @@ CATALOGUE: dict[str, dict[str, str]] = {
         ENGLISH: "This document number cannot be read on this server.",
         SWAHILI: "Namba ya hati hii haiwezi kusomwa kwenye seva hii.",
     },
+    # --- reading a document ---------------------------------------------
+    #
+    # Phase 2 Stage 3. Nothing reads a document unless somebody asks, so
+    # every one of these is the answer to a request a person made.
+    "wallet.ocr.pending": {
+        ENGLISH: "This document is still being read. Try again shortly.",
+        SWAHILI: "Hati hii inaendelea kusomwa. Jaribu tena baada ya muda mfupi.",
+    },
+    # The server cannot read documents at all, or cannot read this kind of
+    # file. A server problem, worded as one: the remedy is somebody's, not
+    # the reader's.
+    "wallet.ocr.unavailable": {
+        ENGLISH: "This server cannot read documents of that kind yet.",
+        SWAHILI: "Seva hii haiwezi kusoma hati za aina hiyo bado.",
+    },
+    "wallet.ocr.unreadable": {
+        ENGLISH: "This document could not be read. You can ask again.",
+        SWAHILI: "Hati hii haikuweza kusomwa. Unaweza kuomba tena.",
+    },
+    # Asked for, and there is nothing to read — an audio file, or a scan
+    # with no text in it. Distinct from a failure, because asking again
+    # will not change it.
+    "wallet.ocr.nothing": {
+        ENGLISH: "There is no text to read in this file.",
+        SWAHILI: "Hakuna maandishi ya kusoma katika faili hili.",
+    },
+    "wallet.ocr.limit": {
+        ENGLISH: "You have asked for {count} documents to be read today, which is the limit.",
+        SWAHILI: "Umeomba hati {count} zisomwe leo, ambayo ni kikomo.",
+    },
     "auth.account.inactive": {
         ENGLISH: "This account is no longer active.",
         SWAHILI: "Akaunti hii haitumiki tena.",

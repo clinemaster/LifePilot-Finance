@@ -4,11 +4,11 @@ A document somebody keeps, and the scans that are it. `backend/wallet/` is the
 code and `backend/api/documents.py` is the HTTP; this is why they are shaped
 that way.
 
-**Built in Phase 2 Stage 2.** What exists: documents, the closed kind list,
-files through the two-step ticket, expiry, a per-account quota, and an audit
-trail per document. What does not exist yet: **OCR** (Stage 3) and **sharing**
-(Stage 4). Neither is stubbed — `ocr_state` sits at `none` because nothing has
-been asked to read anything, and there are no share endpoints at all.
+**Built in Phase 2 Stages 2 and 3.** What exists: documents, the closed kind
+list, files through the two-step ticket, expiry, a per-account quota, an audit
+trail per document, and **reading a document's text**. What does not exist
+yet: **sharing** (Stage 4). It is not stubbed — there are no share endpoints
+and no share table at all.
 
 ---
 
@@ -16,9 +16,9 @@ been asked to read anything, and there are no share endpoints at all.
 
 Decision **D67**. A document *is* a file: it needs storage, it needs OCR, and
 `src/lifepilot/` is framework-free by Rule 3 and can do none of that. So the
-tables are a Django app, which makes `wallet.Document` and
-`wallet.DocumentFile` the fourth and fifth ORM models in a project whose rule
-used to be *"two ORM tables, and only two"*. That rule is now stated as a
+tables are a Django app, which makes `wallet.Document`,
+`wallet.DocumentFile` and `wallet.OcrResult` the fourth, fifth and sixth ORM
+models in a project whose rule used to be *"two ORM tables, and only two"*. That rule is now stated as a
 principle rather than a count (`CLAUDE.md`): the ORM holds identity, custody
 and operational state, and **never a financial record**.
 
@@ -28,17 +28,19 @@ What is *not* in the Django app is the rules:
 |---|---|---|
 | `wallet/kinds.py` | **No** | The closed kind list, in both languages |
 | `wallet/expiry.py` | **No** | Days remaining, the four states, the window clamp |
-| `wallet/quota.py` | Only for the two aggregates | What is used, what fits, what the payload says |
-| `wallet/models.py` | Yes | The two tables |
+| `wallet/inspect_file.py` | **No** | How much work a file would be, and the caps |
+| `wallet/quota.py` | Only for its two aggregates | What is used, what fits, what the payload says |
+| `wallet/ocr.py` | Only for the job and the rows | The reading seam, the handler, the precedence |
+| `wallet/models.py` | Yes | The three tables |
 
-The two framework-free modules are the ones whose awkward cases are worth
-testing as a table rather than through a view, which is the whole point of
-the division — `tests/test_wallet.py` is 67 tests and needs no database for
-most of them.
+The framework-free modules are the ones whose awkward cases are worth testing
+as a table rather than through a view, which is the whole point of the
+division — `tests/test_wallet.py` is 67 tests and needs no database for most
+of them.
 
 ---
 
-## Two tables
+## Three tables
 
 ```
 document
@@ -52,11 +54,20 @@ document
 document_file
   document (no owner of its own)
   storage_key, content_type, byte_size
-  page_count, pixel_width, pixel_height          -- filled in Stage 3
+  page_count, pixel_width, pixel_height          -- filled when it is read
   checksum_sha256
   upload_state, ocr_state
   created_at
+
+ocr_result
+  document_file (one to one, no owner of its own)
+  text, language, confidence, provider
+  created_at
 ```
+
+**One result per file.** A second reading of the same file would be a second
+answer to one question, and the job checks for this row rather than trusting
+a state — which is what makes re-running it free.
 
 **A file is separate from its document** because a licence has a front and a
 back, and a renewed copy beside the old one. Collapsing them would mean a
@@ -249,19 +260,121 @@ an address. Never a title, and never a number. A test asserts exactly that.
 
 ---
 
+## Reading a document
+
+`POST /documents/{id}/files/{file_id}/ocr/` and nothing else ever starts a
+reading. **Confirming an upload does not**, and that absence is the whole of
+how expensive work stays under the owner's control — a trigger that has to be
+pulled rather than a setting that can be forgotten. A test exists purely to
+say so, and will fail the day somebody makes confirm queue a job.
+
+The work happens in the `jobs` queue, so the request answers **202** with a
+job rather than holding the connection open for however long reading takes.
+Asking twice is one reading: the idempotency key is derived from the work, so
+a second request submits the job that already exists rather than reading the
+same file twice.
+
+### The engine, and what it needs
+
+`LIFEPILOT_OCR_PROVIDER`, default `local`, and `local` does two different
+things:
+
+| Input | How | Needs |
+|---|---|---|
+| A PDF with an embedded text layer | `pypdf`, in-process | Nothing beyond `[api]` |
+| A photograph | Tesseract via `pytesseract` | **A system package** — `apt install tesseract-ocr` — plus the `[ocr]` extra |
+
+The first path is why the default needs no provisioning at all, and a great
+many official documents are text-native PDFs. The second reads a photo of a
+NIDA card, and when the binary is missing it says `wallet.ocr.unavailable`
+rather than pretending: a pip extra cannot install a system binary, and a
+provider that claimed it could would be a provider that failed on somebody's
+first scan.
+
+A PDF that is only scans is **not** attempted: rasterising every page needs
+Poppler as well as Tesseract, a second system package for a case this stage
+does not promise. It reports `unsupported`, which is honest.
+
+### The five states, and which of them is worth acting on
+
+| `ocr_state` | Means | Retrying? |
+|---|---|---|
+| `none` | Nobody has asked | — |
+| `queued` / `running` | In the queue, or being read | Wait. `GET` answers **409** with `Retry-After` |
+| `done` | There is text. `GET` returns it | — |
+| `unsupported` | It was opened and holds nothing readable | **No.** Asking again will not change it |
+| `failed` | Something went wrong, or this server cannot read that kind | **Yes**, and `POST` again does it |
+
+The difference between the last two is the one worth getting right.
+`unsupported` is a property of the file; `failed` is the server's problem, and
+installing the missing piece and asking again works. A job that finds nothing
+readable **succeeds** — it did the work, and the answer is "no text".
+
+**A refused or failed reading never loses the file.** It is somebody's
+document; not being able to read it is not a reason to lose it.
+
+### A document's state, when its files disagree
+
+Stage 2 declined to answer *"two files, one read and one failed"* and said
+Stage 3 would. The answer is an order (`wallet/ocr.py`, `PRECEDENCE`):
+
+    running → queued → done → failed → unsupported → none
+
+Anything in flight wins, so a client can show a spinner. Then **`done` above
+`failed`**, which is the load-bearing part: if one file was read, there *is*
+text, and a document reporting "could not read" while holding text would be
+wrong in the direction that matters.
+
+### A hostile file is refused before anything opens it
+
+A decompression bomb is a small file that is expensive to *open*: a few
+hundred kilobytes of PNG can declare 50,000 × 50,000 pixels. A render bomb is
+the same trick with pages.
+
+So `wallet/inspect_file.py` runs **first**, reads a header, and refuses past
+the caps in `docs/STORAGE.md` before anything decodes a pixel or renders a
+page. `Image.open` is lazy and `pypdf` reads the page tree without rendering,
+which is what makes asking cheap and asking *first* possible. If this ran
+after OCR the cost would already have been paid, which is what a bomb is for.
+
+It also fills `page_count`, `pixel_width` and `pixel_height`, which have
+existed and been null since Stage 2.
+
+### What the text is, and is not
+
+`ocr_result.text` is what was read, truncated at 200,000 characters, and
+**nothing is parsed out of it**. *"OCR and information extraction"* is two
+features: this one produces the text, and reading a document *number* out of
+it is a later, separate thing — one that must never write to a document on
+its own, for the same reason voice extraction only ever suggests.
+
+`language` is what the text was read **as**, which is not the interface
+language: a Kiswahili speaker may photograph an English certificate, and §10
+is explicit that the UI must not assume the two agree.
+
+**Nothing logs the text.** A log line carries a provider, a duration and a
+character count. A test asserts that reading a document whose text contains a
+number leaves neither the number nor the name anywhere in the log.
+
+### The allowance
+
+`LIFEPILOT_OCR_DAILY_LIMIT`, 50 by default, counted from the job table rather
+than a column somebody has to keep — the same shape as the assistant's daily
+limit. A cost ceiling, not a product tier. Nothing is spent without a tap, so
+it bounds a loop in a client rather than a person.
+
+---
+
 ## What is deliberately not here
 
-- **OCR.** The column exists and sits at `none`. Confirming an upload does
-  **not** start it — asking for it will, in Stage 3, which is how expensive
-  work stays under the user's control: an absence rather than a setting.
 - **Sharing.** Stage 4. No tokens, no endpoints, no table.
-- **A document-level `ocr_state` roll-up.** It would have to invent a rule for
-  "two files, one read and one failed". Stage 3 is where that question first
-  has an answer worth giving.
-- **Page counts and pixel dimensions.** The columns and the limits exist
-  (`docs/STORAGE.md`); the measuring needs a PDF and image library, which
-  arrives with OCR.
+- **Reading a document *number* out of OCR text.** The text is produced and
+  left alone. Parsing it into fields is a separate feature, and it must never
+  write to a document on its own.
+- **A PDF of scans.** Needs Poppler as well as Tesseract. Reported
+  `unsupported` rather than attempted badly.
 - **Thumbnails.** Phase 4's, and asynchronous.
-- **Searching the number.** It is encrypted, and a server that could search it
-  would be a server that could read every one of them to answer a query. The
-  search reaches the title, the issuing authority and the notes.
+- **Searching the number, or the OCR text.** The number is encrypted, and a
+  server that could search it would be a server that could read every one of
+  them to answer a query. The text is not indexed yet either; the search
+  reaches the title, the issuing authority and the notes.

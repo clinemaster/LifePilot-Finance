@@ -87,7 +87,9 @@ python manage.py run_jobs --reclaim-only  # just return jobs a restart stranded
 The worker. `LIFEPILOT_JOB_RUNNER` decides where work runs — `inline` (the default, and
 what the tests use), `thread`, and `celery` once Q4 says where this deploys. The `thread`
 runner is the fast path and cannot survive a restart, which is what `--reclaim-only` is
-for on a frequent timer. **No handler is registered yet**; the first is OCR in Stage 3.
+for on a frequent timer. One handler is registered: **OCR**, by `wallet.apps.ready` rather
+than by the view that queues it, because the worker is the process that has to run it and
+a worker never imports a view.
 
 Only for a ledger that predates migration v9, which defaulted `user_id` to
 `db.UNASSIGNED_OWNER`. The migration states the question; the command answers it, because

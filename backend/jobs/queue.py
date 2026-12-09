@@ -93,7 +93,7 @@ def enqueue(
     target_id: int | None = None,
     idempotency_key: str | None = None,
     max_attempts: int = 3,
-    submit: bool = True,
+    start: bool = True,
 ) -> ProcessingJob:
     """Ask for [kind] to be done, once. Returns the job, new or existing.
 
@@ -102,7 +102,7 @@ def enqueue(
     built, so a job for an unbuilt one would sit in `queued` forever looking
     like a slow server.
 
-    `submit=False` stores the job without asking a runner to start it, for a
+    `start=False` stores the job without asking a runner to start it, for a
     caller that wants to enqueue several and let the worker find them.
     """
     if str(kind) not in Kind.values:
@@ -130,13 +130,19 @@ def enqueue(
         max_attempts=max_attempts,
     )
 
-    if submit:
-        _submit(job)
+    if start:
+        submit(job)
     return job
 
 
-def _submit(job: ProcessingJob) -> object | None:
+def submit(job: ProcessingJob) -> object | None:
     """Hand the job to the configured runner.
+
+    Public since Phase 2 Stage 3, which is when the first caller appeared
+    that needs an **existing** job run again. A job with attempts left sits
+    at `queued`, which is correct and useless on a deployment whose runner
+    has no worker standing by: nothing picks it up on its own. A user
+    tapping "try again" means *submit it*, and this is that verb.
 
     A runner that cannot be built is not allowed to lose the job: the row is
     already stored and `queued`, so a worker started later finds it. That is
@@ -249,7 +255,7 @@ def _failed(job: ProcessingJob, code: str) -> ProcessingJob:
 # --- recovering -----------------------------------------------------------
 
 
-def retry(job: ProcessingJob, *, submit: bool = True) -> ProcessingJob:
+def retry(job: ProcessingJob, *, start: bool = True) -> ProcessingJob:
     """Put a failed job back in the queue.
 
     Only a failed one. A succeeded job has nothing to do and a running job
@@ -270,8 +276,8 @@ def retry(job: ProcessingJob, *, submit: bool = True) -> ProcessingJob:
     job.finished_at = None
     job.save(update_fields=["state", "max_attempts", "started_at", "finished_at"])
 
-    if submit:
-        _submit(job)
+    if start:
+        submit(job)
     return job
 
 

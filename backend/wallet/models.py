@@ -246,3 +246,61 @@ class DocumentFile(models.Model):
     @property
     def is_stored(self) -> bool:
         return self.upload_state == UploadState.STORED
+
+
+class OcrResult(models.Model):
+    """The text of one file, as one engine read it.
+
+    Phase 2 Stage 3. One row per file: a second reading of the same file
+    would be a second answer to one question, and the job checks for this
+    row rather than trusting a state, which is what makes re-running it
+    free.
+
+    ## It carries no owner either
+
+    Through `document_file` to `document` to the account — two joins rather
+    than one, and still better than a third column to keep in step. Every
+    read goes through a document the caller already owns.
+
+    ## What is in `text`
+
+    What was read, and nothing parsed out of it. *"OCR and information
+    extraction"* is two features, and reading a document number out of this
+    text is the second — one that must never write to a document on its own,
+    for the same reason voice extraction only ever suggests.
+
+    Truncated at `ocr.MAX_TEXT_CHARACTERS`. A row is not a document store,
+    and the first part of a certificate is the part with the name on it.
+    """
+
+    document_file = models.OneToOneField(
+        DocumentFile,
+        on_delete=models.CASCADE,
+        related_name="ocr",
+        db_index=True,
+    )
+
+    text = models.TextField(blank=True)
+
+    #: What the text was read **as** — which is not the interface language.
+    #: A Kiswahili speaker may photograph an English certificate, and
+    #: `RELEASE_1_PHASE_1_REVIEW.md` §10 is explicit that the UI must not
+    #: assume the two agree.
+    language = models.CharField(max_length=8, blank=True)
+
+    #: How sure the engine was, where it says. Null rather than zero for an
+    #: engine that does not report one: zero would read as "certainly
+    #: wrong".
+    confidence = models.FloatField(null=True, blank=True)
+
+    #: Which engine. A name, never a credential or a URL.
+    provider = models.CharField(max_length=40, blank=True)
+
+    created_at = models.DateTimeField(default=timezone.now)
+
+    def __str__(self) -> str:
+        return f"text of file #{self.document_file_id}"
+
+    @property
+    def character_count(self) -> int:
+        return len(self.text)

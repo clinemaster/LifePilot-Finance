@@ -949,6 +949,7 @@ DETAIL_ENDPOINTS = {
     "documents/<int:pk>/files/<int:file_id>/",
     "documents/<int:pk>/files/<int:file_id>/confirm/",
     "documents/<int:pk>/files/<int:file_id>/download/",
+    "documents/<int:pk>/files/<int:file_id>/ocr/",
 }
 
 #: Paths that hold no account's records, with the reason each one is here.
@@ -1235,6 +1236,20 @@ def test_another_accounts_files_are_a_404(both_have_documents):
     ).status_code == 404
     assert juma.delete(
         f"/api/v1/documents/{mine}/files/{mine_file}/"
+    ).status_code == 404
+
+
+def test_another_accounts_text_cannot_be_read_or_requested(both_have_documents):
+    """OCR is the endpoint where a leak would hand over the *contents* of
+    somebody's identity document rather than its metadata."""
+    amina, juma, documents, files = both_have_documents
+    mine, mine_file = documents["Amina"], files["Amina"]
+
+    assert juma.post(
+        f"/api/v1/documents/{mine}/files/{mine_file}/ocr/"
+    ).status_code == 404
+    assert juma.get(
+        f"/api/v1/documents/{mine}/files/{mine_file}/ocr/"
     ).status_code == 404
 
 

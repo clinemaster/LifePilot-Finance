@@ -45,15 +45,18 @@ from rest_framework.views import APIView
 
 from audit import trail
 from audit.models import Event
+from jobs import queue
+from jobs.models import Kind, ProcessingJob, State
 from lifepilot_api import storage
 from lifepilot_api.fieldcrypt import FieldCryptUnavailable
 from lifepilot_api import fieldcrypt
 from lifepilot_api.storage import StorageRefused
 from wallet import expiry, kinds, quota
-from wallet.models import Document, DocumentFile, OcrState, UploadState
+from wallet.models import Document, DocumentFile, OcrResult, OcrState, UploadState
 
 from . import language
 from .errors import detail, refusal, refused
+from .jobs_views import payload as jobs_payload
 from .serializers import Refusing
 from .views import BadRequest, _date_param, _int_param
 
@@ -88,6 +91,7 @@ def document_payload(
     tongue: str,
     file_count: int = 0,
     byte_size: int = 0,
+    ocr_state: str = "none",
     reveal: str | None = None,
 ) -> dict:
     """One document, as its owner reads it.
@@ -122,6 +126,10 @@ def document_payload(
         ),
         "file_count": file_count,
         "byte_size": byte_size,
+        # Stage 3 answers the question Stage 2 declined: one state for a
+        # document whose files disagree. `wallet.ocr.PRECEDENCE` holds the
+        # order and the argument for it.
+        "ocr_state": ocr_state,
         "notes": document.notes,
         "created_at": document.created_at.isoformat(timespec="seconds"),
         "updated_at": document.updated_at.isoformat(timespec="seconds"),
@@ -227,25 +235,62 @@ def _found(request, pk: int, *, include_deleted: bool = False):
     return rows.filter(pk=pk).first()
 
 
-def _counts(documents) -> dict[int, tuple[int, int]]:
-    """`{document_id: (file_count, byte_size)}` for a page, in one query.
+#: What a page of documents needs measuring, per document.
+EMPTY = {"files": 0, "bytes": 0, "ocr_state": OcrState.NONE}
 
-    One query rather than one per row: a page of fifty documents would
-    otherwise be fifty-one, and the figures are on the list payload because
+
+def _counts(documents) -> dict[int, dict]:
+    """File count, byte size and one OCR state per document, in two queries.
+
+    Two rather than one per row: a page of fifty documents would otherwise
+    be a hundred and one, and all three figures are on the payload because
     Rule 1 says the server computes them.
+
+    The second query is the states, grouped here rather than in SQL — the
+    precedence that turns several files' states into one is an argument
+    (`wallet.ocr.PRECEDENCE`) rather than an aggregate, and it belongs where
+    it can be read.
     """
     from django.db.models import Count, Sum
 
-    rows = (
-        DocumentFile.objects.filter(
-            document__in=[document.pk for document in documents],
-            upload_state=UploadState.STORED,
-        )
-        .values("document_id")
-        .annotate(files=Count("id"), bytes=Sum("byte_size"))
+    from wallet import ocr
+
+    ids = [document.pk for document in documents]
+    if not ids:
+        return {}
+
+    stored = DocumentFile.objects.filter(
+        document__in=ids, upload_state=UploadState.STORED
     )
+
+    measured = {
+        row["document_id"]: (row["files"], int(row["bytes"] or 0))
+        for row in stored.values("document_id").annotate(
+            files=Count("id"), bytes=Sum("byte_size")
+        )
+    }
+
+    states: dict[int, list[str]] = {}
+    for document_id, state in stored.values_list("document_id", "ocr_state"):
+        states.setdefault(document_id, []).append(state)
+
     return {
-        row["document_id"]: (row["files"], int(row["bytes"] or 0)) for row in rows
+        document_id: {
+            "files": measured.get(document_id, (0, 0))[0],
+            "bytes": measured.get(document_id, (0, 0))[1],
+            "ocr_state": ocr.state_of_document(states.get(document_id, [])),
+        }
+        for document_id in set(measured) | set(states)
+    }
+
+
+def _figures(measured: dict, document) -> dict:
+    """`_counts`' row for one document, as keyword arguments."""
+    row = measured.get(document.pk, EMPTY)
+    return {
+        "file_count": row["files"],
+        "byte_size": row["bytes"],
+        "ocr_state": row["ocr_state"],
     }
 
 
@@ -361,8 +406,7 @@ class DocumentList(APIView):
                         document,
                         today=today,
                         tongue=tongue,
-                        file_count=measured.get(document.pk, (0, 0))[0],
-                        byte_size=measured.get(document.pk, (0, 0))[1],
+                        **_figures(measured, document),
                     )
                     for document in page
                 ],
@@ -464,15 +508,14 @@ class DocumentDetail(APIView):
             # something that did not happen.
             _audit(Event.DOCUMENT_REVEALED, request, document.pk)
 
-        measured = _counts([document]).get(document.pk, (0, 0))
+        measured = _counts([document])
         return Response(
             document_payload(
                 document,
                 today=_today(request),
                 tongue=language.requested(request),
-                file_count=measured[0],
-                byte_size=measured[1],
                 reveal=shown,
+                **_figures(measured, document),
             )
         )
 
@@ -563,14 +606,13 @@ class DocumentDetail(APIView):
             document.save(update_fields=[*changed, "updated_at"])
             _audit(Event.DOCUMENT_UPDATED, request, document.pk)
 
-        measured = _counts([document]).get(document.pk, (0, 0))
+        measured = _counts([document])
         return Response(
             document_payload(
                 document,
                 today=_today(request),
                 tongue=language.requested(request),
-                file_count=measured[0],
-                byte_size=measured[1],
+                **_figures(measured, document),
             )
         )
 
@@ -891,3 +933,201 @@ def _measure(store, key: str, *, owner_id: int) -> dict:
             counted += len(chunk)
             digest.update(chunk)
     return {"byte_size": counted, "checksum_sha256": digest.hexdigest()}
+
+
+class DocumentFileOcr(APIView):
+    """`POST` and `GET /api/v1/documents/{id}/files/{file_id}/ocr/`.
+
+    ## `POST` is the only thing that ever starts a reading
+
+    Confirming an upload does not. That absence is how expensive work stays
+    under the owner's control — the directive's *"make expensive AI
+    operations explicit and controllable by the user"*, implemented as a
+    trigger that has to be pulled rather than a setting that can be
+    forgotten.
+
+    **202**, with the job, because the answer is not ready and pretending
+    otherwise would mean holding the request open for however long Tesseract
+    takes. The client polls `GET /jobs/{id}/`, which tells it when to ask
+    again.
+
+    Asking twice is one job: the key is derived from the work, so a second
+    request returns the first job with a **200** rather than reading the
+    same file twice. That is the whole of why `jobs` was built before it had
+    a customer.
+    """
+
+    def post(self, request, pk: int, file_id: int):
+        document = _found(request, pk)
+        if document is None:
+            return detail(request, "wallet.document.unknown", http.HTTP_404_NOT_FOUND)
+
+        stored = document.files.filter(pk=file_id).first()
+        if stored is None:
+            return detail(request, "wallet.file.unknown", http.HTTP_404_NOT_FOUND)
+        if not stored.is_stored:
+            return detail(request, "wallet.file.not_stored", http.HTTP_409_CONFLICT)
+
+        already = OcrResult.objects.filter(document_file=stored).first()
+        if already is not None:
+            # Read already. Returning the text rather than queueing a job
+            # that would find the same thing and stop.
+            return Response(ocr_payload(already, stored))
+
+        spent = _readings_today(request.user)
+        if spent >= _daily_limit():
+            return detail(
+                request,
+                "wallet.ocr.limit",
+                http.HTTP_429_TOO_MANY_REQUESTS,
+                count=spent,
+            )
+
+        # Asked before enqueueing rather than inferred from the row after,
+        # because `enqueue` returns the same shape whether it created the
+        # job or found it, and guessing from `attempts` would be wrong the
+        # moment a retry touched it.
+        key = queue.key_for(Kind.OCR, "document_file", stored.pk)
+        asked_before = (
+            ProcessingJob.objects.owned_by(request.user)
+            .filter(idempotency_key=key)
+            .exists()
+        )
+
+        # `queued` is written **before** enqueueing, and the order is the
+        # whole of it. The `inline` runner does the work inside
+        # `enqueue`, so a state written afterwards would overwrite the
+        # terminal one the handler had just set — a file that had been read
+        # would report `queued` for ever. The `thread` runner has the same
+        # race in a narrower window.
+        #
+        # So: mark it waiting, enqueue, and then re-read the row rather
+        # than assuming anything about what happened in between.
+        previous = stored.ocr_state
+        if previous in (OcrState.NONE, OcrState.FAILED):
+            stored.ocr_state = OcrState.QUEUED
+            stored.save(update_fields=["ocr_state"])
+
+        try:
+            job = queue.enqueue(
+                owner=request.user,
+                kind=Kind.OCR,
+                target_kind="document_file",
+                target_id=stored.pk,
+            )
+        except queue.JobRefused as refused_job:
+            # A kind with no handler, which on a correctly built server
+            # cannot happen — `wallet.apps.ready` registers it. Put the
+            # state back: a file marked `queued` with nothing queued would
+            # leave a client waiting for an answer nobody is producing.
+            stored.ocr_state = previous
+            stored.save(update_fields=["ocr_state"])
+            # A 503 rather than a 400: nothing about the request is wrong.
+            return detail(
+                request,
+                refused_job.code,
+                http.HTTP_503_SERVICE_UNAVAILABLE,
+                **refused_job.params,
+            )
+
+        if asked_before:
+            # Asking again has to *do* something. `enqueue` is idempotent,
+            # so it handed back the job that already exists — and a job
+            # sitting at `queued` on a deployment whose runner has no
+            # worker standing by is a job nothing will ever pick up. A user
+            # tapping "try again" means submit it.
+            if job.state == State.FAILED:
+                job = queue.retry(job)
+            elif job.state == State.QUEUED:
+                queue.submit(job)
+            job.refresh_from_db()
+
+        stored.refresh_from_db()
+        body = {
+            "job": jobs_payload(job, tongue=language.requested(request)),
+            "file": file_payload(stored),
+        }
+        # 200 only when nothing was started: a reading already in flight.
+        # Everything else — new, re-queued, re-submitted — is work this
+        # request caused, which is what 202 says.
+        running = asked_before and job.state == State.RUNNING
+        return Response(
+            body,
+            status=http.HTTP_200_OK if running else http.HTTP_202_ACCEPTED,
+        )
+
+    def get(self, request, pk: int, file_id: int):
+        document = _found(request, pk, include_deleted=True)
+        if document is None:
+            return detail(request, "wallet.document.unknown", http.HTTP_404_NOT_FOUND)
+
+        stored = document.files.filter(pk=file_id).first()
+        if stored is None:
+            return detail(request, "wallet.file.unknown", http.HTTP_404_NOT_FOUND)
+
+        found = OcrResult.objects.filter(document_file=stored).first()
+        if found is not None:
+            return Response(ocr_payload(found, stored))
+
+        # No text, and the state says why — which is the difference between
+        # "wait" and "there is nothing to wait for".
+        if stored.ocr_state in (OcrState.QUEUED, OcrState.RUNNING):
+            answer = detail(request, "wallet.ocr.pending", http.HTTP_409_CONFLICT)
+            answer["Retry-After"] = "3"
+            return answer
+        if stored.ocr_state == OcrState.UNSUPPORTED:
+            return detail(request, "wallet.ocr.nothing", http.HTTP_409_CONFLICT)
+        if stored.ocr_state == OcrState.FAILED:
+            return detail(request, "wallet.ocr.unreadable", http.HTTP_409_CONFLICT)
+
+        # Never asked for. A 404 rather than a 409: there is nothing here,
+        # as opposed to something that is not ready.
+        return detail(request, "wallet.ocr.nothing", http.HTTP_404_NOT_FOUND)
+
+
+def ocr_payload(found: OcrResult, stored: DocumentFile) -> dict:
+    """The text of one file.
+
+    `language` is what the text was read **as**, which is not the interface
+    language: a Kiswahili speaker may photograph an English certificate, and
+    §10 is explicit that the UI must not assume the two agree.
+    """
+    return {
+        "file_id": stored.pk,
+        "text": found.text,
+        "character_count": found.character_count,
+        "language": found.language,
+        "confidence": found.confidence,
+        "provider": found.provider,
+        "read_at": found.created_at.isoformat(timespec="seconds"),
+    }
+
+
+def _daily_limit() -> int:
+    from django.conf import settings as django_settings
+
+    return int(getattr(django_settings, "LIFEPILOT_OCR_DAILY_LIMIT", 50))
+
+
+def _readings_today(owner) -> int:
+    """How many readings this account has asked for since midnight.
+
+    Counted from the job table rather than a column somebody has to keep,
+    the same way the assistant's allowance is counted from its
+    conversations. A cost ceiling, not a product tier.
+    """
+    from datetime import timedelta
+
+    from django.utils import timezone as django_timezone
+
+    from jobs.models import ProcessingJob
+
+    midnight = django_timezone.localtime().replace(
+        hour=0, minute=0, second=0, microsecond=0
+    )
+    return (
+        ProcessingJob.objects.owned_by(owner)
+        .filter(kind=Kind.OCR, requested_at__gte=midnight)
+        .filter(requested_at__lt=midnight + timedelta(days=1))
+        .count()
+    )

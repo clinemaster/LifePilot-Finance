@@ -234,6 +234,27 @@ LIFEPILOT_STORAGE_QUOTA_BYTES = int(
 #: an ordinary document, so the wallet works without this.
 LIFEPILOT_FIELD_KEYS = os.environ.get("LIFEPILOT_FIELD_KEYS", "")
 
+#: Which engine reads the text of a document. `local` is `wallet.ocr`:
+#: in-process, no credential, and the file never leaves this server.
+#:
+#: It lifts an embedded text layer out of a PDF with `pypdf`, which needs
+#: nothing beyond `[api]`, and reads a photograph with Tesseract, which
+#: needs a **system package** — `apt install tesseract-ocr` — plus the
+#: `[ocr]` extra. A server without it says `wallet.ocr.unavailable` rather
+#: than pretending, because a pip extra cannot install a binary. See
+#: `docs/WALLET.md`.
+LIFEPILOT_OCR_PROVIDER = os.environ.get(
+    "LIFEPILOT_OCR_PROVIDER", "local"
+).strip().lower()
+
+#: How many files one account may ask to have read per day.
+#:
+#: A cost ceiling, not a product tier — the same shape as the assistant's
+#: daily limit, and counted from `jobs_processingjob` rather than a column
+#: somebody has to keep. Nothing is spent without a tap, so this bounds a
+#: loop in a client rather than a person.
+LIFEPILOT_OCR_DAILY_LIMIT = int(os.environ.get("LIFEPILOT_OCR_DAILY_LIMIT", "50"))
+
 # --- voice extraction -----------------------------------------------------
 #
 # Which engine reads a spoken sentence. "rules" is `lifepilot.voice`:

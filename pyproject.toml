@@ -27,6 +27,8 @@ dev = [
     "google-auth>=2.35",
     "psycopg[binary]>=3.1",
     "cryptography>=42.0",
+    "pypdf>=4.0",
+    "Pillow>=10.0",
 ]
 # `cryptography` is here because a document number is encrypted at rest
 # (decision D76) and the standard library has no AEAD cipher. It was already
@@ -39,8 +41,21 @@ api = [
     "djangorestframework>=3.15",
     "google-auth>=2.35",
     "cryptography>=42.0",
+    # Reading a document, and refusing one that is expensive to open.
+    # `pypdf` counts pages and lifts an embedded text layer; `Pillow` reads
+    # pixel dimensions. Both are needed for the render-bomb caps, which have
+    # to run *before* anything opens a file in earnest, so they are not
+    # optional the way the OCR engine is.
+    "pypdf>=4.0",
+    "Pillow>=10.0",
 ]
 postgres = ["psycopg[binary]>=3.1"]
+# Optical character recognition of a photograph, which needs Tesseract —
+# a **system** package (`apt install tesseract-ocr`) rather than a
+# credential. Separated from `api` because a deployment that only ever
+# receives text-layer PDFs needs none of it, and because a pip extra cannot
+# install the binary anyway: `wallet.ocr` checks for it and says so.
+ocr = ["pytesseract>=0.3.10"]
 
 [project.scripts]
 lifepilot = "lifepilot.cli:main"

@@ -140,7 +140,11 @@ def test_an_unknown_kind_is_refused(owner):
 
 def test_a_kind_with_no_handler_is_refused(owner):
     """Rather than stored. A job nothing can run would sit in `queued`
-    forever looking like a slow server."""
+    forever looking like a slow server.
+
+    `TRANSCRIPTION` is the example because it genuinely has no handler
+    until Stage 9 — `OCR` acquired one in Stage 3.
+    """
     from jobs import queue
     from jobs.models import Kind, ProcessingJob
 
@@ -152,10 +156,12 @@ def test_a_kind_with_no_handler_is_refused(owner):
 
 
 def test_a_job_can_be_stored_without_being_started(owner, ran):
+    """`start=False`, for a caller that enqueues several and lets the worker
+    find them."""
     from jobs import queue
     from jobs.models import Kind, State
 
-    job = queue.enqueue(owner=owner, kind=Kind.OCR, submit=False)
+    job = queue.enqueue(owner=owner, kind=Kind.OCR, start=False)
 
     assert job.state == State.QUEUED
     assert ran == []
@@ -249,7 +255,7 @@ def test_a_job_can_only_be_claimed_once(owner, ran):
     from jobs import queue
     from jobs.models import Kind
 
-    job = queue.enqueue(owner=owner, kind=Kind.OCR, submit=False)
+    job = queue.enqueue(owner=owner, kind=Kind.OCR, start=False)
 
     assert queue.claim(job.pk) is not None
     assert queue.claim(job.pk) is None
@@ -271,7 +277,7 @@ def test_claiming_counts_the_attempt_in_the_database(owner, ran):
     from jobs import queue
     from jobs.models import Kind
 
-    job = queue.enqueue(owner=owner, kind=Kind.OCR, submit=False)
+    job = queue.enqueue(owner=owner, kind=Kind.OCR, start=False)
     queue.claim(job.pk)
     job.refresh_from_db()
 
@@ -292,7 +298,7 @@ def test_a_stranded_job_is_returned_to_the_queue(owner, ran):
     from jobs import queue
     from jobs.models import Kind, ProcessingJob, State
 
-    job = queue.enqueue(owner=owner, kind=Kind.OCR, submit=False)
+    job = queue.enqueue(owner=owner, kind=Kind.OCR, start=False)
     queue.claim(job.pk)
     ProcessingJob.across_accounts.filter(pk=job.pk).update(
         started_at=timezone.now() - timedelta(hours=2)
@@ -312,7 +318,7 @@ def test_a_job_that_is_merely_slow_is_left_alone(owner, ran):
     from jobs import queue
     from jobs.models import Kind, State
 
-    job = queue.enqueue(owner=owner, kind=Kind.OCR, submit=False)
+    job = queue.enqueue(owner=owner, kind=Kind.OCR, start=False)
     queue.claim(job.pk)
 
     assert queue.reclaim_stale() == 0
@@ -369,7 +375,7 @@ def test_only_a_failed_job_can_be_retried(owner, ran, settled):
     from jobs import queue
     from jobs.models import Kind, ProcessingJob
 
-    job = queue.enqueue(owner=owner, kind=Kind.OCR, submit=False)
+    job = queue.enqueue(owner=owner, kind=Kind.OCR, start=False)
     ProcessingJob.across_accounts.filter(pk=job.pk).update(state=settled)
     job.refresh_from_db()
 
@@ -384,8 +390,8 @@ def test_the_worker_takes_the_oldest_first(owner, ran):
     from jobs import queue
     from jobs.models import Kind, ProcessingJob
 
-    first = queue.enqueue(owner=owner, kind=Kind.OCR, idempotency_key="a", submit=False)
-    second = queue.enqueue(owner=owner, kind=Kind.OCR, idempotency_key="b", submit=False)
+    first = queue.enqueue(owner=owner, kind=Kind.OCR, idempotency_key="a", start=False)
+    second = queue.enqueue(owner=owner, kind=Kind.OCR, idempotency_key="b", start=False)
     ProcessingJob.across_accounts.filter(pk=first.pk).update(
         requested_at=timezone.now() - timedelta(minutes=5)
     )
@@ -455,7 +461,7 @@ def test_the_thread_runner_really_runs_it(owner, ran, settings_override):
     from jobs.models import Kind, State
     from jobs.runner import ThreadRunner
 
-    job = queue.enqueue(owner=owner, kind=Kind.OCR, submit=False)
+    job = queue.enqueue(owner=owner, kind=Kind.OCR, start=False)
 
     thread = ThreadRunner().submit(job.pk)
     thread.join(timeout=10)
@@ -493,16 +499,25 @@ def test_registering_the_same_function_twice_is_fine(handles):
     registry.register(Kind.OCR)(handler)
 
 
-def test_nothing_is_registered_by_default():
-    """Stage 1's honest state: the contract exists and has no customer.
+def test_the_handlers_are_registered_by_their_app_and_not_by_a_view():
+    """Stage 1 asserted this map was **empty** and said the test was
+    expected to be changed by Stage 3. This is that change.
 
-    This test is expected to be changed by Stage 3, which is the point —
-    it makes "no handlers yet" a decision somebody has to revisit rather
-    than a fact nobody notices.
+    What it holds now is the property that mattered all along: a handler is
+    registered by its app's `ready()`, not by the HTTP module that queues
+    the job — because the **worker** is the process that has to be able to
+    run it, and a worker never imports a view.
     """
+    from jobs.models import Kind
     from jobs.registry import HANDLERS
 
-    assert HANDLERS == {}
+    assert Kind.OCR in HANDLERS
+    assert HANDLERS[Kind.OCR].__module__ == "wallet.ocr"
+
+    # Nothing else has a customer yet. Transcription is Stage 9 and
+    # minutes is Stage 10, and this is what makes their absence a decision
+    # somebody revisits rather than a fact nobody notices.
+    assert set(HANDLERS) == {Kind.OCR}
 
 
 # --- the worker command ---------------------------------------------------
@@ -522,8 +537,8 @@ def test_the_command_drains_the_queue(owner, ran):
     from jobs import queue
     from jobs.models import Kind
 
-    queue.enqueue(owner=owner, kind=Kind.OCR, idempotency_key="a", submit=False)
-    queue.enqueue(owner=owner, kind=Kind.OCR, idempotency_key="b", submit=False)
+    queue.enqueue(owner=owner, kind=Kind.OCR, idempotency_key="a", start=False)
+    queue.enqueue(owner=owner, kind=Kind.OCR, idempotency_key="b", start=False)
 
     output = run_jobs()
 
@@ -540,7 +555,7 @@ def test_the_command_stops_at_a_limit(owner, ran):
     from jobs.models import Kind
 
     for key in "abc":
-        queue.enqueue(owner=owner, kind=Kind.OCR, idempotency_key=key, submit=False)
+        queue.enqueue(owner=owner, kind=Kind.OCR, idempotency_key=key, start=False)
 
     run_jobs("--limit", "2")
 
@@ -551,7 +566,7 @@ def test_the_command_reclaims_before_it_runs(owner, ran):
     from jobs import queue
     from jobs.models import Kind, ProcessingJob, State
 
-    job = queue.enqueue(owner=owner, kind=Kind.OCR, submit=False)
+    job = queue.enqueue(owner=owner, kind=Kind.OCR, start=False)
     queue.claim(job.pk)
     ProcessingJob.across_accounts.filter(pk=job.pk).update(
         started_at=timezone.now() - timedelta(hours=2)
@@ -568,7 +583,7 @@ def test_reclaim_only_changes_nothing_else(owner, ran):
     from jobs import queue
     from jobs.models import Kind, State
 
-    queue.enqueue(owner=owner, kind=Kind.OCR, submit=False)
+    queue.enqueue(owner=owner, kind=Kind.OCR, start=False)
 
     run_jobs("--reclaim-only")
 
@@ -585,7 +600,7 @@ def test_the_command_reports_a_failure_without_its_subject(owner, handles):
         raise queue.JobFailed("wallet.ocr.unreadable")
 
     handles(Kind.OCR, handler)
-    queue.enqueue(owner=owner, kind=Kind.OCR, max_attempts=1, submit=False)
+    queue.enqueue(owner=owner, kind=Kind.OCR, max_attempts=1, start=False)
 
     output = run_jobs()
 

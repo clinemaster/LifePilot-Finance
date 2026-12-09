@@ -9,7 +9,7 @@ same `data/finance.db` the CLI and the web dashboard use.
 
 ## What it is, in one paragraph
 
-Django here is a web framework plus five tables. Every figure still comes from
+Django here is a web framework plus six tables. Every figure still comes from
 `lifepilot.services` → `lifepilot.db` → the database, because LifePilot
 already has a schema, a migration runner and a financial engine, and
 architecture Rule 1 says there is exactly one of each. There is no ORM model
@@ -18,8 +18,8 @@ for a transaction, a budget or a goal, and there must never be one.
 The exceptions hold identity, custody and operational state, never a
 financial record: `accounts.User` since Phase 1B step 3, `audit.AuditEntry`
 since step 7, `jobs.ProcessingJob` since Phase 2 Stage 1, and
-`wallet.Document` with `wallet.DocumentFile` since Stage 2 — a document *is*
-a file, which is byte custody by decision D67's test. None of them
+`wallet.Document`, `wallet.DocumentFile` and `wallet.OcrResult` since Stages 2
+and 3 — a document *is* a file, which is byte custody by decision D67's test. None of them
 could live in the engine anyway — Rule 3 keeps `src/lifepilot/` free of
 frameworks. So `DATABASES` is configured and `django.contrib.auth` is
 installed for `AUTH_USER_MODEL`.
@@ -81,6 +81,8 @@ the server refuses to start or refuses every request without them.
 | `LIFEPILOT_FILES_RATE` | no | Upload and download requests per caller per minute. Defaults to `60/min`. Stricter than the floor: moving bytes is the most expensive thing per request. |
 | `LIFEPILOT_FIELD_KEYS` | for document numbers | The keys a document number is encrypted with, newest first: `k2:<key>,k1:<key>`. The first encrypts; the rest only decrypt, which is what makes rotation a configuration change. Generate one with `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"`. **Unset means a document number cannot be stored** and the endpoint says so — see `docs/WALLET.md`. |
 | `LIFEPILOT_STORAGE_QUOTA_BYTES` | no | What one account may store. Defaults to 100 MB. A cost ceiling, not a product tier. |
+| `LIFEPILOT_OCR_PROVIDER` | no | Which engine reads a document. `local` by default: `pypdf` lifts a PDF's text layer in-process, and Tesseract reads a photograph — which needs a **system package** (`apt install tesseract-ocr`) plus the `[ocr]` extra, and says `wallet.ocr.unavailable` without it. `docs/WALLET.md`. |
+| `LIFEPILOT_OCR_DAILY_LIMIT` | no | Files one account may ask to have read per day. Defaults to 50. A cost ceiling, not a product tier. |
 | `LIFEPILOT_STORAGE_PROVIDER` | no | Where files go. `local` by default — a directory on this machine, no credentials. An unknown name is refused rather than defaulted. `docs/STORAGE.md`. |
 | `LIFEPILOT_STORAGE_ROOT` | no | Where `local` keeps them. `data/files/` by default, and git-ignored. |
 | `LIFEPILOT_LEGACY_CURRENCY` | no | Read once, by the schema v2 migration. See *Currencies* below. |

@@ -1464,6 +1464,8 @@ copy of the thing that needed protecting.
 | `POST` | `/documents/{id}/files/{file_id}/confirm/` | Finish it |
 | `GET` | `/documents/{id}/files/{file_id}/download/` | A signed, expiring URL |
 | `DELETE` | `/documents/{id}/files/{file_id}/` | **204**. Bytes first |
+| `POST` | `/documents/{id}/files/{file_id}/ocr/` | Ask for the text to be read |
+| `GET` | `/documents/{id}/files/{file_id}/ocr/` | The text, once there is some |
 
 ### The ticket
 
@@ -1531,6 +1533,94 @@ recorded as `document_downloaded`.
 
 ---
 
+## Reading a document's text
+
+### `POST /api/v1/documents/{id}/files/{file_id}/ocr/`
+
+**This is the only thing that ever starts a reading.** Confirming an upload
+does not, and that absence is how expensive work stays under the owner's
+control — a trigger that has to be pulled rather than a setting that can be
+forgotten.
+
+**202**, with the job, because the answer is not ready:
+
+```json
+{
+  "job": {
+    "id": 41, "kind": "ocr", "state": "queued",
+    "target_kind": "document_file", "target_id": 88,
+    "attempts": 0, "is_settled": false, "failure": "", ...
+  },
+  "file": { "id": 88, "ocr_state": "queued", ... }
+}
+```
+
+Poll `GET /jobs/{id}/`, which carries `Retry-After` while a job is unsettled,
+or `GET .../ocr/` below.
+
+**Asking twice is one reading.** The idempotency key is derived from the work,
+so a second request submits the job that already exists rather than reading
+the same file twice — one job, one reading, one bill. Asking again after a
+**failure** re-queues it, which is what a user tapping "try again" means.
+
+| Status | When |
+|---|---|
+| 202 | A reading was started, re-queued or re-submitted |
+| 200 | A reading is already in flight, or the text is already there — in which case the body is the text payload below |
+| 409 | The file's bytes have not arrived |
+| 429 | Over `LIFEPILOT_OCR_DAILY_LIMIT` for today |
+| 404 | No such document or file, **or not yours** |
+
+### `GET /api/v1/documents/{id}/files/{file_id}/ocr/`
+
+```json
+{
+  "file_id": 88,
+  "text": "JAMHURI YA MUUNGANO WA TANZANIA …",
+  "character_count": 812,
+  "language": "",
+  "confidence": null,
+  "provider": "local",
+  "read_at": "2026-12-09T09:31:00+00:00"
+}
+```
+
+`language` is what the text was read **as**, which is not the interface
+language: a Kiswahili speaker may photograph an English certificate, and a
+client must not assume the two agree.
+
+The text is **what was read and nothing parsed out of it**. Turning it into
+fields — a document number, an expiry date — is a separate feature that does
+not exist, and when it does it will suggest rather than write.
+
+| Status | When |
+|---|---|
+| 200 | There is text |
+| 409 + `Retry-After` | `queued` or `running`. Ask again shortly |
+| 409 | `unsupported` — it was opened and holds nothing readable. Asking again will not change that |
+| 409 | `failed` — something went wrong, or this server cannot read that kind. `POST` again to retry |
+| 404 | Nobody has asked for this file to be read |
+
+### `ocr_state`, on a file and on a document
+
+| State | Means |
+|---|---|
+| `none` | Nobody has asked |
+| `queued` · `running` | In the queue, or being read |
+| `done` | There is text |
+| `unsupported` | Opened, and nothing readable in it. **Retrying will not help** |
+| `failed` | Something went wrong. **Retrying may help** |
+
+A **document**'s `ocr_state` is one state for all its files, by precedence:
+`running` → `queued` → `done` → `failed` → `unsupported` → `none`. Anything in
+flight wins so a client can show a spinner; `done` beats `failed` because if
+one file was read there *is* text.
+
+A failed or unsupported reading **never loses the file**. It is still stored,
+still downloadable, and can still be read again.
+
+---
+
 ## What this version does not have
 
 No CSV upload, no incremental sync endpoint, and no exchange rates.
@@ -1547,10 +1637,14 @@ the tables they are about.
 reason: nothing to compute them from until documents exist. Both arrive
 additively.
 
-**No OCR and no document sharing.** Smart Wallet stores documents and their
-files as of Stage 2; `ocr_state` sits at `none` because nothing has been asked
-to read anything, and there are no share endpoints at all. Neither is stubbed
-— OCR arrives in Stage 3 and sharing in Stage 4.
+**No document sharing.** Smart Wallet stores documents, their files and their
+text as of Stages 2 and 3; there are no share endpoints and no share token at
+all. Not stubbed — sharing arrives in Stage 4.
+
+**No structured extraction.** OCR produces the text; reading a document
+number or an expiry date *out of* that text is a separate feature that does
+not exist. When it does, it will suggest and never write — for the same
+reason voice extraction only ever suggests.
 
 **No note or recording endpoints.** Notepad and the Meeting Recorder are later
 stages. Nothing of either exists.

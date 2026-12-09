@@ -149,7 +149,29 @@ class TestEveryRaisedCodeExists:
         "InvalidPreference",
         "InvalidPeriod",
         "BadRequest",
+        "JobRefused",
         "ProviderUnavailable",
+        # Phase 2. Each of these takes its code first — see `FIRST_ARG`.
+        "StorageRefused",
+        "JobFailed",
+        "OcrUnavailable",
+        "FieldCryptUnavailable",
+    }
+
+    #: The refusals whose code is the **first** argument rather than the
+    #: second.
+    #:
+    #: A `Refused` names the field it is about and then the code; the ones
+    #: here are about the request as a whole and so carry only a code. The
+    #: scan has to know which is which, because reading the wrong argument
+    #: means reading a field name and reporting it as a code that does not
+    #: exist.
+    FIRST_ARG = {
+        "ProviderUnavailable",
+        "StorageRefused",
+        "JobFailed",
+        "OcrUnavailable",
+        "FieldCryptUnavailable",
     }
 
     @classmethod
@@ -179,6 +201,11 @@ class TestEveryRaisedCodeExists:
             # step 6: background work raises its own codes and no feature
             # should have to import the finance app to reach them.
             "backend/jobs",
+            # Phase 2 Stage 3: `wallet.ocr` raises its own codes, and the
+            # dead-entry scan below flagged `wallet.ocr.unavailable` as
+            # unused for the dull reason that nothing was reading this
+            # folder.
+            "backend/wallet",
         ):
             for path in sorted((root / folder).glob("*.py")):
                 tree = ast.parse(path.read_text(encoding="utf-8"))
@@ -189,8 +216,8 @@ class TestEveryRaisedCodeExists:
                     name = getattr(func, "id", None) or getattr(func, "attr", None)
                     if name not in cls.NAMES:
                         continue
-                    # `Refused(field, code)`; `ProviderUnavailable(code)`.
-                    index = 0 if name == "ProviderUnavailable" else 1
+                    # `Refused(field, code)`; `JobFailed(code)`.
+                    index = 0 if name in cls.FIRST_ARG else 1
                     if len(node.args) <= index:
                         continue
                     wanted = node.args[index]
@@ -249,6 +276,7 @@ class TestEveryRaisedCodeExists:
             "backend/api",
             "backend/lifepilot_api",
             "backend/jobs",
+            "backend/wallet",
         ):
             for path in (root / folder).glob("*.py"):
                 if path.name == "refusals.py":
