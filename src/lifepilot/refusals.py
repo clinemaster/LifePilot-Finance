@@ -803,6 +803,68 @@ CATALOGUE: dict[str, dict[str, str]] = {
         ENGLISH: "You have asked for {count} documents to be read today, which is the limit.",
         SWAHILI: "Umeomba hati {count} zisomwe leo, ambayo ni kikomo.",
     },
+    # -- the notepad -----------------------------------------------------
+    #
+    # Phase 2 Stage 6, Module B. Worded here for the same reason every
+    # financial rule is: the rule is enforced once, in the app that owns
+    # it, and read at the edge in whichever language asked.
+    "notes.folder.unknown": {
+        ENGLISH: "No such folder.",
+        SWAHILI: "Folda hiyo haipo.",
+    },
+    "notes.folder.name.required": {
+        ENGLISH: "A folder needs a name.",
+        SWAHILI: "Folda inahitaji jina.",
+    },
+    # Worded as the thing somebody did rather than as graph theory. The
+    # commonest way to meet this is dragging a folder into one of its own
+    # subfolders, which is a mistake rather than an attempt.
+    "notes.folder.cycle": {
+        ENGLISH: "A folder cannot be moved inside itself.",
+        SWAHILI: "Folda haiwezi kuhamishwa ndani yake yenyewe.",
+    },
+    "notes.folder.too_deep": {
+        ENGLISH: "Folders can be {count} levels deep, no more.",
+        SWAHILI: "Folda zinaweza kuwa na viwango {count}, si zaidi.",
+    },
+    "notes.folder.too_many": {
+        ENGLISH: "You already have {count} folders, which is the limit.",
+        SWAHILI: "Una folda {count}, ambayo ni kikomo.",
+    },
+    "notes.note.unknown": {
+        ENGLISH: "No such note.",
+        SWAHILI: "Dokezo hilo halipo.",
+    },
+    # Not "a note needs a title": a quick jot has no title and should not
+    # need one. What it cannot be is nothing at all.
+    "notes.note.empty": {
+        ENGLISH: "A note needs a title or something written in it.",
+        SWAHILI: "Dokezo linahitaji kichwa au kitu kilichoandikwa ndani.",
+    },
+    "notes.note.too_long": {
+        ENGLISH: "A note can hold {count} characters. Start a second one.",
+        SWAHILI: "Dokezo linaweza kuwa na herufi {count}. Anzisha lingine.",
+    },
+    "notes.note.source.unknown": {
+        ENGLISH: "Notes are either written or from a meeting.",
+        SWAHILI: "Madokezo ni yale yaliyoandikwa au yaliyotoka kwenye mkutano.",
+    },
+    "notes.tag.too_many": {
+        ENGLISH: "You already have {count} tags, which is the limit. Reuse one.",
+        SWAHILI: "Una lebo {count}, ambayo ni kikomo. Tumia moja iliyopo.",
+    },
+    "notes.document.too_many": {
+        ENGLISH: "A note can hold {count} documents.",
+        SWAHILI: "Dokezo linaweza kuwa na hati {count}.",
+    },
+    "notes.reminder.past": {
+        ENGLISH: "A reminder cannot be set for a time that has passed.",
+        SWAHILI: "Ukumbusho hauwezi kuwekwa kwa wakati uliopita.",
+    },
+    "notes.reminder.too_far": {
+        ENGLISH: "A reminder can be at most {days} days from now.",
+        SWAHILI: "Ukumbusho unaweza kuwa siku {days} kuanzia sasa, si zaidi.",
+    },
     "auth.account.inactive": {
         ENGLISH: "This account is no longer active.",
         SWAHILI: "Akaunti hii haitumiki tena.",

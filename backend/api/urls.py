@@ -19,6 +19,7 @@ from . import (
     documents,
     files,
     jobs_views,
+    notes_views,
     shares,
     notifications,
     savings,
@@ -206,6 +207,45 @@ urlpatterns = [
         assistant_views.AssistantConversationDetail.as_view(),
         name="assistant-conversation-detail",
     ),
+    # Notepad. Phase 2 Stage 6, Module B. `note-tags/` rather than `tags/`
+    # because a tag here belongs to a note and a later feature may well
+    # want to tag something else.
+    path("folders/", notes_views.FolderList.as_view(), name="folders"),
+    path(
+        "folders/<int:pk>/",
+        notes_views.FolderDetail.as_view(),
+        name="folder-detail",
+    ),
+    path("notes/", notes_views.NoteList.as_view(), name="notes"),
+    path(
+        "notes/<int:pk>/activity/",
+        notes_views.NoteActivity.as_view(),
+        name="note-activity",
+    ),
+    path(
+        "notes/<int:pk>/restore/",
+        notes_views.NoteRestore.as_view(),
+        name="note-restore",
+    ),
+    path(
+        "notes/<int:pk>/draft/",
+        notes_views.NoteDraft.as_view(),
+        name="note-draft",
+    ),
+    path(
+        "notes/<int:pk>/documents/",
+        notes_views.NoteDocuments.as_view(),
+        name="note-documents",
+    ),
+    path(
+        "notes/<int:pk>/documents/<int:document_id>/",
+        notes_views.NoteDocumentDetail.as_view(),
+        name="note-document-detail",
+    ),
+    # Last of the note paths, because `<int:pk>` would otherwise be tried
+    # before the named ones above it.
+    path("notes/<int:pk>/", notes_views.NoteDetail.as_view(), name="note-detail"),
+    path("note-tags/", notes_views.TagList.as_view(), name="note-tags"),
     path(
         "notifications/",
         notifications.NotificationList.as_view(),

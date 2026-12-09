@@ -1741,6 +1741,302 @@ log, or log it without the path.
 
 ---
 
+## Notepad
+
+`backend/notes/` and `backend/api/notes_views.py`. Phase 2 Stage 6.
+`docs/NOTES.md` is why it is shaped this way; this is what it serves.
+
+**It is a notepad and not a diary.** There is no entry date, no "one note per
+day", and no endpoint that means "today's note". That absence is the feature.
+
+| Method | Path | What |
+|---|---|---|
+| `GET` | `/folders/` | The whole tree, flat, with depth and breadcrumbs |
+| `POST` | `/folders/` | Create one |
+| `GET` | `/folders/{id}/` | One, deleted ones included |
+| `PATCH` | `/folders/{id}/` | Rename or move |
+| `DELETE` | `/folders/{id}/` | **204**. Soft, and its contents move up |
+| `GET` | `/notes/` | A page of notes, with every filter below |
+| `POST` | `/notes/` | Create one |
+| `GET` | `/notes/{id}/` | One, with its body, its draft and its attachments |
+| `PATCH` | `/notes/{id}/` | Change it. Clears the draft |
+| `DELETE` | `/notes/{id}/` | **204**. Soft |
+| `POST` | `/notes/{id}/restore/` | Undelete. Idempotent |
+| `PUT` | `/notes/{id}/draft/` | Autosave |
+| `DELETE` | `/notes/{id}/draft/` | Throw the draft away, keep the note. **204** |
+| `GET` | `/notes/{id}/activity/` | This note's own history |
+| `GET` | `/notes/{id}/documents/` | The wallet documents attached to it |
+| `POST` | `/notes/{id}/documents/` | Attach one |
+| `DELETE` | `/notes/{id}/documents/{document_id}/` | Detach. **204** |
+| `GET` | `/note-tags/` | The account's tags, with counts |
+
+Another account's note or folder is a **404**, never a 403.
+
+---
+
+## `GET /api/v1/notes/`
+
+```
+?folder=3            in that folder
+?folder=none         not filed at all — a question people ask on purpose
+?tag=work            matched case-insensitively
+?search=two words    every word must appear, in the title or the body
+?has_reminder=true   only notes that ask to be looked at again
+?source=minutes      only notes written from a meeting
+?include_deleted=true
+?ordering=-updated_at   | updated_at | -created_at | created_at
+                        | title | -title | remind_at
+?limit=50&offset=0
+```
+
+```json
+{
+  "results": [
+    {
+      "id": 7,
+      "title": "Bridge meeting",
+      "excerpt": "Tulikubaliana kwamba bajeti ya daraja…",
+      "character_count": 812,
+      "folder": 3,
+      "folder_name": "Work",
+      "source": "written",
+      "tags": ["work", "bridge"],
+      "document_count": 1,
+      "remind_at": "2026-12-15T08:00:00+00:00",
+      "reminder_state": "scheduled",
+      "days_until_reminder": 5,
+      "has_draft": false,
+      "created_at": "2026-12-09T11:30:00+00:00",
+      "updated_at": "2026-12-09T11:41:00+00:00",
+      "deleted_at": null
+    }
+  ],
+  "count": 1,
+  "total_count": 1,
+  "limit": 50,
+  "offset": 0,
+  "next_offset": null
+}
+```
+
+**A list carries `excerpt` and not `body`.** Fifty notes with full bodies is
+a payload measured in hundreds of kilobytes, most of it never shown. The
+excerpt is the first 200 characters cut at a word, with no ellipsis added —
+whether to draw one is the client's business, and `character_count` is how it
+knows there is more.
+
+**`?search=` narrows.** Every term must appear, in the title or the body, so
+a second word gives *fewer* results. A `%` or a `_` is a character and not a
+pattern. At most six terms are used.
+
+`?ordering=remind_at` puts the soonest first and the notes with no reminder
+**last**, on both engines.
+
+An unknown `ordering` or a `folder` that is not yours is a **400**. An
+unknown `tag` is an empty list, not a refusal: a client holding a tag that
+was just deleted asked a reasonable question.
+
+---
+
+## `POST /api/v1/notes/`
+
+```json
+{
+  "title": "Bridge meeting",
+  "body": "Tulikubaliana kwamba bajeti ya daraja itaongezwa.",
+  "folder": 3,
+  "tags": ["work", "Bridge"],
+  "remind_at": "2026-12-15T08:00:00Z"
+}
+```
+
+Everything is optional **except that a note cannot be empty**: it needs a
+title or something written in it. A note with no title is ordinary —
+somebody jotting a phone number down should not have to name it first.
+
+| Refusal | When |
+|---|---|
+| `body` → `notes.note.empty` | Nothing in the title and nothing in the body, after stripping |
+| `body` → `notes.note.too_long` | Past 50,000 characters |
+| `folder` | Not a folder of yours |
+| `tags` → `notes.tag.too_many` | A **new** tag past 200 for the account. Reusing an existing one is always allowed |
+| `remind_at` → `notes.reminder.past` | A moment that has gone, with two minutes of grace |
+| `remind_at` → `notes.reminder.too_far` | More than 730 days ahead |
+
+`tags` is **replaced**, not added to: sending `[]` clears them. A list of
+more than ten is truncated rather than refused — a client that sends eleven
+has a UI problem and the person typing has a note to save. `Work` and `work`
+are one tag, and the spelling first stored is the one shown.
+
+The body is stored **exactly as typed**, trailing whitespace included: two
+trailing spaces are a line break in Markdown. A title is trimmed.
+
+`PATCH` takes the same fields, any subset, and **clears the draft** —
+saving is what the draft was a draft of.
+
+`DELETE` is soft and answers **204**. The note leaves every list, is still
+readable by id, and `?include_deleted=true` finds it.
+`POST /notes/{id}/restore/` brings it back and is idempotent.
+
+---
+
+## `PUT /api/v1/notes/{id}/draft/`
+
+```json
+{"title": "Bridge meeting", "body": "Half a sentence"}
+```
+
+```json
+{
+  "title": "Bridge meeting",
+  "body": "Half a sentence",
+  "saved_at": "2026-12-09T11:42:03+00:00"
+}
+```
+
+The cheap half of autosave (decision **D74**). The client keeps a local
+draft, which is what survives a dead battery; this is what survives a new
+device.
+
+Four things a client can rely on:
+
+- **It does not change the note.** `body` is what was saved and the draft is
+  what is being typed, which is what makes recovery possible.
+- **It does not touch `updated_at`**, so a list ordered by what was touched
+  last does not reshuffle itself while somebody types.
+- **It is not in the activity trail.** A draft save is a keystroke batch.
+- **An empty draft is still a draft** — `has_draft` is true after
+  `{"body": ""}`, because somebody who deleted everything has made a change
+  worth recovering.
+
+`DELETE` on the same path discards it and is idempotent. The detail payload
+carries `draft` as `{title, body, saved_at}` or `null`.
+
+Its own throttle: `LIFEPILOT_DRAFT_RATE`, 120/min, separate from the default
+floor so autosaving cannot exhaust the allowance the rest of the app needs.
+
+---
+
+## `GET /api/v1/folders/`
+
+```json
+{
+  "results": [
+    {
+      "id": 3,
+      "name": "Work",
+      "parent": null,
+      "path": ["Work"],
+      "depth": 1,
+      "note_count": 4,
+      "child_count": 1,
+      "created_at": "2026-12-01T09:00:00+00:00",
+      "updated_at": "2026-12-01T09:00:00+00:00",
+      "deleted_at": null
+    }
+  ],
+  "count": 1,
+  "max_depth": 8
+}
+```
+
+Flat, in name order, with `depth` and `path` already worked out — a client
+indents rather than sorts, and the breadcrumb is one bounded walk on the
+server rather than a request per level. `max_depth` travels so a client can
+grey out "new subfolder" without holding a copy of the rule.
+
+`?include_deleted=true` lists the bin. Counts are of **live** notes and live
+child folders.
+
+### `PATCH /api/v1/folders/{id}/` — rename or move
+
+| Refusal | When |
+|---|---|
+| `name` → `notes.folder.name.required` | Blank or only spaces |
+| `parent` → `notes.folder.unknown` | Not a folder of yours |
+| `parent` → `notes.folder.cycle` | Inside itself, or inside one of its own descendants |
+| `parent` → `notes.folder.too_deep` | The **subtree** would end up past eight levels |
+
+The depth question is about the subtree, not the folder: moving a folder
+moves everything under it, so a three-level branch cannot go under a
+six-level parent.
+
+### `DELETE /api/v1/folders/{id}/` — and its contents move up
+
+**204.** Soft, and before the folder is marked gone its child folders and
+its notes move to its own parent — or to the top, if it had none. A folder
+is a container, and tidying a container should not take what was in it.
+
+---
+
+## `POST /api/v1/notes/{id}/documents/`
+
+```json
+{"document_id": 12}
+```
+
+```json
+{
+  "id": 12,
+  "kind": "driving_licence",
+  "kind_label": "Leseni ya udereva",
+  "title": "Driving licence",
+  "expires_on": "2027-04-10",
+  "expiry_state": "valid",
+  "days_until_expiry": 487
+}
+```
+
+Attachments are **wallet documents and nothing else** (decision **D73**):
+one upload path, one OCR path, one quota.
+
+**201** the first time, **200** when it was already attached — the same
+state either way, and a client retrying a request it is not sure arrived
+should not have to care which time it was.
+
+The payload carries **no `document_number`, not even the mask**. A note
+showing an attachment needs a name, a kind and whether the thing has
+expired.
+
+A document that is not yours is a **400** on `document_id` with the
+wallet's own `wallet.document.unknown` — it is the wallet's record that is
+missing. Past ten attachments is `notes.document.too_many`.
+
+Detaching answers **204** whether or not there was anything to detach, and
+does nothing to the document: a note is a place a document is mentioned, not
+a place it lives. A document that is deleted drops out of the list without
+the link being touched.
+
+---
+
+## `GET /api/v1/notes/{id}/activity/`
+
+The same shape a document's history has, and the same closed vocabulary:
+`note_created`, `note_updated`, `note_deleted`, `note_restored`,
+`note_document_attached`, `note_document_detached`. Folder events —
+`folder_created`, `folder_updated`, `folder_deleted` — are on
+`/account/activity/`, because a folder that has been deleted has no
+endpoint of its own worth keeping.
+
+**No draft saves, and no content.** There is no free-text column on an audit
+row, so nothing anybody wrote can be in it.
+
+---
+
+## `GET /api/v1/note-tags/`
+
+```json
+{
+  "results": [{"id": 4, "name": "NSSF", "note_count": 2}],
+  "count": 1
+}
+```
+
+Per account, in folded order, counting **live** notes. A tag whose only note
+is in the bin reads as a tag with nothing in it, which is what it is.
+
+---
+
 ## What this version does not have
 
 No CSV upload, no incremental sync endpoint, and no exchange rates.
@@ -1762,8 +2058,17 @@ number or an expiry date *out of* that text is a separate feature that does
 not exist. When it does, it will suggest and never write — for the same
 reason voice extraction only ever suggests.
 
-**No note or recording endpoints.** Notepad and the Meeting Recorder are later
-stages. Nothing of either exists.
+**No recording endpoints.** The Meeting Recorder is a later stage and
+nothing of it exists. Notepad arrived in Stage 6 and is above.
+
+**No shareable note.** A document can be shown to somebody with no account;
+a note cannot, and nothing prepares for it. Sharing somebody's private
+writing is a different product decision from sharing a licence they were
+asked to show.
+
+**No note reminders being delivered.** `remind_at` is stored and its state
+is served; the notice that goes out is Stage 8's, through the existing
+notification pipeline.
 
 These are deliberate. A contract that described endpoints the server does not
 serve would be worse than one that is short.

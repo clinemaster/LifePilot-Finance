@@ -658,6 +658,10 @@ READ_ENDPOINTS = [
     "/api/v1/notifications/",
     "/api/v1/assistant/conversations/",
     "/api/v1/documents/",
+    # Phase 2 Stage 6.
+    "/api/v1/notes/",
+    "/api/v1/folders/",
+    "/api/v1/note-tags/",
     "/api/v1/reports/summary/?month=2026-11",
     "/api/v1/dashboard/summary/?today=2026-11-29",
     "/api/v1/budgets/summary/?year=2026&month=11",
@@ -697,6 +701,23 @@ def both_have_records(two_accounts):
             format="json",
         )
         assert document.status_code == 201, document.json()
+        # Stage 6: a folder, a note and a tag, so the sweep over the three
+        # notepad endpoints has something of each account's to confuse.
+        folder = client.post(
+            "/api/v1/folders/", {"name": f"{marker} work"}, format="json"
+        )
+        assert folder.status_code == 201, folder.json()
+        note = client.post(
+            "/api/v1/notes/",
+            {
+                "title": f"{marker} meeting",
+                "body": f"{marker} wrote this down.",
+                "folder": folder.json()["id"],
+                "tags": [f"{marker} tag"],
+            },
+            format="json",
+        )
+        assert note.status_code == 201, note.json()
     return amina, juma
 
 
@@ -952,6 +973,15 @@ DETAIL_ENDPOINTS = {
     "documents/<int:pk>/files/<int:file_id>/ocr/",
     "documents/<int:pk>/shares/",
     "documents/<int:pk>/shares/<int:share_id>/",
+    # Phase 2 Stage 6. Each of these is driven as two accounts by the
+    # notepad tests at the end of this file.
+    "folders/<int:pk>/",
+    "notes/<int:pk>/",
+    "notes/<int:pk>/activity/",
+    "notes/<int:pk>/restore/",
+    "notes/<int:pk>/draft/",
+    "notes/<int:pk>/documents/",
+    "notes/<int:pk>/documents/<int:document_id>/",
 }
 
 #: Paths that hold no account's records, with the reason each one is here.
@@ -1373,3 +1403,258 @@ def test_the_storage_figures_are_each_accounts_own(both_have_documents):
         assert storage["document_count"] == 1
         assert storage["used_bytes"] == 0
         assert storage["file_count"] == 0
+
+
+# --- the notepad, over HTTP ----------------------------------------------
+#
+# Phase 2 Stage 6. Three tables with an owner and one that reaches one
+# through its note, plus the one link in the product that joins two
+# features: a note of mine must not be able to point at a document of
+# somebody else's.
+
+
+@pytest.fixture
+def both_have_notes(two_accounts):
+    """A folder, a note in it, a tag and a document each, over HTTP."""
+    amina, juma = two_accounts
+    held = {}
+
+    for client, marker in ((amina, "Amina"), (juma, "Juma")):
+        folder = client.post(
+            "/api/v1/folders/", {"name": f"{marker} work"}, format="json"
+        )
+        assert folder.status_code == 201, folder.json()
+
+        note = client.post(
+            "/api/v1/notes/",
+            {
+                "title": f"{marker} bridge meeting",
+                "body": f"{marker} wrote this down.",
+                "folder": folder.json()["id"],
+                "tags": [f"{marker.lower()}-tag"],
+            },
+            format="json",
+        )
+        assert note.status_code == 201, note.json()
+
+        document = client.post(
+            "/api/v1/documents/",
+            {"kind": "nida", "title": f"{marker} national ID"},
+            format="json",
+        )
+        assert document.status_code == 201, document.json()
+
+        held[marker] = {
+            "folder": folder.json()["id"],
+            "note": note.json()["id"],
+            "document": document.json()["id"],
+        }
+
+    return amina, juma, held
+
+
+def test_a_note_belonging_to_someone_else_is_a_404(both_have_notes):
+    """Every verb, not only the read: a 403 anywhere here would confirm the
+    note exists."""
+    amina, juma, held = both_have_notes
+    mine = held["Amina"]["note"]
+
+    assert amina.get(f"/api/v1/notes/{mine}/").status_code == 200
+    assert juma.get(f"/api/v1/notes/{mine}/").status_code == 404
+    assert juma.patch(
+        f"/api/v1/notes/{mine}/", {"title": "theirs now"}, format="json"
+    ).status_code == 404
+    assert juma.delete(f"/api/v1/notes/{mine}/").status_code == 404
+    assert juma.post(f"/api/v1/notes/{mine}/restore/").status_code == 404
+    assert juma.get(f"/api/v1/notes/{mine}/activity/").status_code == 404
+    assert juma.get(f"/api/v1/notes/{mine}/documents/").status_code == 404
+
+    # And it is untouched.
+    assert amina.get(f"/api/v1/notes/{mine}/").json()["title"] == (
+        "Amina bridge meeting"
+    )
+
+
+def test_a_draft_cannot_be_written_into_somebody_elses_note(both_have_notes):
+    """The cheapest endpoint in the feature is still an endpoint that
+    writes."""
+    amina, juma, held = both_have_notes
+    mine = held["Amina"]["note"]
+
+    assert juma.put(
+        f"/api/v1/notes/{mine}/draft/", {"body": "theirs now"}, format="json"
+    ).status_code == 404
+    assert juma.delete(f"/api/v1/notes/{mine}/draft/").status_code == 404
+
+    assert amina.get(f"/api/v1/notes/{mine}/").json()["has_draft"] is False
+
+
+def test_a_folder_belonging_to_someone_else_is_a_404(both_have_notes):
+    amina, juma, held = both_have_notes
+    mine = held["Amina"]["folder"]
+
+    assert amina.get(f"/api/v1/folders/{mine}/").status_code == 200
+    assert juma.get(f"/api/v1/folders/{mine}/").status_code == 404
+    assert juma.patch(
+        f"/api/v1/folders/{mine}/", {"name": "theirs now"}, format="json"
+    ).status_code == 404
+    assert juma.delete(f"/api/v1/folders/{mine}/").status_code == 404
+
+    assert amina.get(f"/api/v1/folders/{mine}/").json()["name"] == "Amina work"
+
+
+def test_a_note_cannot_be_filed_in_somebody_elses_folder(both_have_notes):
+    """Refused rather than 404ed, because the folder is a *field* here and
+    the refusal names which field was wrong — but the reason is the same
+    one, and nothing crosses."""
+    amina, juma, held = both_have_notes
+    theirs = held["Amina"]["folder"]
+
+    refused = juma.post(
+        "/api/v1/notes/",
+        {"title": "Juma note", "body": "x", "folder": theirs},
+        format="json",
+    )
+
+    assert refused.status_code == 400
+    assert "folder" in refused.json()
+    assert amina.get(f"/api/v1/folders/{theirs}/").json()["note_count"] == 1
+
+
+def test_a_note_cannot_be_moved_into_somebody_elses_folder(both_have_notes):
+    amina, juma, held = both_have_notes
+
+    refused = juma.patch(
+        f"/api/v1/notes/{held['Juma']['note']}/",
+        {"folder": held["Amina"]["folder"]},
+        format="json",
+    )
+
+    assert refused.status_code == 400
+
+
+def test_a_folder_cannot_be_moved_under_somebody_elses(both_have_notes):
+    """The cycle check walks a tree built from one account's rows, so a
+    parent from another account must be refused *before* that walk — which
+    is also what stops the walk from being able to see it."""
+    amina, juma, held = both_have_notes
+
+    refused = juma.patch(
+        f"/api/v1/folders/{held['Juma']['folder']}/",
+        {"parent": held["Amina"]["folder"]},
+        format="json",
+    )
+
+    assert refused.status_code == 400
+
+
+def test_a_note_cannot_be_given_somebody_elses_document(both_have_notes):
+    """The one link in the product that joins two features, and the one
+    place two ownership questions have to be asked rather than one."""
+    amina, juma, held = both_have_notes
+    theirs = held["Amina"]["document"]
+
+    refused = juma.post(
+        f"/api/v1/notes/{held['Juma']['note']}/documents/",
+        {"document_id": theirs},
+        format="json",
+    )
+
+    assert refused.status_code == 400
+    assert "document_id" in refused.json()
+
+    from notes.models import NoteDocument
+
+    assert NoteDocument.objects.count() == 0
+
+
+def test_detaching_cannot_reach_across_accounts(both_have_notes):
+    amina, juma, held = both_have_notes
+
+    amina.post(
+        f"/api/v1/notes/{held['Amina']['note']}/documents/",
+        {"document_id": held["Amina"]["document"]},
+        format="json",
+    )
+
+    removed = juma.delete(
+        f"/api/v1/notes/{held['Amina']['note']}/documents/"
+        f"{held['Amina']['document']}/"
+    )
+
+    assert removed.status_code == 404
+    assert amina.get(
+        f"/api/v1/notes/{held['Amina']['note']}/"
+    ).json()["document_count"] == 1
+
+
+def test_each_account_sees_only_its_own_notes(both_have_notes):
+    amina, juma, _ = both_have_notes
+
+    for client, marker in ((amina, "Amina"), (juma, "Juma")):
+        body = client.get("/api/v1/notes/").json()
+        assert body["count"] == 1
+        assert body["total_count"] == 1
+        assert body["results"][0]["title"] == f"{marker} bridge meeting"
+
+
+def test_a_note_search_does_not_reach_across_accounts(both_have_notes):
+    """The search is applied to a queryset that was already scoped, and this
+    is what proves the order of those two things."""
+    amina, juma, _ = both_have_notes
+
+    found = juma.get("/api/v1/notes/?search=Amina").json()
+
+    assert found["count"] == 0
+    assert found["results"] == []
+
+
+def test_a_tag_filter_does_not_reach_across_accounts(both_have_notes):
+    """Two accounts may hold the same tag, and the filter joins through a
+    table that has no owner of its own."""
+    amina, juma, _ = both_have_notes
+
+    assert juma.get("/api/v1/notes/?tag=amina-tag").json()["count"] == 0
+    assert juma.get("/api/v1/notes/?tag=juma-tag").json()["count"] == 1
+
+
+def test_tags_with_the_same_word_are_two_rows(two_accounts):
+    """`work` is unique *per account*, so neither sees that the other has
+    one — and the uniqueness constraint must not refuse the second."""
+    amina, juma = two_accounts
+
+    for client in (amina, juma):
+        created = client.post(
+            "/api/v1/notes/",
+            {"title": "Work", "body": "x", "tags": ["work"]},
+            format="json",
+        )
+        assert created.status_code == 201, created.json()
+
+    for client in (amina, juma):
+        listed = client.get("/api/v1/note-tags/").json()
+        assert listed["count"] == 1
+        assert listed["results"][0]["note_count"] == 1
+
+    from notes.models import Tag
+
+    assert Tag.across_accounts.count() == 2
+
+
+def test_each_account_sees_only_its_own_folders(both_have_notes):
+    amina, juma, _ = both_have_notes
+
+    for client, marker in ((amina, "Amina"), (juma, "Juma")):
+        body = client.get("/api/v1/folders/").json()
+        assert body["count"] == 1
+        assert body["results"][0]["name"] == f"{marker} work"
+
+
+def test_a_notes_history_is_not_anothers(both_have_notes):
+    amina, juma, held = both_have_notes
+
+    history = juma.get(
+        f"/api/v1/notes/{held['Juma']['note']}/activity/"
+    ).json()
+
+    assert [row["event"] for row in history["results"]] == ["note_created"]

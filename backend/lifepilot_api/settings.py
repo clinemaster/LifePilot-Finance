@@ -102,6 +102,12 @@ INSTALLED_APPS = [
     # lives in a Django app rather than in the engine (decision D67),
     # because a document *is* a file and `src/lifepilot/` is framework-free.
     "wallet",
+    # Phase 2 Stage 6. Module B: folders, notes, tags, and the links to
+    # wallet documents that decision D73 says are the only attachments
+    # there will ever be. The rules about a folder tree, a tag, a search and
+    # a reminder are framework-free modules inside it, for the same reason
+    # the wallet's are.
+    "notes",
     "api",
 ]
 
@@ -321,6 +327,16 @@ LIFEPILOT_DEFAULT_RATE = os.environ.get("LIFEPILOT_DEFAULT_RATE", "180/min")
 #: callers this counts per address.
 LIFEPILOT_FILES_RATE = os.environ.get("LIFEPILOT_FILES_RATE", "60/min")
 
+#: Autosaving a note's draft, per caller per minute.
+#:
+#: Its own scope rather than the default floor, because decision D79 says a
+#: per-view ceiling **replaces** the floor instead of stacking with it.
+#: Without this, somebody typing for ten minutes would spend a third of
+#: their whole request allowance on drafts and find the rest of the app
+#: refusing them. 120/min is far more than a client sending one every few
+#: seconds needs, and far less than a loop.
+LIFEPILOT_DRAFT_RATE = os.environ.get("LIFEPILOT_DRAFT_RATE", "120/min")
+
 #: Credentials for a model provider, when one is configured. Read here
 #: and never sent to any client.
 LIFEPILOT_AI_API_KEY = os.environ.get("LIFEPILOT_AI_API_KEY", "")
@@ -350,6 +366,7 @@ REST_FRAMEWORK = {
     "DEFAULT_THROTTLE_RATES": {
         "account": LIFEPILOT_DEFAULT_RATE,
         "files": LIFEPILOT_FILES_RATE,
+        "drafts": LIFEPILOT_DRAFT_RATE,
         "shares": LIFEPILOT_SHARE_RATE,
         "voice": LIFEPILOT_VOICE_RATE,
         "assistant": LIFEPILOT_ASSISTANT_RATE,

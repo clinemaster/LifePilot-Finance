@@ -16,7 +16,8 @@ backend/              Django REST Framework over the engine (optional extra)
   accounts/           identity — the ORM model every record belongs to
   audit/              what happened to somebody's records, append-only
   jobs/               one row per slow thing: OCR, transcription, minutes, sweeps
-  wallet/             documents and their scans — the rules, and two tables
+  wallet/             documents and their scans — the rules, and four tables
+  notes/              folders, notes, tags — the rules, and four tables
 mobile/               Flutter app — presentation only
 tests/                pytest: domain, CLI, web, the API, and cross-account isolation
 docs/                 architecture, API contract, per-feature design records
@@ -230,6 +231,20 @@ computes a figure.
   once. See `docs/WALLET.md`; sharing is the most security-bearing thing in the
   product.
 
+- **The `notes` tables** — `Folder`, `Note`, `Tag`, `NoteDocument` (Phase 2
+  Stage 6). What somebody writes down and where they keep it. **It is a
+  notepad and deliberately not a diary**: there is no entry date, no "one
+  note per day" uniqueness and no endpoint that means "today's note", and
+  that absence is the feature the directive asked for. The rules are
+  framework-free as the wallet's are — `notes/folders.py` (cycles and
+  depth), `notes/tags.py` (when two tags are one), `notes/search.py` (what
+  the words are, never how they are matched), `notes/reminders.py`,
+  `notes/limits.py`. A note's body is stored **in the clear**, which is
+  decision D128 and the one place this module departs from the wallet's
+  instinct: the directive asks for search, a database cannot search what it
+  cannot read, and a server that could would be one that decrypts every
+  note to answer a query. See `docs/NOTES.md`.
+
 **Ownership in the ORM is not free the way it is in the engine.** Rule 5 is enforced by the
 interpreter in `src/lifepilot/`; `Document.objects.filter(id=pk)` with the owner forgotten
 compiles and returns somebody else's record. So every owner-holding ORM model uses
@@ -385,8 +400,8 @@ all followed. Read the code before trusting them:
 - `PROPOSED_SYSTEM_ARCHITECTURE.md` §10 proposes FastAPI under `src/lifepilot/api/`. What
   shipped is Django REST Framework in `backend/`. Its §3 rules are current and binding.
 - `API_REFERENCE.md`, `BACKEND_SETUP.md`, `LOCALIZATION.md`, `REPORTING.md`, `BUDGETS.md`,
-  `SAVINGS.md`, `VOICE.md`, `ASSISTANT.md`, `NOTIFICATIONS.md`, `STORAGE.md`, `WALLET.md`
-  describe what exists. The `RELEASE_1_PHASE_1B_STEP_*.md` records are per-step design records: what was
+  `SAVINGS.md`, `VOICE.md`, `ASSISTANT.md`, `NOTIFICATIONS.md`, `STORAGE.md`,
+  `WALLET.md`, `NOTES.md` describe what exists. The `RELEASE_1_PHASE_1B_STEP_*.md` records are per-step design records: what was
   built, and which decision (`D<n>`) it honours.
 
 ## Other things worth knowing
@@ -404,10 +419,11 @@ all followed. Read the code before trusting them:
   `LIFEPILOT_ASSISTANT_PROVIDER`, `LIFEPILOT_STORAGE_PROVIDER`). Every default runs
   in-process and needs no credential. Whatever words an answer, the *figures* are always
   calculated from the ledger.
-- **Storage is a seam only — nothing uploads anything yet** (`docs/STORAGE.md`). Three
-  rules it exists to enforce: bytes never go in the database (a row holds metadata and a
-  key), fetching is a signed expiring URL rather than a view streaming through a WSGI
-  worker, and the store is private. Keys are generated server-side as `"{owner}/{random}"`,
+- **Storage is a seam with two providers declared and one written**
+  (`docs/STORAGE.md`); documents have been uploading through it since Phase 2
+  Stage 2. Three rules it exists to enforce: bytes never go in the database (a
+  row holds metadata and a key), fetching is a signed expiring URL rather than
+  a view streaming through a WSGI worker, and the store is private. Keys are generated server-side as `"{owner}/{random}"`,
   never supplied by a caller, so no client string ever reaches the filesystem. `s3` is
   declared in the Protocol and not implemented.
 - **`.gitignore` is deliberately broad about ledgers, stored files and secrets** —

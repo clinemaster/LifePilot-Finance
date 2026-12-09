@@ -91,6 +91,27 @@ class Event(models.TextChoices):
     SHARE_RESOLVED = "share_resolved", "Share link opened"
     SHARE_REVOKED = "share_revoked", "Share link revoked"
 
+    # Notepad. Phase 2 Stage 6.
+    #
+    # A **saved** note is an event; an autosaved draft is not. A draft is a
+    # keystroke batch — the client sends one every few seconds while
+    # somebody types — and auditing those would fill the trail with the one
+    # thing it is least able to say anything useful about, and bury the
+    # entries that matter. See `api/notes_views.py`.
+    NOTE_CREATED = "note_created", "Note created"
+    NOTE_UPDATED = "note_updated", "Note changed"
+    NOTE_DELETED = "note_deleted", "Note deleted"
+    NOTE_RESTORED = "note_restored", "Note restored"
+
+    #: Attaching a document to a note is a link between two things the
+    #: owner cares about separately, so it is worth saying which.
+    NOTE_DOCUMENT_ATTACHED = "note_document_attached", "Document attached to a note"
+    NOTE_DOCUMENT_DETACHED = "note_document_detached", "Document removed from a note"
+
+    FOLDER_CREATED = "folder_created", "Folder created"
+    FOLDER_UPDATED = "folder_updated", "Folder changed"
+    FOLDER_DELETED = "folder_deleted", "Folder deleted"
+
     # Strategy §7, data rights — not yet raised.
     EXPORT_REQUESTED = "export_requested", "Data export requested"
     DELETION_REQUESTED = "deletion_requested", "Account deletion requested"

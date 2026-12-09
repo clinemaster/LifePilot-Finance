@@ -206,6 +206,12 @@ class TestEveryRaisedCodeExists:
             # unused for the dull reason that nothing was reading this
             # folder.
             "backend/wallet",
+            # Phase 2 Stage 6. The notepad's rule modules name their own
+            # codes as constants — `folders.CYCLE`, `reminders.TOO_FAR` —
+            # so that a view asks one question and gets back the code to
+            # refuse with. Those constants are the only place some of them
+            # are spelled.
+            "backend/notes",
         ):
             for path in sorted((root / folder).glob("*.py")):
                 tree = ast.parse(path.read_text(encoding="utf-8"))
@@ -277,6 +283,7 @@ class TestEveryRaisedCodeExists:
             "backend/lifepilot_api",
             "backend/jobs",
             "backend/wallet",
+            "backend/notes",
         ):
             for path in (root / folder).glob("*.py"):
                 if path.name == "refusals.py":
