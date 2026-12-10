@@ -38,7 +38,7 @@ class SettingsHarness {
   /// can assert that a request *happened* rather than only that a screen
   /// changed, which for *delete my account* is the difference that
   /// matters.
-  final MockAccountRightsRepository account;
+  final MockAccountRepository account;
 
   /// The storage behind the preferences, for relaunch tests.
   final KeyValueStore store;
@@ -97,7 +97,7 @@ class SettingsHarness {
     );
     final savings = MockSavingsRepository(now: () => now, delay: Duration.zero);
 
-    final account = MockAccountRightsRepository(
+    final account = MockAccountRepository(
       now: () => now,
       strings: lookupAppStrings(const Locale('en')),
       delay: Duration.zero,
@@ -107,7 +107,7 @@ class SettingsHarness {
     final container = ProviderContainer(
       overrides: [
         clockProvider.overrideWithValue(() => now),
-        accountRightsRepositoryProvider.overrideWithValue(account),
+        accountRepositoryProvider.overrideWithValue(account),
         keyValueStoreProvider.overrideWithValue(keyValue),
         linkOpenerProvider.overrideWithValue(links),
         authConfigProvider.overrideWithValue(config),

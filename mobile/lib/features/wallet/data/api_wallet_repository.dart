@@ -260,26 +260,7 @@ class ApiWalletRepository implements WalletRepository {
 
   // --- the allowance ------------------------------------------------------
 
-  @override
-  Future<StorageUsage> usage() async {
-    final body = await client.get('/account/');
-    final storage = body['storage'];
-    if (storage is! Map<String, dynamic>) {
-      // A server older than Stage 2. Unknown rather than zero: a meter
-      // drawn at 0% would say the account is empty, which is a different
-      // claim from "this server does not say".
-      return const StorageUsage.unknown();
-    }
 
-    return StorageUsage(
-      usedBytes: _int(storage['used_bytes']),
-      quotaBytes: _int(storage['quota_bytes']),
-      remainingBytes: _int(storage['remaining_bytes']),
-      portionUsed: _double(storage['portion_used']),
-      documentCount: _int(storage['document_count']),
-      fileCount: _int(storage['file_count']),
-    );
-  }
 
   // --- turning JSON into objects -----------------------------------------
 
@@ -357,8 +338,6 @@ class ApiWalletRepository implements WalletRepository {
       ? value.toInt()
       : 0;
 
-  static double _double(Object? value) =>
-      value is num ? value.toDouble() : 0.0;
 
   static String? _date(DateTime? value) => value == null
       ? null

@@ -13,6 +13,9 @@
 /// rather than where the profile happens to be held.
 library;
 
+import 'storage_usage.dart';
+
+
 /// A deletion that has been asked for and not yet carried out.
 class DeletionRequest {
   const DeletionRequest({
@@ -93,7 +96,14 @@ class AccountUnavailable implements Exception {
 ///
 /// Narrow on purpose: the profile itself is read elsewhere, and this is
 /// the surface for the two rights that destroy or disclose everything.
-abstract class AccountRightsRepository {
+/// The account's own facts: what it is owed, and what it is using.
+///
+/// Renamed from `AccountRepository` in Stage 27 (risk R63). It held
+/// the two data rights and nothing else, which is why it was named for
+/// them; the storage figure arrives on the same endpoint and belongs to
+/// the same account, so the name had to widen or the figure had to stay
+/// in the wrong module.
+abstract class AccountRepository {
   /// Whether a deletion is pending, and until when. Null when none is.
   Future<DeletionRequest?> deletion();
 
@@ -113,4 +123,13 @@ abstract class AccountRightsRepository {
   /// built and `exportNone` when nobody has asked — which are different
   /// screens, not different sentences.
   Future<ExportCopy> export();
+
+  /// How much of the allowance is used, across **every** feature that
+  /// stores bytes.
+  ///
+  /// On this repository and not the wallet's since Stage 27: the figure
+  /// counts documents *and* recordings (server Stage 14), so reading it
+  /// through `WalletRepository` meant the recorder had to reach into
+  /// another feature to ask about its own uploads.
+  Future<StorageUsage> usage();
 }

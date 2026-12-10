@@ -14,6 +14,8 @@
   "meetLoadFailed": "Hatukuweza kupakia mikutano yako sasa.",
   "meetLoadOneFailed": "Hatukuweza kupakia mkutano huu.",
   "meetRecorderTitle": "Rekodi mkutano",
+  "meetStorageTight": "Hifadhi imekaribia kujaa, hivyo mkutano mrefu unaweza kutoshea.",
+  "meetStorageFull": "Hakuna nafasi iliyobaki, hivyo rekodi haiwezi kuhifadhiwa. Ondoa rekodi au picha kwanza.",
   "meetBeforeYouStart": "Kabla ya kuanza",
   "meetBeforeYouStartWhy": "Kurekodi mkutano ni kurekodi watu waliomo. LifePilot atakuomba uthibitishe kuwa kila mtu ameambiwa.",
   "meetWhatIsItAbout": "Ni kuhusu nini?",

@@ -978,6 +978,24 @@ class MockMeetingsRepository implements MeetingsRepository {
     return 'Meeting $day $clock';
   }
 
+  /// How many bytes of audio this recorder is holding, for the account's
+  /// own meter (Stage 27, risk R63).
+  ///
+  /// The server has counted recordings against the allowance since Stage
+  /// 14 and the app's mock meter counted only documents, so a reviewer
+  /// could upload meetings all day and watch the meter not move — the
+  /// behaviour that stage built, unreviewable.
+  ///
+  /// The per-recording figure is the same 18 MB the payload reports for a
+  /// stored recording, which is roughly ninety minutes at the recorder's
+  /// own bitrate.
+  int bytesHeld() => _held
+      .where((held) => held.deletedAt == null && held.stored)
+      .fold(0, (sum, _) => sum + storedBytesEach);
+
+  /// What one stored recording weighs in this mock.
+  static const int storedBytesEach = 18204416;
+
   Future<void> _wait() =>
       delay == Duration.zero ? Future.value() : Future.delayed(delay);
 

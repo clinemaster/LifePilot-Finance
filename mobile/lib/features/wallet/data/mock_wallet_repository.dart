@@ -525,24 +525,28 @@ class MockWalletRepository implements WalletRepository {
     _record(held, 'share_revoked', 'Link stopped');
   }
 
-  // --- the allowance ------------------------------------------------------
+  /// How many bytes of scans this wallet is holding, for the account's
+  /// own meter.
+  ///
+  /// Stage 27: the figure belongs to the account and counts **both**
+  /// features, so the account's mock asks each of them rather than one
+  /// of them computing the whole thing. The same shape production has —
+  /// `lifepilot_api/quota.py` sums the wallet's bytes and the
+  /// recorder's — and the same shape the mock chain already uses for
+  /// reports, budgets and the dashboard.
+  int bytesHeld() => scenario == MockWalletScenario.quotaFull
+      ? quotaBytes
+      : _usedBytes();
 
-  @override
-  Future<StorageUsage> usage() async {
-    await _wait();
+  /// What the allowance is, as the server would report it.
+  int get allowanceBytes => quotaBytes;
 
-    final used = scenario == MockWalletScenario.quotaFull
-        ? quotaBytes
-        : _usedBytes();
+  /// Living documents, and their scans, for the counts on the meter.
+  (int, int) documentAndFileCounts() {
     final living = _held.where((held) => held.deletedAt == null);
-
-    return StorageUsage(
-      usedBytes: used,
-      quotaBytes: quotaBytes,
-      remainingBytes: max(0, quotaBytes - used),
-      portionUsed: used / quotaBytes,
-      documentCount: living.length,
-      fileCount: living.fold(0, (sum, held) => sum + held.files.length),
+    return (
+      living.length,
+      living.fold(0, (sum, held) => sum + held.files.length),
     );
   }
 

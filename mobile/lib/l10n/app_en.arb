@@ -21,6 +21,8 @@
   "meetLoadFailed": "We could not load your meetings just now.",
   "meetLoadOneFailed": "We could not load this meeting.",
   "meetRecorderTitle": "Record a meeting",
+  "meetStorageTight": "Storage is nearly full, so a long meeting may not fit.",
+  "meetStorageFull": "There is no space left, so a recording cannot be saved. Remove a recording or a scan first.",
   "meetBeforeYouStart": "Before you start",
   "meetBeforeYouStartWhy": "Recording a meeting means recording the people in it. LifePilot will ask you to confirm that everyone has been told.",
   "meetWhatIsItAbout": "What is it about?",

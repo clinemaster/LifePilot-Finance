@@ -1,4 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:lifepilot_finance/features/account/domain/storage_usage.dart';
+import 'package:lifepilot_finance/features/account/presentation/providers/account_providers.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lifepilot_finance/app.dart';
 import 'package:lifepilot_finance/core/l10n/app_language.dart';
@@ -77,6 +79,11 @@ class MeetingsHarness {
     String route = Routes.recordings,
     List<HeldRecording>? seed,
     MockMeetingsScenario scenario = MockMeetingsScenario.normal,
+    /// How full the account's storage is, for the recorder's warning
+    /// (Stage 27, risk R64). A fraction rather than bytes, because what
+    /// the screen reads is `isNearlyFull` and `isFull` — both of which
+    /// the server computes.
+    double storageUsed = 0.1,
     FakeAudioRecorder? recorder,
     FakeAudioPlayer? player,
     Size size = phoneSize,
@@ -174,6 +181,19 @@ class MeetingsHarness {
         meetingsRepositoryProvider.overrideWithValue(meetings),
         audioRecorderProvider.overrideWithValue(microphone),
         audioPlayerProvider.overrideWithValue(speaker),
+        // The account's own meter, which the recorder screen now reads.
+        storageUsageProvider.overrideWith(
+          (ref) async => StorageUsage(
+            usedBytes: (100 * 1024 * 1024 * storageUsed).round(),
+            quotaBytes: 100 * 1024 * 1024,
+            remainingBytes:
+                100 * 1024 * 1024 - (100 * 1024 * 1024 * storageUsed).round(),
+            portionUsed: storageUsed,
+            documentCount: 1,
+            fileCount: 1,
+            recordingCount: 1,
+          ),
+        ),
       ],
     );
     addTearDown(container.dispose);

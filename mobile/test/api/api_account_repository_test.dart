@@ -18,8 +18,8 @@ import 'fake_backend.dart';
 /// *offer to*. Getting any of those wrong turns a spinner into a button
 /// or a button into a dead end.
 void main() {
-  ApiAccountRightsRepository over(FakeBackend backend) =>
-      ApiAccountRightsRepository(client: backend.apiClient());
+  ApiAccountRepository over(FakeBackend backend) =>
+      ApiAccountRepository(client: backend.apiClient());
 
   Map<String, Object?> profile({Map<String, Object?>? deletion}) => {
     'email': 'amina.hassan@gmail.com',

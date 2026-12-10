@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import '../../../account/domain/storage_usage.dart';
 
 import '../../../../core/design_system/design_system.dart';
 import '../../../../core/l10n/strings.dart';
@@ -7,7 +8,6 @@ import '../../domain/document_file.dart';
 import '../../domain/document_kind_labels.dart';
 import '../../domain/expiry.dart';
 import '../../domain/queued_upload.dart';
-import '../../domain/wallet_repository.dart';
 
 /// How long a document has left, stated in words and colour.
 ///

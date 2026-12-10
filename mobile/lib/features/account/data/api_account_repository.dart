@@ -1,5 +1,6 @@
 import '../../../core/api/api_client.dart';
 import '../domain/data_rights.dart';
+import '../domain/storage_usage.dart';
 
 /// The server's data rights, translated. Nothing else.
 ///
@@ -7,8 +8,8 @@ import '../domain/data_rights.dart';
 /// `POST`/`GET /account/export/`. Every rule they enforce is the
 /// server's — one copy a day, a fourteen-day grace window, what a copy
 /// contains — and none of it is repeated here.
-class ApiAccountRightsRepository implements AccountRightsRepository {
-  const ApiAccountRightsRepository({required this.client});
+class ApiAccountRepository implements AccountRepository {
+  const ApiAccountRepository({required this.client});
 
   final ApiClient client;
 
@@ -92,4 +93,32 @@ class ApiAccountRightsRepository implements AccountRightsRepository {
     final num other => other.round(),
     _ => 0,
   };
+
+  @override
+  Future<StorageUsage> usage() async {
+    // Moved here from the wallet in Stage 27 (R63), unchanged except for
+    // `recording_count`, which the server has sent since Stage 14 and
+    // nothing read.
+    final body = await client.get('/account/');
+    final storage = body['storage'];
+    if (storage is! Map<String, dynamic>) {
+      // A server older than Stage 2. Unknown rather than zero: a meter
+      // drawn at 0% would say the account is empty, which is a different
+      // claim from "this server does not say".
+      return const StorageUsage.unknown();
+    }
+
+    return StorageUsage(
+      usedBytes: _int(storage['used_bytes']),
+      quotaBytes: _int(storage['quota_bytes']),
+      remainingBytes: _int(storage['remaining_bytes']),
+      portionUsed: _double(storage['portion_used']),
+      documentCount: _int(storage['document_count']),
+      fileCount: _int(storage['file_count']),
+      recordingCount: _int(storage['recording_count']),
+    );
+  }
+
+  static double _double(Object? value) =>
+      value is num ? value.toDouble() : 0.0;
 }

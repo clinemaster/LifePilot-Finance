@@ -411,6 +411,13 @@ Summing two apps meant `wallet` importing `meetings`, which is exactly what this
 exists to prevent. **A read that needs two features is the signal to move it here**, and
 that is the lesson rather than the quota.
 
+The app had the same mistake one layer up until Stage 27 (risk R63): `StorageUsage` and
+`usage()` lived on `WalletRepository`, so the recorder would have had to reach into another
+feature to ask about its own uploads — and the *mock* figure counted documents only, which
+made Stage 14's behaviour unreviewable in a build with no backend. Both now live in
+`features/account/`, the mock asks each feature for its own bytes the way `quota.py` does,
+and the recorder screen warns before capture when the account is nearly full (R64).
+
 A new cross-module read goes here and keeps that property. The first of the four is the
 one worth reading first:
 

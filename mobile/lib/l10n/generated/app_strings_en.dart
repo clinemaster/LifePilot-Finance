@@ -67,6 +67,14 @@ class AppStringsEn extends AppStrings {
   String get meetRecorderTitle => 'Record a meeting';
 
   @override
+  String get meetStorageTight =>
+      'Storage is nearly full, so a long meeting may not fit.';
+
+  @override
+  String get meetStorageFull =>
+      'There is no space left, so a recording cannot be saved. Remove a recording or a scan first.';
+
+  @override
   String get meetBeforeYouStart => 'Before you start';
 
   @override

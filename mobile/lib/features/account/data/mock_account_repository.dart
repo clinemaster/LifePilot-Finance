@@ -1,5 +1,6 @@
 import '../../../core/l10n/strings.dart';
 import '../domain/data_rights.dart';
+import '../domain/storage_usage.dart';
 
 import '../../../core/api/api_client.dart';
 import '../../../core/review/broken_reads.dart';
@@ -31,15 +32,43 @@ enum MockAccountScenario {
 ///
 /// It plays the refusals and their **codes**, because the export screen
 /// acts on three of them.
-class MockAccountRightsRepository implements AccountRightsRepository {
-  MockAccountRightsRepository({
+class MockAccountRepository implements AccountRepository {
+  MockAccountRepository({
     required this.now,
     required this.strings,
     this.delay = const Duration(milliseconds: 220),
     this.scenario = MockAccountScenario.normal,
     this.graceDays = graceWindowDays,
     this.readsFail = readsWork,
+    this.documentBytes = _nothingHeld,
+    this.recordingBytes = _nothingHeld,
+    this.allowanceBytes = 100 * 1024 * 1024,
+    this.documentAndFileCounts = _noCounts,
+    this.recordingCount = _noRecordings,
   });
+
+  /// What the wallet is holding, asked at the moment of the read.
+  ///
+  /// Stage 27, risk R63. The allowance is the **account's** and it counts
+  /// every feature that stores bytes, so this mock asks each of them
+  /// rather than one of them computing the whole figure — which is what
+  /// `lifepilot_api/quota.py` does on the server, and what the mock chain
+  /// already does for reports, budgets and the dashboard.
+  final int Function() documentBytes;
+
+  /// What the recorder is holding. Counted since server Stage 14 and
+  /// missing from the app's meter until this one.
+  final int Function() recordingBytes;
+
+  /// The allowance itself, so a test can make the account nearly full
+  /// without uploading eighty megabytes of anything.
+  final int allowanceBytes;
+
+  /// Counts for the meter's caption, from whoever holds the rows.
+  final (int, int) Function() documentAndFileCounts;
+
+  /// How many recordings are counted in the figure above.
+  final int Function() recordingCount;
 
   /// Whether a read should fail, asked **at the moment of the read**.
   ///
@@ -157,7 +186,39 @@ class MockAccountRightsRepository implements AccountRightsRepository {
     return found;
   }
 
+  @override
+  Future<StorageUsage> usage() async {
+    await _wait();
+
+    final used = documentBytes() + recordingBytes();
+    final remaining = allowanceBytes - used;
+    final (documents, files) = documentAndFileCounts();
+
+    // The arithmetic is the **server's rule**, reproduced below the
+    // repository interface where `architecture_test.dart` allows it: a
+    // screen dividing bytes by an allowance would be Rule 1's defect on
+    // a figure that is not money.
+    return StorageUsage(
+      usedBytes: used,
+      quotaBytes: allowanceBytes,
+      remainingBytes: remaining < 0 ? 0 : remaining,
+      portionUsed: allowanceBytes == 0 ? 0 : used / allowanceBytes,
+      documentCount: documents,
+      fileCount: files,
+      recordingCount: recordingCount(),
+    );
+  }
+
+
   Future<void> _wait() async {
     if (delay > Duration.zero) await Future<void>.delayed(delay);
   }
 }
+
+/// An account holding nothing, which is what a unit test gets unless it
+/// says otherwise.
+int _nothingHeld() => 0;
+
+(int, int) _noCounts() => (0, 0);
+
+int _noRecordings() => 0;

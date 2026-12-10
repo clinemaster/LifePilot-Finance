@@ -27,45 +27,6 @@ class OcrText {
   bool get isEmpty => text.trim().isEmpty;
 }
 
-/// How much of the account's allowance is used.
-///
-/// Every figure is the server's, including [portionUsed]. A meter drawn from
-/// a fraction the app divided itself would be a second copy of the quota
-/// rule, and the two would disagree the first time a ticket was abandoned.
-class StorageUsage {
-  const StorageUsage({
-    required this.usedBytes,
-    required this.quotaBytes,
-    required this.remainingBytes,
-    required this.portionUsed,
-    required this.documentCount,
-    required this.fileCount,
-  });
-
-  const StorageUsage.unknown()
-    : usedBytes = 0,
-      quotaBytes = 0,
-      remainingBytes = 0,
-      portionUsed = 0,
-      documentCount = 0,
-      fileCount = 0;
-
-  final int usedBytes;
-  final int quotaBytes;
-  final int remainingBytes;
-  final double portionUsed;
-  final int documentCount;
-  final int fileCount;
-
-  bool get isKnown => quotaBytes > 0;
-
-  /// Worth warning about. Four fifths, which is late enough not to nag and
-  /// early enough to do something about before a scan is refused.
-  bool get isNearlyFull => isKnown && portionUsed >= 0.8;
-
-  bool get isFull => isKnown && remainingBytes <= 0;
-}
-
 /// What a new or edited document carries.
 ///
 /// A draft rather than a [Document]: the fields a person fills in are not the
@@ -181,9 +142,6 @@ abstract interface class WalletRepository {
   });
 
   Future<void> revokeShare(String documentId, String shareId);
-
-  /// What the account has used, for the meter and for refusing early.
-  Future<StorageUsage> usage();
 
   /// The two-step upload, as one call from a screen's point of view.
   ///

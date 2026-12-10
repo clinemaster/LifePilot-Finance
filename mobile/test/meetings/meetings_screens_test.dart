@@ -84,6 +84,47 @@ void main() {
   });
 
   group('the recorder, and the gate', () {
+    testWidgets('says nothing about storage when there is room', (
+      tester,
+    ) async {
+      await MeetingsHarness.pump(tester, route: Routes.recorder);
+
+      // **Risk R64**, and the half that keeps it quiet. A meter on this
+      // screen every time would be a figure nobody needs on the way to
+      // pressing one button.
+      expect(find.textContaining('nearly full'), findsNothing);
+      expect(find.textContaining('no space left'), findsNothing);
+    });
+
+    testWidgets('and warns before a long meeting when it is nearly full', (
+      tester,
+    ) async {
+      await MeetingsHarness.pump(
+        tester,
+        route: Routes.recorder,
+        storageUsed: 0.85,
+      );
+
+      // Four fifths is the wallet's own threshold, so the two screens
+      // agree about when *nearly full* starts.
+      expect(find.textContaining('nearly full'), findsOneWidget);
+    });
+
+    testWidgets('and says a recording cannot be saved when it is full', (
+      tester,
+    ) async {
+      await MeetingsHarness.pump(
+        tester,
+        route: Routes.recorder,
+        storageUsed: 1.0,
+      );
+
+      expect(find.textContaining('no space left'), findsOneWidget);
+      // The stronger sentence replaces the softer one rather than
+      // joining it.
+      expect(find.textContaining('nearly full'), findsNothing);
+    });
+
     testWidgets('tapping record shows the consent notice and records nothing', (
       tester,
     ) async {

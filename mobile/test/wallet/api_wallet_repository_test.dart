@@ -440,41 +440,6 @@ void main() {
     });
   });
 
-  group('the allowance', () {
-    test('comes off the account, every figure the servers', () async {
-      final backend = FakeBackend()
-        ..endpoint('account/', const {
-          'email': 'owner@example.com',
-          'storage': {
-            'used_bytes': 1048576,
-            'quota_bytes': 524288000,
-            'remaining_bytes': 523239424,
-            'portion_used': 0.002,
-            'document_count': 5,
-            'file_count': 7,
-          },
-        });
-
-      final usage = await repositoryOver(backend).usage();
-
-      expect(usage.usedBytes, 1048576);
-      expect(usage.quotaBytes, 524288000);
-      // Not divided here: a fraction the app worked out itself would be a
-      // second copy of the quota rule.
-      expect(usage.portionUsed, 0.002);
-      expect(usage.fileCount, 7);
-    });
-
-    test('a server too old to report it says nothing rather than zero', () async {
-      final backend = FakeBackend()
-        ..endpoint('account/', const {'email': 'owner@example.com'});
-
-      final usage = await repositoryOver(backend).usage();
-
-      expect(usage.isKnown, isFalse);
-    });
-  });
-
   group('the kinds', () {
     test('arrive already named by the server', () async {
       final backend = FakeBackend()

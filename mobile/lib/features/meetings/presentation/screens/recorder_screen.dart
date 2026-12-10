@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../account/presentation/providers/account_providers.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -123,6 +124,29 @@ class _RecorderScreenState extends ConsumerState<RecorderScreen> {
         ),
         const SizedBox(height: AppSpacing.lg),
       ],
+
+      // **Room to record in** (Stage 27, risk R64).
+      //
+      // Shown only when it is tight, which is the design decision that
+      // kept this open: a meter on this screen every time would be a
+      // figure nobody needs on the way to pressing one button, and §4
+      // asks for screens that are not overcrowded. Four fifths full is
+      // the wallet's own threshold, so the two screens agree about when
+      // *nearly full* starts.
+      //
+      // Before capture only. A warning that arrived mid-meeting would
+      // be noise at the one moment somebody cannot act on it, and the
+      // upload happens after the recording stops anyway.
+      if (ref.watch(storageUsageProvider).value case final usage?)
+        if (usage.isFull || usage.isNearlyFull) ...[
+          StatusIndicator(
+            label: usage.isFull
+                ? strings.meetStorageFull
+                : strings.meetStorageTight,
+            tone: usage.isFull ? StatusTone.error : StatusTone.warning,
+          ),
+          const SizedBox(height: AppSpacing.lg),
+        ],
 
       Text(strings.meetBeforeYouStart, style: AppTypography.titleSection),
       const SizedBox(height: AppSpacing.sm),

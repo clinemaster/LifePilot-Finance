@@ -1,4 +1,9 @@
 import 'dart:async';
+import '../../../meetings/data/mock_meetings_repository.dart';
+import '../../../meetings/presentation/providers/meetings_providers.dart';
+import '../../../wallet/data/mock_wallet_repository.dart';
+import '../../../wallet/presentation/providers/wallet_providers.dart';
+import '../../domain/storage_usage.dart';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -11,21 +16,71 @@ import '../../domain/data_rights.dart';
 import '../../../../core/review/broken_reads.dart';
 
 /// Where the account's own rights come from: the server, or the mock.
-final accountRightsRepositoryProvider = Provider<AccountRightsRepository>((
+final accountRepositoryProvider = Provider<AccountRepository>((
   ref,
 ) {
   final client = ref.watch(apiClientProvider);
-  if (client != null) return ApiAccountRightsRepository(client: client);
+  if (client != null) return ApiAccountRepository(client: client);
 
-  return MockAccountRightsRepository(
+  return MockAccountRepository(
     now: ref.watch(clockProvider),
     strings: ref.watch(appStringsProvider),
     // Review controls' one switch (Stage 23, risk R72). `read` in a
     // closure rather than `watch`: the answer is wanted when a read
     // happens, and watching it here would rebuild the repository and
     // lose the seeded data somebody is looking at.
-    readsFail: () => ref.read(brokenReadsProvider)
+    readsFail: () => ref.read(brokenReadsProvider),
+    // **One chain, as production wires it** (Stage 27, risk R63). The
+    // server sums the wallet's bytes and the recorder's
+    // (`lifepilot_api/quota.py`); here each mock is asked for its own,
+    // at the moment of the read, so a reviewer who uploads a meeting
+    // watches the meter move. Before this the figure counted documents
+    // only, which made Stage 14's whole point unreviewable.
+    documentBytes: () => _walletBytes(ref),
+    recordingBytes: () => _recordingBytes(ref),
+    documentAndFileCounts: () => _documentCounts(ref),
+    recordingCount: () => _recordingCount(ref),
   );
+});
+
+/// The wallet's own figure, or nothing when the wallet is not a mock.
+///
+/// Guarded rather than cast: both repositories are interfaces, and a
+/// build with `API_BASE_URL` set never reaches this function at all —
+/// but a test that overrides one of them with a double should not crash
+/// the meter.
+int _walletBytes(Ref ref) {
+  final wallet = ref.read(walletRepositoryProvider);
+  return wallet is MockWalletRepository ? wallet.bytesHeld() : 0;
+}
+
+int _recordingBytes(Ref ref) {
+  final meetings = ref.read(meetingsRepositoryProvider);
+  return meetings is MockMeetingsRepository ? meetings.bytesHeld() : 0;
+}
+
+(int, int) _documentCounts(Ref ref) {
+  final wallet = ref.read(walletRepositoryProvider);
+  return wallet is MockWalletRepository
+      ? wallet.documentAndFileCounts()
+      : (0, 0);
+}
+
+int _recordingCount(Ref ref) {
+  final meetings = ref.read(meetingsRepositoryProvider);
+  if (meetings is! MockMeetingsRepository) return 0;
+  return meetings.bytesHeld() ~/ MockMeetingsRepository.storedBytesEach;
+}
+
+/// How much of the allowance is used, across every feature that stores
+/// bytes.
+///
+/// On the account's providers since Stage 27 (risk R63). It was the
+/// wallet's, which made the recorder reach into another feature to ask
+/// about its own uploads — and which is why nothing on the recorder
+/// screen said anything about running out of room (R64).
+final storageUsageProvider = FutureProvider<StorageUsage>((ref) {
+  return ref.read(accountRepositoryProvider).usage();
 });
 
 /// Which awkward state a mock build is playing.
@@ -35,8 +90,8 @@ class MockAccountScenarioController extends Notifier<MockAccountScenario> {
 
   void select(MockAccountScenario scenario) {
     state = scenario;
-    final repository = ref.read(accountRightsRepositoryProvider);
-    if (repository is MockAccountRightsRepository) {
+    final repository = ref.read(accountRepositoryProvider);
+    if (repository is MockAccountRepository) {
       repository.scenario = scenario;
     }
   }
@@ -144,7 +199,7 @@ class DataRightsController extends Notifier<DataRights> {
   Future<void> load() async {
     state = state.copyWith(copy: CopyStatus.loading, error: '');
 
-    final repository = ref.read(accountRightsRepositoryProvider);
+    final repository = ref.read(accountRepositoryProvider);
 
     DeletionRequest? leaving;
     try {
@@ -164,7 +219,7 @@ class DataRightsController extends Notifier<DataRights> {
     state = state.copyWith(isAsking: true, error: '');
 
     try {
-      await ref.read(accountRightsRepositoryProvider).requestExport();
+      await ref.read(accountRepositoryProvider).requestExport();
     } on AccountUnavailable catch (refused) {
       state = state.copyWith(isAsking: false, error: refused.message);
       return;
@@ -184,7 +239,7 @@ class DataRightsController extends Notifier<DataRights> {
     DeletionRequest? deletion,
     bool clearDeletion = false,
   }) async {
-    final repository = ref.read(accountRightsRepositoryProvider);
+    final repository = ref.read(accountRepositoryProvider);
 
     try {
       final found = await repository.export();
@@ -236,7 +291,7 @@ class DataRightsController extends Notifier<DataRights> {
 
     try {
       final asked = await ref
-          .read(accountRightsRepositoryProvider)
+          .read(accountRepositoryProvider)
           .requestDeletion();
       state = state.copyWith(isAsking: false, deletion: asked);
       return true;
@@ -255,7 +310,7 @@ class DataRightsController extends Notifier<DataRights> {
     state = state.copyWith(isAsking: true, error: '');
 
     try {
-      await ref.read(accountRightsRepositoryProvider).cancelDeletion();
+      await ref.read(accountRepositoryProvider).cancelDeletion();
       state = state.copyWith(isAsking: false, clearDeletion: true);
       return true;
     } on AccountUnavailable catch (refused) {

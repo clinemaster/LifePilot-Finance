@@ -517,39 +517,6 @@ void main() {
     });
   });
 
-  group('the allowance', () {
-    test('adds up what is stored and leaves the rest to the server', () async {
-      final repository = mock(
-        seed: [held(id: '1', files: [file(id: 'f1', byteSize: 1024)])],
-      );
-
-      final usage = await repository.usage();
-      expect(usage.usedBytes, 1024);
-      expect(usage.quotaBytes, MockWalletRepository.quotaBytes);
-      expect(usage.remainingBytes, MockWalletRepository.quotaBytes - 1024);
-      expect(usage.fileCount, 1);
-      expect(usage.documentCount, 1);
-    });
-
-    test('a deleted document stops counting against it', () async {
-      final repository = mock(
-        seed: [held(id: '1', files: [file(id: 'f1', byteSize: 1024)])],
-      );
-
-      await repository.delete('1');
-
-      expect((await repository.usage()).usedBytes, 0);
-    });
-
-    test('the full scenario reads as full', () async {
-      final usage = await mock(scenario: MockWalletScenario.quotaFull).usage();
-
-      expect(usage.isFull, isTrue);
-      expect(usage.remainingBytes, 0);
-      expect(usage.portionUsed, 1.0);
-    });
-  });
-
   group('reading a scan', () {
     test('answers while the work is still queued', () async {
       final repository = mock(

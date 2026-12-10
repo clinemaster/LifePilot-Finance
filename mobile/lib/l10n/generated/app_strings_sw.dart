@@ -66,6 +66,14 @@ class AppStringsSw extends AppStrings {
   String get meetRecorderTitle => 'Rekodi mkutano';
 
   @override
+  String get meetStorageTight =>
+      'Hifadhi imekaribia kujaa, hivyo mkutano mrefu unaweza kutoshea.';
+
+  @override
+  String get meetStorageFull =>
+      'Hakuna nafasi iliyobaki, hivyo rekodi haiwezi kuhifadhiwa. Ondoa rekodi au picha kwanza.';
+
+  @override
   String get meetBeforeYouStart => 'Kabla ya kuanza';
 
   @override

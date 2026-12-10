@@ -188,6 +188,18 @@ abstract class AppStrings {
   /// **'Record a meeting'**
   String get meetRecorderTitle;
 
+  /// No description provided for @meetStorageTight.
+  ///
+  /// In en, this message translates to:
+  /// **'Storage is nearly full, so a long meeting may not fit.'**
+  String get meetStorageTight;
+
+  /// No description provided for @meetStorageFull.
+  ///
+  /// In en, this message translates to:
+  /// **'There is no space left, so a recording cannot be saved. Remove a recording or a scan first.'**
+  String get meetStorageFull;
+
   /// No description provided for @meetBeforeYouStart.
   ///
   /// In en, this message translates to:

@@ -223,12 +223,6 @@ final documentSharesProvider =
           ref.read(walletRepositoryProvider).shares(documentId),
     );
 
-/// What the account has used, for the meter.
-final storageUsageProvider = FutureProvider<StorageUsage>((ref) {
-  ref.watch(documentListProvider);
-  return ref.read(walletRepositoryProvider).usage();
-});
-
 /// Writes, plus the rebuild every write needs.
 ///
 /// Nothing here catches a failure. A refusal is a sentence the person who
