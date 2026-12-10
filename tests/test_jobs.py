@@ -181,12 +181,20 @@ def test_a_job_can_be_stored_without_being_started(owner, ran):
 # --- failing --------------------------------------------------------------
 
 
-def test_a_refused_job_records_its_code_and_waits_to_be_tried_again(owner, handles):
+def test_an_interrupted_job_records_its_code_and_waits_to_be_tried_again(
+    owner, handles
+):
+    """The retryable half of the pair (Stage 18).
+
+    `JobInterrupted` means *something went wrong that the handler cannot
+    explain*, and an unknown cause is the one worth another attempt.
+    """
     from jobs import queue
     from jobs.models import Kind, State
+    from jobs.registry import JobInterrupted
 
     def handler(job):
-        raise queue.JobFailed("wallet.ocr.unreadable")
+        raise JobInterrupted("wallet.ocr.unreadable")
 
     handles(Kind.OCR, handler)
     job = queue.enqueue(owner=owner, kind=Kind.OCR)
@@ -199,12 +207,45 @@ def test_a_refused_job_records_its_code_and_waits_to_be_tried_again(owner, handl
     assert job.attempts == 1
 
 
-def test_a_job_that_runs_out_of_attempts_is_failed(owner, handles):
+def test_a_coded_refusal_is_final_with_attempts_to_spare(owner, handles):
+    """Risk **R69**, as the one assertion that says it.
+
+    A `JobFailed` is a statement about the *work*: no key configured, a
+    recording past the ceiling, a transcript that is not there. Running
+    the same handler again a minute later changes none of them, and until
+    Stage 18 the job went back to `queued` anyway — which every client
+    reads as *still working on it*.
+
+    `attempts` to spare and `failed` anyway is not a contradiction:
+    `attempts` says how many times it ran, and a job that has learnt it
+    cannot succeed does not need to spend the rest.
+    """
     from jobs import queue
     from jobs.models import Kind, State
 
     def handler(job):
-        raise queue.JobFailed("wallet.ocr.unreadable")
+        raise queue.JobFailed("wallet.ocr.unstorable")
+
+    handles(Kind.OCR, handler)
+    job = queue.enqueue(owner=owner, kind=Kind.OCR)
+
+    job.refresh_from_db()
+    assert job.state == State.FAILED
+    assert job.failure_code == "wallet.ocr.unstorable"
+    assert job.attempts == 1 < job.max_attempts
+    assert job.finished_at is not None
+    # And the half that keeps the fixable failures fixable: somebody
+    # configures the key and asks again.
+    assert job.may_be_retried
+
+
+def test_a_job_that_runs_out_of_attempts_is_failed(owner, handles):
+    from jobs import queue
+    from jobs.models import Kind, State
+    from jobs.registry import JobInterrupted
+
+    def handler(job):
+        raise JobInterrupted("wallet.ocr.unreadable")
 
     handles(Kind.OCR, handler)
     job = queue.enqueue(owner=owner, kind=Kind.OCR, max_attempts=2)
@@ -640,3 +681,158 @@ def test_the_command_reports_a_failure_without_its_subject(owner, handles):
 
     assert "wallet.ocr.unreadable" in output
     assert "failed" in output
+
+
+# --- every failure is classified ------------------------------------------
+
+
+#: Every `raise` of a job failure in the product, and which half it is in.
+#:
+#: Phase 2 Stage 18. The reason this is a table rather than a count is
+#: that the *question* is what matters: **would running this handler again
+#: change the answer?** A new raise site has to answer it, and a reviewer
+#: adding one reads eleven worked examples first.
+#:
+#: `final` is the default and the large half, which is the right way round
+#: — a coded refusal is a statement about the work. The three retryable
+#: ones are all the same shape: the `except Exception` around a provider
+#: call, where nothing knows what went wrong.
+CLASSIFIED = {
+    # --- the server cannot do this at all, until somebody configures it --
+    ("backend/wallet/ocr.py", "unavailable.code"): (
+        "final",
+        "no Tesseract: installing it and retrying by hand will work, and "
+        "retrying automatically in a minute will not",
+    ),
+    ("backend/meetings/transcribe.py", "unavailable.code"): (
+        "final",
+        "no whisper binary — the same shape as OCR's",
+    ),
+    ("backend/meetings/draft.py", "unavailable.code"): (
+        "final",
+        "no minutes provider configured",
+    ),
+    ("backend/wallet/ocr.py", '"wallet.ocr.unstorable"'): (
+        "final",
+        "no field key, so a reading cannot be kept; a plaintext fallback "
+        "is the one thing D112 forbids",
+    ),
+    ("backend/meetings/transcribe.py", '"meetings.transcript.unstorable"'): (
+        "final",
+        "no field key, for a transcript (Stage 15)",
+    ),
+    ("backend/lifepilot_api/export_job.py", "unprotected.code"): (
+        "final",
+        "no field key, for the copy of everything (Stage 17)",
+    ),
+    # --- a statement about this file or this row -------------------------
+    ("backend/wallet/ocr.py", "refused.code"): (
+        "final",
+        "a storage cap, measured now that something opened the file: the "
+        "scan will be the same size next time",
+    ),
+    ("backend/meetings/transcribe.py", "refused.code"): (
+        "final",
+        "a storage cap, for audio — since Stage 16 that includes the "
+        "ninety-minute ceiling measured from the container",
+    ),
+    ("backend/meetings/transcribe.py", '"meetings.audio.not_stored"'): (
+        "final",
+        "the bytes never arrived or were swept; the endpoint refuses to "
+        "queue this unless they were there, so they are gone",
+    ),
+    ("backend/meetings/draft.py", '"meetings.minutes.no_transcript"'): (
+        "final",
+        "no transcript, or no segments in it. Two raise sites, same "
+        "sentence and same reason",
+    ),
+    # --- nobody knows what went wrong -----------------------------------
+    ("backend/wallet/ocr.py", '"wallet.ocr.unreadable"'): (
+        "retry",
+        "the `except Exception` around the reader. The code says a verdict "
+        "on the file and the cause is unknown — R70",
+    ),
+    ("backend/meetings/transcribe.py", '"meetings.transcription.failed"'): (
+        "retry",
+        "the `except Exception` around the provider",
+    ),
+    ("backend/meetings/draft.py", '"meetings.minutes.failed"'): (
+        "retry",
+        "the `except Exception` around the drafter",
+    ),
+}
+
+
+def test_every_job_failure_is_classified():
+    """A gate, in the shape this project uses for a class of mistake.
+
+    Reads the handlers and fails if a `raise JobFailed(...)` or
+    `raise JobInterrupted(...)` appears that `CLASSIFIED` does not name.
+    So the question *would another attempt change this?* is answered when
+    the raise is written, by the person who knows — rather than inherited
+    from whichever exception they happened to import.
+
+    Matched on `(file, the argument as written)`, because that is what a
+    reader can find again: a line number would be stale within a stage.
+    """
+    import pathlib
+    import re
+
+    root = pathlib.Path(__file__).resolve().parent.parent
+    handlers = [
+        "backend/wallet/ocr.py",
+        "backend/meetings/transcribe.py",
+        "backend/meetings/draft.py",
+        "backend/lifepilot_api/export_job.py",
+        "backend/jobs/sweep_job.py",
+    ]
+
+    pattern = re.compile(r"raise (JobFailed|JobInterrupted)\(([^,)]+)")
+    found = {}
+
+    for name in handlers:
+        path = root / name
+        if not path.is_file():
+            continue
+        for raised, argument in pattern.findall(path.read_text(encoding="utf-8")):
+            found[(name, argument.strip())] = (
+                "retry" if raised == "JobInterrupted" else "final"
+            )
+
+    unclassified = sorted(key for key in found if key not in CLASSIFIED)
+    assert unclassified == [], (
+        "a job failure nobody has said is worth retrying or not: add it to "
+        f"CLASSIFIED with the reason — {unclassified}"
+    )
+
+    # And the table has to agree with the code, in both directions: a site
+    # whose class changed without its reason being revisited is the other
+    # half of the same mistake.
+    disagree = {
+        key: (found[key], CLASSIFIED[key][0])
+        for key in found
+        if found[key] != CLASSIFIED[key][0]
+    }
+    assert disagree == {}, f"the table and the code disagree: {disagree}"
+
+    gone = sorted(key for key in CLASSIFIED if key not in found)
+    assert gone == [], f"CLASSIFIED names a raise that is no longer there: {gone}"
+
+    # Every reason is a sentence somebody wrote, not a placeholder.
+    for key, (_, why) in CLASSIFIED.items():
+        assert len(why) > 20, key
+
+
+def test_the_retryable_half_is_the_small_one():
+    """The rule, as an assertion rather than a paragraph.
+
+    *A failure is retried only when its cause is unknown.* If this ever
+    inverts — most failures retryable again — then the default has drifted
+    back to hoping, and the export's permanent spinner comes back with it.
+    """
+    retryable = [key for key, (half, _) in CLASSIFIED.items() if half == "retry"]
+
+    assert len(retryable) < len(CLASSIFIED) / 2
+    # All three are the same shape, and that is the point: nothing else in
+    # the product fails for a reason it cannot name.
+    assert all("except Exception" in why for _, why in (CLASSIFIED[key] for key in retryable))

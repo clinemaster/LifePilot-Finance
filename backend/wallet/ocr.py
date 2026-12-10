@@ -61,7 +61,7 @@ from typing import Protocol
 
 from django.conf import settings
 
-from jobs.registry import JobFailed, register
+from jobs.registry import JobFailed, JobInterrupted, register
 from jobs.models import Kind
 from lifepilot import refusals
 from lifepilot_api import fieldcrypt, storage
@@ -320,9 +320,13 @@ def read_a_document_file(job) -> None:
         _set_state(stored, OcrState.FAILED)
         raise JobFailed(refused.code, **refused.params) from None
     except Exception:
+        # Unknown cause, so another attempt is worth making. The *code*
+        # here says `unreadable`, which reads as a verdict on the file and
+        # is really a verdict on nothing — see the Stage 18 report, where
+        # it is R70.
         log.exception("Job %s: reading failed", job.pk)
         _set_state(stored, OcrState.FAILED)
-        raise JobFailed("wallet.ocr.unreadable") from None
+        raise JobInterrupted("wallet.ocr.unreadable") from None
 
     text = reading.text[:MAX_TEXT_CHARACTERS]
 

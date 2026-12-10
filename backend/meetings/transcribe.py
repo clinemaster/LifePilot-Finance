@@ -82,7 +82,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from jobs.models import Kind
-from jobs.registry import JobFailed, register
+from jobs.registry import JobFailed, JobInterrupted, register
 from lifepilot import refusals
 from lifepilot_api import storage
 from lifepilot_api.storage import StorageRefused
@@ -412,9 +412,12 @@ def transcribe_a_recording(job) -> None:
         _set_state(recording, TranscriptionState.FAILED)
         raise JobFailed(refused.code, **refused.params) from None
     except Exception:
+        # Unknown cause, so another attempt is worth making. Every other
+        # failure in this handler says something definite about the audio
+        # or about the server, and ends there.
         log.exception("Job %s: transcribing failed", job.pk)
         _set_state(recording, TranscriptionState.FAILED)
-        raise JobFailed("meetings.transcription.failed") from None
+        raise JobInterrupted("meetings.transcription.failed") from None
 
     _store(recording, heard, provider_name=engine.name)
     _set_state(recording, TranscriptionState.DONE)

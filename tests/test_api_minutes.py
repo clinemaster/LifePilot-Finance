@@ -477,17 +477,19 @@ class TestWhyThereAreNoMinutes:
         assert waiting.status_code == 409
         assert int(waiting["Retry-After"]) >= 1
 
-    def test_a_failure_with_attempts_left_still_reads_as_pending(
+    def test_a_server_that_cannot_draft_says_so_at_the_first_attempt(
         self, meetings, transcribed_recording, monkeypatch, settings_override
     ):
-        """Because it is. A job that failed and has retries left goes back
-        to `queued` — there is no separate "retrying" state — so the
-        honest answer to *"are my minutes ready?"* is still *wait*.
+        """Stage 18, and this test used to assert the opposite.
 
-        Worth a test of its own because the first version of the one
-        below assumed a single failure was terminal, which is the queue's
-        behaviour misremembered.
+        It was called *a failure with attempts left still reads as
+        pending*, and it was right about the queue and wrong about the
+        answer: a server with no minutes provider will not have one in a
+        minute either, so *wait* was a sentence nobody could act on. The
+        job is `failed` from the first attempt now, with attempts to
+        spare, and the reader gets the operator-shaped refusal instead.
         """
+        from jobs.models import Kind, ProcessingJob, State
         from meetings import draft
 
         class Broken:
@@ -503,7 +505,48 @@ class TestWhyThereAreNoMinutes:
             meetings.post(f"{RECORDINGS}{transcribed_recording}/minutes/")
             answer = meetings.get(f"{RECORDINGS}{transcribed_recording}/minutes/")
 
+        job = ProcessingJob.across_accounts.filter(kind=Kind.MINUTES).first()
+        assert job.state == State.FAILED
+        assert job.attempts < job.max_attempts
+
         assert answer.status_code == 409
+        assert "cannot draft" in str(answer.json())
+        assert "still being drafted" not in str(answer.json())
+
+    def test_a_drafter_that_broke_for_no_known_reason_still_reads_as_pending(
+        self, meetings, transcribed_recording, monkeypatch, settings_override
+    ):
+        """The other half, and the property the old test was protecting.
+
+        A provider that raises something nobody planned for is
+        `JobInterrupted`: the cause is unknown, so another attempt is
+        worth making, the job goes back to `queued`, and *wait* is the
+        honest answer. Same endpoint, same 409, different sentence —
+        because the difference is whether anything is still going to
+        happen.
+        """
+        from jobs.models import Kind, ProcessingJob, State
+        from meetings import draft
+
+        class Flaky:
+            name = "flaky"
+            model = ""
+            sends_text_offsite = False
+
+            def draft(self, segments, *, language):
+                raise RuntimeError("the socket closed")
+
+        monkeypatch.setitem(draft.PROVIDERS, "flaky", Flaky)
+        with settings_override(LIFEPILOT_MINUTES_PROVIDER="flaky"):
+            meetings.post(f"{RECORDINGS}{transcribed_recording}/minutes/")
+            answer = meetings.get(f"{RECORDINGS}{transcribed_recording}/minutes/")
+
+        job = ProcessingJob.across_accounts.filter(kind=Kind.MINUTES).first()
+        assert job.state == State.QUEUED
+        assert job.failure_code == "meetings.minutes.failed"
+
+        assert answer.status_code == 409
+        assert int(answer["Retry-After"]) >= 1
         assert "still being drafted" in str(answer.json())
 
     def test_and_a_job_out_of_attempts_is_a_409_carrying_its_own_code(

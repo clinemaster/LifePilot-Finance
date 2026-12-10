@@ -53,13 +53,56 @@ class JobFailed(Exception):
     Carries a refusal code rather than a sentence, like every other refusal
     in this product: the handler knows what went wrong and has no idea who
     is reading or in which language.
+
+    ## It is **final** (Phase 2 Stage 18, risk R69)
+
+    A job raising this ends `failed`, with however many attempts it had
+    left unused, because a coded refusal is a statement about the *work*
+    rather than about one attempt at it. No field key configured, a
+    recording past the ninety-minute ceiling, a transcript that is not
+    there — none of those become different by running the same handler
+    again a minute later.
+
+    Until this stage every failure went back to `queued` while attempts
+    remained, which read to every client as *still working on it*. The
+    export was the clearest case: `GET /account/export/` answered *your
+    copy is still being prepared*, and the app disabled the "ask again"
+    button because it believed work was in progress, so the one control
+    that would have resolved it was unreachable.
+
+    **A human can still retry it.** `may_be_retried` is true for a failed
+    job, which is the right shape for the failures that *are* fixable:
+    somebody installs Tesseract, configures a key, and taps again. What
+    changed is that the machine stops pretending on its own.
+
+    Use `JobInterrupted` for the other case — something went wrong that
+    the handler cannot explain.
     """
+
+    #: Whether another attempt is worth making. See `JobInterrupted`.
+    retry = False
 
     def __init__(self, code: str, /, **params: object) -> None:
         self.code = code
         self.params = params
         self.message = refusals.written(code, refusals.ENGLISH, **params)
         super().__init__(self.message)
+
+
+class JobInterrupted(JobFailed):
+    """Something went wrong that this handler cannot explain.
+
+    The retryable half of the pair, and deliberately the smaller half:
+    across the four handlers there are exactly three of these, and all
+    three are the `except Exception` around a provider call. The rule that
+    falls out is worth stating plainly — **a failure is retried only when
+    its cause is unknown.**
+
+    It carries a code like its parent, because a client still has to be
+    told something while the retries happen.
+    """
+
+    retry = True
 
 
 class UnknownKind(Exception):

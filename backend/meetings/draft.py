@@ -81,7 +81,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from jobs.models import Kind
-from jobs.registry import JobFailed, register
+from jobs.registry import JobFailed, JobInterrupted, register
 from lifepilot import refusals
 
 from . import cues, minutes as rules
@@ -323,8 +323,11 @@ def draft_the_minutes(job) -> None:
         log.info("Job %s: nothing to draft (%s)", job.pk, nothing)
         return
     except Exception:
+        # Unknown cause, so another attempt is worth making — the one
+        # shape of failure in this handler that is not a statement about
+        # the transcript.
         log.exception("Job %s: drafting failed", job.pk)
-        raise JobFailed("meetings.minutes.failed") from None
+        raise JobInterrupted("meetings.minutes.failed") from None
 
     written = _store(recording, transcript, drafted, rows)
     _charge(job, engine, len(rows))

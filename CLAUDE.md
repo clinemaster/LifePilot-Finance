@@ -108,6 +108,22 @@ for the length of the test. It used to name whichever kind was unbuilt — OCR, 
 TRANSCRIPTION, then MINUTES, then EXPORT — and moving it along was how each stage proved it
 had built something.
 
+**A failure is retried only when its cause is unknown** (Phase 2 Stage 18, risk R69).
+`JobFailed` is **final**: a coded refusal is a statement about the work — no field key, a
+recording past the ceiling, a transcript that is not there — and running the same handler
+again a minute later changes none of them, so the job ends `failed` with its attempts
+unspent. `JobInterrupted` is the retryable half, and across all four handlers there are
+exactly three of them: the `except Exception` around a provider call, where nothing knows
+what went wrong.
+
+Until that stage everything went back to `queued` while attempts remained, which every
+client reads as *still working on it* — the export answered *your copy is still being
+prepared* for ever, and the app disabled its own "ask again" button because it believed
+work was in progress. A human retry is still allowed and is the point: somebody installs
+Tesseract, configures a key, and taps again (`may_be_retried` is true for a failed job).
+`tests/test_jobs.py::test_every_job_failure_is_classified` reads the handlers and fails on
+a raise site nobody has classified, so the question is answered by whoever writes it.
+
 ```bash
 python manage.py sweep_reminders             # queue a sweep per account with something due
 python manage.py sweep_reminders --dry-run   # report, queue nothing

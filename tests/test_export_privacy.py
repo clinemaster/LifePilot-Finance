@@ -249,6 +249,78 @@ def test_a_server_with_no_keys_writes_nothing(api, tmp_path, settings_override):
         assert written == []
 
 
+def test_the_client_is_told_it_failed_rather_than_that_it_is_working(
+    api, tmp_path, settings_override
+):
+    """Risk **R69**, where somebody actually meets it (Stage 18).
+
+    The refusal above is only useful if it reaches the person waiting. It
+    did not: a coded failure with attempts left went back to `queued`, and
+    `GET /account/export/` reads `queued` as *your copy is still being
+    prepared*. The app then disabled its "ask again" button, because it
+    believed work was in progress — so the one control that would have
+    resolved it was unreachable, and the spinner was permanent.
+    """
+    from jobs.models import Kind, ProcessingJob, State
+
+    with settings_override(
+        LIFEPILOT_STORAGE_PROVIDER="local",
+        LIFEPILOT_STORAGE_ROOT=str(tmp_path / "files"),
+        LIFEPILOT_FIELD_KEYS="",
+    ):
+        api.post(EXPORT)
+
+        job = (
+            ProcessingJob.across_accounts.filter(kind=Kind.EXPORT)
+            .order_by("-requested_at")
+            .first()
+        )
+        assert job.state == State.FAILED
+        # Attempts to spare, and finished anyway: the job learnt that this
+        # server cannot do the work.
+        assert job.attempts < job.max_attempts
+
+        asked = api.get(EXPORT)
+
+        assert asked.status_code == 409
+        assert asked.json()["code"] == "account.export.unprotected"
+        # And not the other 409 this endpoint can give, which is the one
+        # that means *wait*.
+        assert "Retry-After" not in asked
+
+
+def test_asking_again_works_once_the_server_is_fixed(
+    api, tmp_path, settings_override
+):
+    """The half that keeps a fixable failure fixable.
+
+    `may_be_retried` is true for a failed job, so the whole point of
+    ending it early is that **the person decides** when to try again —
+    after configuring the key, in this case, which is the only thing that
+    could have changed.
+    """
+    from lifepilot_api import fieldcrypt
+
+    store = dict(
+        LIFEPILOT_STORAGE_PROVIDER="local",
+        LIFEPILOT_STORAGE_ROOT=str(tmp_path / "files"),
+    )
+
+    with settings_override(**store, LIFEPILOT_FIELD_KEYS=""):
+        api.post(EXPORT)
+        assert api.get(EXPORT).status_code == 409
+
+    with settings_override(
+        **store, LIFEPILOT_FIELD_KEYS=f"k1:{fieldcrypt.generate_key()}"
+    ):
+        again = api.post(EXPORT)
+        assert again.status_code in (200, 202), again.json()
+
+        ready = api.get(EXPORT)
+        assert ready.status_code == 200, ready.json()
+        assert ready.json()["byte_size"] > 0
+
+
 def test_the_refusal_is_worded_in_both_languages():
     """Both new codes, both languages — the catalogue's own rule."""
     from lifepilot.refusals import CATALOGUE

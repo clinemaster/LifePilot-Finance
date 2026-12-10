@@ -44,7 +44,16 @@ from django.utils import timezone
 from lifepilot import refusals
 
 from .models import Kind, ProcessingJob, State
-from .registry import JobFailed, UnknownKind, handler_for, is_handled
+from .registry import (
+    JobFailed,
+    # Imported for the reader rather than for this module: callers reach
+    # `queue.JobFailed`, so the other half of the pair has to be findable
+    # in the same place. `registry` is where both are defined.
+    JobInterrupted,  # noqa: F401
+    UnknownKind,
+    handler_for,
+    is_handled,
+)
 
 log = logging.getLogger(__name__)
 
@@ -211,15 +220,26 @@ def execute(job_id: int) -> ProcessingJob | None:
     try:
         handler(job)
     except JobFailed as failure:
+        # `retry` is the class, not a judgement made here: `JobFailed` is
+        # final and `JobInterrupted` is not. The queue does not know what
+        # a missing Tesseract means and should not be guessing.
         log.info(
-            "Job %s (%s) refused: %s", job.pk, job.kind, failure.code
+            "Job %s (%s) refused: %s (retry=%s)",
+            job.pk,
+            job.kind,
+            failure.code,
+            failure.retry,
         )
-        return _failed(job, failure.code)
+        return _failed(job, failure.code, retry=failure.retry)
     except Exception:
         # The handler's own bug. Logged with a traceback, which is useful
         # and stays on the server; the client gets a code.
+        #
+        # Retried, by the same rule the handlers follow: nobody here knows
+        # what went wrong, and an unknown cause is the one worth another
+        # attempt.
         log.exception("Job %s (%s) raised", job.pk, job.kind)
-        return _failed(job, UNEXPLAINED)
+        return _failed(job, UNEXPLAINED, retry=True)
 
     return _succeeded(job)
 
@@ -232,20 +252,34 @@ def _succeeded(job: ProcessingJob) -> ProcessingJob:
     return job
 
 
-def _failed(job: ProcessingJob, code: str) -> ProcessingJob:
+def _failed(
+    job: ProcessingJob, code: str, *, retry: bool = True
+) -> ProcessingJob:
     """Record a failure, and decide whether anything will try again.
 
-    A job with attempts left goes back to `queued`, where a worker finds it.
-    One out of attempts is `failed`, which is the state a client is shown
-    and the only one `retry` will act on.
+    Two questions, and until Stage 18 only one of them was asked. *Are
+    there attempts left* decides whether a retryable failure waits at
+    `queued` for a worker. **Is another attempt worth making** comes
+    first, and it is the handler that knows: a coded refusal is final
+    (`JobFailed`), an unexplained one is not (`JobInterrupted`).
+
+    A final failure is `failed` with attempts to spare, which is not a
+    contradiction — `attempts` says how many times it ran and
+    `max_attempts` how many times it *may*, and a job that has learnt it
+    cannot succeed does not need to spend the rest. `may_be_retried` is
+    still true, so somebody who fixes the server can ask again.
     """
     job.refresh_from_db(fields=["attempts"])
-    exhausted = job.attempts >= job.max_attempts
+    # The name changed with the meaning: this was *exhausted* when running
+    # out of attempts was the only way to stop. The question now is
+    # whether anything else will happen, and a final refusal answers it
+    # without spending an attempt.
+    finished = not retry or job.attempts >= job.max_attempts
 
-    job.state = State.FAILED if exhausted else State.QUEUED
+    job.state = State.FAILED if finished else State.QUEUED
     job.failure_code = code
-    job.finished_at = timezone.now() if exhausted else None
-    job.started_at = job.started_at if exhausted else None
+    job.finished_at = timezone.now() if finished else None
+    job.started_at = job.started_at if finished else None
     job.save(
         update_fields=["state", "failure_code", "finished_at", "started_at"]
     )

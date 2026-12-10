@@ -1433,6 +1433,18 @@ the same thing whatever is running.
 While a job is unsettled the response carries **`Retry-After`** in seconds, so
 a polling client does not have to pick an interval by guessing.
 
+**`queued` means something is still going to happen.** A job that fails for a
+reason the server can name — no field key configured, a recording past the
+ninety-minute ceiling, a transcript that is not there — is `failed` at once,
+with `attempts` below `max_attempts` and `may_be_retried` true. Only an
+*unexplained* failure goes back to `queued` to be tried again, because only an
+unknown cause might come out differently.
+
+So a client can trust the state: `queued` is worth waiting on, `failed` is
+worth showing, and `failure` carries the sentence that says which. Before
+Phase 2 Stage 18 a permanent refusal sat at `queued` with two attempts
+remaining and read as *working on it*.
+
 `failure` is a **sentence in the reader's language**, or empty. The code behind
 it is not sent, for the reason no refusal code is sent: an app that worded
 these itself would have to know every rule the server enforces.
@@ -2507,7 +2519,7 @@ apart:
 | | |
 |---|---|
 | **200** | the minutes |
-| **409** + `Retry-After: 5` | `meetings.minutes.pending` — being drafted, or failed with retries left |
+| **409** + `Retry-After: 5` | `meetings.minutes.pending` — being drafted, or **interrupted** with retries left (see the jobs section: an unexplained failure is retried, a coded one is final) |
 | **409** | `meetings.minutes.nothing` — the job ran and nothing in the recording reads as a decision or an action. Retrying will not help |
 | **409** | the job is out of attempts, carrying **its own** failure code |
 | **404** | `meetings.minutes.none` — never asked for |
