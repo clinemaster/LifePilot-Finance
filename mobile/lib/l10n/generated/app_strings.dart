@@ -7877,6 +7877,72 @@ abstract class AppStrings {
   /// **'The deletion has already begun'**
   String get settingsAccountScenarioPurging;
 
+  /// No description provided for @walletStorageWhat.
+  ///
+  /// In en, this message translates to:
+  /// **'Documents and recordings'**
+  String get walletStorageWhat;
+
+  /// No description provided for @meetNoSpace.
+  ///
+  /// In en, this message translates to:
+  /// **'There is not enough space left for this recording.'**
+  String get meetNoSpace;
+
+  /// No description provided for @settingsMeetingsScenario.
+  ///
+  /// In en, this message translates to:
+  /// **'Smart Meeting Recorder'**
+  String get settingsMeetingsScenario;
+
+  /// No description provided for @settingsMeetingsScenarioNormal.
+  ///
+  /// In en, this message translates to:
+  /// **'Everything works'**
+  String get settingsMeetingsScenarioNormal;
+
+  /// No description provided for @settingsMeetingsScenarioLoading.
+  ///
+  /// In en, this message translates to:
+  /// **'The list will not load'**
+  String get settingsMeetingsScenarioLoading;
+
+  /// No description provided for @settingsMeetingsScenarioNoTranscriber.
+  ///
+  /// In en, this message translates to:
+  /// **'This server cannot transcribe'**
+  String get settingsMeetingsScenarioNoTranscriber;
+
+  /// No description provided for @settingsMeetingsScenarioSilent.
+  ///
+  /// In en, this message translates to:
+  /// **'The recording holds no speech'**
+  String get settingsMeetingsScenarioSilent;
+
+  /// No description provided for @settingsMeetingsScenarioAllowance.
+  ///
+  /// In en, this message translates to:
+  /// **'The day\'s allowance is spent'**
+  String get settingsMeetingsScenarioAllowance;
+
+  /// No description provided for @settingsMeetingsScenarioNothing.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing reads as a decision'**
+  String get settingsMeetingsScenarioNothing;
+
+  /// No description provided for @settingsMeetingsScenarioUpload.
+  ///
+  /// In en, this message translates to:
+  /// **'The upload fails'**
+  String get settingsMeetingsScenarioUpload;
+
+  /// No description provided for @settingsMeetingsScenarioNoSpace.
+  ///
+  /// In en, this message translates to:
+  /// **'The account is out of space'**
+  String get settingsMeetingsScenarioNoSpace;
+
   /// No description provided for @organizeTitle.
   ///
   /// In en, this message translates to:

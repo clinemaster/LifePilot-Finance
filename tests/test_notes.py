@@ -306,9 +306,12 @@ class TestLimits:
         assert limits.MAX_REMINDER_DAYS == expiry.MAX_REMIND_DAYS
 
     def test_a_note_holds_as_many_documents_as_a_document_holds_files(self):
-        from wallet import quota
+        from wallet import limits as wallet_limits
 
-        assert limits.MAX_DOCUMENTS_PER_NOTE == quota.MAX_FILES_PER_DOCUMENT
+        assert (
+            limits.MAX_DOCUMENTS_PER_NOTE
+            == wallet_limits.MAX_FILES_PER_DOCUMENT
+        )
 
 
 class TestTheRulesImportNoFramework:

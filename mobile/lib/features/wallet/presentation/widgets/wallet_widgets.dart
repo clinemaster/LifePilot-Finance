@@ -343,6 +343,20 @@ class StorageMeter extends StatelessWidget {
               readableBytes(strings, usage.quotaBytes),
             ),
           ),
+          // What the figure is counting, since Stage 14: a recording
+          // spends this allowance too, so a meter on a screen full of
+          // documents would otherwise invite somebody to wonder which
+          // document was taking 90 MB. A line of its own rather than a
+          // longer title — the title is also the semantic label, and a
+          // screen reader should not have to hear the explanation every
+          // time it reads the figure.
+          const SizedBox(height: AppSpacing.xxs),
+          Text(
+            strings.walletStorageWhat,
+            style: AppTypography.caption.copyWith(
+              color: finance.textTertiary,
+            ),
+          ),
           if (usage.isFull || usage.isNearlyFull) ...[
             const SizedBox(height: AppSpacing.sm),
             Text(

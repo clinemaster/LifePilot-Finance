@@ -621,6 +621,15 @@ CATALOGUE: dict[str, dict[str, str]] = {
     # Phase 2 Stage 1. A recording is bounded by time as well as by size:
     # an hour of audio is a legitimate meeting and an illegitimate upload,
     # and the two limits catch different mistakes.
+    # The account's whole allowance, spent. Phase 2 Stage 14 moved this
+    # out of the `wallet.` namespace, where it had been since Stage 2:
+    # the quota is the **store's**, a recording spends it as a scan does,
+    # and a meetings endpoint refusing with a `wallet.` code would have
+    # been one rule wearing another feature's name.
+    "storage.quota.exceeded": {
+        ENGLISH: "There is not enough space left. You have {megabytes} MB free.",
+        SWAHILI: "Nafasi iliyobaki haitoshi. Umebaki na MB {megabytes}.",
+    },
     "storage.file.duration.too_long": {
         ENGLISH: "A recording may be at most {minutes} minutes long.",
         SWAHILI: "Rekodi haiwezi kuzidi dakika {minutes}.",
@@ -761,10 +770,7 @@ CATALOGUE: dict[str, dict[str, str]] = {
         ENGLISH: "That file has not been uploaded yet.",
         SWAHILI: "Faili hilo halijapakiwa bado.",
     },
-    "wallet.quota.exceeded": {
-        ENGLISH: "There is not enough space left. You have {megabytes} MB free.",
-        SWAHILI: "Nafasi iliyobaki haitoshi. Umebaki na MB {megabytes}.",
-    },
+
     # The document number cannot be stored because this server has no key
     # for it. Named as a server problem, because it is one, and the rest of
     # the document saves regardless.

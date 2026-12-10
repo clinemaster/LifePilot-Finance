@@ -2,7 +2,7 @@
 
 Thin, like every other view module here: it parses, calls `wallet`, and turns
 the result into JSON. It holds no SQL, no arithmetic and no rule about what a
-document *is* — `wallet.kinds`, `wallet.expiry` and `wallet.quota` hold those,
+document *is* — `wallet.kinds`, `wallet.expiry` and `wallet.limits` hold those,
 and two of the three import no Django so they can be tested as tables.
 
 ## Every derived value comes down the wire computed
@@ -51,7 +51,8 @@ from lifepilot_api import storage
 from lifepilot_api.fieldcrypt import FieldCryptUnavailable
 from lifepilot_api import fieldcrypt
 from lifepilot_api.storage import StorageRefused
-from wallet import expiry, kinds, quota
+from lifepilot_api import quota
+from wallet import expiry, kinds, limits
 from wallet.models import Document, DocumentFile, OcrResult, OcrState, UploadState
 
 from . import language
@@ -713,12 +714,12 @@ class DocumentFiles(APIView):
         byte_size = int(sent["byte_size"])
 
         held = document.files.exclude(upload_state=UploadState.ORPHANED).count()
-        if held >= quota.MAX_FILES_PER_DOCUMENT:
+        if held >= limits.MAX_FILES_PER_DOCUMENT:
             return refusal(
                 request,
                 "content_type",
                 "wallet.document.files.too_many",
-                count=quota.MAX_FILES_PER_DOCUMENT,
+                count=limits.MAX_FILES_PER_DOCUMENT,
             )
 
         used = quota.used_by(request.user)
@@ -727,7 +728,11 @@ class DocumentFiles(APIView):
             return refusal(
                 request,
                 "byte_size",
-                "wallet.quota.exceeded",
+                # `storage.` and not `wallet.`: the allowance is the
+                # account's, and since Stage 14 a recording spends it too.
+                # One rule, one code — the recorder refuses with this
+                # same one.
+                "storage.quota.exceeded",
                 megabytes=quota.remaining(used, limit) // (1024 * 1024),
             )
 

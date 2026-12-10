@@ -334,13 +334,23 @@ computes a figure.
   extracted item points at one*. Nothing may add an item by hand, for the
   same reason. See `docs/MEETINGS.md`.
 
-**Three modules read across every app**, and they all live in `backend/lifepilot_api/`
+**Four modules read across every app**, and they all live in `backend/lifepilot_api/`
 for the same reason: each reads several features, none is HTTP, and Rule 3 keeps the engine
 unable to see Django at all. `sweeps.py` (Stage 8) writes notices for expiring documents
 and due reminders; `retention.py` (Stage 12) is the whole retention policy on one screen;
-`export.py` (Stage 13) builds the copy of everything an account holds. A new cross-module
-read goes here and keeps that property. The first of the three is the one worth reading
-first:
+`export.py` (Stage 13) builds the copy of everything an account holds; `quota.py` (Stage
+14) sums what an account is storing, across the wallet and the recorder.
+
+`quota.py` is the one that arrived by being wrong. It was `wallet/quota.py` for twelve
+stages — right while the wallet was the only thing storing bytes — and Module C changed
+that without changing it, so an account could hold 150 GB of meetings against a 100 MB
+allowance while `GET /account/` reported *2 MB of 100 MB* (risk R51, closed in Stage 14).
+Summing two apps meant `wallet` importing `meetings`, which is exactly what this package
+exists to prevent. **A read that needs two features is the signal to move it here**, and
+that is the lesson rather than the quota.
+
+A new cross-module read goes here and keeps that property. The first of the four is the
+one worth reading first:
 
 **Where the two feature apps meet the engine's tables** is one module, and it was
 added in Phase 2 Stage 8 for one reason: a document's expiry date and a note's
@@ -352,6 +362,12 @@ state is `wallet.expiry`'s answer, the sentence and the key are
 `lifepilot.notifications`', and whether the user wants to hear it is
 `lifepilot.services.record_notices`'. A new cross-module read goes here and keeps
 that property.
+
+**Every rule is enforced once and worded once.** `storage.quota.exceeded` is the example
+worth knowing, because its name changed in Stage 14: it was `wallet.quota.exceeded`, and a
+meetings endpoint refusing an upload with the wallet's code would have been one rule
+wearing another feature's name. A code's namespace says whose rule it is, so when a rule
+stops belonging to one feature, the code moves with it.
 
 **Ownership in the ORM is not free the way it is in the engine.** Rule 5 is enforced by the
 interpreter in `src/lifepilot/`; `Document.objects.filter(id=pk)` with the owner forgotten

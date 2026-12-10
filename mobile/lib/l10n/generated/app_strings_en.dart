@@ -4767,6 +4767,42 @@ class AppStringsEn extends AppStrings {
   String get settingsAccountScenarioPurging => 'The deletion has already begun';
 
   @override
+  String get walletStorageWhat => 'Documents and recordings';
+
+  @override
+  String get meetNoSpace =>
+      'There is not enough space left for this recording.';
+
+  @override
+  String get settingsMeetingsScenario => 'Smart Meeting Recorder';
+
+  @override
+  String get settingsMeetingsScenarioNormal => 'Everything works';
+
+  @override
+  String get settingsMeetingsScenarioLoading => 'The list will not load';
+
+  @override
+  String get settingsMeetingsScenarioNoTranscriber =>
+      'This server cannot transcribe';
+
+  @override
+  String get settingsMeetingsScenarioSilent => 'The recording holds no speech';
+
+  @override
+  String get settingsMeetingsScenarioAllowance =>
+      'The day\'s allowance is spent';
+
+  @override
+  String get settingsMeetingsScenarioNothing => 'Nothing reads as a decision';
+
+  @override
+  String get settingsMeetingsScenarioUpload => 'The upload fails';
+
+  @override
+  String get settingsMeetingsScenarioNoSpace => 'The account is out of space';
+
+  @override
   String get organizeTitle => 'Organize';
 
   @override

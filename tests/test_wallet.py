@@ -2,8 +2,12 @@
 
 `wallet.kinds` and `wallet.expiry` import no Django (decision D67), which is
 what lets the awkward cases be written as a table rather than driven through
-a view. `wallet.quota`'s arithmetic is pure for the same reason; only its two
-aggregates touch the ORM.
+a view.
+
+The quota used to be tested here too. It moved to `tests/test_quota.py` with
+the module it tests, in Phase 2 Stage 14: *how much an account may store*
+stopped being a fact about documents the moment recordings started spending
+it.
 
 `lifepilot_api.fieldcrypt` is here too, because the thing it protects is the
 wallet's and the rules about what is kept in the clear are rules about a
@@ -16,7 +20,7 @@ from datetime import date
 
 import pytest
 
-from wallet import expiry, kinds, quota
+from wallet import expiry, kinds
 
 TODAY = date(2026, 11, 29)
 
@@ -202,56 +206,6 @@ def test_an_expiry_filter_includes_what_has_already_expired():
 )
 def test_the_two_dates_on_a_card_have_to_be_the_right_way_round(issued, expires, ok):
     assert expiry.issued_before_expiry(issued, expires) is ok
-
-
-# --- the quota's arithmetic -----------------------------------------------
-
-
-@pytest.mark.parametrize(
-    "used, limit, expected",
-    [(0, 100, 100), (40, 100, 60), (100, 100, 0), (140, 100, 0)],
-)
-def test_what_is_left_is_never_negative(used, limit, expected):
-    """A negative remainder is not a thing a client can draw. Going over is
-    visible as `used > limit` instead."""
-    assert quota.remaining(used, limit) == expected
-
-
-@pytest.mark.parametrize(
-    "used, incoming, limit, fits",
-    [
-        (0, 10, 100, True),
-        (90, 10, 100, True),
-        (90, 11, 100, False),
-        (100, 1, 100, False),
-        # A zero-byte upload is refused by the store, not by the quota.
-        (100, 0, 100, True),
-    ],
-)
-def test_whether_one_more_file_fits(used, incoming, limit, fits):
-    assert quota.fits(used, incoming, limit) is fits
-
-
-def test_a_meter_never_goes_past_its_end():
-    assert quota.portion(140, 100) == 1.0
-    assert quota.portion(25, 100) == 0.25
-    # A quota of zero is full, not a division by zero.
-    assert quota.portion(0, 0) == 1.0
-
-
-def test_the_payload_carries_the_numbers_as_well_as_the_fraction():
-    """So a client that wants to say "40 MB of 100 MB" can, and one that
-    only wants a bar does not have to compute anything."""
-    payload = quota.payload(used=40, limit=100, document_count=3, file_count=5)
-
-    assert payload == {
-        "used_bytes": 40,
-        "quota_bytes": 100,
-        "remaining_bytes": 60,
-        "portion_used": 0.4,
-        "document_count": 3,
-        "file_count": 5,
-    }
 
 
 # --- the document number --------------------------------------------------

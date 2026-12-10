@@ -854,6 +854,13 @@ C's need a different *screen*:
 | `meetings.transcription.nothing` | stops, and offers nothing |
 | `meetings.minutes.no_transcript` | offers *transcribe* instead |
 
+**The account's storage allowance is spent** is the fifth thing the ticket
+can say, and it was missing until Stage 14: audio did not count against the
+quota at all (R51), so this endpoint would issue a ticket for 150 MB to an
+account whose hundred megabytes were already gone. It refuses with
+`storage.quota.exceeded` — the same code a scan is refused with, because it
+is the same allowance — and the sentence names how much room is left.
+
 A fifth answer is not in that table and matters as much:
 `meetings.minutes.none`, the 404 that means **nobody has asked yet**. It
 was `meetings.minutes.nothing` too until this stage, which is the same

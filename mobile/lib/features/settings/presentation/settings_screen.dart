@@ -13,6 +13,8 @@ import '../../../core/design_system/design_system.dart';
 import '../../../core/router/routes.dart';
 import '../../assistant/presentation/providers/assistant_providers.dart';
 import '../../account/data/mock_account_repository.dart';
+import '../../meetings/data/mock_meetings_repository.dart';
+import '../../meetings/presentation/providers/meetings_providers.dart';
 import '../../account/presentation/providers/account_providers.dart';
 import '../../notes/data/mock_notes_repository.dart';
 import '../../notes/presentation/providers/notes_providers.dart';
@@ -322,6 +324,22 @@ class SettingsScreen extends ConsumerWidget {
                     onTap: () => _pickNotesScenario(context, ref),
                   ),
                   const AppDivider(),
+                  // Module C's seven states, wired in Stage 14 — risk
+                  // R61, which was that Stage 11 wrote them and never
+                  // gave a reviewer a way to choose one. Not one of them
+                  // can be produced by using the app: a server with no
+                  // Whisper binary, a meeting with nothing decided in
+                  // it, a day's allowance spent, an account out of
+                  // space.
+                  SettingsRow(
+                    title: strings.settingsMeetingsScenario,
+                    subtitle: _meetingsScenarioLabel(
+                      strings,
+                      ref.watch(mockMeetingsScenarioProvider),
+                    ),
+                    onTap: () => _pickMeetingsScenario(context, ref),
+                  ),
+                  const AppDivider(),
                   // The data rights (Stage 13). Three of the four states
                   // cannot be produced by using the app at all: a copy
                   // that never finishes needs a server with no worker, and
@@ -438,6 +456,57 @@ String _notesScenarioLabel(AppStrings strings, MockNotesScenario scenario) =>
       MockNotesScenario.savingFails => strings.settingsNotesScenarioSaving,
       MockNotesScenario.loadingFails => strings.settingsNotesScenarioLoading,
     };
+
+String _meetingsScenarioLabel(
+  AppStrings strings,
+  MockMeetingsScenario scenario,
+) => switch (scenario) {
+  MockMeetingsScenario.normal => strings.settingsMeetingsScenarioNormal,
+  MockMeetingsScenario.loadingFails =>
+    strings.settingsMeetingsScenarioLoading,
+  MockMeetingsScenario.transcriptionUnavailable =>
+    strings.settingsMeetingsScenarioNoTranscriber,
+  MockMeetingsScenario.nothingSpoken =>
+    strings.settingsMeetingsScenarioSilent,
+  MockMeetingsScenario.outOfAllowance =>
+    strings.settingsMeetingsScenarioAllowance,
+  MockMeetingsScenario.nothingToDraft =>
+    strings.settingsMeetingsScenarioNothing,
+  MockMeetingsScenario.uploadFails => strings.settingsMeetingsScenarioUpload,
+  MockMeetingsScenario.outOfSpace => strings.settingsMeetingsScenarioNoSpace,
+};
+
+/// Offers Module C's eight, keeping the seeded meetings while switching —
+/// see `MockMeetingsScenarioController.select`.
+Future<void> _pickMeetingsScenario(BuildContext context, WidgetRef ref) async {
+  final strings = context.strings;
+  final chosen = await AppBottomSheet.show<MockMeetingsScenario>(
+    context,
+    title: strings.settingsMeetingsScenario,
+    child: Padding(
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.lg,
+        0,
+        AppSpacing.lg,
+        AppSpacing.lg,
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final scenario in MockMeetingsScenario.values)
+            SettingsRow(
+              title: _meetingsScenarioLabel(strings, scenario),
+              onTap: () => Navigator.of(context).pop(scenario),
+            ),
+        ],
+      ),
+    ),
+  );
+
+  if (chosen == null) return;
+  ref.read(mockMeetingsScenarioProvider.notifier).select(chosen);
+}
 
 String _accountScenarioLabel(
   AppStrings strings,

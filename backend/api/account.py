@@ -59,7 +59,7 @@ from rest_framework import status as http
 from audit import trail
 from audit.models import Event
 from lifepilot import currencies
-from wallet import quota
+from lifepilot_api import quota
 
 from . import language
 from .errors import detail, refusal, refused
@@ -86,7 +86,7 @@ def profile(user) -> dict:
     that carries one too, which `API_REFERENCE.md` promises will never be
     read.
     """
-    documents, files = quota.counts_for(user)
+    documents, files, recordings = quota.counts_for(user)
     return {
         "email": user.email,
         "display_name": user.display_name,
@@ -107,6 +107,7 @@ def profile(user) -> dict:
             limit=quota.configured_quota(),
             document_count=documents,
             file_count=files,
+            recording_count=recordings,
         ),
         # `null` unless this account has asked to be deleted. On the
         # payload rather than behind an endpoint of its own, because every

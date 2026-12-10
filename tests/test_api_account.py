@@ -73,6 +73,10 @@ def test_storage_arrived_as_stage_1_promised(api):
         "portion_used",
         "document_count",
         "file_count",
+        # Stage 14. `used_bytes` spans the wallet and the recorder now, so
+        # a client showing the figure beside a count of documents was
+        # showing two true numbers that contradicted each other.
+        "recording_count",
     }
     # An account with nothing in it: zero used, the whole allowance left.
     assert storage["used_bytes"] == 0

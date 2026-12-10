@@ -16,7 +16,8 @@ from pathlib import Path
 
 import pytest
 
-from wallet import expiry, kinds, quota
+from lifepilot_api import quota
+from wallet import expiry, kinds, limits
 
 DOCUMENTS = "/api/v1/documents/"
 KINDS = "/api/v1/document-kinds/"
@@ -586,7 +587,7 @@ def test_a_type_the_store_will_not_take_is_refused_at_ticket_time(wallet):
 
 def test_a_document_may_not_become_an_album(wallet):
     document_id = a_document(wallet)
-    from wallet.quota import MAX_FILES_PER_DOCUMENT
+    from wallet.limits import MAX_FILES_PER_DOCUMENT
 
     for _ in range(MAX_FILES_PER_DOCUMENT):
         assert wallet.post(
@@ -843,7 +844,7 @@ class TestTheAppAgreesWithTheServer:
         assert _dart_int(source, "quotaBytes") == quota.DEFAULT_QUOTA_BYTES
         assert (
             _dart_int(source, "maxFilesPerDocument")
-            == quota.MAX_FILES_PER_DOCUMENT
+            == limits.MAX_FILES_PER_DOCUMENT
         )
 
     def test_the_mock_accepts_exactly_what_the_store_accepts(self):

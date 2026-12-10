@@ -223,7 +223,9 @@ LIFEPILOT_JOB_RUNNER = os.environ.get("LIFEPILOT_JOB_RUNNER", "inline").strip().
 #:
 #: A cost ceiling rather than a product tier: nothing here bills, and the
 #: subscription phase decides what this becomes. 100 MB is roughly forty
-#: phone photographs or a dozen scanned PDFs. See `wallet/quota.py`.
+#: phone photographs or a dozen scanned PDFs — or, since Stage 14 made
+#: recordings count against it, about five ninety-minute meetings. See
+#: `lifepilot_api/quota.py`.
 LIFEPILOT_STORAGE_QUOTA_BYTES = int(
     os.environ.get("LIFEPILOT_STORAGE_QUOTA_BYTES", str(100 * 1024 * 1024))
 )

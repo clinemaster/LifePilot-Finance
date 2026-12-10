@@ -1,7 +1,7 @@
 """What a recording and its transcript may be, as numbers with reasons.
 
 Phase 2 Stage 9. One module for the ceilings, the same way `notes/limits.py`
-and `wallet/quota.py` hold theirs: every one of these is a refusal somebody
+and `wallet/limits.py` hold theirs: every one of these is a refusal somebody
 will meet, the app has to show the same number, and a limit written twice is
 a limit that disagrees with itself.
 
@@ -84,5 +84,5 @@ MAX_SPEAKER_LABEL = 16
 #:
 #: Generous, and a stop on a client that creates a recording per tap rather
 #: than a real limit on use. The storage quota is the real constraint, and
-#: it is counted in bytes where it belongs (`wallet/quota.py`).
+#: it is counted in bytes where it belongs (`lifepilot_api/quota.py`).
 MAX_RECORDINGS_PER_ACCOUNT = 1_000

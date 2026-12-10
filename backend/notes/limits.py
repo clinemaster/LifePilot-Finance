@@ -1,6 +1,6 @@
 """What a note, a folder and a tag may be, as numbers with reasons.
 
-One module for the ceilings, for the same reason `wallet/quota.py` holds the
+One module for the ceilings, for the same reason `wallet/limits.py` holds the
 storage ones in one place: every one of these is a refusal somebody will
 meet, the app has to show the same number, and a limit written twice is a
 limit that disagrees with itself.

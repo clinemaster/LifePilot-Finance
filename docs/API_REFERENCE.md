@@ -1173,14 +1173,26 @@ server-side and authoritative:
   "remaining_bytes": 102673290,
   "portion_used": 0.0208,
   "document_count": 7,
-  "file_count": 9
+  "file_count": 9,
+  "recording_count": 3
 }
 ```
 
 The numbers travel as well as the fraction, so a client that wants to say
 "2 MB of 100 MB" can and one that only wants a bar does not have to compute
-anything. `used_bytes` counts **stored** files on documents that are not in
-the bin.
+anything.
+
+`used_bytes` is the **account's** storage, not the wallet's: stored files on
+documents that are not in the bin, **plus** stored audio on recordings that
+are not in the bin. It did not include the audio until Phase 2 Stage 14,
+which is risk R51 — the allowance was unenforced for recordings and the
+figure here under-reported, so a client could show *98 MB free* beside a
+list of meetings holding gigabytes.
+
+An **exported copy** of the account is deliberately not counted: the server
+produced it, the retention policy removes it within a day, and charging for
+it would mean asking for a copy of your data reduced the space you have to
+keep that data in.
 
 **`entitlements` is still not here**, for the reason `storage` was not:
 nothing in this product bills and no plan exists, so an `{"ocr": false}` would
@@ -1685,7 +1697,7 @@ and be billed for one.
 |---|---|---|
 | Per-file size and type | See `docs/STORAGE.md` | `storage.file.*`, as a `{"detail": …}` 400 |
 | Files per document | 10 | `wallet.document.files.too_many` |
-| Account storage | `LIFEPILOT_STORAGE_QUOTA_BYTES` | `wallet.quota.exceeded`, which names the megabytes left |
+| Account storage | `LIFEPILOT_STORAGE_QUOTA_BYTES` | `storage.quota.exceeded`, which names the megabytes left. Spent by scans **and** by recordings since Stage 14 — the default holds about five ninety-minute meetings |
 
 All three are checked **when the ticket is issued**, so a client learns before
 spending a minute of somebody's mobile data.

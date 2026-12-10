@@ -70,7 +70,7 @@ from audit import trail
 from audit.models import Event
 from jobs import queue
 from jobs.models import Kind, ProcessingJob, State
-from lifepilot_api import storage
+from lifepilot_api import quota, storage
 from lifepilot_api.storage import StorageRefused
 from meetings import consent, languages, limits, segments
 from meetings.models import (
@@ -660,8 +660,16 @@ class RecordingAudio(APIView):
 
     **This is where the ninety-minute ceiling is enforced**, from what the
     client says, because this is the only moment refusing is cheap. The
-    gate for this stage is exactly that: *a 90-minute file is refused at
+    gate for Stage 9 was exactly that: *a 90-minute file is refused at
     ticket time.*
+
+    **And where the account's allowance is**, since Stage 14. It was not
+    before, which is risk R51: the quota summed the wallet's files and
+    nothing else, so this endpoint would issue a ticket for 150 MB of
+    audio to an account whose hundred megabytes were already spent — a
+    thousand times over, if asked a thousand times. The rule is the
+    wallet's rule and the code is the same one (`storage.quota.exceeded`),
+    because it is one rule about one allowance.
     """
 
     def post(self, request, pk: int):
@@ -692,6 +700,21 @@ class RecordingAudio(APIView):
                 "content_type",
                 "meetings.audio.type.unsupported",
                 kind=kind or "that",
+            )
+
+        # Before the ticket and before the duration, because this is the
+        # refusal somebody can do something about: a meeting that will not
+        # fit is a reason to free some space, where a ninety-one-minute
+        # one is a reason to record less. Both are cheap here and
+        # expensive after the upload.
+        used = quota.used_by(request.user)
+        limit = quota.configured_quota()
+        if not quota.fits(used, int(sent["byte_size"]), limit):
+            return refusal(
+                request,
+                "byte_size",
+                "storage.quota.exceeded",
+                megabytes=quota.remaining(used, limit) // (1024 * 1024),
             )
 
         try:

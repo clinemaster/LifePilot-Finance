@@ -35,6 +35,12 @@ enum MockMeetingsScenario {
   /// The upload fails after the ticket. Reachable only with a fake
   /// recorder, and the reason the recorder controller has a retry.
   uploadFails,
+
+  /// The account's storage allowance is spent, so the ticket is refused
+  /// before any bytes move (Stage 14, risk R51). Distinct from
+  /// [outOfAllowance], which is the *daily transcription* ceiling: one
+  /// means *delete something*, the other means *come back tomorrow*.
+  outOfSpace,
 }
 
 /// One recording, as a test or a seed describes it.
@@ -298,6 +304,17 @@ class MockMeetingsRepository implements MeetingsRepository {
       throw MeetingsUnavailable(
         strings.meetAudioAlreadyStored,
         code: 'meetings.audio.already_stored',
+      );
+    }
+
+    // The account's allowance, checked before the duration for the
+    // reason the server checks it there: a meeting that will not fit is
+    // a reason to free some space, where a ninety-one-minute one is a
+    // reason to record less.
+    if (scenario == MockMeetingsScenario.outOfSpace) {
+      throw MeetingsUnavailable(
+        strings.meetNoSpace,
+        code: 'storage.quota.exceeded',
       );
     }
 

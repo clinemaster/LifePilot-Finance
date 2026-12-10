@@ -359,6 +359,34 @@ void main() {
       expect(recording.isStored, isTrue);
     });
 
+    test('an account with no room left is refused before any bytes move', () async {
+      // Stage 14, risk R51. The server checks the allowance at the
+      // ticket, so the mock does too — and the two refusals a reviewer
+      // has to be able to tell apart are this one and the daily
+      // transcription ceiling below: *delete something* against *come
+      // back tomorrow*.
+      final repository = mock(
+        recordings: [held(stored: false)],
+        scenario: MockMeetingsScenario.outOfSpace,
+      );
+
+      await expectLater(
+        repository.ticketFor(
+          '1',
+          contentType: 'audio/mp4',
+          byteSize: 2048,
+          durationMs: 60_000,
+        ),
+        throwsA(
+          isA<MeetingsUnavailable>().having(
+            (e) => e.code,
+            'code',
+            'storage.quota.exceeded',
+          ),
+        ),
+      );
+    });
+
     test('the day`s allowance refuses with the code a screen reads', () async {
       final repository = mock(
         recordings: [held()],

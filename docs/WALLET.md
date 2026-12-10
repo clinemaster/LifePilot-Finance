@@ -28,7 +28,7 @@ What is *not* in the Django app is the rules:
 | `wallet/kinds.py` | **No** | The closed kind list, in both languages |
 | `wallet/expiry.py` | **No** | Days remaining, the four states, the window clamp |
 | `wallet/inspect_file.py` | **No** | How much work a file would be, and the caps |
-| `wallet/quota.py` | Only for its two aggregates | What is used, what fits, what the payload says |
+| `lifepilot_api/quota.py` | Only for its two aggregates | What is used, what fits, what the payload says |
 | `wallet/ocr.py` | Only for the job and the rows | The reading seam, the handler, the precedence |
 | `wallet/shares.py` | **No** | Tokens, the lifetime cap, the four states |
 | `wallet/models.py` | Yes | The three tables |

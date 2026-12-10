@@ -4770,6 +4770,41 @@ class AppStringsSw extends AppStrings {
   String get settingsAccountScenarioPurging => 'Ufutaji umeanza tayari';
 
   @override
+  String get walletStorageWhat => 'Hati na rekodi';
+
+  @override
+  String get meetNoSpace => 'Nafasi iliyobaki haitoshi kwa rekodi hii.';
+
+  @override
+  String get settingsMeetingsScenario => 'Kinasa Mikutano';
+
+  @override
+  String get settingsMeetingsScenarioNormal => 'Kila kitu kinafanya kazi';
+
+  @override
+  String get settingsMeetingsScenarioLoading => 'Orodha haifunguki';
+
+  @override
+  String get settingsMeetingsScenarioNoTranscriber =>
+      'Seva hii haiwezi kuandika maneno';
+
+  @override
+  String get settingsMeetingsScenarioSilent => 'Rekodi haina maneno';
+
+  @override
+  String get settingsMeetingsScenarioAllowance => 'Kiasi cha siku kimetumika';
+
+  @override
+  String get settingsMeetingsScenarioNothing =>
+      'Hakuna kinachoonekana kama uamuzi';
+
+  @override
+  String get settingsMeetingsScenarioUpload => 'Kupakia kunashindikana';
+
+  @override
+  String get settingsMeetingsScenarioNoSpace => 'Akaunti imejaa';
+
+  @override
   String get organizeTitle => 'Panga';
 
   @override
