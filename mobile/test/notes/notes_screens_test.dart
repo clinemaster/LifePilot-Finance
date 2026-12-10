@@ -217,10 +217,7 @@ void main() {
     });
 
     testWidgets('a failure says so and offers another go', (tester) async {
-      await NotesHarness.pump(
-        tester,
-        scenario: MockNotesScenario.loadingFails,
-      );
+      await NotesHarness.pump(tester, brokenReads: true);
 
       expect(find.text(en.notesLoadFailedTitle), findsOneWidget);
     });

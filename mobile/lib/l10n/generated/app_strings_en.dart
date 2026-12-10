@@ -2627,6 +2627,13 @@ class AppStringsEn extends AppStrings {
       'Reports an account with nothing recorded yet.';
 
   @override
+  String get settingsBreakReads => 'Break every read';
+
+  @override
+  String get settingsBreakReadsSubtitle =>
+      'Every list fails to load, so its error state can be looked at. Takes effect the next time a screen loads.';
+
+  @override
   String get settingsFailAssistant => 'Make the assistant fail';
 
   @override
@@ -4649,9 +4656,6 @@ class AppStringsEn extends AppStrings {
   String get settingsWalletScenarioUploadFails => 'Uploads fail';
 
   @override
-  String get settingsWalletScenarioLoading => 'Reading the list fails';
-
-  @override
   String get settingsWalletScenarioOcrFails => 'Reading fails once';
 
   @override
@@ -5202,7 +5206,4 @@ class AppStringsEn extends AppStrings {
 
   @override
   String get settingsNotesScenarioSaving => 'Saving fails';
-
-  @override
-  String get settingsNotesScenarioLoading => 'Loading fails';
 }

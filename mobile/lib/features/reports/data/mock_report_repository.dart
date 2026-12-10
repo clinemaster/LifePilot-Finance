@@ -1,5 +1,8 @@
 import '../../../core/money/money.dart';
 import '../../../core/l10n/category_labels.dart';
+
+import '../../../core/api/api_client.dart';
+import '../../../core/review/broken_reads.dart';
 import '../../../core/l10n/strings.dart';
 import '../../../core/l10n/date_labels.dart';
 import '../../transactions/domain/transaction.dart';
@@ -36,7 +39,17 @@ class MockReportRepository implements ReportRepository {
     required this.now,
     this.delay = const Duration(milliseconds: 300),
     DateLabels? labels,
+    this.readsFail = readsWork,
   }) : labels = labels ?? DateLabels.fallback;
+
+  /// Whether a read should fail, asked **at the moment of the read**.
+  ///
+  /// Review controls' one switch (Stage 23, risk R72), so the error state
+  /// every list has is reachable in a build with no backend. A callback
+  /// rather than a flag on the instance for the reason `now` is one: the
+  /// answer can change without this object being rebuilt, and rebuilding
+  /// it would throw away the seeded data somebody is looking at.
+  final bool Function() readsFail;
 
   /// How dates become words. Optional so a unit test can build the
   /// repository without wiring up localisation; every provider in the
@@ -54,6 +67,7 @@ class MockReportRepository implements ReportRepository {
 
   @override
   Future<ReportData> report(ReportPeriod period) async {
+    if (readsFail()) throw const ApiUnreachable();
     await Future<void>.delayed(delay);
 
     final records = await _inRange(period.start, period.end);
@@ -115,6 +129,7 @@ class MockReportRepository implements ReportRepository {
 
   @override
   Future<YearComparison> compareYears(int earlier, int later) async {
+    if (readsFail()) throw const ApiUnreachable();
     await Future<void>.delayed(delay);
 
     final earlierTotals = await _yearTotals(earlier);

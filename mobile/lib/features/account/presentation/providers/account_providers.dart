@@ -8,6 +8,7 @@ import '../../../../core/time/clock.dart';
 import '../../data/api_account_repository.dart';
 import '../../data/mock_account_repository.dart';
 import '../../domain/data_rights.dart';
+import '../../../../core/review/broken_reads.dart';
 
 /// Where the account's own rights come from: the server, or the mock.
 final accountRightsRepositoryProvider = Provider<AccountRightsRepository>((
@@ -19,6 +20,11 @@ final accountRightsRepositoryProvider = Provider<AccountRightsRepository>((
   return MockAccountRightsRepository(
     now: ref.watch(clockProvider),
     strings: ref.watch(appStringsProvider),
+    // Review controls' one switch (Stage 23, risk R72). `read` in a
+    // closure rather than `watch`: the answer is wanted when a read
+    // happens, and watching it here would rebuild the repository and
+    // lose the seeded data somebody is looking at.
+    readsFail: () => ref.read(brokenReadsProvider)
   );
 });
 

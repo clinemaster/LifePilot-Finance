@@ -1,5 +1,8 @@
 import '../../budgets/domain/budget_repository.dart';
 import '../../reports/domain/report_period.dart';
+
+import '../../../core/api/api_client.dart';
+import '../../../core/review/broken_reads.dart';
 import '../../reports/domain/report_repository.dart';
 import '../../savings/domain/goal_timing.dart';
 import '../../savings/domain/savings_repository.dart';
@@ -51,7 +54,18 @@ class MockDashboardRepository implements DashboardRepository {
     this.mode = MockDataMode.populated,
     this.delay = const Duration(milliseconds: 250),
     DateLabels? labels,
+    this.readsFail = readsWork,
   }) : labels = labels ?? DateLabels.fallback;
+
+  /// Whether a read should fail, asked **at the moment of the read**.
+  ///
+  /// Review controls' one switch (Stage 23, risk R72), so the error state
+  /// every list has is reachable in a build with no backend. A callback
+  /// rather than a flag on the instance for the reason `now` is one: the
+  /// answer can change without this object being rebuilt, and rebuilding
+  /// it would throw away the seeded data somebody is looking at.
+  final bool Function() readsFail;
+
 
   /// How dates become words. Optional so a unit test can build the
   /// repository without wiring up localisation; every provider in the
@@ -79,6 +93,7 @@ class MockDashboardRepository implements DashboardRepository {
 
   @override
   Future<DashboardData> load(DashboardPeriod period) async {
+    if (readsFail()) throw const ApiUnreachable();
     await Future<void>.delayed(delay);
 
     if (mode == MockDataMode.empty) return const DashboardData.empty();

@@ -12,6 +12,7 @@ import '../../domain/budget.dart';
 import '../../domain/budget_progress.dart';
 import '../../domain/budget_repository.dart';
 import '../../domain/budget_status.dart';
+import '../../../../core/review/broken_reads.dart';
 
 /// Where a status level begins.
 ///
@@ -40,6 +41,11 @@ final budgetRepositoryProvider = Provider<BudgetRepository>((ref) {
     now: ref.watch(clockProvider),
     thresholds: ref.watch(budgetThresholdsProvider),
     store: BudgetStore(ref.watch(keyValueStoreProvider)),
+    // Review controls' one switch (Stage 23, risk R72). `read` in a
+    // closure rather than `watch`: the answer is wanted when a read
+    // happens, and watching it here would rebuild the repository and
+    // lose the seeded data somebody is looking at.
+    readsFail: () => ref.read(brokenReadsProvider)
   );
 });
 

@@ -2623,6 +2623,13 @@ class AppStringsSw extends AppStrings {
       'Huonyesha akaunti isiyo na kumbukumbu yoyote.';
 
   @override
+  String get settingsBreakReads => 'Vunja kila usomaji';
+
+  @override
+  String get settingsBreakReadsSubtitle =>
+      'Kila orodha hushindwa kupakia, ili hali yake ya hitilafu ionekane. Huanza kufanya kazi mara tu skrini inapopakia upya.';
+
+  @override
   String get settingsFailAssistant => 'Fanya msaidizi ashindwe';
 
   @override
@@ -4649,9 +4656,6 @@ class AppStringsSw extends AppStrings {
   String get settingsWalletScenarioUploadFails => 'Kutuma kunashindikana';
 
   @override
-  String get settingsWalletScenarioLoading => 'Kusoma orodha hushindikana';
-
-  @override
   String get settingsWalletScenarioOcrFails =>
       'Kusoma kunashindikana mara moja';
 
@@ -5203,7 +5207,4 @@ class AppStringsSw extends AppStrings {
 
   @override
   String get settingsNotesScenarioSaving => 'Kuhifadhi kunashindikana';
-
-  @override
-  String get settingsNotesScenarioLoading => 'Kupakia kunashindikana';
 }

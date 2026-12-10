@@ -27,6 +27,7 @@ import '../../onboarding/presentation/providers/onboarding_providers.dart';
 import 'providers/settings_providers.dart';
 import 'widgets/accent_picker.dart';
 import 'widgets/settings_widgets.dart';
+import '../../../core/review/broken_reads.dart';
 
 /// Everything about the account, in one place.
 ///
@@ -288,6 +289,26 @@ class SettingsScreen extends ConsumerWidget {
                     ),
                   ),
                   const AppDivider(),
+                  // **One switch for nine error states** (Stage 23, risk
+                  // R72). Every list in this app has an error state and
+                  // three of twelve mocks could reach one, so nine
+                  // screens shipped a state nobody had looked at.
+                  //
+                  // One row rather than a scenario per module: *the read
+                  // failed* is the same state everywhere, and the way a
+                  // reviewer wants it is to flip it once and walk the
+                  // app.
+                  SettingsRow(
+                    title: strings.settingsBreakReads,
+                    subtitle: strings.settingsBreakReadsSubtitle,
+                    trailing: Switch.adaptive(
+                      value: ref.watch(brokenReadsProvider),
+                      onChanged: (broken) => ref
+                          .read(brokenReadsProvider.notifier)
+                          .select(broken),
+                    ),
+                  ),
+                  const AppDivider(),
                   SettingsRow(
                     title: strings.settingsFailAssistant,
                     subtitle: strings.settingsFailAssistantSubtitle,
@@ -414,8 +435,6 @@ String _walletScenarioLabel(AppStrings strings, MockWalletScenario scenario) =>
       MockWalletScenario.uploadFails =>
         strings.settingsWalletScenarioUploadFails,
       MockWalletScenario.ocrFails => strings.settingsWalletScenarioOcrFails,
-      MockWalletScenario.loadingFails =>
-        strings.settingsWalletScenarioLoading,
     };
 
 /// Offers the four, and keeps the seeded wallet while switching between
@@ -456,7 +475,6 @@ String _notesScenarioLabel(AppStrings strings, MockNotesScenario scenario) =>
       MockNotesScenario.normal => strings.settingsNotesScenarioNormal,
       MockNotesScenario.draftWaiting => strings.settingsNotesScenarioDraft,
       MockNotesScenario.savingFails => strings.settingsNotesScenarioSaving,
-      MockNotesScenario.loadingFails => strings.settingsNotesScenarioLoading,
     };
 
 String _meetingsScenarioLabel(

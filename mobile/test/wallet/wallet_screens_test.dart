@@ -33,10 +33,7 @@ void main() {
       // scans and their share links. The rule that a mock needs a
       // scenario for every state a screen can show is Stage 7's; this is
       // the module that did not comply with it.
-      await WalletHarness.pump(
-        tester,
-        scenario: MockWalletScenario.loadingFails,
-      );
+      await WalletHarness.pump(tester, brokenReads: true);
 
       expect(find.text(en.walletLoadFailedTitle), findsOneWidget);
       // And the way out is offered, which is the half that makes an error

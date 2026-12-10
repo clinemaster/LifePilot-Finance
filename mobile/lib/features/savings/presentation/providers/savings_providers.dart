@@ -10,6 +10,7 @@ import '../../domain/goal_movement.dart';
 import '../../domain/goal_progress.dart';
 import '../../domain/savings_goal.dart';
 import '../../domain/savings_repository.dart';
+import '../../../../core/review/broken_reads.dart';
 
 /// Where savings goals live.
 ///
@@ -26,6 +27,11 @@ final savingsRepositoryProvider = Provider<SavingsRepository>((ref) {
   return MockSavingsRepository(
     now: ref.watch(clockProvider),
     store: SavingsStore(ref.watch(keyValueStoreProvider)),
+    // Review controls' one switch (Stage 23, risk R72). `read` in a
+    // closure rather than `watch`: the answer is wanted when a read
+    // happens, and watching it here would rebuild the repository and
+    // lose the seeded data somebody is looking at.
+    readsFail: () => ref.read(brokenReadsProvider)
   );
 });
 

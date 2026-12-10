@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math';
 
 import '../../../core/api/api_client.dart';
+import '../../../core/review/broken_reads.dart';
 import '../../../core/l10n/strings.dart';
 import '../domain/document.dart';
 import '../domain/document_event.dart';
@@ -34,15 +35,6 @@ enum MockWalletScenario {
   /// "try again" that works on the second attempt.
   ocrFails,
 
-  /// Reading the list fails, which is the one screen a mock build
-  /// otherwise cannot show (Stage 22, risk **R46**).
-  ///
-  /// Every list in this app has an error state, and the wallet's was
-  /// unreachable in a build with no backend: the rule that *a mock needs
-  /// a scenario for every state a screen can show* was written in Stage
-  /// 7, and this module — the one with sharing, OCR and somebody's NIDA
-  /// number on it — was the one module that did not comply.
-  loadingFails,
 }
 
 /// Documents, without a server.
@@ -89,7 +81,17 @@ class MockWalletRepository implements WalletRepository {
     this.delay = const Duration(milliseconds: 250),
     this.readingTime = const Duration(milliseconds: 1500),
     List<HeldDocument>? seed,
+    this.readsFail = readsWork,
   }) : _held = seed ?? seeded(now());
+
+  /// Whether a read should fail, asked **at the moment of the read**.
+  ///
+  /// Review controls' one switch (Stage 23, risk R72), so the error state
+  /// every list has is reachable in a build with no backend. A callback
+  /// rather than a flag on the instance for the reason `now` is one: the
+  /// answer can change without this object being rebuilt, and rebuilding
+  /// it would throw away the seeded data somebody is looking at.
+  final bool Function() readsFail;
 
   final DateTime Function() now;
 
@@ -704,9 +706,7 @@ class MockWalletRepository implements WalletRepository {
   /// refused everything would make the demo unusable rather than
   /// reviewable.
   void _refuseIfReadsAreBroken() {
-    if (scenario == MockWalletScenario.loadingFails) {
-      throw const ApiUnreachable();
-    }
+    if (readsFail()) throw const ApiUnreachable();
   }
 
   Future<void> _wait() =>

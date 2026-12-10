@@ -16,6 +16,7 @@ import '../../domain/language_hint.dart';
 import '../../domain/meetings_repository.dart';
 import '../../domain/minutes.dart';
 import '../../domain/recording.dart';
+import '../../../../core/review/broken_reads.dart';
 
 /// Swaps the microphone out, the same way `DOCUMENT_PICKER` does the
 /// camera and `SPEECH_PROVIDER` the recogniser.
@@ -73,6 +74,11 @@ final meetingsRepositoryProvider = Provider<MeetingsRepository>((ref) {
   return MockMeetingsRepository(
     now: ref.watch(clockProvider),
     strings: ref.watch(appStringsProvider),
+    // Review controls' one switch (Stage 23, risk R72). `read` in a
+    // closure rather than `watch`: the answer is wanted when a read
+    // happens, and watching it here would rebuild the repository and
+    // lose the seeded data somebody is looking at.
+    readsFail: () => ref.read(brokenReadsProvider)
   );
 });
 

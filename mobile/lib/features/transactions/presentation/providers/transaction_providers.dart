@@ -12,6 +12,7 @@ import '../../domain/transaction.dart';
 import '../../domain/transaction_filter.dart';
 import '../../domain/transaction_repository.dart';
 import '../../domain/transaction_view.dart';
+import '../../../../core/review/broken_reads.dart';
 
 /// Where transactions live.
 ///
@@ -39,6 +40,11 @@ final transactionRepositoryProvider = Provider<TransactionRepository>((ref) {
     now: ref.watch(clockProvider),
     store: TransactionStore(ref.watch(keyValueStoreProvider)),
     labels: ref.watch(dateLabelsProvider),
+    // Review controls' one switch (Stage 23, risk R72). `read` in a
+    // closure rather than `watch`: the answer is wanted when a read
+    // happens, and watching it here would rebuild the repository and
+    // lose the seeded data somebody is looking at.
+    readsFail: () => ref.read(brokenReadsProvider)
   );
 });
 

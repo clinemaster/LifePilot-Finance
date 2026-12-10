@@ -1,5 +1,8 @@
 import '../../../core/money/money.dart';
 import '../../reports/domain/report_data.dart';
+
+import '../../../core/api/api_client.dart';
+import '../../../core/review/broken_reads.dart';
 import '../../reports/domain/report_period.dart';
 import '../../reports/domain/report_repository.dart';
 import '../domain/budget.dart';
@@ -38,7 +41,17 @@ class MockBudgetRepository implements BudgetRepository {
     List<Budget>? seed,
     this.store,
     this.delay = const Duration(milliseconds: 250),
+    this.readsFail = readsWork,
   }) : _budgets = _initial(now: now, seed: seed, store: store);
+
+  /// Whether a read should fail, asked **at the moment of the read**.
+  ///
+  /// Review controls' one switch (Stage 23, risk R72), so the error state
+  /// every list has is reachable in a build with no backend. A callback
+  /// rather than a flag on the instance for the reason `now` is one: the
+  /// answer can change without this object being rebuilt, and rebuilding
+  /// it would throw away the seeded data somebody is looking at.
+  final bool Function() readsFail;
 
   final ReportRepository reports;
   final DateTime Function() now;
@@ -76,6 +89,7 @@ class MockBudgetRepository implements BudgetRepository {
 
   @override
   Future<BudgetBoard> board({required int year, required int month}) async {
+    if (readsFail()) throw const ApiUnreachable();
     await Future<void>.delayed(delay);
 
     final budgets = _forMonth(year, month);
@@ -127,6 +141,7 @@ class MockBudgetRepository implements BudgetRepository {
 
   @override
   Future<Budget?> byId(String id) async {
+    if (readsFail()) throw const ApiUnreachable();
     for (final budget in _budgets) {
       if (budget.id == id) return budget;
     }

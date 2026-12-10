@@ -16,14 +16,24 @@ final AppStrings en = lookupAppStrings(const Locale('en'));
 final DateTime now = DateTime(2026, 12, 9, 11, 30);
 
 /// The scheduler over a mock server and a phone that records.
-({ProviderContainer container, RecordingNotifier phone, MockNotesRepository notes})
+({
+  ProviderContainer container,
+  RecordingNotifier phone,
+  MockNotesRepository notes,
+  _Reads reads,
+})
 harness({List<HeldNote>? notes, NotifierStatus? status, bool wanted = true}) {
+  // One mutable flag, so a test can make reads start failing **part way
+  // through** — which is this file's own case: the server stops
+  // answering while the scheduler is running.
+  final reads = _Reads();
   final repository = MockNotesRepository(
     now: () => now,
     strings: en,
     delay: Duration.zero,
     notes: notes ?? [],
     folders: [],
+    readsFail: () => reads.broken,
   );
 
   final phone = RecordingNotifier(
@@ -44,7 +54,7 @@ harness({List<HeldNote>? notes, NotifierStatus? status, bool wanted = true}) {
   );
   addTearDown(container.dispose);
 
-  return (container: container, phone: phone, notes: repository);
+  return (reads: reads, container: container, phone: phone, notes: repository);
 }
 
 HeldNote withAReminder({
@@ -266,7 +276,7 @@ void main() {
       expect(h.phone.pendingNoteReminders, hasLength(1));
 
       // The server stops answering reads.
-      h.notes.scenario = MockNotesScenario.loadingFails;
+      h.reads.broken = true;
       final before = h.phone.noteReminders.length;
       await scheduler.reconcile();
 
@@ -276,4 +286,9 @@ void main() {
       expect(h.phone.noteReminders.length, before);
     });
   });
+}
+
+/// One mutable bool behind the mock's `readsFail` callback.
+class _Reads {
+  bool broken = false;
 }

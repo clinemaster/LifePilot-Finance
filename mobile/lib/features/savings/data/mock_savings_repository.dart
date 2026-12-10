@@ -1,5 +1,8 @@
 import '../../../core/money/money.dart';
 import '../domain/goal_movement.dart';
+
+import '../../../core/api/api_client.dart';
+import '../../../core/review/broken_reads.dart';
 import '../domain/goal_progress.dart';
 import '../domain/savings_goal.dart';
 import '../domain/savings_repository.dart';
@@ -37,6 +40,7 @@ class MockSavingsRepository implements SavingsRepository {
     List<GoalMovement>? seedMovements,
     SavingsStore? store,
     Duration delay = const Duration(milliseconds: 250),
+    bool Function() readsFail = readsWork,
   }) {
     // Goals and movements are decided together, in one pass.
     //
@@ -58,6 +62,7 @@ class MockSavingsRepository implements SavingsRepository {
       now: now,
       store: store,
       delay: delay,
+      readsFail: readsFail,
     );
   }
 
@@ -67,7 +72,17 @@ class MockSavingsRepository implements SavingsRepository {
     required this.now,
     required this.store,
     required this.delay,
+    required this.readsFail,
   });
+  /// Whether a read should fail, asked **at the moment of the read**.
+  ///
+  /// Review controls' one switch (Stage 23, risk R72), so the error state
+  /// every list has is reachable in a build with no backend. A callback
+  /// rather than a flag on the instance for the reason `now` is one: the
+  /// answer can change without this object being rebuilt, and rebuilding
+  /// it would throw away the seeded data somebody is looking at.
+  final bool Function() readsFail;
+
 
   final DateTime Function() now;
 
@@ -117,6 +132,7 @@ class MockSavingsRepository implements SavingsRepository {
 
   @override
   Future<SavingsBoard> board() async {
+    if (readsFail()) throw const ApiUnreachable();
     await Future<void>.delayed(delay);
 
     final progress = [for (final goal in _goals) _progressFor(goal)];
@@ -158,6 +174,7 @@ class MockSavingsRepository implements SavingsRepository {
 
   @override
   Future<SavingsGoal?> byId(String id) async {
+    if (readsFail()) throw const ApiUnreachable();
     for (final goal in _goals) {
       if (goal.id == id) return goal;
     }
@@ -166,6 +183,7 @@ class MockSavingsRepository implements SavingsRepository {
 
   @override
   Future<List<GoalMovement>> movements(String goalId) async {
+    if (readsFail()) throw const ApiUnreachable();
     await Future<void>.delayed(delay);
     return _movementsFor(goalId);
   }

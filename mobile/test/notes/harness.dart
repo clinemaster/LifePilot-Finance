@@ -45,7 +45,13 @@ import '../api/recording_notifier.dart';
 /// has to survive a process kill lives in it. A test that wants to kill
 /// the app pumps a second harness over the same store.
 class NotesHarness {
-  NotesHarness._(this.container, this.notes, this.store, this.phone);
+  NotesHarness._(
+    this.container,
+    this.notes,
+    this.store,
+    this.phone,
+    this._reads,
+  );
 
   final ProviderContainer container;
 
@@ -55,6 +61,14 @@ class NotesHarness {
 
   final InMemoryKeyValueStore store;
   final RecordingNotifier phone;
+
+  final _Flag _reads;
+
+  /// Make every read fail, or stop. Settable **mid-test**, because the
+  /// reminder scheduler's own case is *the server stops answering while
+  /// the app is running* — which is what Review controls' switch does on
+  /// a device, and what a real connection does on its own.
+  set brokenReads(bool broken) => _reads.value = broken;
 
   static const Size phoneSize = Size(393, 851);
   static const Size smallPhone = Size(320, 568);
@@ -68,6 +82,7 @@ class NotesHarness {
     List<HeldNote>? seed,
     List<HeldFolder>? folders,
     MockNotesScenario scenario = MockNotesScenario.normal,
+    bool brokenReads = false,
     InMemoryKeyValueStore? store,
     RecordingNotifier? phone,
     Size size = phoneSize,
@@ -96,6 +111,7 @@ class NotesHarness {
 
     final strings = lookupAppStrings(locale ?? const Locale('en'));
 
+    final reads = _Flag(brokenReads);
     final notes = MockNotesRepository(
       now: () => now,
       strings: strings,
@@ -103,6 +119,10 @@ class NotesHarness {
       delay: Duration.zero,
       notes: seed,
       folders: folders,
+      // Review controls' switch (Stage 23): the mock asks this at
+      // the moment of a read, so a test flips a flag rather than
+      // swapping a scenario in — and can flip it part way through.
+      readsFail: () => reads.value,
     );
 
     final keyValues = store ?? InMemoryKeyValueStore();
@@ -167,7 +187,7 @@ class NotesHarness {
       await tester.pumpAndSettle();
     }
 
-    return NotesHarness._(container, notes, keyValues, recorder);
+    return NotesHarness._(container, notes, keyValues, recorder, reads);
   }
 
   static Future<void> scrollTo(WidgetTester tester, Finder finder) async {
@@ -218,4 +238,13 @@ HeldFolder folder({
 class _SignedInAuthController extends AuthController {
   @override
   AuthState build() => const AuthAuthenticated(MockAuthRepository.demoUser);
+}
+
+/// One mutable bool, so a closure handed to a mock can be changed after
+/// the mock was built. The alternative is rebuilding the repository,
+/// which throws away the notebook the test is looking at.
+class _Flag {
+  _Flag(this.value);
+
+  bool value;
 }

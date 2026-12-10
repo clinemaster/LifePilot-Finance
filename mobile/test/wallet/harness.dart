@@ -80,6 +80,7 @@ class WalletHarness {
     String route = Routes.documents,
     List<HeldDocument>? seed,
     MockWalletScenario scenario = MockWalletScenario.normal,
+    bool brokenReads = false,
     FakeDocumentPicker? picker,
     Duration readingTime = const Duration(milliseconds: 50),
     Size size = phone,
@@ -113,6 +114,10 @@ class WalletHarness {
       delay: Duration.zero,
       readingTime: readingTime,
       seed: seed,
+      // Review controls' switch (Stage 23): the mock asks this at the
+      // moment of a read, so a test flips a bool rather than swapping a
+      // scenario in.
+      readsFail: () => brokenReads,
     );
 
     final documentPicker = picker ?? FakeDocumentPicker();

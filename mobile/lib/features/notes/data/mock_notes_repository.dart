@@ -1,6 +1,7 @@
 import 'dart:math';
 
 import '../../../core/api/api_client.dart';
+import '../../../core/review/broken_reads.dart';
 import '../../wallet/data/mock_wallet_repository.dart';
 import '../../wallet/domain/document_kind_labels.dart';
 import '../../wallet/domain/expiry.dart';
@@ -28,10 +29,6 @@ enum MockNotesScenario {
   /// Saving fails. The editor has to keep what was typed and say so.
   savingFails,
 
-  /// Reading fails, which is the one screen a mock build otherwise cannot
-  /// show: every list in this app has an error state and nothing in a
-  /// build with no server can reach one.
-  loadingFails,
 }
 
 /// Notes, without a server.
@@ -68,8 +65,18 @@ class MockNotesRepository implements NotesRepository {
     this.delay = const Duration(milliseconds: 250),
     List<HeldFolder>? folders,
     List<HeldNote>? notes,
+    this.readsFail = readsWork,
   }) : _folders = folders ?? seededFolders(),
        _notes = notes ?? seededNotes(now());
+
+  /// Whether a read should fail, asked **at the moment of the read**.
+  ///
+  /// Review controls' one switch (Stage 23, risk R72), so the error state
+  /// every list has is reachable in a build with no backend. A callback
+  /// rather than a flag on the instance for the reason `now` is one: the
+  /// answer can change without this object being rebuilt, and rebuilding
+  /// it would throw away the seeded data somebody is looking at.
+  final bool Function() readsFail;
 
   final DateTime Function() now;
 
@@ -743,9 +750,7 @@ class MockNotesRepository implements NotesRepository {
   /// read is a connection problem, and the error state a screen shows for
   /// it is the one worth being able to look at.
   void _refuseIfReadsAreBroken() {
-    if (scenario == MockNotesScenario.loadingFails) {
-      throw const ApiUnreachable();
-    }
+    if (readsFail()) throw const ApiUnreachable();
   }
 
   Future<void> _wait() =>

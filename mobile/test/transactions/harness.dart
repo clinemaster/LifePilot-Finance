@@ -51,6 +51,7 @@ class TransactionsHarness {
     WidgetTester tester, {
     List<Transaction>? seed,
     Size size = phone,
+    bool brokenReads = false,
   }) async {
     tester.view
       ..physicalSize = size
@@ -61,6 +62,9 @@ class TransactionsHarness {
       now: () => now,
       seed: seed,
       delay: Duration.zero,
+      // Review controls' switch (Stage 23): what makes this screen's
+      // error state reachable at all.
+      readsFail: () => brokenReads,
     );
 
     // One chain, shared, as production wires it: reports read

@@ -13,6 +13,7 @@ import '../../data/mock_dashboard_repository.dart';
 import '../../domain/dashboard_data.dart';
 import '../../domain/dashboard_period.dart';
 import '../../domain/dashboard_repository.dart';
+import '../../../../core/review/broken_reads.dart';
 
 /// Re-exported: the dashboard reads the clock, and callers that already
 /// import this file should not need a second import to reach it.
@@ -52,6 +53,11 @@ final dashboardRepositoryProvider = Provider<DashboardRepository>((ref) {
     savings: ref.watch(savingsRepositoryProvider),
     now: ref.watch(clockProvider),
     labels: ref.watch(dateLabelsProvider),
+    // Review controls' one switch (Stage 23, risk R72). `read` in a
+    // closure rather than `watch`: the answer is wanted when a read
+    // happens, and watching it here would rebuild the repository and
+    // lose the seeded data somebody is looking at.
+    readsFail: () => ref.read(brokenReadsProvider)
   );
 });
 /// Whether the mock reports a populated account or an empty one.

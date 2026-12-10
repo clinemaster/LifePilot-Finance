@@ -1,13 +1,30 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lifepilot_finance/core/design_system/design_system.dart';
+import 'package:lifepilot_finance/core/l10n/strings.dart';
 import 'package:lifepilot_finance/features/transactions/domain/transaction_filter.dart';
 import 'package:lifepilot_finance/features/transactions/presentation/providers/transaction_providers.dart';
+
+import 'package:material_ui/material_ui.dart';
 
 import 'harness.dart';
 
 void main() {
   group('the list', () {
-    testWidgets('groups transactions under date headings', (tester) async {
+    testWidgets('a read that fails says so and offers another go', (
+      tester,
+    ) async {
+      // **Risk R72.** This screen has had an error state since Phase 05
+      // and nothing in a build with no backend could reach it: the mock
+      // had no way to fail. Nine screens were in that position, which is
+      // why the switch is one switch rather than nine scenarios.
+      await TransactionsHarness.pump(tester, brokenReads: true);
+
+      final en = lookupAppStrings(const Locale('en'));
+      expect(find.text(en.txnLoadFailedTitle), findsOneWidget);
+      expect(find.text(en.actionRetry), findsOneWidget);
+    });
+
+  testWidgets('groups transactions under date headings', (tester) async {
       await TransactionsHarness.pump(tester);
 
       expect(find.text('Transactions'), findsOneWidget);

@@ -578,13 +578,23 @@ into; this is the one a meeting is recorded with. Two features, two seams, and n
 borrows the other's permission.
 
 A **mock also needs a scenario for every state a screen can show**, including the ones a
-working server never produces. Every list in this app has an error state, and in a build
-without a backend almost none of them can be reached: `MockNotesScenario.loadingFails`
-(Stage 7) and `MockWalletScenario.loadingFails` (Stage 22, closing R46) are the only two
-mocks that can fail a read. **Ten cannot** — meetings, the account, the assistant, voice,
-notifications, transactions, budgets, savings, reports and the dashboard — which is risk
-**R72** and a good deal larger than R46 said it was. Review controls, under Profile &
-settings, are where these scenarios are chosen.
+working server never produces. Every list in this app has an error state, and **one switch
+makes every one of them reachable**: *Break every read*, under Profile & settings → Review
+controls (Phase 2 Stage 23, closing risk R72). Each mock takes a `readsFail` callback and
+asks it at the moment of a read, so flipping the switch does not rebuild the repositories
+and lose the data somebody is looking at.
+
+Before that stage, three of twelve mocks could fail a read — notes (Stage 7), meetings, and
+the wallet (Stage 22) — so nine screens shipped an error state nobody had looked at.
+`test/core/broken_reads_test.dart` is the gate: a mock that does not take the switch, or
+takes it and never asks it, fails the build unless it is named in that file's `exempt` table
+with a reason. Three are exempt — sign-in, the assistant and dictation — because each is one
+operation whose failure is already a reachable state of its own screen.
+
+**Per-module scenarios stay for states only that module has**: `quotaFull`, `uploadFails`,
+`ocrFails`, `draftWaiting`, `deletionStarted`, and meetings' `loadingFails`, which is the
+*server's own refusal* rather than an unreachable one and is therefore a different state
+from the switch's.
 
 The design system is one barrel import
 (`package:lifepilot_finance/core/design_system/design_system.dart`). No literal colours,

@@ -9,6 +9,7 @@ import '../../data/mock_report_repository.dart';
 import '../../domain/report_data.dart';
 import '../../domain/report_period.dart';
 import '../../domain/report_repository.dart';
+import '../../../../core/review/broken_reads.dart';
 
 /// Where reports come from.
 ///
@@ -37,6 +38,11 @@ final reportRepositoryProvider = Provider<ReportRepository>((ref) {
     transactions: ref.watch(transactionRepositoryProvider),
     now: ref.watch(clockProvider),
     labels: ref.watch(dateLabelsProvider),
+    // Review controls' one switch (Stage 23, risk R72). `read` in a
+    // closure rather than `watch`: the answer is wanted when a read
+    // happens, and watching it here would rebuild the repository and
+    // lose the seeded data somebody is looking at.
+    readsFail: () => ref.read(brokenReadsProvider)
   );
 });
 

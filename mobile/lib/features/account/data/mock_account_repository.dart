@@ -1,6 +1,9 @@
 import '../../../core/l10n/strings.dart';
 import '../domain/data_rights.dart';
 
+import '../../../core/api/api_client.dart';
+import '../../../core/review/broken_reads.dart';
+
 /// Which awkward state a mock build is playing.
 enum MockAccountScenario {
   normal,
@@ -35,7 +38,17 @@ class MockAccountRightsRepository implements AccountRightsRepository {
     this.delay = const Duration(milliseconds: 220),
     this.scenario = MockAccountScenario.normal,
     this.graceDays = graceWindowDays,
+    this.readsFail = readsWork,
   });
+
+  /// Whether a read should fail, asked **at the moment of the read**.
+  ///
+  /// Review controls' one switch (Stage 23, risk R72), so the error state
+  /// every list has is reachable in a build with no backend. A callback
+  /// rather than a flag on the instance for the reason `now` is one: the
+  /// answer can change without this object being rebuilt, and rebuilding
+  /// it would throw away the seeded data somebody is looking at.
+  final bool Function() readsFail;
 
   final DateTime Function() now;
   final AppStrings strings;
@@ -59,6 +72,7 @@ class MockAccountRightsRepository implements AccountRightsRepository {
 
   @override
   Future<DeletionRequest?> deletion() async {
+    if (readsFail()) throw const ApiUnreachable();
     await _wait();
     return _deletion;
   }
@@ -121,6 +135,7 @@ class MockAccountRightsRepository implements AccountRightsRepository {
 
   @override
   Future<ExportCopy> export() async {
+    if (readsFail()) throw const ApiUnreachable();
     await _wait();
 
     if (scenario == MockAccountScenario.exportFails && _exportAsked) {

@@ -1568,6 +1568,8 @@
   "settingsReviewControlsSubtitle": "Development aids. These go away with the mock data.",
   "settingsEmptyDashboard": "Show the empty dashboard",
   "settingsEmptyDashboardSubtitle": "Reports an account with nothing recorded yet.",
+  "settingsBreakReads": "Break every read",
+  "settingsBreakReadsSubtitle": "Every list fails to load, so its error state can be looked at. Takes effect the next time a screen loads.",
   "settingsFailAssistant": "Make the assistant fail",
   "settingsFailAssistantSubtitle": "The next question comes back as an error, so the retry path can be seen.",
   "settingsShowcase": "Design system showcase",
@@ -3041,7 +3043,6 @@
   "settingsWalletScenarioNormal": "Everything works",
   "settingsWalletScenarioQuotaFull": "No space left",
   "settingsWalletScenarioUploadFails": "Uploads fail",
-  "settingsWalletScenarioLoading": "Reading the list fails",
   "settingsWalletScenarioOcrFails": "Reading fails once",
   "walletActivityTitle": "Activity",
   "walletActivityEmpty": "Nothing has happened to this document yet.",
@@ -3299,6 +3300,5 @@
   "settingsNotesScenario": "Notepad behaviour",
   "settingsNotesScenarioNormal": "Everything works",
   "settingsNotesScenarioDraft": "Unsaved changes waiting",
-  "settingsNotesScenarioSaving": "Saving fails",
-  "settingsNotesScenarioLoading": "Loading fails"
+  "settingsNotesScenarioSaving": "Saving fails"
 }

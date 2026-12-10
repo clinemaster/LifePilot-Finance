@@ -733,6 +733,8 @@
   "settingsReviewControlsSubtitle": "Vifaa vya maendeleo. Vitaondoka pamoja na data ya majaribio.",
   "settingsEmptyDashboard": "Onyesha dashibodi tupu",
   "settingsEmptyDashboardSubtitle": "Huonyesha akaunti isiyo na kumbukumbu yoyote.",
+  "settingsBreakReads": "Vunja kila usomaji",
+  "settingsBreakReadsSubtitle": "Kila orodha hushindwa kupakia, ili hali yake ya hitilafu ionekane. Huanza kufanya kazi mara tu skrini inapopakia upya.",
   "settingsFailAssistant": "Fanya msaidizi ashindwe",
   "settingsFailAssistantSubtitle": "Swali lijalo litarudi kama hitilafu, ili njia ya kujaribu tena ionekane.",
   "settingsShowcase": "Maonyesho ya mfumo wa muundo",
@@ -1255,7 +1257,6 @@
   "settingsWalletScenarioNormal": "Kila kitu kinafanya kazi",
   "settingsWalletScenarioQuotaFull": "Hakuna nafasi iliyobaki",
   "settingsWalletScenarioUploadFails": "Kutuma kunashindikana",
-  "settingsWalletScenarioLoading": "Kusoma orodha hushindikana",
   "settingsWalletScenarioOcrFails": "Kusoma kunashindikana mara moja",
   "walletActivityTitle": "Matukio",
   "walletActivityEmpty": "Hakuna lililotokea kwa hati hii bado.",
@@ -1425,6 +1426,5 @@
   "settingsNotesScenario": "Tabia ya Daftari",
   "settingsNotesScenarioNormal": "Kila kitu kinafanya kazi",
   "settingsNotesScenarioDraft": "Mabadiliko yanasubiri",
-  "settingsNotesScenarioSaving": "Kuhifadhi kunashindikana",
-  "settingsNotesScenarioLoading": "Kupakia kunashindikana"
+  "settingsNotesScenarioSaving": "Kuhifadhi kunashindikana"
 }

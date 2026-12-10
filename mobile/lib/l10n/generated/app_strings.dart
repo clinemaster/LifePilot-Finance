@@ -4496,6 +4496,18 @@ abstract class AppStrings {
   /// **'Reports an account with nothing recorded yet.'**
   String get settingsEmptyDashboardSubtitle;
 
+  /// No description provided for @settingsBreakReads.
+  ///
+  /// In en, this message translates to:
+  /// **'Break every read'**
+  String get settingsBreakReads;
+
+  /// No description provided for @settingsBreakReadsSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Every list fails to load, so its error state can be looked at. Takes effect the next time a screen loads.'**
+  String get settingsBreakReadsSubtitle;
+
   /// No description provided for @settingsFailAssistant.
   ///
   /// In en, this message translates to:
@@ -7691,12 +7703,6 @@ abstract class AppStrings {
   /// **'Uploads fail'**
   String get settingsWalletScenarioUploadFails;
 
-  /// No description provided for @settingsWalletScenarioLoading.
-  ///
-  /// In en, this message translates to:
-  /// **'Reading the list fails'**
-  String get settingsWalletScenarioLoading;
-
   /// No description provided for @settingsWalletScenarioOcrFails.
   ///
   /// In en, this message translates to:
@@ -8590,12 +8596,6 @@ abstract class AppStrings {
   /// In en, this message translates to:
   /// **'Saving fails'**
   String get settingsNotesScenarioSaving;
-
-  /// No description provided for @settingsNotesScenarioLoading.
-  ///
-  /// In en, this message translates to:
-  /// **'Loading fails'**
-  String get settingsNotesScenarioLoading;
 }
 
 class _AppStringsDelegate extends LocalizationsDelegate<AppStrings> {

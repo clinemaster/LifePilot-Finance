@@ -1,6 +1,9 @@
 import 'dart:typed_data';
 
 import '../../../core/l10n/strings.dart';
+
+import '../../../core/api/api_client.dart';
+import '../../../core/review/broken_reads.dart';
 import '../domain/language_hint.dart';
 import '../domain/meetings_repository.dart';
 import '../domain/minutes.dart';
@@ -15,7 +18,14 @@ import '../domain/transcript.dart';
 enum MockMeetingsScenario {
   normal,
 
-  /// The list will not load. The error state nobody could reach before.
+  /// The **server** refuses the list, with its own sentence.
+  ///
+  /// Kept beside Review controls' *break every read* switch (Stage 23)
+  /// rather than replaced by it, because the two are different states: a
+  /// refusal the server worded and a connection that is not there. The
+  /// notepad's and the wallet's own scenarios *were* replaced, because
+  /// what they produced was `ApiUnreachable` — the same thing the switch
+  /// produces, from two more places.
   loadingFails,
 
   /// Every transcription refuses with *this server cannot transcribe yet* —
@@ -115,9 +125,19 @@ class MockMeetingsRepository implements MeetingsRepository {
     this.delay = const Duration(milliseconds: 220),
     this.scenario = MockMeetingsScenario.normal,
     List<HeldRecording>? recordings,
+    this.readsFail = readsWork,
   }) {
     _held.addAll(recordings ?? _seeded());
   }
+
+  /// Whether a read should fail, asked **at the moment of the read**.
+  ///
+  /// Review controls' one switch (Stage 23, risk R72), so the error state
+  /// every list has is reachable in a build with no backend. A callback
+  /// rather than a flag on the instance for the reason `now` is one: the
+  /// answer can change without this object being rebuilt, and rebuilding
+  /// it would throw away the seeded data somebody is looking at.
+  final bool Function() readsFail;
 
   final DateTime Function() now;
   final AppStrings strings;
@@ -182,6 +202,7 @@ class MockMeetingsRepository implements MeetingsRepository {
     String search = '',
     TranscriptionState? state,
   }) async {
+    if (readsFail()) throw const ApiUnreachable();
     await _wait();
     _failIfAsked();
 
@@ -213,6 +234,7 @@ class MockMeetingsRepository implements MeetingsRepository {
 
   @override
   Future<Recording> recording(String id) async {
+    if (readsFail()) throw const ApiUnreachable();
     await _wait();
     return _recordingOf(_find(id));
   }

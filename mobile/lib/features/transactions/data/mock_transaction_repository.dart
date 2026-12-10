@@ -1,5 +1,8 @@
 import '../../../core/money/money.dart';
 import '../../../core/l10n/date_labels.dart';
+
+import '../../../core/api/api_client.dart';
+import '../../../core/review/broken_reads.dart';
 import '../domain/transaction.dart';
 import '../domain/transaction_filter.dart';
 import '../domain/transaction_repository.dart';
@@ -34,8 +37,18 @@ class MockTransactionRepository implements TransactionRepository {
     this.store,
     this.delay = const Duration(milliseconds: 250),
     DateLabels? labels,
+    this.readsFail = readsWork,
   }) : labels = labels ?? DateLabels.fallback,
        _transactions = _initial(now: now, seed: seed, store: store);
+
+  /// Whether a read should fail, asked **at the moment of the read**.
+  ///
+  /// Review controls' one switch (Stage 23, risk R72), so the error state
+  /// every list has is reachable in a build with no backend. A callback
+  /// rather than a flag on the instance for the reason `now` is one: the
+  /// answer can change without this object being rebuilt, and rebuilding
+  /// it would throw away the seeded data somebody is looking at.
+  final bool Function() readsFail;
 
   /// How dates become words. Optional so a unit test can build the
   /// repository without wiring up localisation; every provider in the
@@ -92,6 +105,7 @@ class MockTransactionRepository implements TransactionRepository {
     TransactionFilter filter, {
     int offset = 0,
   }) async {
+    if (readsFail()) throw const ApiUnreachable();
     await Future<void>.delayed(delay);
     return buildView(filter);
   }
@@ -120,6 +134,7 @@ class MockTransactionRepository implements TransactionRepository {
   /// call when they need a whole period rather than a screenful.
   @override
   Future<List<Transaction>> allMatching(TransactionFilter filter) async {
+    if (readsFail()) throw const ApiUnreachable();
     await Future<void>.delayed(delay);
     return [
       for (final group in buildView(filter).groups) ...group.transactions,
@@ -128,6 +143,7 @@ class MockTransactionRepository implements TransactionRepository {
 
   @override
   Future<Transaction?> byId(String id) async {
+    if (readsFail()) throw const ApiUnreachable();
     for (final transaction in _transactions) {
       if (transaction.id == id) return transaction;
     }
