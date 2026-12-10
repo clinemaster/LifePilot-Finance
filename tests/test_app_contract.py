@@ -60,62 +60,64 @@ FIXTURE_FILES = (
 #: provider stub, a second account. They are covered by their own feature
 #: suites instead; what they are **not** covered against is the server's
 #: payload, which is this suite's whole subject.
-NOT_COMPARED = {
-    "wireAnswer": "an assistant answer; needs an assistant provider",
-    "wireAssistantUsage": "the assistant's allowance, same provider",
-    "wireChatMessage": "one turn of a conversation, same provider",
-    "wireConversation": "a conversation, same provider",
-    "wireConversations": "a page of them, same provider",
-    "wireExtraction": "a dictated transaction; needs a voice provider",
-    "wireInsight": "a derived insight; needs a seeded ledger",
-    "wireInsightRow": "a row of one, same",
-    "wireReport": "a derived report; needs a seeded ledger",
-    "wireSlice": "a category slice of one, same",
-    "wirePoint": "a point on a trend, same",
-    "wireTotals": "the totals of one, same",
-    "wireBudgetBoard": "budgets with their spending, needs a seeded month",
-    "wireSavingsBoard": "goals with their progress, same",
-    "wireMovementPage": "a page of contributions, same",
-    "wireMovementResult": "what a contribution answered with, same",
-    "wireMovement": "one contribution, same",
-    "wirePage": "the generic page wrapper, which has no endpoint of its own",
-    "wireSyncResult": "what a notification sync answered with",
-    "wireNoticeSettings": "the notice channels; covered by test_api_notifications",
-    "wireNotice": "one notice; needs a swept expiry or reminder",
-    "wireExpiryNotice": "the same, for a document",
-    "wireNoteReminderNotice": "the same, for a note",
-    "wireInbox": "a page of notices, same",
-}
+NOT_COMPARED: dict[str, str] = {}
+
+
+class Delegates(Exception):
+    """This fixture has no map of its own; it calls another one."""
+
+    def __init__(self, to: str):
+        self.to = to
+        super().__init__(to)
 
 
 def _fixture_keys(source: str, name: str) -> set[str]:
     """The **top-level** keys of one `wire…` map.
 
-    Brace-aware rather than regex-to-the-end: `wireRecording` embeds a
-    transcript and a set of minutes, and a flat scan would report their
-    keys as the recording's own — which is how the first version of this
-    read thirty-seven keys off a nineteen-key payload and briefly looked
-    like a drift.
+    ## Bounded, because the first version of this was not
+
+    Stage 24 looked for the body by searching forward from the
+    declaration. Three fixtures have no map literal of their own —
+    `wireExpiryNotice` and `wireNoteReminderNotice` delegate to
+    `wireNotice`, and `wireConversation` assembles a local variable — so
+    the search ran past them and **silently attributed the next
+    fixture's keys to them**. The accounting test still passed, because
+    the names were all accounted for; it was the key sets that were
+    fiction.
+
+    Nothing was wrong in the app or the server. What was wrong was a
+    check that answered confidently about something it had not read, and
+    it would have become a false pass the moment one of those three was
+    promoted — which is what Stage 25 does.
+
+    So the search stops at the next declaration, three body shapes are
+    recognised, and a fixture with no map of its own raises [Delegates]
+    rather than guessing.
     """
+    import re as regex
+
     start = source.index(f"Map<String, Object?> {name}(")
+    following = source.find("Map<String, Object?> ", start + 1)
+    region = source[start : following if following != -1 else len(source)]
 
-    # Two shapes, and the first version of this only knew one. An arrow
-    # body is `=> { … }`; a block body computes something first and then
-    # `return { … }`. Looking only for the arrow walked past `wireGoal`
-    # into the next fixture and reported *its* keys as the goal's — which
-    # looked exactly like a drift and was a parser bug.
-    arrow = source.find("=> {", start)
-    block = source.find("return {", start)
-    candidates = [at for at in (arrow, block) if at != -1]
-    assert candidates, f"{name} has no map body"
-    first = min(candidates)
-    opening = source.index("{", first)
+    # `=> { … }`, `return { … }`, or `final x = <String, Object?>{ … }`.
+    opening = None
+    for marker in ("=> {", "return {", "<String, Object?>{"):
+        at = region.find(marker)
+        if at != -1 and (opening is None or at < opening):
+            opening = at
 
+    if opening is None:
+        # A fixture that calls another one. `wireExpiryNotice` is a
+        # `wireNotice` with particular words in it.
+        called = regex.search(r"=>\s*(wire\w+)\(", region)
+        raise Delegates(called.group(1) if called else "something unknown")
+
+    at = region.index("{", opening)
     depth = 0
     keys: set[str] = set()
-    at = opening
-    while at < len(source):
-        character = source[at]
+    while at < len(region):
+        character = region[at]
         if character == "{":
             depth += 1
         elif character == "}":
@@ -123,10 +125,11 @@ def _fixture_keys(source: str, name: str) -> set[str]:
             if depth == 0:
                 break
         elif depth == 1 and character == "'":
-            end = source.index("'", at + 1)
-            word = source[at + 1 : end]
-            after = source[end + 1 : end + 2]
-            if after == ":" and re.fullmatch(r"[a-z_][a-z0-9_]*", word):
+            end = region.index("'", at + 1)
+            word = region[at + 1 : end]
+            if region[end + 1 : end + 2] == ":" and regex.fullmatch(
+                r"[a-z_][a-z0-9_]*", word
+            ):
                 keys.add(word)
             at = end
         at += 1
@@ -136,14 +139,46 @@ def _fixture_keys(source: str, name: str) -> set[str]:
 
 
 def _all_fixtures() -> dict[str, tuple[str, set[str]]]:
-    """Every `wire…` the app defines, by name, with the file it is in."""
+    """Every `wire…` the app defines, by name, with the file it is in.
+
+    A delegating fixture gets an empty key set and an entry in
+    `DELEGATES`: it has no shape of its own, so there is nothing to
+    compare and something else to check instead — that what it delegates
+    to is itself compared.
+    """
     found: dict[str, tuple[str, set[str]]] = {}
+    DELEGATES.clear()
     for name in FIXTURE_FILES:
         source = (ROOT / name).read_text(encoding="utf-8")
         for match in re.finditer(r"Map<String, Object\?> (wire\w+)\(", source):
             fixture = match.group(1)
-            found[fixture] = (name, _fixture_keys(source, fixture))
+            try:
+                found[fixture] = (name, _fixture_keys(source, fixture))
+            except Delegates as delegation:
+                DELEGATES[fixture] = delegation.to
+                found[fixture] = (name, set())
     return found
+
+
+#: Fixtures that are another fixture with particular words in them.
+#:
+#: Filled by `_all_fixtures`. Read by the accounting test, which asks the
+#: only question a delegating fixture raises: is the thing it delegates to
+#: compared?
+DELEGATES: dict[str, str] = {}
+
+
+def _first_row(insights: list) -> dict:
+    """The first insight row there is, from whichever insight has them."""
+    for insight in insights:
+        rows = insight.get("rows") or []
+        if rows:
+            return rows[0]
+    raise AssertionError(
+        "no insight carried a row, so there is nothing to compare "
+        "`wireInsightRow` against — ask the assistant something that "
+        "produces a breakdown"
+    )
 
 
 # --- the real payloads ----------------------------------------------------
@@ -280,7 +315,131 @@ def records(api, tmp_path, settings_override):
         # moving parts would be checking the settled ones.
         made |= _said_and_decided(api, made["recording"]["id"], tmp_path)
 
+        # And everything derived (Stage 25, risk R73). Stage 24 left
+        # twenty-three fixtures classified rather than compared, each
+        # wanting "a seeded ledger or a provider stub" — and both turned
+        # out to be cheaper than that reads: the ledger is the four rows
+        # above, and the assistant and the dictation provider both
+        # default to one that runs in process.
+        made |= _derived(api, made)
+
         yield made
+
+
+def _derived(api, made: dict) -> dict:
+    """The payloads computed from what is already there.
+
+    Every one of these is a **read**, so nothing here changes what the
+    rest of the suite sees — except the contribution, which is a write
+    and is made last for that reason.
+    """
+    found: dict[str, dict] = {}
+
+    summary = api.get(
+        "/api/v1/reports/summary/?period=month&anchor=2026-11-20"
+    )
+    assert summary.status_code == 200, summary.json()
+    found["report"] = summary.json()
+
+    # `period` and `anchor`, the way `test_api_reports.py` asks: a bare
+    # `month=` is not a window this endpoint knows, and it answers with
+    # an empty breakdown rather than refusing — which is how the first
+    # version of this reached `categories[0]` of nothing.
+    categories = api.get(
+        "/api/v1/reports/categories/?period=month&anchor=2026-11-20"
+    )
+    assert categories.status_code == 200, categories.json()
+    found["categories"] = categories.json()
+
+    budgets = api.get("/api/v1/budgets/summary/?month=2026-11")
+    if budgets.status_code != 200:
+        budgets = api.get("/api/v1/budgets/summary/")
+    assert budgets.status_code == 200, budgets.json()
+    found["budget_board"] = budgets.json()
+
+    goals = api.get("/api/v1/savings-goals/summary/")
+    assert goals.status_code == 200, goals.json()
+    found["savings_board"] = goals.json()
+
+    dashboard = api.get("/api/v1/dashboard/summary/")
+    assert dashboard.status_code == 200, dashboard.json()
+    found["dashboard"] = dashboard.json()
+
+    # The assistant and the dictation reader both run in process and need
+    # no credential, which is decision D24's whole point: a default that
+    # works is a default somebody can review.
+    asked = api.post(
+        "/api/v1/assistant/chat/",
+        {
+            # A question the rule-based assistant answers **with
+            # insights**, because the insight payload is a shape the app
+            # has a fixture for. "How much did I spend" answers in
+            # prose and carries none, which is a correct answer and not
+            # a payload — the same lesson the minutes drafter taught in
+            # Stage 24.
+            "message": "Habari za fedha zangu?",
+            "today": "2026-11-29",
+        },
+        format="json",
+    )
+    assert asked.status_code == 200, asked.json()
+    found["answer"] = asked.json()
+
+    usage = api.get("/api/v1/assistant/usage/")
+    assert usage.status_code == 200, usage.json()
+    found["assistant_usage"] = usage.json()
+
+    conversations = api.get("/api/v1/assistant/conversations/")
+    assert conversations.status_code == 200, conversations.json()
+    found["conversations"] = conversations.json()
+
+    extracted = api.post(
+        "/api/v1/voice/transactions/extract/",
+        {
+            "transcription": "nilitumia elfu kumi kwa chakula leo",
+            "today": "2026-11-29",
+        },
+        format="json",
+    )
+    assert extracted.status_code == 200, extracted.json()
+    found["extraction"] = extracted.json()
+
+    # A sweep first, so the inbox has something in it: the document above
+    # expired in October, which is exactly what a notice is for.
+    synced = api.post("/api/v1/notifications/sync/")
+    assert synced.status_code == 200, synced.json()
+    found["sync"] = synced.json()
+
+    inbox = api.get("/api/v1/notifications/")
+    assert inbox.status_code == 200, inbox.json()
+    found["inbox"] = inbox.json()
+
+    listed = api.get("/api/v1/transactions/?limit=5")
+    assert listed.status_code == 200, listed.json()
+    found["page"] = listed.json()
+
+    conversation = api.get(
+        f"/api/v1/assistant/conversations/{found['answer']['conversation_id']}/"
+    )
+    assert conversation.status_code == 200, conversation.json()
+    found["conversation_detail"] = conversation.json()
+
+    # The write, last.
+    contributed = api.post(
+        f"/api/v1/savings-goals/{made['goal']['id']}/contributions/",
+        {"amount_minor": 50_000, "date": "2026-11-21", "note": "First"},
+        format="json",
+    )
+    assert contributed.status_code == 201, contributed.json()
+    found["movement_result"] = contributed.json()
+
+    movements = api.get(
+        f"/api/v1/savings-goals/{made['goal']['id']}/movements/"
+    )
+    assert movements.status_code == 200, movements.json()
+    found["movement_page"] = movements.json()
+
+    return found
 
 
 def _said_and_decided(api, recording_id: str, tmp_path) -> dict:
@@ -377,18 +536,54 @@ def _said_and_decided(api, recording_id: str, tmp_path) -> dict:
     return {"segment": segments_page[0], "minutes": minutes.json()}
 
 
-#: Which fixture is which payload.
+#: Which fixture is which payload, and how to reach it.
+#:
+#: A callable rather than a key, because half of these are **nested**: a
+#: slice lives inside a report, a notice inside an inbox, an insight
+#: inside an answer. Comparing a nested fixture against its container
+#: would pass for the wrong reason — the container's keys are not the
+#: slice's.
 COMPARED = {
-    "wireDocument": "document",
-    "wireFile": "file",
-    "wireNote": "note",
-    "wireFolder": "folder",
-    "wireTransaction": "transaction",
-    "wireBudget": "budget",
-    "wireGoal": "goal",
-    "wireRecording": "recording",
-    "wireSegment": "segment",
-    "wireMinutes": "minutes",
+    # --- a person's own records ----------------------------------------
+    "wireDocument": lambda r: r["document"],
+    "wireFile": lambda r: r["file"],
+    "wireNote": lambda r: r["note"],
+    "wireFolder": lambda r: r["folder"],
+    "wireTransaction": lambda r: r["transaction"],
+    "wireBudget": lambda r: r["budget"],
+    "wireGoal": lambda r: r["goal"],
+    "wireRecording": lambda r: r["recording"],
+    "wireSegment": lambda r: r["segment"],
+    "wireMinutes": lambda r: r["minutes"],
+    # --- derived, which is where the arithmetic lives ------------------
+    "wireReport": lambda r: r["dashboard"],
+    "wireReportSummary": lambda r: r["report"],
+    "wireBudgetBoard": lambda r: r["budget_board"],
+    "wireSavingsBoard": lambda r: r["savings_board"],
+    "wirePoint": lambda r: r["report"]["points"][0],
+    "wireTotals": lambda r: r["report"]["totals"],
+    "wireSlice": lambda r: r["categories"]["categories"][0],
+    "wirePage": lambda r: r["page"],
+    # --- savings movements --------------------------------------------
+    "wireMovement": lambda r: r["movement_page"]["results"][0],
+    "wireMovementPage": lambda r: r["movement_page"],
+    "wireMovementResult": lambda r: r["movement_result"],
+    # --- the assistant and dictation, on their in-process providers ----
+    "wireAnswer": lambda r: r["answer"],
+    "wireAssistantUsage": lambda r: r["assistant_usage"],
+    "wireConversations": lambda r: r["conversations"],
+    "wireConversation": lambda r: r["conversations"]["results"][0],
+    "wireChatMessage": lambda r: r["conversation_detail"]["messages"][0],
+    "wireInsight": lambda r: r["answer"]["insights"][0],
+    # Not `insights[0]["rows"][0]`: the first insight is a headline with
+    # no rows under it, and the rows live on the breakdown beside it.
+    "wireInsightRow": lambda r: _first_row(r["answer"]["insights"]),
+    "wireExtraction": lambda r: r["extraction"],
+    # --- notices -------------------------------------------------------
+    "wireInbox": lambda r: r["inbox"],
+    "wireNotice": lambda r: r["inbox"]["results"][0],
+    "wireNoticeSettings": lambda r: r["sync"]["preferences"],
+    "wireSyncResult": lambda r: r["sync"],
 }
 
 
@@ -397,13 +592,16 @@ def test_every_key_the_app_expects_is_a_key_the_server_sends(records):
     fixtures = _all_fixtures()
     wrong: list[str] = []
 
-    for fixture, which in COMPARED.items():
+    for fixture, reach in COMPARED.items():
         assert fixture in fixtures, f"{fixture} is no longer defined"
         _, expected = fixtures[fixture]
-        sent = set(records[which])
+
+        payload = reach(records)
+        assert isinstance(payload, dict), f"{fixture} reaches no object"
+        sent = set(payload)
 
         for key in sorted(expected - sent):
-            wrong.append(f"{fixture} expects {key!r}, {which} payload has no such key")
+            wrong.append(f"{fixture} expects {key!r}; the payload has no such key")
 
     assert wrong == [], (
         "the app reads a field the server does not send — a screen will "
@@ -423,9 +621,9 @@ def test_fields_the_server_added_are_reported_not_failed(records, capsys):
     fixtures = _all_fixtures()
     unread = {}
 
-    for fixture, which in COMPARED.items():
+    for fixture, reach in COMPARED.items():
         _, expected = fixtures[fixture]
-        extra = sorted(set(records[which]) - expected)
+        extra = sorted(set(reach(records)) - expected)
         if extra:
             unread[fixture] = extra
 
@@ -449,7 +647,9 @@ def test_every_wire_fixture_is_accounted_for():
     unaccounted = sorted(
         name
         for name in fixtures
-        if name not in COMPARED and name not in NOT_COMPARED
+        if name not in COMPARED
+        and name not in NOT_COMPARED
+        and name not in DELEGATES
     )
 
     assert unaccounted == [], (
@@ -463,3 +663,16 @@ def test_every_wire_fixture_is_accounted_for():
         if name not in fixtures
     )
     assert gone == [], f"named here and no longer in the app: {gone}"
+
+    # A delegating fixture has no shape of its own — `wireExpiryNotice`
+    # is a `wireNotice` with particular words in it — so the question it
+    # raises is whether the thing it delegates to is compared.
+    adrift = sorted(
+        f"{name} -> {to}"
+        for name, to in DELEGATES.items()
+        if to not in COMPARED
+    )
+    assert adrift == [], (
+        "a fixture delegates to one nothing compares, so neither is held "
+        f"to the server: {adrift}"
+    )

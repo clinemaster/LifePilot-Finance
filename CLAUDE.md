@@ -533,8 +533,18 @@ send; they were accurate when written and tied to nothing, so a rename server-si
 leave every one of those tests passing while the app read `null`.
 `tests/test_app_contract.py` builds the real payloads through the API and fails if a
 fixture expects a key the server does not send. A field the server *adds* is reported and
-not failed — additive is allowed — and every fixture is either compared there or named in
-its `NOT_COMPARED` table with a reason, so a thirty-fifth cannot arrive unchecked.
+not failed — additive is allowed.
+
+**All thirty-four are compared** since Stage 25: thirty-two against a payload, and two —
+`wireExpiryNotice`, `wireNoteReminderNotice` — through the `wireNotice` they delegate to,
+which the suite checks is itself compared. Half are nested (a slice inside a report, a
+notice inside an inbox, an insight inside an answer), so the table holds an accessor
+rather than a key: comparing a nested fixture against its container would pass for the
+wrong reason.
+
+A fixture must spell its map out. One that assembles itself from another cannot be read,
+and that is also how two different payloads came to share one fixture — `wireReport`
+served both `/dashboard/summary/` and `/reports/summary/`, which differ by two keys.
 
 Anything the device owns rather than the server — the microphone, the camera, the
 notification tray — sits behind an **interface with a device implementation and a fake**

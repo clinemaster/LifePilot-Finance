@@ -429,6 +429,67 @@ Map<String, Object?> wireReport({
 };
 
 /// One budget, measured, as the server sends it.
+/// What `/reports/summary/` sends, which is not what the dashboard sends.
+///
+/// Phase 2 Stage 24's contract gate found `wireReport` standing in for
+/// **two payloads**: the dashboard's, which carries `recent`, and the
+/// report's, which carries `previous_period` and no `recent`. One fixture
+/// could not be both. The app reads neither field, so nothing was broken
+/// — and nothing was checkable either, which is the part worth fixing.
+///
+/// Spelled out rather than computed from `wireReport`. A fixture's whole
+/// value is that somebody wrote down what the screen expects; one that
+/// derives itself from another is how two payloads came to share one
+/// shape in the first place, and `tests/test_app_contract.py` cannot read
+/// a shape that is assembled at runtime.
+Map<String, Object?> wireReportSummary({
+  String kind = 'month',
+  String from = '2026-11-01',
+  String to = '2026-11-30',
+  String currency = 'TZS',
+  int currencyDigits = 0,
+  List<String> otherCurrencies = const [],
+  bool isInProgress = true,
+  Map<String, Object?>? totals,
+  Map<String, Object?>? previous,
+  List<Map<String, Object?>>? categories,
+  List<Map<String, Object?>>? points,
+  Map<String, Object?>? metrics,
+  Map<String, Object?>? previousPeriod,
+}) => {
+  'period': {
+    'kind': kind,
+    'from': from,
+    'to': to,
+    'days': DateTime.parse(to).difference(DateTime.parse(from)).inDays + 1,
+  },
+  'currency': currency,
+  'currency_digits': currencyDigits,
+  'other_currencies': otherCurrencies,
+  'is_in_progress': isInProgress,
+  'totals': totals ?? wireTotals(income: 1900000, expense: 501500, count: 5),
+  'previous': previous,
+  'categories': categories ?? [wireSlice()],
+  'points': points ?? [],
+  'metrics': metrics ??
+      {
+        'transaction_count': 5,
+        'daily_average_expense_minor': 16717,
+        'daily_average_income_minor': 63333,
+        'largest_category': 'food',
+        'largest_category_share': 1.0,
+      },
+  // The one key the dashboard does not send:
+  // `periods.previous(window).as_dict()` on the server.
+  'previous_period': previousPeriod ??
+      const {
+        'kind': 'month',
+        'from': '2026-10-01',
+        'to': '2026-10-31',
+        'days': 31,
+      },
+};
+
 Map<String, Object?> wireBudget({
   int id = 1,
   String type = 'category',

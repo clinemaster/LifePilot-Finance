@@ -13,7 +13,7 @@ void main() {
   group('the window it asks for', () {
     Future<Map<String, String>> paramsFor(ReportPeriod period) async {
       final backend = FakeBackend()
-        ..endpoint('reports/summary', wireReport());
+        ..endpoint('reports/summary', wireReportSummary());
       await repositoryOver(backend).report(period);
       return backend.requestsTo('reports/summary').last.url.queryParameters;
     }
@@ -64,7 +64,7 @@ void main() {
       final backend = FakeBackend()
         ..endpoint(
           'reports/summary',
-          wireReport(
+          wireReportSummary(
             totals: wireTotals(income: 1900000, expense: 501500, count: 5),
           ),
         );
@@ -81,7 +81,7 @@ void main() {
 
     test('keeps whole-unit currencies whole', () async {
       final backend = FakeBackend()
-        ..endpoint('reports/summary', wireReport());
+        ..endpoint('reports/summary', wireReportSummary());
 
       final report = await repositoryOver(
         backend,
@@ -97,7 +97,7 @@ void main() {
       final backend = FakeBackend()
         ..endpoint(
           'reports/summary',
-          wireReport(
+          wireReportSummary(
             categories: [
               wireSlice(category: 'housing', label: 'Housing', amount: 450000, share: 0.9, rank: 1),
               wireSlice(category: 'food', label: 'Food', amount: 51500, share: 0.1, rank: 2, count: 3),
@@ -119,7 +119,7 @@ void main() {
       final backend = FakeBackend()
         ..endpoint(
           'reports/summary',
-          wireReport(totals: wireTotals(), categories: [], points: []),
+          wireReportSummary(totals: wireTotals(), categories: [], points: []),
         );
 
       final report = await repositoryOver(
@@ -132,7 +132,7 @@ void main() {
 
     test('says when the window has not finished', () async {
       final backend = FakeBackend()
-        ..endpoint('reports/summary', wireReport(isInProgress: true));
+        ..endpoint('reports/summary', wireReportSummary(isInProgress: true));
 
       final report = await repositoryOver(
         backend,
@@ -147,7 +147,7 @@ void main() {
       final backend = FakeBackend()
         ..endpoint(
           'reports/summary',
-          wireReport(
+          wireReportSummary(
             kind: 'week',
             from: '2026-11-16',
             to: '2026-11-22',
@@ -181,7 +181,7 @@ void main() {
       final backend = FakeBackend()
         ..endpoint(
           'reports/summary',
-          wireReport(
+          wireReportSummary(
             kind: 'year',
             from: '2026-01-01',
             to: '2026-12-31',
@@ -213,7 +213,7 @@ void main() {
       final backend = FakeBackend()
         ..endpoint(
           'reports/summary',
-          wireReport(
+          wireReportSummary(
             points: [
               wirePoint(from: '2026-11-01', to: '2026-11-05', expense: 1000, income: 0),
               wirePoint(from: '2026-11-06', to: '2026-11-10'),
@@ -233,7 +233,7 @@ void main() {
       final backend = FakeBackend()
         ..endpoint(
           'reports/summary',
-          wireReport(
+          wireReportSummary(
             points: [wirePoint(from: '2026-11-01', to: '2026-11-05', expense: 1)],
           ),
         );
@@ -253,7 +253,7 @@ void main() {
       final backend = FakeBackend()
         ..endpoint(
           'reports/summary',
-          wireReport(
+          wireReportSummary(
             metrics: {
               'transaction_count': 7,
               'daily_average_expense_minor': 16717,
@@ -280,7 +280,7 @@ void main() {
       final backend = FakeBackend()
         ..endpoint(
           'reports/summary',
-          wireReport(
+          wireReportSummary(
             kind: 'year',
             from: '2026-01-01',
             to: '2026-12-31',
