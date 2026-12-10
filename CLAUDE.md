@@ -336,6 +336,18 @@ computes a figure.
   extracted item came from, and a citation into a text blob breaks the
   moment somebody edits a word.
 
+  **A recording's length is read from the file**, not taken from the client
+  (Stage 16, risk R50). `meetings/audio.py` reads `moov/mvhd` out of an
+  ISO-BMFF header or the byte rate out of a WAV's — no decoder, no system
+  binary — while the confirm step is already walking the bytes for the
+  checksum. Until then D72's ninety-minute ceiling was enforced against a
+  number the uploader chose, so a three-hour meeting declared as sixty
+  seconds passed every check: the byte cap does not catch it either, since
+  three hours at 32 kbps is about 43 MB against a 150 MB limit. The ticket
+  still checks the claim — cheap, before any bytes move — and the confirm
+  checks the file. `measured_duration_ms` is null when the container does
+  not say, which is how a reader tells a figure from a claim.
+
   **What a meeting says is encrypted at rest** since Phase 2 Stage 15
   (closing risk R49): the transcript's segments, the reviewer's summary,
   every extracted statement and every responsible name, through the same
@@ -681,7 +693,9 @@ all followed. Read the code before trusting them:
 - The suites that exist to catch a whole *class* of mistake, rather than one case:
   `test_isolation.py` (cross-account leakage, by walking the engine), `test_ownership.py`
   (the backfill may only touch unowned rows), `test_migrations.py` (upgrade from the
-  previous version's database), `test_dialect.py` (the two engines agree),
+  previous version's database — and, since Stage 16, that the **ORM** has no migration
+  waiting to be written, which is `makemigrations --check` held as a test because a check
+  nobody runs is not a check), `test_dialect.py` (the two engines agree),
   `test_phrases.py` / `test_api_refusals.py` / `test/l10n/translations_test.dart` (both
   languages, including dead keys). Breaking one of these is usually a real defect rather
   than a test needing an update.

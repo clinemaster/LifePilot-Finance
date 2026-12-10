@@ -905,3 +905,48 @@ class TestTwoMoreChannels:
             assert "note_reminders" in held
         finally:
             again.close()
+
+
+# --- the other runner ------------------------------------------------------
+
+
+def test_the_orm_has_no_migration_waiting_to_be_written():
+    """The Django side of Rule 4, held the way the engine's side is.
+
+    There are **two migration runners over one database** across disjoint
+    tables, and until Stage 16 only one of them was tested. A model field
+    changed without a migration is invisible: the suite builds its schema
+    from the migrations, so it passes, and the mismatch surfaces on a
+    deployment that runs `migrate` and gets nothing.
+
+    Stage 16 found exactly that — Stage 13 added two audit event types to
+    a closed `choices` list and left the `AlterField` unwritten. That one
+    emitted no SQL, so nothing was broken; the next one might be a column.
+    `makemigrations --check` is the command, and a check nobody runs is
+    not a check, so this is it.
+    """
+    from django.apps import apps
+    from django.db.migrations.autodetector import MigrationAutodetector
+    from django.db.migrations.loader import MigrationLoader
+    from django.db.migrations.questioner import NonInteractiveMigrationQuestioner
+    from django.db.migrations.state import ProjectState
+
+    # No connection: the question is whether the models and the migration
+    # files agree, which is answerable without a database.
+    loader = MigrationLoader(None, ignore_no_migrations=True)
+    autodetector = MigrationAutodetector(
+        loader.project_state(),
+        ProjectState.from_apps(apps),
+        NonInteractiveMigrationQuestioner(specified_apps=set(), dry_run=True),
+    )
+
+    outstanding = autodetector.changes(graph=loader.graph)
+
+    described = {
+        app: [operation.describe() for migration in migrations for operation in migration.operations]
+        for app, migrations in outstanding.items()
+    }
+    assert described == {}, (
+        "a model changed and the migration was never written: run "
+        f"`python manage.py makemigrations` in backend/ — {described}"
+    )

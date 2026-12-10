@@ -521,8 +521,16 @@ def _charge(job, recording: Recording) -> None:
     Rounded **up**, because a provider billing by the minute charges for a
     part minute, and a cost column that under-reports is worse than no
     cost column.
+
+    Charged from the **longest** figure available, which since Stage 16 is
+    usually the measured one: a provider bills for the audio it processed,
+    not for what a client declared, so a cost taken from the smaller
+    number would under-report by exactly the amount somebody had an
+    incentive to shave off (R50).
     """
-    minutes = -(-recording.duration_ms // MILLISECONDS_PER_UNIT)
+    claimed = recording.duration_ms or 0
+    measured = recording.measured_duration_ms or 0
+    minutes = -(-max(claimed, measured) // MILLISECONDS_PER_UNIT)
     job.provider = provider().name
     job.cost_units = minutes
     job.save(update_fields=["provider", "cost_units"])

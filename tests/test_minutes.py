@@ -763,7 +763,9 @@ def test_the_ceilings_are_where_the_documentation_says():
 
 def test_the_rule_modules_still_import_no_django():
     """Decision D67's division, as a property rather than a habit. Stage 9
-    asserted this over three modules; Stage 10 added three more."""
+    asserted this over three modules; Stage 10 added three more, and Stage
+    16's reader is the first one this assertion caught before a human
+    did."""
     import pathlib
 
     root = pathlib.Path(__file__).resolve().parent.parent / "backend/meetings"
@@ -790,6 +792,11 @@ def test_the_rule_modules_still_import_no_django():
         checked.append(path.name)
 
     assert set(checked) == {
+        # Stage 16. Reading a duration out of an m4a header is audio
+        # knowledge and needs nothing but `struct`, so it is checked
+        # rather than allowed — and this assertion is what noticed it
+        # existed.
+        "audio.py",
         "consent.py",
         "cues.py",
         "export.py",

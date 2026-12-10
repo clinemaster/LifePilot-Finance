@@ -75,10 +75,12 @@ class CaptureProgress {
   /// How long it has been recording, counted by the app.
   ///
   /// The one figure in this feature the app produces, and legitimately:
-  /// the server has no decoder and the phone is the only thing that knows.
-  /// Everything *else* — a stored recording's duration, a segment's
-  /// length — comes down the wire, and
-  /// `test/meetings/architecture_test.dart` is what keeps that true.
+  /// nothing but the phone can report a length while capture is still
+  /// running. It is a *claim*, not an authority — since backend Stage 16
+  /// the server reads the real length out of the container when the bytes
+  /// land, and the row keeps whichever it got. Everything *else* — a
+  /// stored recording's duration, a segment's length — comes down the
+  /// wire, and `test/meetings/architecture_test.dart` keeps that true.
   final int elapsedMs;
 
   /// 0..1, for the indicator's animation. Null where the platform does

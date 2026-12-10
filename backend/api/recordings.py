@@ -136,6 +136,11 @@ def recording_payload(recording: Recording, *, transcript=None, minutes=None) ->
         "source": recording.source,
         "started_at": recording.started_at.isoformat(timespec="seconds"),
         "duration_ms": recording.duration_ms,
+        # Null when the container did not say — see `meetings/audio.py`.
+        # On the payload so a client can tell a measured length from a
+        # declared one, which is the difference between a figure and a
+        # claim.
+        "measured_duration_ms": recording.measured_duration_ms,
         "language_hint": recording.language_hint,
         "consent_acknowledged_at": recording.consent_acknowledged_at.isoformat(
             timespec="seconds"
@@ -771,11 +776,17 @@ class RecordingAudioConfirm(APIView):
     the only authoritative size and checksum are derived from what is
     actually there. The quota is charged from it.
 
-    The **duration** stays the client's, and that is the honest position:
-    nothing in this install can decode audio to measure it, so what this
-    endpoint can do is enforce the rule again on the declared figure. The
-    check moves to a measurement the day a provider reports one, and
-    `storage.check_duration` is already the single place it lives.
+    **And the duration is measured here**, as of Stage 16 — which is the
+    day this docstring promised and the risk (R50) it was describing.
+
+    No decoder was needed in the end: an ISO-BMFF container declares its
+    length in `moov/mvhd` and a WAV declares it in `fmt ` and `data`, so
+    `meetings/audio.py` reads it from the header while the bytes are
+    already being walked for the checksum. A file that does not say keeps
+    the client's figure, and the row records which it is.
+
+    `storage.check_duration` is still the single place the **rule** lives.
+    What changed is what it is given: evidence instead of a claim.
     """
 
     def post(self, request, pk: int):
@@ -796,7 +807,12 @@ class RecordingAudioConfirm(APIView):
 
         store = storage.provider()
         try:
-            measured = _measure(store, recording.storage_key, owner_id=request.user.pk)
+            measured = _measure(
+                store,
+                recording.storage_key,
+                owner_id=request.user.pk,
+                content_type=recording.content_type,
+            )
         except StorageRefused as unavailable:
             if unavailable.code == "storage.file.missing":
                 # The bytes never arrived. The row stays `ticketed` so the
@@ -818,6 +834,46 @@ class RecordingAudioConfirm(APIView):
                 request, "checksum_sha256", "meetings.audio.checksum.mismatch"
             )
 
+        # **The ceiling, enforced on the file rather than on a claim**
+        # (Stage 16, risk R50). Until now `duration_ms` was whatever the
+        # client sent and D72's ninety minutes was checked against it, so
+        # a three-hour meeting declared as sixty seconds passed every
+        # check: the byte ceiling does not catch it either, because three
+        # hours at the recorder's own bitrate is about 43 MB.
+        #
+        # The bytes are refused rather than kept. The alternative is a
+        # store holding a file the rules say may not be there, and the
+        # owner can record again inside the limit — which is a better
+        # answer than a recording nothing may ever be done with.
+        found = measured["duration_ms"]
+        if found is not None:
+            try:
+                storage.check_duration(found)
+            except StorageRefused as too_long:
+                store.delete(recording.storage_key, owner_id=request.user.pk)
+                recording.storage_key = None
+                recording.upload_state = UploadState.ORPHANED
+                recording.touch()
+                recording.save(
+                    update_fields=[
+                        "storage_key",
+                        "upload_state",
+                        "updated_at",
+                    ]
+                )
+                return detail(
+                    request,
+                    too_long.code,
+                    http.HTTP_400_BAD_REQUEST,
+                    **too_long.params,
+                )
+
+            # The measurement replaces the claim, because every figure
+            # downstream — the cost of transcribing it, the length on
+            # screen — should be the one that came from the file.
+            recording.duration_ms = found
+            recording.measured_duration_ms = found
+
         recording.byte_size = measured["byte_size"]
         recording.checksum_sha256 = measured["checksum_sha256"]
         recording.upload_state = UploadState.STORED
@@ -830,6 +886,8 @@ class RecordingAudioConfirm(APIView):
             update_fields=[
                 "byte_size",
                 "checksum_sha256",
+                "duration_ms",
+                "measured_duration_ms",
                 "upload_state",
                 "transcription_state",
                 "updated_at",
@@ -839,20 +897,39 @@ class RecordingAudioConfirm(APIView):
         return Response(recording_payload(recording))
 
 
-def _measure(store, key: str, *, owner_id: int) -> dict:
-    """The store's own figures for what is actually there."""
+def _measure(store, key: str, *, owner_id: int, content_type: str = "") -> dict:
+    """The store's own figures for what is actually there.
+
+    Three figures now, not two: Stage 16 added `duration_ms`, read from
+    the container's own header while the bytes are already being walked
+    for the checksum. `None` when the file does not say — which is a real
+    answer and not a zero, because the caller keeps the client's figure in
+    that case and has to be able to tell the two apart.
+    """
     import hashlib
+    import io
+
+    from meetings import audio
 
     digest = hashlib.sha256()
     size = 0
+    head = b""
+
     with store.open(key, owner_id=owner_id) as handle:
         while True:
             chunk = handle.read(1024 * 1024)
             if not chunk:
                 break
+            if len(head) < audio.MAX_HEADER_BYTES:
+                head += chunk[: audio.MAX_HEADER_BYTES - len(head)]
             size += len(chunk)
             digest.update(chunk)
-    return {"byte_size": size, "checksum_sha256": digest.hexdigest()}
+
+    return {
+        "byte_size": size,
+        "checksum_sha256": digest.hexdigest(),
+        "duration_ms": audio.measure(io.BytesIO(head), content_type),
+    }
 
 
 class RecordingAudioDownload(APIView):

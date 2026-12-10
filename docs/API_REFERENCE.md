@@ -2244,9 +2244,14 @@ from a tap on a phone and from nowhere else.
   "source": "device",
   "started_at": "2026-12-09T14:30:00Z",
   "duration_ms": 2730000,
+  "measured_duration_ms": 2730000,
   "language_hint": "mixed"
 }
 ```
+
+`measured_duration_ms` is `null` until the audio is confirmed, and after
+that it is `null` only for a container that does not declare its own
+length — see the confirm endpoint below.
 
 `consent_acknowledged` is **required in effect**: without it the answer is
 a **400** keyed on that field with `meetings.consent.required`, and no row
@@ -2337,6 +2342,22 @@ a 200, not an error — it is what a retrying client does. Bytes that never
 arrived are a **409** and the row stays `ticketed` for the orphan sweep.
 
 **Confirming does not start transcription.**
+
+**The duration is measured here** as of Phase 2 Stage 16, and the
+ninety-minute ceiling is enforced against the measurement rather than
+against what the client declared (risk R50). An ISO-BMFF container says how
+long it is in `moov/mvhd` and a WAV says it in `fmt `/`data`, so no decoder
+is involved — see `backend/meetings/audio.py`.
+
+| | |
+|---|---|
+| The file says, and it fits | `duration_ms` becomes the measurement, and `measured_duration_ms` repeats it |
+| The file says, and it does not fit | **400** `storage.file.duration.too_long`, the bytes are deleted, and the row goes back to `orphaned` |
+| The file does not say | `duration_ms` keeps the declared figure and `measured_duration_ms` is `null` |
+
+A client cannot tell the first case from the third by looking at
+`duration_ms`, which is exactly why `measured_duration_ms` travels beside
+it: one is a figure and the other is a claim.
 
 ### `GET /api/v1/recordings/{id}/audio/download/`
 

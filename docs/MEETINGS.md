@@ -718,6 +718,50 @@ draws.
   wallet's deleted scans need.
 ---
 
+## 17b. The duration stops being a claim (Phase 2 Stage 16)
+
+Risk **R50**, closed. `RecordingAudioConfirm` used to say so in its own
+docstring: *"nothing in this install can decode audio to measure it … the
+check moves to a measurement the day a provider reports one."*
+
+What that permitted is the part worth stating: **a three-hour meeting
+declared as sixty seconds passed every check.** D72's ninety-minute
+ceiling was enforced against the client's own number, and the byte ceiling
+does not catch it — three hours at the recorder's 32 kbps is about 43 MB
+against a 150 MB cap.
+
+**No decoder was needed.** A container declares its own length:
+
+| Format | Where it says |
+|---|---|
+| `audio/mp4` (ISO-BMFF) | `moov/mvhd` — a duration and the timescale it is counted in |
+| `audio/wav` (RIFF) | `fmt `'s byte rate and `data`'s size |
+
+`meetings/audio.py` reads either from the header the confirm step is
+already walking for the checksum. That avoids `ffprobe`, which would have
+been the third system binary a deployment must install after Tesseract and
+a Whisper CLI — and would have made *"we cannot check"* the answer on most
+installs.
+
+**Two checks, not one.** The ticket still enforces the ceiling on the
+declared figure, because that is cheap and happens before a minute of
+mobile data is spent. The confirm enforces it on the file. Same shape as
+the byte size, which has been checked twice since Stage 2 for the same
+reason.
+
+**Unknown is a real answer.** A file whose header says nothing keeps the
+declared figure and `measured_duration_ms` stays null, so a reader can
+always tell which it has. A parser that invented a duration would be worse
+than the claim it replaced.
+
+**It is reading bytes somebody else wrote**, so every loop is bounded, the
+descent has a depth limit, a size that runs past the end of the file ends
+the walk, and a duration longer than a day is treated as a broken
+container rather than believed. `tests/test_audio_duration.py` builds each
+of those cases by hand.
+
+---
+
 ## 17a. What a meeting says is encrypted (Phase 2 Stage 15)
 
 Risk **R49**, closed. Four columns hold what was said or concluded, and all
@@ -851,10 +895,13 @@ platform saw one `start` and no `stop` across a pause. No
 
 ### The one figure the app is allowed to work out
 
-The elapsed clock while recording. The server has no decoder, so the phone
-is the only thing that knows how long it recorded for — which is why
-`storage.check_duration` checks that figure twice on the way in, and why
-**R50** exists.
+The elapsed clock while recording — which is the number the app *sends*,
+and since Stage 16 no longer the number the server *believes*. The phone
+is still the only thing that can report a length while capture is running,
+so the ticket is checked against it; the confirm reads the container's own
+header instead (§17b), and `measured_duration_ms` is what came out of the
+file. **R50 is closed**, and the figure the app computes is now a claim
+the server checks rather than one it takes.
 
 Everything else comes down the wire computed, and
 `architecture_test.dart` fails the build for a `-` or a `/` over
