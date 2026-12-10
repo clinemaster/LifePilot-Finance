@@ -192,6 +192,7 @@ flutter run --dart-define=GOOGLE_SERVER_CLIENT_ID=<web client id>  # real Google
 flutter run --dart-define=DOCUMENT_PICKER=fake                     # no camera (desktop, review)
 flutter run --dart-define=AUDIO_RECORDER=fake                      # no microphone (desktop, review)
 flutter run --dart-define=AUDIO_PLAYER=fake                        # no playback (the default without a backend)
+flutter run --dart-define=LINK_OPENER=fake                         # no browser (the default without a backend)
 ```
 
 **The goldens are a local review artefact, not a gate.** Font hinting differs between
@@ -527,10 +528,27 @@ drifts the hour it was written.
 
 Anything the device owns rather than the server — the microphone, the camera, the
 notification tray — sits behind an **interface with a device implementation and a fake**
-(`SpeechService`, `DocumentPicker`, `DeviceNotifier`, `AudioRecorder`, `AudioPlayer`),
-chosen by a `--dart-define` or by a test override. That is what makes the states worth testing
+(`SpeechService`, `DocumentPicker`, `DeviceNotifier`, `AudioRecorder`, `AudioPlayer`,
+`LinkOpener`), chosen by a `--dart-define` or by a test override. That is what makes the states worth testing
 reachable: a permission refused, a pick cancelled, a send that fails, an alarm scheduled
 for a moment that has not come, a recording that captured nothing.
+
+`LinkOpener` (Phase 2 Stage 21, risk **R56**) is the sixth and the only one in `core/`,
+because three features hand somebody a link: a copy of their data, a document's scan, a
+meeting's audio. All three used to show the signed URL as **selectable text** — so
+collecting a data export meant reading a token off the screen and finding a browser inside
+five minutes, which is strategy §7's promise made uncollectable.
+
+`openLink` is the one way to hand a link over, and it has three outcomes rather than one:
+the browser takes it and nothing is said, or the clipboard takes it and a sentence says so,
+or neither can and a **different** sentence says that. The middle one is the behaviour the
+wallet already had, kept as the fallback it should have been — its own comment said
+*"opening a URL needs a plugin this app does not carry yet"*, which is the condition that
+has now been met.
+
+It does **not** reverse Stage 11's decision to show these links rather than open them: the
+link stays on screen, and a button somebody presses is the user's decision. A **share**
+link still only copies, because that one is for giving to somebody else.
 
 `AudioPlayer` (Phase 2 Stage 19, risk **R55**) is the fifth, and it is the one that
 closed the oldest gap in Module C: a meeting could be recorded, transcribed, corrected

@@ -10,6 +10,7 @@ import '../../../settings/presentation/widgets/settings_widgets.dart';
 import '../../domain/language_hint.dart';
 import '../../domain/meetings_repository.dart';
 import '../../domain/recording.dart';
+import '../../../../core/platform/open_link.dart';
 import '../providers/meetings_providers.dart';
 import '../widgets/export_sheet.dart';
 import '../widgets/meeting_widgets.dart';
@@ -564,17 +565,21 @@ class _AudioRow extends ConsumerWidget {
           .audioUrl(recording.id);
       if (!context.mounted) return;
 
-      // Shown rather than opened: a signed expiring URL is a capability,
-      // and handing it to a browser is the user's decision. The wallet's
-      // download does the same.
-      await AppDialog.info(
+      // Shown **and** openable since Stage 21. The URL stays in the
+      // body, because a capability is still the user's to hand over;
+      // what changed is that saying yes is a button rather than a
+      // copy-and-paste. Playback is the other answer to this screen's
+      // question and arrived in Stage 19 — this link is for the person
+      // who wants the *file*.
+      final open = await AppDialog.confirm(
         context,
         title: strings.meetAudioLink,
-        // The URL in the body: it is a capability, and handing it to a
-        // browser is the user's decision rather than the app's. The
-        // wallet's download reads the same way.
         message: '${strings.meetAudioLinkWhy}\n\n$url',
+        confirmLabel: strings.linkOpen,
       );
+      if (open == true && context.mounted) {
+        await openLink(context, ref, url);
+      }
     } on MeetingsUnavailable catch (refused) {
       if (context.mounted) AppSnackbar.error(context, refused.message);
     }

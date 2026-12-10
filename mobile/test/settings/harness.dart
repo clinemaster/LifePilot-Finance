@@ -21,6 +21,7 @@ import 'package:lifepilot_finance/features/savings/data/mock_savings_repository.
 import 'package:lifepilot_finance/features/savings/presentation/providers/savings_providers.dart';
 import 'package:lifepilot_finance/features/transactions/data/mock_transaction_repository.dart';
 import 'package:lifepilot_finance/features/transactions/presentation/providers/transaction_providers.dart';
+import 'package:lifepilot_finance/core/platform/link_opener.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// Boots the real app on a settings screen.
@@ -29,7 +30,7 @@ import 'package:material_ui/material_ui.dart';
 /// it does in the app: these tests exercise the settings over a
 /// completed setup rather than over a stub.
 class SettingsHarness {
-  SettingsHarness._(this.container, this.store, this.account);
+  SettingsHarness._(this.container, this.store, this.opener, this.account);
 
   final ProviderContainer container;
 
@@ -41,6 +42,14 @@ class SettingsHarness {
 
   /// The storage behind the preferences, for relaunch tests.
   final KeyValueStore store;
+
+  /// The fake link opener, and the record of what it was handed.
+  ///
+  /// Stage 21. The export's whole point is that somebody can
+  /// collect it, so *which link was opened* is the assertion that
+  /// matters — a button that opened the wrong one would hand over
+  /// the wrong file.
+  final FakeLinkOpener opener;
 
   /// A configuration with a Google client id in it, for the screens whose
   /// copy differs on a configured build. The repository stays the mock, so
@@ -61,6 +70,7 @@ class SettingsHarness {
     Size size = phone,
     AuthConfig config = const AuthConfig(),
     MockAccountScenario accountScenario = MockAccountScenario.normal,
+    FakeLinkOpener? opener,
   }) async {
     tester.view
       ..physicalSize = size
@@ -68,6 +78,7 @@ class SettingsHarness {
     addTearDown(tester.view.reset);
 
     final keyValue = store ?? InMemoryKeyValueStore();
+    final links = opener ?? FakeLinkOpener();
 
     final transactions = MockTransactionRepository(
       now: () => now,
@@ -98,6 +109,7 @@ class SettingsHarness {
         clockProvider.overrideWithValue(() => now),
         accountRightsRepositoryProvider.overrideWithValue(account),
         keyValueStoreProvider.overrideWithValue(keyValue),
+        linkOpenerProvider.overrideWithValue(links),
         authConfigProvider.overrideWithValue(config),
         authRepositoryProvider.overrideWithValue(
           MockAuthRepository(delay: Duration.zero),
@@ -137,7 +149,7 @@ class SettingsHarness {
       await tester.pumpAndSettle();
     }
 
-    return SettingsHarness._(container, keyValue, account);
+    return SettingsHarness._(container, keyValue, links, account);
   }
 
   /// Scrolls the screen until [finder] is visible, if it is not already.

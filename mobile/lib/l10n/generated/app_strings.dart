@@ -7631,11 +7631,23 @@ abstract class AppStrings {
   /// **'The scan opens outside LifePilot. Use Open to get a link to it.'**
   String get walletPreviewUnavailable;
 
-  /// No description provided for @walletLinkCopied.
+  /// No description provided for @linkOpen.
   ///
   /// In en, this message translates to:
-  /// **'Link copied. It works for a few minutes.'**
-  String get walletLinkCopied;
+  /// **'Open'**
+  String get linkOpen;
+
+  /// No description provided for @linkCannotOpen.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing on this phone could open that link.'**
+  String get linkCannotOpen;
+
+  /// No description provided for @linkCopiedInstead.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing here could open that link, so we copied it instead.'**
+  String get linkCopiedInstead;
 
   /// No description provided for @walletOcrCopy.
   ///

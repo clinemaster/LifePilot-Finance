@@ -4617,7 +4617,14 @@ class AppStringsEn extends AppStrings {
       'The scan opens outside LifePilot. Use Open to get a link to it.';
 
   @override
-  String get walletLinkCopied => 'Link copied. It works for a few minutes.';
+  String get linkOpen => 'Open';
+
+  @override
+  String get linkCannotOpen => 'Nothing on this phone could open that link.';
+
+  @override
+  String get linkCopiedInstead =>
+      'Nothing here could open that link, so we copied it instead.';
 
   @override
   String get walletOcrCopy => 'Copy text';

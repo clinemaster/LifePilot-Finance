@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../core/api/api_client.dart';
 import '../../../../core/l10n/locale_providers.dart';
 import '../../../../core/l10n/strings.dart';
+import '../../../../core/platform/open_link.dart';
 import '../../../../core/design_system/design_system.dart';
 import '../../../account/presentation/providers/account_providers.dart';
 import '../../../onboarding/presentation/providers/auth_providers.dart';
@@ -352,6 +353,21 @@ class _CopySheet extends ConsumerWidget {
             style: AppTypography.bodySmall.copyWith(
               color: finance.textPrimary,
             ),
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          // **The button R56 was about.** Strategy §7 promises somebody a
+          // copy of everything they own, and until Stage 21 the only way
+          // to collect it was to read a signed URL off this screen and
+          // find a browser inside five minutes. The link stays visible —
+          // Stage 11's point, that handing a capability to a browser is
+          // the user's decision, is honoured by making it a tap rather
+          // than by withholding the tap.
+          AppButton(
+            label: strings.linkOpen,
+            icon: AppIcons.link,
+            onPressed: () => openLink(context, ref, rights.available!.url),
+            variant: AppButtonVariant.secondary,
+            isFullWidth: false,
           ),
         ],
 

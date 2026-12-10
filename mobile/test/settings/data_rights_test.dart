@@ -5,6 +5,7 @@ import 'package:lifepilot_finance/core/l10n/strings.dart';
 import 'package:lifepilot_finance/core/router/app_router.dart';
 import 'package:lifepilot_finance/core/router/routes.dart';
 import 'package:lifepilot_finance/features/account/data/mock_account_repository.dart';
+import 'package:lifepilot_finance/features/account/presentation/providers/account_providers.dart';
 import 'package:lifepilot_finance/features/onboarding/presentation/providers/onboarding_providers.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -43,6 +44,31 @@ void main() {
   }
 
   group('a copy of your data', () {
+    testWidgets('can be opened, which is the whole point of having one', (
+      tester,
+    ) async {
+      // **Risk R56.** Strategy §7 promises somebody a copy of everything
+      // they own, and until Stage 21 the only way to collect it was to
+      // read a signed URL off this screen and find a browser inside five
+      // minutes. Most people cannot collect a promise like that.
+      final harness = await open(tester);
+
+      await SettingsHarness.scrollTo(tester, find.text(en.accountCopyTitle));
+      await tester.tap(find.text(en.accountCopyTitle));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(en.accountCopyAsk));
+      await tester.pumpAndSettle();
+
+      await SettingsHarness.scrollTo(tester, find.text(en.linkOpen));
+      await tester.tap(find.text(en.linkOpen));
+      await tester.pumpAndSettle();
+
+      // The link that was shown is the link that was opened. A button
+      // that opened anything else would hand over the wrong file.
+      final url = harness.container.read(dataRightsProvider).available!.url;
+      expect(harness.opener.opened, [url]);
+    });
+
     testWidgets('is offered on the privacy screen', (tester) async {
       await open(tester);
 

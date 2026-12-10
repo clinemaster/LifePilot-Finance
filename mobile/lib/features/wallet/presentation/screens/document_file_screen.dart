@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/api/failure_message.dart';
+import '../../../../core/platform/open_link.dart';
 import '../../../../core/design_system/design_system.dart';
 import '../../../../core/l10n/strings.dart';
 import '../../domain/document_file.dart';
@@ -164,14 +165,15 @@ class _DocumentFileScreenState extends ConsumerState<DocumentFileScreen> {
           .downloadUrl(documentId, fileId);
       if (!context.mounted) return;
 
-      // Copied rather than launched. Opening a URL needs a plugin this app
-      // does not carry yet, and handing somebody a link they can paste is
-      // better than a button that silently does nothing. The link expires
-      // in minutes, which is what makes copying it acceptable.
-      await Clipboard.setData(ClipboardData(text: url));
-      if (context.mounted) {
-        AppSnackbar.success(context, context.strings.walletLinkCopied);
-      }
+      // **Opened** since Stage 21, and copied only if nothing on the
+      // phone can open it. The comment that stood here said *"opening a
+      // URL needs a plugin this app does not carry yet"*, which was true
+      // and is the condition that has now been met — the same shape as
+      // R50's "the day a provider reports one".
+      //
+      // The clipboard path is kept as the fallback it always should have
+      // been: `openLink` says which happened.
+      await openLink(context, ref, url);
     } on Object catch (error) {
       if (context.mounted) {
         AppSnackbar.error(context, apiMessageIn(context, error));

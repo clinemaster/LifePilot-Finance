@@ -77,6 +77,17 @@ dependencies:
   # `record` captures, this plays. Behind `AudioPlayer`, so a test stands
   # in for it like every other device capability.
   just_audio: ^0.10.6
+  # Handing a link to the phone (Phase 2 Stage 21, risk R56). Three
+  # screens give somebody a signed expiring URL — a copy of their data, a
+  # document's scan, a meeting's audio — and all three showed it as
+  # selectable text. For the data export that is strategy §7's promise
+  # made uncollectable: a token read off the screen, a browser found, all
+  # inside five minutes.
+  #
+  # Behind `LinkOpener`, so a phone with no browser is a state a widget
+  # test can produce. `document_file_screen.dart` said in a comment that
+  # it was waiting for exactly this plugin.
+  url_launcher: ^6.3.3
 
 dev_dependencies:
   flutter_test:

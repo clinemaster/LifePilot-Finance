@@ -4616,8 +4616,15 @@ class AppStringsSw extends AppStrings {
       'Picha hufunguliwa nje ya LifePilot. Tumia Fungua kupata kiungo chake.';
 
   @override
-  String get walletLinkCopied =>
-      'Kiungo kimenakiliwa. Hufanya kazi kwa dakika kadhaa.';
+  String get linkOpen => 'Fungua';
+
+  @override
+  String get linkCannotOpen =>
+      'Hakuna kitu kwenye simu hii kilichoweza kufungua kiungo hicho.';
+
+  @override
+  String get linkCopiedInstead =>
+      'Hakuna kilichoweza kufungua kiungo hicho, hivyo tumekinakili.';
 
   @override
   String get walletOcrCopy => 'Nakili maandishi';
