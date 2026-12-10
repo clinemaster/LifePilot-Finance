@@ -718,6 +718,54 @@ draws.
   wallet's deleted scans need.
 ---
 
+## 17a. What a meeting says is encrypted (Phase 2 Stage 15)
+
+Risk **R49**, closed. Four columns hold what was said or concluded, and all
+four are now encrypted with the envelope a document number has used since
+Stage 2 (`lifepilot_api/fieldcrypt.py`, decisions D76 and D112):
+
+| What | Where |
+|---|---|
+| Every segment of the transcript | `TranscriptSegment.text_cipher` |
+| The reviewer's own summary | `Minutes.body_cipher` |
+| Every extracted statement | `MinutesItem.text_cipher` |
+| Every responsible name | `MinutesItem.responsible_cipher` |
+
+**Why it took six stages, and why it was wrong to wait.** The transcript was
+in the clear *by the same argument as a note's body* — D128, which keeps a
+note readable because the directive asks for search and a database cannot
+search what it cannot read. That argument never applied here: §8 says
+plainly that nothing searches a transcript, on the server or in the app. So
+plaintext was buying convenience, against the most sensitive text in the
+product — **other people's words**, including the things they would not have
+written down.
+
+**Read it through `meetings/encrypted.py` and nowhere else.** Four named
+readers — `said`, `summary`, `statement`, `responsible` — because each is a
+different kind of sensitive, and one place that decides *when* a transcript
+is decrypted.
+
+**A server with no key keeps nothing.** The transcription job fails with
+`meetings.transcript.unstorable`, which is the third time this product has
+given that answer: a document number without a key is refused, an OCR
+reading fails its job, and now so does a transcription.
+`LIFEPILOT_FIELD_KEYS` is required for Module C from this stage.
+
+**What is still in the clear, and why.** A recording's title (as every
+title in this product is), the speaker label (`S1` names nobody — §9), the
+language, the provider, and the states. `tests/test_meeting_privacy.py`
+walks the models and fails on a text column that is neither encrypted nor
+named there with a reason.
+
+**The one place it leaks on purpose.** Approving minutes writes them into
+the Notepad as a note (D167), and a note's body is in the clear so it can
+be searched. So an approved set of minutes exists twice: encrypted here,
+readable there. That is a **user action with a visible consequence** rather
+than a server decision — the approval sheet says the minutes will be saved
+to notes — but it is the honest limit of this stage, and it is risk **R66**.
+
+---
+
 ## 18. The app (Phase 2 Stage 11)
 
 `mobile/lib/features/meetings/`. The screens somebody taps, and the two

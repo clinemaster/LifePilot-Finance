@@ -353,7 +353,17 @@ class TranscriptSegment(models.Model):
     #: assessment behind it.
     speaker_label = models.CharField(max_length=limits.MAX_SPEAKER_LABEL, blank=True)
 
-    text = models.TextField()
+    #: What was said, **encrypted** (Phase 2 Stage 15, risk R49). Read
+    #: through `meetings.encrypted.said`, which is the one place that
+    #: decides when a transcript is decrypted.
+    text_cipher = models.BinaryField(blank=True, default=b"")
+    text_key_id = models.CharField(max_length=16, blank=True)
+
+    #: The same text, in the clear, for rows written **before** Stage 15.
+    #: Empty on every row written since, and kept because Rule 4 does not
+    #: drop a column. `manage.py encrypt_meeting_text` is what empties it
+    #: on an existing database.
+    text = models.TextField(blank=True)
 
     #: Whether a person has corrected this one. Shown, because a reader
     #: deciding whether to trust a sentence is entitled to know whether a
@@ -432,6 +442,12 @@ class Minutes(models.Model):
     #: Markdown, and editable. Kept **exactly** as written, including its
     #: whitespace, for the reason `notes` keeps a body exactly: the layout
     #: is part of what somebody wrote.
+    #: The reviewer's own summary, **encrypted** (Stage 15). Read through
+    #: `meetings.encrypted.summary`.
+    body_cipher = models.BinaryField(blank=True, default=b"")
+    body_key_id = models.CharField(max_length=16, blank=True)
+
+    #: In the clear for rows written before Stage 15, and empty since.
     body = models.TextField(blank=True)
 
     #: Which engine drafted it, and which of its models. Shown so a
@@ -540,13 +556,36 @@ class MinutesItem(models.Model):
         max_length=16, choices=[(one, one) for one in minutes_rules.KINDS]
     )
 
-    text = models.CharField(max_length=minutes_rules.MAX_ITEM_CHARACTERS)
+    #: The statement itself, **encrypted** (Stage 15). Read through
+    #: `meetings.encrypted.statement`.
+    #:
+    #: The ceiling that `max_length` used to enforce is enforced before
+    #: encryption instead, by `minutes.resolve` and
+    #: `rules.edited_item_text` — a cipher's length is not its text's, so
+    #: a database constraint on it would have been a constraint on
+    #: nothing.
+    text_cipher = models.BinaryField(blank=True, default=b"")
+    text_key_id = models.CharField(max_length=16, blank=True)
+
+    #: In the clear for rows written before Stage 15, and empty since.
+    text = models.CharField(
+        max_length=minutes_rules.MAX_ITEM_CHARACTERS, blank=True
+    )
 
     #: A name **as spoken in the meeting**, never an account. Nothing in
     #: this product tries to resolve one: *"Juma"* in a meeting is a name
     #: somebody said, and turning it into a user id would be the server
     #: deciding which Juma — and being wrong about that in a document
     #: people act on is worse than leaving it as written.
+    #: **Encrypted** since Stage 15, through
+    #: `meetings.encrypted.responsible`: a name the meeting said out loud
+    #: is personal data about somebody who may never have used this
+    #: product, which makes it the one field here that is not even the
+    #: account's own information.
+    responsible_cipher = models.BinaryField(blank=True, default=b"")
+    responsible_key_id = models.CharField(max_length=16, blank=True)
+
+    #: In the clear for rows written before Stage 15, and empty since.
     responsible_name = models.CharField(
         max_length=minutes_rules.MAX_RESPONSIBLE_NAME, blank=True
     )

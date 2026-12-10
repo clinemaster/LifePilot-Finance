@@ -58,6 +58,7 @@ from audit import trail
 from audit.models import Event
 from jobs import queue
 from jobs.models import Kind, ProcessingJob, State
+from meetings import encrypted
 from meetings import export as exporter
 from meetings import minutes as rules
 from meetings.models import (
@@ -90,7 +91,7 @@ def minutes_payload(minutes: Minutes, *, items=None) -> dict:
         "id": minutes.pk,
         "recording_id": minutes.recording_id,
         "state": minutes.state,
-        "body": minutes.body,
+        "body": encrypted.summary(minutes),
         "provider": minutes.provider,
         "model": minutes.model,
         "language": minutes.language,
@@ -123,8 +124,8 @@ def item_payload(item: MinutesItem) -> dict:
     return {
         "id": item.pk,
         "kind": item.kind,
-        "text": item.text,
-        "responsible_name": item.responsible_name,
+        "text": encrypted.statement(item),
+        "responsible_name": encrypted.responsible(item),
         "due_on": item.due_on.isoformat() if item.due_on else None,
         "state": item.state,
         "is_edited": item.is_edited,
@@ -133,7 +134,7 @@ def item_payload(item: MinutesItem) -> dict:
             "start_ms": segment.start_ms,
             "end_ms": segment.end_ms,
             "speaker_label": segment.speaker_label,
-            "text": segment.text,
+            "text": encrypted.said(segment),
         },
     }
 
@@ -457,7 +458,16 @@ class MinutesDetail(APIView):
 
         if "body" in sent:
             try:
-                minutes.body = rules.body_of(sent["body"])
+                cipher, key_id = encrypted.write(rules.body_of(sent["body"]))
+                minutes.body_cipher = cipher
+                minutes.body_key_id = key_id
+                minutes.body = ""
+            except encrypted.FieldCryptUnavailable:
+                return detail(
+                    request,
+                    "meetings.transcript.unstorable",
+                    http.HTTP_503_SERVICE_UNAVAILABLE,
+                )
             except rules.MinutesRefused as refused_body:
                 return refusal(
                     request,
@@ -475,7 +485,14 @@ class MinutesDetail(APIView):
 
         if touched:
             minutes.touch()
-            minutes.save(update_fields=["body", "updated_at"])
+            minutes.save(
+                update_fields=[
+                    "body_cipher",
+                    "body_key_id",
+                    "body",
+                    "updated_at",
+                ]
+            )
             _audit(Event.MINUTES_EDITED, request, minutes.pk)
 
         return Response(minutes_payload(minutes))
@@ -510,14 +527,25 @@ class MinutesDetail(APIView):
         fields = []
         try:
             if "text" in changes:
-                item.text = rules.edited_item_text(changes["text"])
-                fields.append("text")
+                cipher, key_id = encrypted.write(
+                    rules.edited_item_text(changes["text"])
+                )
+                item.text_cipher = cipher
+                item.text_key_id = key_id
+                item.text = ""
+                fields += ["text_cipher", "text_key_id", "text"]
             if "kind" in changes:
                 item.kind = rules.checked_kind(changes["kind"])
                 fields.append("kind")
             if "state" in changes:
                 item.state = rules.checked_state(changes["state"])
                 fields.append("state")
+        except encrypted.FieldCryptUnavailable:
+            return detail(
+                request,
+                "meetings.transcript.unstorable",
+                http.HTTP_503_SERVICE_UNAVAILABLE,
+            )
         except rules.MinutesRefused as refused_item:
             return refusal(
                 request,
@@ -527,10 +555,25 @@ class MinutesDetail(APIView):
             )
 
         if "responsible_name" in changes:
-            item.responsible_name = " ".join(
-                str(changes["responsible_name"]).split()
-            )[: rules.MAX_RESPONSIBLE_NAME]
-            fields.append("responsible_name")
+            name = " ".join(str(changes["responsible_name"]).split())[
+                : rules.MAX_RESPONSIBLE_NAME
+            ]
+            try:
+                cipher, key_id = encrypted.write(name)
+            except encrypted.FieldCryptUnavailable:
+                return detail(
+                    request,
+                    "meetings.transcript.unstorable",
+                    http.HTTP_503_SERVICE_UNAVAILABLE,
+                )
+            item.responsible_cipher = cipher
+            item.responsible_key_id = key_id
+            item.responsible_name = ""
+            fields += [
+                "responsible_cipher",
+                "responsible_key_id",
+                "responsible_name",
+            ]
         if "due_on" in changes:
             item.due_on = changes["due_on"]
             fields.append("due_on")
@@ -645,7 +688,7 @@ class MinutesApprove(APIView):
             started_at=recording.started_at.isoformat(timespec="seconds"),
             duration_ms=recording.duration_ms,
             language=minutes.language,
-            body=minutes.body,
+            body=encrypted.summary(minutes),
             items=[_line_of(row) for row in rows],
             state=rules.APPROVED,
             approved_at="",
@@ -664,9 +707,9 @@ def _line_of(item: MinutesItem) -> exporter.Line:
     """One item, in the shape the renderer wants."""
     return exporter.Line(
         kind=item.kind,
-        text=item.text,
+        text=encrypted.statement(item),
         at_ms=item.source_segment.start_ms,
-        responsible_name=item.responsible_name,
+        responsible_name=encrypted.responsible(item),
         due_on=item.due_on,
         state=item.state,
     )
@@ -760,7 +803,7 @@ class RecordingExport(APIView):
                     exporter.Spoken(
                         at_ms=one.start_ms,
                         speaker_label=one.speaker_label,
-                        text=one.text,
+                        text=encrypted.said(one),
                     )
                     for one in TranscriptSegment.objects.filter(
                         transcript=transcript
@@ -773,7 +816,7 @@ class RecordingExport(APIView):
             started_at=recording.started_at.isoformat(timespec="seconds"),
             duration_ms=recording.duration_ms,
             language=(minutes.language if minutes else recording.language_hint),
-            body=(minutes.body if minutes else ""),
+            body=(encrypted.summary(minutes) if minutes else ""),
             items=[_line_of(row) for row in rows],
             state=(minutes.state if minutes else rules.DRAFT),
             approved_at=(

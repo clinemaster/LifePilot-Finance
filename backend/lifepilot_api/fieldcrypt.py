@@ -154,15 +154,30 @@ def _fernet(material: bytes):
         raise FieldCryptUnavailable() from None
 
 
-def encrypt(value: str) -> tuple[bytes, str, str]:
+def encrypt(value: str, *, normalise: bool = True) -> tuple[bytes, str, str]:
     """Encrypt [value]. Returns `(ciphertext, key_id, last4)`.
 
     The three things a row stores. `last4` is returned here rather than
     computed by the caller so that *what is kept in the clear* is decided in
     one place — a caller that stored six digits because six looked more
     useful would be making a security decision in a serializer.
+
+    ## `normalise`, and why it is not always wanted
+
+    This module was written for a **document number**, where stripping the
+    surrounding whitespace is part of reading the value correctly: nobody
+    means a different licence by typing a space after it.
+
+    Phase 2 Stage 15 gave it a second kind of caller — a transcript
+    segment, a reviewer's summary — where whitespace is **content**. Stage
+    10 made a point of keeping a minutes body's layout exactly as it was
+    typed (`test_the_bodys_layout_is_kept_exactly`), and a security
+    primitive that silently reformatted it would have quietly undone that.
+
+    So: `True` for a value, `False` for a document. The wallet passes
+    neither and gets the behaviour it has always had.
     """
-    text = str(value).strip()
+    text = str(value).strip() if normalise else str(value)
     if not text:
         return b"", "", ""
 

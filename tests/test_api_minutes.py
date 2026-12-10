@@ -50,11 +50,17 @@ SAID = [
 
 @pytest.fixture
 def store(tmp_path, ledger_path, settings_override):
+    from lifepilot_api import fieldcrypt
     from lifepilot_api import storage as module
 
+    # A field key, because since Stage 15 a transcript is encrypted at
+    # rest (risk R49) and a server without one refuses to keep it. The
+    # wallet's suites have configured one since Stage 2 for the same
+    # reason; this is Module C joining them.
     with settings_override(
         LIFEPILOT_STORAGE_PROVIDER="local",
         LIFEPILOT_STORAGE_ROOT=str(tmp_path / "files"),
+        LIFEPILOT_FIELD_KEYS=f"k1:{fieldcrypt.generate_key()}",
     ):
         yield module
 

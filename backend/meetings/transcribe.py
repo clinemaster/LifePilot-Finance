@@ -87,7 +87,8 @@ from lifepilot import refusals
 from lifepilot_api import storage
 from lifepilot_api.storage import StorageRefused
 
-from . import languages, limits, segments
+from . import encrypted, languages, limits, segments
+from .encrypted import FieldCryptUnavailable
 from .models import (
     Recording,
     Transcript,
@@ -477,20 +478,36 @@ def _store(recording: Recording, heard, *, provider_name: str) -> Transcript:
             segment_count=len(heard.segments),
             confidence=heard.confidence,
         )
-        TranscriptSegment.objects.bulk_create(
-            [
+        # Encrypted before it is stored (Stage 15, risk R49). A server
+        # with no field key cannot keep a transcript, which is a failure
+        # rather than a quiet plaintext fallback — the same answer the
+        # document-number and OCR paths give, for the same reason.
+        try:
+            rows = [
                 TranscriptSegment(
                     transcript=transcript,
                     index=one.index,
                     start_ms=one.start_ms,
                     end_ms=one.end_ms,
                     speaker_label=one.speaker_label,
-                    text=one.text,
+                    **_sealed(one.text),
                 )
                 for one in heard.segments
             ]
-        )
+        except FieldCryptUnavailable:
+            log.warning(
+                "A transcript cannot be stored: no field key is configured"
+            )
+            raise JobFailed("meetings.transcript.unstorable") from None
+
+        TranscriptSegment.objects.bulk_create(rows)
     return transcript
+
+
+def _sealed(text: str) -> dict:
+    """The two columns one segment's words are stored in."""
+    cipher, key_id = encrypted.write(text)
+    return {"text_cipher": cipher, "text_key_id": key_id, "text": ""}
 
 
 def _charge(job, recording: Recording) -> None:

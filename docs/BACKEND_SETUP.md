@@ -82,7 +82,7 @@ the server refuses to start or refuses every request without them.
 | `LIFEPILOT_FILES_RATE` | no | **Download** requests per caller per minute. Defaults to `60/min`. Stricter than the floor: moving bytes is the most expensive thing per request. |
 | `LIFEPILOT_UPLOAD_RATE` | no | **Upload** requests per caller per minute. Defaults to `20/min`, and separate from the line above since Stage 12's throttle review. One rate covered both directions while the largest upload was a 10 MB scan; Stage 9 raised the ceiling to 150 MB of audio, so the same number quietly went from permitting 600 MB a minute to 9 GB. What should bound the total is the storage quota, and audio does not count against it yet (R51). |
 | `LIFEPILOT_DRAFT_RATE` | no | Note autosaves per caller per minute. Defaults to `120/min`. Its own scope because a per-view ceiling **replaces** the floor rather than stacking with it — without it, ten minutes of typing would spend a third of the account's whole allowance on drafts. |
-| `LIFEPILOT_FIELD_KEYS` | for document numbers **and OCR text** | The keys a document number is encrypted with, newest first: `k2:<key>,k1:<key>`. The first encrypts; the rest only decrypt, which is what makes rotation a configuration change. Generate one with `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"`. **Unset means a document number cannot be stored, and a document cannot be read** — both say so rather than keeping plaintext. See `docs/WALLET.md`. |
+| `LIFEPILOT_FIELD_KEYS` | for document numbers, OCR text **and transcripts** | The keys a document number is encrypted with, newest first: `k2:<key>,k1:<key>`. The first encrypts; the rest only decrypt, which is what makes rotation a configuration change. Generate one with `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"`. **Unset means a document number cannot be stored, a document cannot be read, and — since Stage 15 — a recording cannot be transcribed**: each says so rather than keeping plaintext. See `docs/WALLET.md`. |
 | `LIFEPILOT_STORAGE_QUOTA_BYTES` | no | What one account may store. Defaults to 100 MB. A cost ceiling, not a product tier. |
 | `LIFEPILOT_RETAIN_ORPHAN_HOURS` | no | How long an abandoned upload is kept. Default 24. |
 | `LIFEPILOT_RETAIN_DELETED_DAYS` | no | How long a soft-deleted document, note, folder, recording or set of minutes is kept. Default 30. |
@@ -136,6 +136,12 @@ an unencrypted connection is a token anyone on the path can read and replay.
 0   7 * * *  cd /srv/lifepilot/backend && python manage.py sweep_reminders
 30  3 * * *  cd /srv/lifepilot/backend && python manage.py sweep_retention
 ```
+
+One more command is **not** a timer: `manage.py encrypt_meeting_text`, which
+encrypts transcripts and minutes written before Phase 2 Stage 15. It is run
+once per database, and `--check` belongs beside the other deployment checks
+— an unmigrated database serves plaintext rows indistinguishably from
+encrypted ones, so nothing else will tell you.
 
 The first is the worker: it returns jobs a restart stranded and drains
 whatever is queued. Worth having even with `LIFEPILOT_JOB_RUNNER=thread`,

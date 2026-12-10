@@ -94,6 +94,17 @@ as **R41**, and not a patch.
 
 ---
 
+**Stage 15 sharpened this rather than changing it.** Module C's
+transcripts are encrypted at rest now, because nothing searches them — and
+a note stays readable because the directive asks for search by name. The
+two decisions agree: *encrypt what nothing needs to read, and say so about
+what something does.*
+
+The consequence worth knowing is that an **approved** set of minutes is
+copied into a note (D167), so its text is in the clear here while the
+original is encrypted there. Risk R66, and a user action rather than a
+server one.
+
 ## Folders are a tree, and the tree is checked
 
 Three things can be wrong with a move, and all three are refusals rather

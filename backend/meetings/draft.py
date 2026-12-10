@@ -85,6 +85,7 @@ from jobs.registry import JobFailed, register
 from lifepilot import refusals
 
 from . import cues, minutes as rules
+from . import encrypted
 from .models import (
     Minutes,
     MinutesItem,
@@ -303,7 +304,8 @@ def draft_the_minutes(job) -> None:
         raise JobFailed("meetings.minutes.no_transcript")
 
     segments = [
-        (one.index, one.start_ms, one.text, one.speaker_label) for one in rows
+        (one.index, one.start_ms, encrypted.said(one), one.speaker_label)
+        for one in rows
     ]
 
     engine = provider()
@@ -354,12 +356,29 @@ def _store(recording, transcript, drafted, rows) -> Minutes:
     """
     by_index = {one.index: one for one in rows}
 
+    def _sealed_body(text: str) -> dict:
+        cipher, key_id = encrypted.write(text)
+        return {"body_cipher": cipher, "body_key_id": key_id, "body": ""}
+
+    def _sealed_item(text: str, name: str) -> dict:
+        text_cipher, text_key = encrypted.write(text)
+        name_cipher, name_key = encrypted.write(name)
+        return {
+            "text_cipher": text_cipher,
+            "text_key_id": text_key,
+            "text": "",
+            "responsible_cipher": name_cipher,
+            "responsible_key_id": name_key,
+            "responsible_name": "",
+        }
+
+
     with transaction.atomic():
         written = Minutes.objects.create_for(
             recording.owner_id,
             recording=recording,
             state=rules.DRAFT,
-            body=drafted.body,
+            **_sealed_body(drafted.body),
             provider=drafted.provider,
             model=drafted.model,
             language=drafted.language or transcript.language,
@@ -378,8 +397,7 @@ def _store(recording, transcript, drafted, rows) -> Minutes:
                 MinutesItem(
                     minutes=written,
                     kind=item.kind,
-                    text=item.text,
-                    responsible_name=item.responsible_name,
+                    **_sealed_item(item.text, item.responsible_name),
                     due_on=item.due_on,
                     state=item.state,
                     source_segment=segment,

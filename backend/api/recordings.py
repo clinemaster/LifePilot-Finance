@@ -72,6 +72,7 @@ from jobs import queue
 from jobs.models import Kind, ProcessingJob, State
 from lifepilot_api import quota, storage
 from lifepilot_api.storage import StorageRefused
+from meetings import encrypted
 from meetings import consent, languages, limits, segments
 from meetings.models import (
     Recording,
@@ -232,7 +233,10 @@ def segment_payload(segment: TranscriptSegment) -> dict:
         "end_ms": segment.end_ms,
         "duration_ms": segment.duration_ms,
         "speaker_label": segment.speaker_label,
-        "text": segment.text,
+        # Decrypted here, which is the only place a transcript is read
+        # out to a client. `encrypted.said` is the one place that knows
+        # how (Stage 15).
+        "text": encrypted.said(segment),
         "is_edited": segment.is_edited,
     }
 
@@ -1136,11 +1140,32 @@ class TranscriptSegmentDetail(APIView):
                 request, refused_edit.field, refused_edit.code, **refused_edit.params
             )
 
-        if text != segment.text:
-            was = segment.text
-            segment.text = text
+        if text != encrypted.said(segment):
+            was = encrypted.said(segment)
+            try:
+                cipher, key_id = encrypted.write(text)
+            except encrypted.FieldCryptUnavailable:
+                # A server with no field key cannot keep a correction
+                # either, and saying so is the wallet's answer to the
+                # same situation — not a 500, and not a quiet plaintext
+                # write that would undo Stage 15 one edit at a time.
+                return detail(
+                    request,
+                    "meetings.transcript.unstorable",
+                    http.HTTP_503_SERVICE_UNAVAILABLE,
+                )
+            segment.text_cipher = cipher
+            segment.text_key_id = key_id
+            segment.text = ""
             segment.is_edited = True
-            segment.save(update_fields=["text", "is_edited"])
+            segment.save(
+                update_fields=[
+                    "text_cipher",
+                    "text_key_id",
+                    "text",
+                    "is_edited",
+                ]
+            )
 
             # The transcript's own figure moves with it: a client drawing a
             # character count from a stale row would be drawing a figure

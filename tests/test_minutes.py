@@ -767,7 +767,18 @@ def test_the_rule_modules_still_import_no_django():
     import pathlib
 
     root = pathlib.Path(__file__).resolve().parent.parent / "backend/meetings"
-    allowed = {"models.py", "transcribe.py", "draft.py", "apps.py", "__init__.py"}
+    allowed = {
+        "models.py",
+        "transcribe.py",
+        "draft.py",
+        "apps.py",
+        "__init__.py",
+        # Stage 15. Textually clean, and still not framework-free: it
+        # reaches `lifepilot_api.fieldcrypt`, which reads a Django
+        # setting for the keys. Listing it here says that out loud rather
+        # than letting it pass a check it only passes on a technicality.
+        "encrypted.py",
+    }
 
     checked = []
     for path in sorted(root.glob("*.py")):

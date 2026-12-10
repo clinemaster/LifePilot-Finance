@@ -958,6 +958,21 @@ CATALOGUE: dict[str, dict[str, str]] = {
         ENGLISH: "We could not transcribe this recording.",
         SWAHILI: "Hatukuweza kunakili rekodi hii.",
     },
+    # The transcript cannot be stored because this server has no key for
+    # it. Phase 2 Stage 15: a transcript held in the clear is risk R49,
+    # so a server that cannot encrypt one does not keep it. Named as a
+    # server problem, because it is one — the same answer
+    # `wallet.ocr.unstorable` gives about a reading.
+    "meetings.transcript.unstorable": {
+        ENGLISH: (
+            "This server cannot keep transcripts safely, so it will not "
+            "keep this one."
+        ),
+        SWAHILI: (
+            "Seva hii haiwezi kutunza maandishi ya mikutano kwa usalama, "
+            "hivyo haitatunza haya."
+        ),
+    },
     "meetings.transcription.nothing": {
         ENGLISH: "There is no speech in this recording to transcribe.",
         SWAHILI: "Hakuna maneno katika rekodi hii ya kunakili.",

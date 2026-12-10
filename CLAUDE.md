@@ -121,6 +121,18 @@ every layer of the sweep is idempotent, which is what makes two ways in safe. Se
 `docs/NOTIFICATIONS.md` §11.
 
 ```bash
+python manage.py encrypt_meeting_text          # encrypt what predates Stage 15
+python manage.py encrypt_meeting_text --check   # fail if any is still in the clear
+```
+
+Only for a database with transcripts written before Stage 15. New rows are
+encrypted as they are written; old ones keep their plaintext column and are
+read through a fallback, so an unmigrated database **looks and behaves
+exactly like a migrated one** — which is why the command exists and why
+`--check` is worth putting beside `backfill_ownership --check` in a
+deployment.
+
+```bash
 python manage.py sweep_retention             # purge what the policy no longer keeps
 python manage.py sweep_retention --dry-run   # report, purge nothing
 python manage.py sweep_retention --policy    # print the windows in force
@@ -322,9 +334,19 @@ computes a figure.
   recording is one that does not exist. **The transcript is three tables
   and not a column**, because Stage 10's minutes cite the segment every
   extracted item came from, and a citation into a text blob breaks the
-  moment somebody edits a word. **A transcript is stored in the clear**,
-  by the same argument as a note's body — and that is a bigger exposure
-  than a note, which is risk **R49**.
+  moment somebody edits a word.
+
+  **What a meeting says is encrypted at rest** since Phase 2 Stage 15
+  (closing risk R49): the transcript's segments, the reviewer's summary,
+  every extracted statement and every responsible name, through the same
+  `fieldcrypt` envelope a document number has used since Stage 2. It was
+  in the clear for six stages *by the same argument as a note's body* —
+  and that argument never applied, because D128 keeps a note readable so
+  it can be **searched** and nothing searches a transcript. Read it
+  through `meetings/encrypted.py`, which is the one place that decides
+  when a transcript is decrypted, and never off the model. A server with
+  no `LIFEPILOT_FIELD_KEYS` fails the transcription job rather than
+  keeping plaintext.
 
   Stage 10 added the fourth load-bearing thing, and it is the rule the
   minutes rest on: **`MinutesItem.source_segment` is not nullable**, and

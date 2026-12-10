@@ -1706,7 +1706,7 @@ def test_a_notes_history_is_not_anothers(both_have_notes):
 
 
 @pytest.fixture
-def both_have_recordings(two_accounts):
+def both_have_recordings(two_accounts, settings_override):
     """A consented recording each, with a transcript on it, over HTTP.
 
     The transcript is written directly rather than through the API,
@@ -1714,7 +1714,14 @@ def both_have_recordings(two_accounts):
     about ownership. What it has to produce is a `transcript_id` each,
     which is the one identifier in Module C that a client holds for a row
     with no owner of its own.
+
+    **The segments are written in the clear on purpose**, which since
+    Stage 15 means they look exactly like rows from a database that
+    predates it — so these tests exercise the fallback as well as the
+    scoping. A field key is in force anyway, because correcting a segment
+    writes one and a server with no key refuses to.
     """
+    from lifepilot_api import fieldcrypt
     from meetings.models import Recording, Transcript, TranscriptSegment
 
     amina, juma = two_accounts
@@ -1752,7 +1759,10 @@ def both_have_recordings(two_accounts):
 
         held[marker] = {"recording": recording_id, "transcript": transcript.pk}
 
-    return amina, juma, held
+    with settings_override(
+        LIFEPILOT_FIELD_KEYS=f"k1:{fieldcrypt.generate_key()}"
+    ):
+        yield amina, juma, held
 
 
 def test_a_recording_belonging_to_someone_else_is_a_404(both_have_recordings):
@@ -1903,18 +1913,26 @@ def test_a_recording_search_does_not_reach_across_accounts(both_have_recordings)
 
 
 @pytest.fixture
-def both_have_minutes(two_accounts):
+def both_have_minutes(two_accounts, settings_override):
     """A recording, a transcript and a draft set of minutes each.
 
     The transcript is written directly rather than through the API — a
     transcription needs a provider and a job, and this fixture is about
     ownership. The **minutes** go through the real drafting path, because
-    the approval being tested below is the real one.
+    the approval being tested below is the real one — and since Stage 15
+    that path encrypts what it writes, so a field key has to be in force
+    for the whole fixture rather than only for the tests that edit.
     """
+    from lifepilot_api import fieldcrypt
     from meetings.models import Recording, Transcript, TranscriptSegment
 
     amina, juma = two_accounts
     held = {}
+
+    keys = settings_override(
+        LIFEPILOT_FIELD_KEYS=f"k1:{fieldcrypt.generate_key()}"
+    )
+    keys.__enter__()
 
     for client, marker in ((amina, "Amina"), (juma, "Juma")):
         created = client.post(
@@ -1955,7 +1973,10 @@ def both_have_minutes(two_accounts):
             "item": drafted.json()["items"][0]["id"],
         }
 
-    return amina, juma, held
+    try:
+        yield amina, juma, held
+    finally:
+        keys.__exit__(None, None, None)
 
 
 def test_minutes_belonging_to_someone_else_are_a_404(both_have_minutes):
