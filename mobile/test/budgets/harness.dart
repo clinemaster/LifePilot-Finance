@@ -21,6 +21,8 @@ import 'package:lifepilot_finance/features/transactions/domain/transaction.dart'
 import 'package:lifepilot_finance/features/transactions/presentation/providers/transaction_providers.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../notifications/quiet_inbox.dart';
+
 /// Boots the real app on the Budgets tab.
 ///
 /// ## One chain, as production wires it
@@ -91,6 +93,7 @@ class BudgetsHarness {
 
     final container = ProviderContainer(
       overrides: [
+        notificationRepositoryProvider.overrideWithValue(quietInbox()),
         clockProvider.overrideWithValue(() => now),
         authRepositoryProvider.overrideWithValue(
           MockAuthRepository(delay: Duration.zero),

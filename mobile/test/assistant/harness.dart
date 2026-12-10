@@ -25,6 +25,8 @@ import 'package:lifepilot_finance/features/transactions/domain/transaction.dart'
 import 'package:lifepilot_finance/features/transactions/presentation/providers/transaction_providers.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../notifications/quiet_inbox.dart';
+
 /// Boots the real app on the Assistant tab.
 ///
 /// ## The assistant reads the same chain as every other screen
@@ -101,6 +103,7 @@ class AssistantHarness {
 
     final container = ProviderContainer(
       overrides: [
+        notificationRepositoryProvider.overrideWithValue(quietInbox()),
         clockProvider.overrideWithValue(() => now),
         keyValueStoreProvider.overrideWithValue(keyValue),
         authRepositoryProvider.overrideWithValue(

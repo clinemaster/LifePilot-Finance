@@ -19,6 +19,8 @@ import 'package:lifepilot_finance/features/transactions/domain/transaction.dart'
 import 'package:lifepilot_finance/features/transactions/presentation/providers/transaction_providers.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../notifications/quiet_inbox.dart';
+
 /// Boots the real app on a reports screen.
 ///
 /// Both repositories are real implementations with zero delay, chained
@@ -76,6 +78,7 @@ class ReportsHarness {
 
     final container = ProviderContainer(
       overrides: [
+        notificationRepositoryProvider.overrideWithValue(quietInbox()),
         clockProvider.overrideWithValue(() => now),
         authRepositoryProvider.overrideWithValue(
           MockAuthRepository(delay: Duration.zero),

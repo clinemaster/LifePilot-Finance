@@ -4809,6 +4809,20 @@ class AppStringsSw extends AppStrings {
   String get accountRightsFailed => 'Hatukuweza kufikia akaunti yako kwa sasa.';
 
   @override
+  String get settingsNoticesScenario => 'Kikasha cha taarifa';
+
+  @override
+  String get settingsNoticesScenarioNormal => 'Kila kitu kinafanya kazi';
+
+  @override
+  String get settingsNoticesScenarioEmpty =>
+      'Akaunti tulivu, hakuna taarifa yoyote';
+
+  @override
+  String get settingsNoticesScenarioSaving =>
+      'Kuhifadhi mpangilio kunashindikana';
+
+  @override
   String get settingsAccountScenario => 'Haki za taarifa';
 
   @override

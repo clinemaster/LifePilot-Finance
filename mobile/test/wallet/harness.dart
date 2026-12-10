@@ -26,6 +26,8 @@ import 'package:lifepilot_finance/features/wallet/domain/document_file.dart';
 import 'package:lifepilot_finance/features/wallet/presentation/providers/wallet_providers.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../notifications/quiet_inbox.dart';
+
 /// Boots the real app with My Wallet in front of it.
 ///
 /// ## The camera is a seam, so these tests can exist at all
@@ -125,6 +127,7 @@ class WalletHarness {
 
     final container = ProviderContainer(
       overrides: [
+        notificationRepositoryProvider.overrideWithValue(quietInbox()),
         clockProvider.overrideWithValue(() => now),
         // The app's own language, not only the mock's: a Kiswahili test
         // that set one and not the other would be asserting on an English

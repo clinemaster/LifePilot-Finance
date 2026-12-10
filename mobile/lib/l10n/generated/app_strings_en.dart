@@ -4808,6 +4808,19 @@ class AppStringsEn extends AppStrings {
   String get accountRightsFailed => 'We could not reach your account just now.';
 
   @override
+  String get settingsNoticesScenario => 'Notice inbox';
+
+  @override
+  String get settingsNoticesScenarioNormal => 'Everything works';
+
+  @override
+  String get settingsNoticesScenarioEmpty =>
+      'A quiet account, with nothing to show';
+
+  @override
+  String get settingsNoticesScenarioSaving => 'Saving a setting fails';
+
+  @override
   String get settingsAccountScenario => 'Data rights';
 
   @override

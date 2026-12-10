@@ -7943,6 +7943,30 @@ abstract class AppStrings {
   /// **'We could not reach your account just now.'**
   String get accountRightsFailed;
 
+  /// No description provided for @settingsNoticesScenario.
+  ///
+  /// In en, this message translates to:
+  /// **'Notice inbox'**
+  String get settingsNoticesScenario;
+
+  /// No description provided for @settingsNoticesScenarioNormal.
+  ///
+  /// In en, this message translates to:
+  /// **'Everything works'**
+  String get settingsNoticesScenarioNormal;
+
+  /// No description provided for @settingsNoticesScenarioEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'A quiet account, with nothing to show'**
+  String get settingsNoticesScenarioEmpty;
+
+  /// No description provided for @settingsNoticesScenarioSaving.
+  ///
+  /// In en, this message translates to:
+  /// **'Saving a setting fails'**
+  String get settingsNoticesScenarioSaving;
+
   /// No description provided for @settingsAccountScenario.
   ///
   /// In en, this message translates to:

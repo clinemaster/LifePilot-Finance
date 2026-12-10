@@ -11,6 +11,8 @@ import 'package:lifepilot_finance/features/onboarding/presentation/providers/aut
 import 'package:lifepilot_finance/features/onboarding/presentation/providers/onboarding_providers.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../notifications/quiet_inbox.dart';
+
 /// Boots the whole app in one language, on one screen, at one size.
 ///
 /// ## Why a harness of its own
@@ -57,6 +59,7 @@ class L10nHarness {
     // would quietly test English labels on a Kiswahili screen.
     final container = ProviderContainer(
       overrides: [
+        notificationRepositoryProvider.overrideWithValue(quietInbox()),
         clockProvider.overrideWithValue(clock),
         keyValueStoreProvider.overrideWithValue(InMemoryKeyValueStore()),
         authRepositoryProvider.overrideWithValue(

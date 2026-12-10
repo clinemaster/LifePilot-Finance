@@ -18,6 +18,15 @@ import 'package:flutter_test/flutter_test.dart';
 /// easy to forget on the thirteenth mock, and a reviewer cannot tell by
 /// looking at a screen whether the switch reaches it — only that nothing
 /// happened when they flipped it.
+///
+/// ## What it cannot see
+///
+/// It walks the mocks that **exist**, so *three of twelve* counted the
+/// twelve there were. The notifications feature had none — it had an API
+/// repository and a provider that answered null without a server — and no
+/// gate here could have noticed, because a missing mock is a missing row
+/// rather than a wrong one. `test/core/mock_coverage_test.dart` asks that
+/// question from the other side, and Stage 28 is when it got asked.
 void main() {
   /// Mocks that deliberately do not take `readsFail`, and why.
   ///

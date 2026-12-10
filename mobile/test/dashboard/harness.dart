@@ -16,6 +16,10 @@ import 'package:lifepilot_finance/features/transactions/data/mock_transaction_re
 import 'package:lifepilot_finance/features/transactions/presentation/providers/transaction_providers.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'package:lifepilot_finance/features/notifications/data/mock_notification_repository.dart';
+
+import '../notifications/quiet_inbox.dart';
+
 /// Boots the real app straight into the dashboard.
 ///
 /// Sign-in and onboarding are driven through their own controllers rather
@@ -46,6 +50,11 @@ class DashboardHarness {
     MockDataMode data = MockDataMode.populated,
     Size size = phone,
     DateTime? now,
+    // The bell lives on this screen, so this is the one harness that
+    // sometimes wants notices in the inbox (Stage 28, risk R48). Quiet
+    // by default, because a badge would otherwise change what every
+    // other test here reads off the header.
+    MockNotificationScenario notices = MockNotificationScenario.emptyInbox,
   }) async {
     tester.view
       ..physicalSize = size
@@ -79,6 +88,9 @@ class DashboardHarness {
 
     final container = ProviderContainer(
       overrides: [
+        notificationRepositoryProvider.overrideWithValue(
+          quietInbox(scenario: notices, now: now),
+        ),
         authRepositoryProvider.overrideWithValue(
           MockAuthRepository(delay: Duration.zero),
         ),

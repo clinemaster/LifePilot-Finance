@@ -21,6 +21,8 @@ import 'package:lifepilot_finance/features/transactions/data/mock_transaction_re
 import 'package:lifepilot_finance/features/transactions/presentation/providers/transaction_providers.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../notifications/quiet_inbox.dart';
+
 /// Boots the real app on the Goals tab.
 ///
 /// One chain, built once and shared, as production wires it: reports read
@@ -81,6 +83,7 @@ class SavingsHarness {
 
     final container = ProviderContainer(
       overrides: [
+        notificationRepositoryProvider.overrideWithValue(quietInbox()),
         clockProvider.overrideWithValue(() => now),
         authRepositoryProvider.overrideWithValue(
           MockAuthRepository(delay: Duration.zero),

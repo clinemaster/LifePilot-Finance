@@ -7,6 +7,7 @@ import '../../../core/config/app_info.dart';
 import '../../../core/api/api_client.dart';
 import '../../../core/l10n/strings.dart';
 import '../../../core/l10n/app_language.dart';
+import '../../notifications/data/mock_notification_repository.dart';
 import '../../notifications/domain/notification_settings.dart';
 import '../../notifications/presentation/providers/notification_providers.dart';
 import '../../../core/design_system/design_system.dart';
@@ -375,6 +376,21 @@ class SettingsScreen extends ConsumerWidget {
                     onTap: () => _pickAccountScenario(context, ref),
                   ),
                   const AppDivider(),
+                  // The inbox (Stage 28, risk R48). Until that stage a
+                  // build with no backend had no notices at all, so this
+                  // row's first scenario is the one a reviewer could not
+                  // reach and the second is the one they were stuck
+                  // with — and the third, a setting that cannot be
+                  // saved, needs a server that answers.
+                  SettingsRow(
+                    title: strings.settingsNoticesScenario,
+                    subtitle: _noticesScenarioLabel(
+                      strings,
+                      ref.watch(mockNotificationScenarioProvider),
+                    ),
+                    onTap: () => _pickNoticesScenario(context, ref),
+                  ),
+                  const AppDivider(),
                   SettingsRow(
                     title: strings.settingsShowcase,
                     onTap: () => context.go(Routes.showcase),
@@ -571,6 +587,48 @@ Future<void> _pickAccountScenario(BuildContext context, WidgetRef ref) async {
 
   if (chosen == null) return;
   ref.read(mockAccountScenarioProvider.notifier).select(chosen);
+}
+
+String _noticesScenarioLabel(
+  AppStrings strings,
+  MockNotificationScenario scenario,
+) => switch (scenario) {
+  MockNotificationScenario.normal => strings.settingsNoticesScenarioNormal,
+  MockNotificationScenario.emptyInbox => strings.settingsNoticesScenarioEmpty,
+  MockNotificationScenario.savingFails =>
+    strings.settingsNoticesScenarioSaving,
+};
+
+/// Offers the three, keeping the inbox while switching between them —
+/// see `MockNotificationScenarioController.select`.
+Future<void> _pickNoticesScenario(BuildContext context, WidgetRef ref) async {
+  final strings = context.strings;
+  final chosen = await AppBottomSheet.show<MockNotificationScenario>(
+    context,
+    title: strings.settingsNoticesScenario,
+    child: Padding(
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.lg,
+        0,
+        AppSpacing.lg,
+        AppSpacing.lg,
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final scenario in MockNotificationScenario.values)
+            SettingsRow(
+              title: _noticesScenarioLabel(strings, scenario),
+              onTap: () => Navigator.of(context).pop(scenario),
+            ),
+        ],
+      ),
+    ),
+  );
+
+  if (chosen == null) return;
+  ref.read(mockNotificationScenarioProvider.notifier).select(chosen);
 }
 
 /// Offers the four, keeping the notebook while switching between them —

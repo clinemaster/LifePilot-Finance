@@ -526,6 +526,19 @@ Every feature has **two repositories** — `api_*_repository.dart` and `mock_*_r
 its refusals) so the app stays reviewable without provisioning a backend; the API repository
 does translation only. When adding a feature, both sides move together.
 
+**And since Stage 28 that sentence is a test**, because for twenty stages it was not true:
+`notifications` had an API repository and no mock, and its provider answered **null** without
+a server (risk R48, raised in Stage 8). So the inbox was permanently empty in the build this
+project is reviewed in, and — the half nobody had registered — the *notification settings*
+screen was **inert**: every switch called a controller that returned at once while the
+repository was null, so it sprang back with no error and no explanation.
+`test/core/mock_coverage_test.dart` walks the **features** and fails the build if anything
+under a feature's `data/` holds an `ApiClient` with no `mock_*` beside it, and if a mock
+exists that the feature's own providers never select. It walks features rather than mocks
+deliberately: `broken_reads_test.dart` enumerates the mocks that exist, so a feature with
+none was invisible to it — *three of twelve* counted twelve, and the thirteenth was not in
+the denominator.
+
 A mock that reproduces a server rule is **held to it by a test that reads both sides**:
 `tests/test_api_categories.py` does that for the category labels and
 `tests/test_api_documents.py` for the wallet's thresholds, limits and kind labels. Add that
@@ -619,9 +632,18 @@ with a reason. Three are exempt — sign-in, the assistant and dictation — bec
 operation whose failure is already a reachable state of its own screen.
 
 **Per-module scenarios stay for states only that module has**: `quotaFull`, `uploadFails`,
-`ocrFails`, `draftWaiting`, `deletionStarted`, and meetings' `loadingFails`, which is the
+`ocrFails`, `draftWaiting`, `deletionStarted`, meetings' `loadingFails`, which is the
 *server's own refusal* rather than an unreachable one and is therefore a different state
-from the switch's.
+from the switch's, and the inbox's `emptyInbox` and `savingFails` (Stage 28) — the first of
+which is what a build with no backend used to show *always*.
+
+The inbox's mock is also where to look for how a seeded mock stays honest. It sends
+**templates and params, not sentences**, the way `src/lifepilot/notifications.py` does, so
+the inbox is reviewable in Kiswahili without a translated string in the mock; one row carries
+no template at all, which is the fallback a build older than its server takes; its seeds point
+at the *other* mocks' rows (the wallet's National ID, the notepad's *Renew the licence*), so a
+tapped notice lands on something that exists; and `test/notifications/inbox_test.dart` reads
+`notice_wording.dart` and fails if a template exists that no seeded notice shows.
 
 The design system is one barrel import
 (`package:lifepilot_finance/core/design_system/design_system.dart`). No literal colours,

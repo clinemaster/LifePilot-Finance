@@ -21,6 +21,8 @@ import 'package:lifepilot_finance/features/transactions/data/transaction_store.d
 import 'package:lifepilot_finance/features/transactions/presentation/providers/transaction_providers.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../notifications/quiet_inbox.dart';
+
 final DateTime now = DateTime(2026, 11, 26, 9, 30);
 
 /// Starts the app over [store], the way `main()` does.
@@ -63,6 +65,7 @@ Future<ProviderContainer> start(
 
   final container = ProviderContainer(
     overrides: [
+        notificationRepositoryProvider.overrideWithValue(quietInbox()),
       keyValueStoreProvider.overrideWithValue(store),
       budgetRepositoryProvider.overrideWithValue(budgets),
       savingsRepositoryProvider.overrideWithValue(savings),

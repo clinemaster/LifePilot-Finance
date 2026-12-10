@@ -19,6 +19,8 @@ import 'package:lifepilot_finance/features/transactions/domain/transaction.dart'
 import 'package:lifepilot_finance/features/transactions/presentation/providers/transaction_providers.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../notifications/quiet_inbox.dart';
+
 /// Boots the real app on the Transactions tab.
 ///
 /// Sign-in and onboarding are seeded through their controllers rather than
@@ -89,6 +91,7 @@ class TransactionsHarness {
 
     final container = ProviderContainer(
       overrides: [
+        notificationRepositoryProvider.overrideWithValue(quietInbox()),
         clockProvider.overrideWithValue(() => now),
         authRepositoryProvider.overrideWithValue(
           MockAuthRepository(delay: Duration.zero),

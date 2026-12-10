@@ -3,6 +3,7 @@ import 'package:lifepilot_finance/l10n/generated/app_strings.dart';
 import 'package:lifepilot_finance/core/design_system/design_system.dart';
 import 'package:lifepilot_finance/features/dashboard/data/mock_dashboard_repository.dart';
 import 'package:lifepilot_finance/features/dashboard/domain/dashboard_period.dart';
+import 'package:lifepilot_finance/features/notifications/data/mock_notification_repository.dart';
 import 'package:lifepilot_finance/features/dashboard/presentation/providers/dashboard_providers.dart';
 import 'package:lifepilot_finance/features/dashboard/domain/dashboard_data.dart';
 import 'package:lifepilot_finance/features/dashboard/presentation/widgets/budget_overview_section.dart';
@@ -53,6 +54,24 @@ void main() {
 
       expect(find.byTooltip('Notifications'), findsOneWidget);
       expect(find.textContaining('unread'), findsNothing);
+    });
+
+    testWidgets('and carries one when something is', (tester) async {
+      // **Reachable without a backend since Stage 28** (risk R48). The
+      // badge is drawn from the server's unread count, and in a build
+      // with no server there was no count and no inbox: this assertion
+      // could only be made against a running backend, which is why the
+      // only test here was the one for *nothing waiting*.
+      await DashboardHarness.pump(
+        tester,
+        notices: MockNotificationScenario.normal,
+      );
+
+      // Four, not three: the app syncs when it opens, and the mock's
+      // first finding is one more unread notice — which is the launch
+      // behaviour a reviewer now sees too.
+      expect(find.byTooltip('Notifications, 4 unread'), findsOneWidget);
+      expect(find.text('4'), findsWidgets);
     });
   });
 

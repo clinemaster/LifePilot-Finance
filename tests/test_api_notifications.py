@@ -1053,3 +1053,42 @@ class TestTheAppAgreesWithTheServer:
         by_channel = {keys[name]: on for name, on in app.items() if name in keys}
 
         assert by_channel == dict(notifications.DEFAULT_CHANNELS)
+
+    def test_the_mock_inbox_only_plays_notices_this_server_can_write(self):
+        """The other direction, and the one a mock gets wrong.
+
+        Phase 2 Stage 28 gave the inbox its second repository (risk R48),
+        seeded with one notice for every sentence the app can write. The
+        tests above check the app can *read* everything the server sends;
+        this checks the mock does not invent something the server never
+        does — a seeded template nobody writes would be a screen reviewed
+        against behaviour that cannot ship, which is the whole reason the
+        wallet's and the notepad's mocks are read by this suite too.
+
+        The app's own `test/notifications/inbox_test.dart` holds the
+        other half: a template the app words and the mock never shows.
+        """
+        source = self.dart(
+            "features/notifications/data/mock_notification_repository.dart"
+        )
+
+        templates = set(re.findall(r"template: '([a-z_]+)'", source))
+        assert templates, "the seeded notices no longer declare templates"
+        assert templates <= set(notifications.TEMPLATES), (
+            templates - set(notifications.TEMPLATES)
+        )
+
+        kinds = set(re.findall(r"kind: NoticeKind\.(\w+)", source))
+        camel = {
+            "".join(
+                part if index == 0 else part.title()
+                for index, part in enumerate(name.split("_"))
+            )
+            for name in notifications.KINDS
+        }
+        assert kinds <= camel, kinds - camel
+
+        targets = set(re.findall(r"target: '([a-z]+)'", source))
+        assert targets <= set(notifications.TARGETS.values()), (
+            targets - set(notifications.TARGETS.values())
+        )

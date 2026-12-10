@@ -27,6 +27,7 @@ import 'package:lifepilot_finance/features/wallet/data/mock_wallet_repository.da
 import 'package:lifepilot_finance/features/wallet/presentation/providers/wallet_providers.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../notifications/quiet_inbox.dart';
 import '../api/recording_notifier.dart';
 
 /// Boots the real app with Notepad in front of it.
@@ -130,6 +131,7 @@ class NotesHarness {
 
     final container = ProviderContainer(
       overrides: [
+        notificationRepositoryProvider.overrideWithValue(quietInbox()),
         clockProvider.overrideWithValue(() => now),
         if (locale != null)
           appLanguageProvider.overrideWithValue(

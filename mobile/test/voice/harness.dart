@@ -25,6 +25,8 @@ import 'package:lifepilot_finance/features/voice/presentation/providers/voice_pr
 import 'package:lifepilot_finance/features/voice/presentation/widgets/voice_widgets.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../notifications/quiet_inbox.dart';
+
 /// Boots the real app on the voice screen.
 ///
 /// ## Animations are off by default here
@@ -112,6 +114,7 @@ class VoiceHarness {
 
     final container = ProviderContainer(
       overrides: [
+        notificationRepositoryProvider.overrideWithValue(quietInbox()),
         clockProvider.overrideWithValue(() => now),
         authRepositoryProvider.overrideWithValue(
           MockAuthRepository(delay: Duration.zero),

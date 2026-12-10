@@ -6,7 +6,9 @@ import '../../../../core/api/api_client.dart';
 import '../../../../core/l10n/locale_providers.dart';
 import '../../../../core/l10n/strings.dart';
 import '../../../../core/time/clock.dart';
+import '../../../../core/review/broken_reads.dart';
 import '../../data/api_notification_repository.dart';
+import '../../data/mock_notification_repository.dart';
 import '../../data/local_device_notifier.dart';
 import '../../domain/app_notification.dart';
 import '../../domain/device_notifier.dart';
@@ -32,19 +34,69 @@ final deviceNotifierProvider = Provider<DeviceNotifier>(
   ),
 );
 
+/// Which awkward state a mock build is playing.
+class MockNotificationScenarioController
+    extends Notifier<MockNotificationScenario> {
+  @override
+  MockNotificationScenario build() => MockNotificationScenario.normal;
+
+  void select(MockNotificationScenario scenario) {
+    state = scenario;
+
+    // Handed to the live instance rather than rebuilding it, for the
+    // reason every other scenario controller does: switching to "saving
+    // fails" must not empty the inbox being looked at.
+    final repository = ref.read(notificationRepositoryProvider);
+    if (repository is MockNotificationRepository) {
+      repository.scenario = scenario;
+    }
+  }
+}
+
+final mockNotificationScenarioProvider =
+    NotifierProvider<
+      MockNotificationScenarioController,
+      MockNotificationScenario
+    >(MockNotificationScenarioController.new);
+
 /// Where notices come from.
 ///
-/// Null without a server. The inbox is a server feature — the events in
-/// it are computed from the ledger — so a demo build shows the empty
-/// state rather than a list of invented alerts.
+/// The server when there is one, and the mock when there is not — which
+/// is Stage 28, closing risk **R48**. For twenty stages this answered
+/// **null** without a backend, on the argument that *the inbox is a
+/// server feature, so a demo build shows the empty state rather than a
+/// list of invented alerts*. Half of that was right: the events are the
+/// server's to find. The other half made every notice, the tap that
+/// opens one, and **the whole notification settings screen** impossible
+/// to look at in the build this project is reviewed in — see
+/// `MockNotificationRepository`.
+///
+/// Still nullable, and the null is now only ever an override: `test/api/
+/// live_harness.dart` turns the inbox off so a test about something else
+/// is not also a test about notifications. The controller's guards stay
+/// where they are for that case.
 final notificationRepositoryProvider = Provider<NotificationRepository?>((ref) {
   final client = ref.watch(apiClientProvider);
-  if (client == null) return null;
+  if (client != null) {
+    return ApiNotificationRepository(
+      client: client,
+      now: ref.watch(clockProvider),
+      strings: ref.watch(appStringsProvider),
+    );
+  }
 
-  return ApiNotificationRepository(
-    client: client,
+  return MockNotificationRepository(
     now: ref.watch(clockProvider),
-    strings: ref.watch(appStringsProvider),
+    // Read rather than watched, the way every other mock's strings are:
+    // a language change must not rebuild the repository, because
+    // rebuilding it would reseed the inbox — and the notices are the
+    // server's English anyway, written into words by `NoticeWording` at
+    // the moment they are shown.
+    strings: ref.read(appStringsProvider),
+    scenario: ref.watch(mockNotificationScenarioProvider),
+    // Review controls' one switch (Stage 23, risk R72), asked at the
+    // moment of a read.
+    readsFail: () => ref.read(brokenReadsProvider),
   );
 });
 

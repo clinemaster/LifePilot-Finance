@@ -34,6 +34,8 @@ import 'package:lifepilot_finance/features/wallet/data/mock_wallet_repository.da
 import 'package:lifepilot_finance/features/wallet/presentation/providers/wallet_providers.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../notifications/quiet_inbox.dart';
+
 /// Boots the real app with the Meeting Recorder in front of it.
 ///
 /// ## The microphone is a fake, and that is the whole point
@@ -140,6 +142,7 @@ class MeetingsHarness {
 
     final container = ProviderContainer(
       overrides: [
+        notificationRepositoryProvider.overrideWithValue(quietInbox()),
         clockProvider.overrideWithValue(() => now),
         if (locale != null)
           appLanguageProvider.overrideWithValue(

@@ -24,6 +24,8 @@ import 'package:lifepilot_finance/features/transactions/presentation/providers/t
 import 'package:lifepilot_finance/core/platform/link_opener.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../notifications/quiet_inbox.dart';
+
 /// Boots the real app on a settings screen.
 ///
 /// The profile the screens read comes from the onboarding controller, as
@@ -106,6 +108,7 @@ class SettingsHarness {
 
     final container = ProviderContainer(
       overrides: [
+        notificationRepositoryProvider.overrideWithValue(quietInbox()),
         clockProvider.overrideWithValue(() => now),
         accountRepositoryProvider.overrideWithValue(account),
         keyValueStoreProvider.overrideWithValue(keyValue),
