@@ -626,7 +626,12 @@ def two_accounts(ledger_path, monkeypatch):
 
     import api.authentication as auth
 
-    monkeypatch.setattr(auth, "permitted_to_sign_in", lambda email, tongue: None)
+    #  since Stage 30: the real gate takes the request too, so that a
+    # refused sign-in can be recorded where it is refused. This double is
+    # about admitting two accounts, not about the trail.
+    monkeypatch.setattr(
+        auth, "permitted_to_sign_in", lambda email, tongue, **_: None
+    )
 
     people = {
         "amina-token": {"email": "amina.hassan@gmail.com", "sub": "uid-amina"},

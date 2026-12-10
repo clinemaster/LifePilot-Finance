@@ -312,6 +312,27 @@ computes a figure.
   number or an OCR excerpt, and an audit trail that accumulates the data it is auditing is
   a second copy of the thing that needed protecting. Record events through
   `audit.trail`'s verbs, which never fail the request they are auditing.
+
+  **Every name in the closed list is written by something**, held by
+  `tests/test_audit.py::TestTheVocabulary` since Phase 2 Stage 30 — the dead-ARB-key
+  rule applied to the audit vocabulary, because a declared event nobody records *reads
+  as covered*. One was not: `sign_in_refused` was declared in step 7, named in
+  `trail.ADDRESS_MATTERS` the same day as one of the two events where the caller's
+  address is the point, and written by nothing for twenty-three stages. The same test
+  reads every call site and fails on an event name the catalogue does not have, which
+  matters because `api/authentication.py` spells its events as **strings** (it is
+  imported before `django.setup()`, so it cannot import the enum) and `trail.record`
+  raises on a name it does not know.
+
+  **A refused sign-in is now recorded on the owner's trail** — a verified Google token
+  for another account, or a second identity presenting an address that is taken — with
+  the caller's address and nothing else. Not the attempted email: there is nowhere to
+  put it and no reason to keep it. At most one entry per address per hour, because the
+  caller decides how many refusals happen and must not get to decide how long the
+  owner's trail is. Stage 30 reversed step 7's decision that a stranger's attempt *must
+  not* appear there: the trail records events concerning the **account**, not actions by
+  the owner, and `share_resolved` — somebody else opening a shared document — was
+  already the precedent sitting in the same frozenset.
 - **`jobs.ProcessingJob`** (Phase 2 Stage 1). One row per slow thing — OCR, transcription,
   AI minutes, an export, a scheduled sweep — so *"is it done yet?"* has one answer and one
   endpoint instead of a status column on every feature's table. Ids, states, counts and

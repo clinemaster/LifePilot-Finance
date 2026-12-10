@@ -282,14 +282,16 @@ def test_a_second_sign_in_is_not_a_second_account_created(api):
     assert events.count("signed_in") == 2
 
 
-def test_a_refused_sign_in_leaves_no_entry_for_the_owner(
-    ledger_path, owner_email, monkeypatch
-):
-    """A stranger's attempt must not appear in the owner's trail.
+def _owner_pk() -> int:
+    """The one account there is, by primary key."""
+    from django.contrib.auth import get_user_model
 
-    It is not their event, and an entry attributed to them would be a
-    sentence the product cannot justify — the owner did nothing.
-    """
+    return get_user_model().objects.get().pk
+
+
+@pytest.fixture
+def client_for_stranger(monkeypatch):
+    """A client holding a verified token for somebody else's account."""
     from rest_framework.test import APIClient
 
     import api.authentication as auth
@@ -306,7 +308,117 @@ def test_a_refused_sign_in_leaves_no_entry_for_the_owner(
 
     client = APIClient()
     client.credentials(HTTP_AUTHORIZATION="Bearer stranger-token")
-    assert client.get("/api/v1/transactions/").status_code == 401
+    return client
+
+
+def test_a_refused_sign_in_is_recorded_on_the_owner_trail(api, owner_email):
+    """Somebody else's verified token, and the owner can see that it happened.
+
+    **Phase 2 Stage 30, and a reversal.** Step 7 declared
+    `Event.SIGN_IN_REFUSED`, named it in `trail.ADDRESS_MATTERS` as one of
+    the two events *where the caller's address is the point of the entry*,
+    and then wrote a test that nothing may be recorded: *"a stranger's
+    attempt must not appear in the owner's trail… the owner did nothing."*
+
+    Two things were wrong with that. The trail is not a record of the
+    owner's **actions** — `SHARE_RESOLVED`, the other half of that same
+    frozenset, records somebody else opening a document the owner shared,
+    because it is an event concerning the **account**. And the test only
+    passed because no owner account existed in it: the case it claimed to
+    be about had never run.
+
+    What survives is the half that was right, which the next test holds:
+    the attempted address is not stored.
+    """
+    api.get("/api/v1/transactions/")  # the owner signs in, so there is a trail
+
+    api.credentials(HTTP_AUTHORIZATION="Bearer stranger-token")
+    assert api.get("/api/v1/transactions/").status_code == 401
+
+    refusals = [
+        entry for entry in entries().objects.all() if entry.event == "sign_in_refused"
+    ]
+    assert len(refusals) == 1
+    assert refusals[0].user_id == _owner_pk()
+    # The address is the point of this entry, which is what
+    # `ADDRESS_MATTERS` has said about it since the day it was declared.
+    assert refusals[0].source_address == "127.0.0.1"
+
+
+def test_a_refused_sign_in_keeps_nothing_about_who_tried(api):
+    """Not the email, not a name, not a token. The address and the hour.
+
+    `AuditEntry` has no free-text column by design, so there is nowhere to
+    put an attempted address even if somebody wanted to — and this is the
+    test that notices if somebody adds one.
+    """
+    api.get("/api/v1/transactions/")
+    api.credentials(HTTP_AUTHORIZATION="Bearer stranger-token")
+    api.get("/api/v1/transactions/")
+
+    entry = [
+        e for e in entries().objects.all() if e.event == "sign_in_refused"
+    ][0]
+
+    written = " ".join(
+        str(value) for value in (entry.target_kind, entry.target_id, str(entry))
+    )
+    assert "someone.else" not in written
+    assert "stranger-token" not in written
+
+
+def test_a_flood_of_refusals_does_not_fill_the_trail(api):
+    """The caller decides how many refusals happen; not how long the trail is.
+
+    One entry per address per hour, the way `touch` writes `last_seen_at`
+    at most once an hour. Without the ceiling, somebody looping over
+    tokens would push the owner's own history out of the hundred entries
+    `for_owner` returns — which would make the record useless at exactly
+    the moment it mattered.
+    """
+    api.get("/api/v1/transactions/")
+    api.credentials(HTTP_AUTHORIZATION="Bearer stranger-token")
+
+    for _ in range(5):
+        api.get("/api/v1/transactions/")
+
+    refused = [
+        e for e in entries().objects.all() if e.event == "sign_in_refused"
+    ]
+    assert len(refused) == 1
+
+
+def test_an_hour_later_the_same_address_is_recorded_again(api, monkeypatch):
+    """Bounded, not silenced. A second day of attempts is a second entry."""
+    from datetime import timedelta
+
+    api.get("/api/v1/transactions/")
+    api.credentials(HTTP_AUTHORIZATION="Bearer stranger-token")
+    api.get("/api/v1/transactions/")
+
+    # The first entry recedes into the past rather than the clock moving,
+    # which is the same thing from the ceiling's point of view.
+    first = [e for e in entries().objects.all() if e.event == "sign_in_refused"][0]
+    entries().objects.filter(pk=first.pk).update(
+        at=first.at - timedelta(hours=2)
+    )
+
+    api.get("/api/v1/transactions/")
+
+    refused = [e for e in entries().objects.all() if e.event == "sign_in_refused"]
+    assert len(refused) == 2
+
+
+def test_nothing_is_recorded_before_anybody_has_an_account(
+    ledger_path, owner_email, client_for_stranger
+):
+    """A server nobody has signed in to records nothing about the knocking.
+
+    This is what the old test was actually checking. An entry belongs to an
+    account; there is no account; so there is nothing to attach it to, and
+    inventing one would mean a stranger's attempt created the owner's row.
+    """
+    assert client_for_stranger.get("/api/v1/transactions/").status_code == 401
 
     assert entries().objects.count() == 0
 
@@ -322,3 +434,125 @@ def test_auditing_does_not_slow_a_request_into_a_second_write(api):
         entry for entry in trail().for_owner(account.pk) if entry.event == "signed_in"
     ]
     assert len(signed_in) == 1
+
+
+class TestTheVocabulary:
+    """Every event the catalogue declares is written by something.
+
+    Phase 2 Stage 30. `Event` is a closed list of thirty-four names, and
+    nothing asked the question a dead ARB key has been asked since Phase 1:
+    **is each of these ever said?**
+
+    One was not. `SIGN_IN_REFUSED` was declared in step 7, named in
+    `trail.ADDRESS_MATTERS` the same day, and written by nothing for
+    twenty-three stages — while the test that should have noticed instead
+    asserted that nothing may write it, and passed because the account it
+    would have been written against did not exist.
+
+    A declared event nobody writes is worse than a missing one, for the
+    same reason a dead translation is: it reads as covered. Somebody
+    looking at `Event` sees that refused sign-ins are audited.
+    """
+
+    #: Events deliberately declared and never written, with the reason.
+    #:
+    #: Empty. An event that reaches this table is one the product has
+    #: decided not to say, and that decision should be written down here
+    #: rather than inferred from a grep that finds nothing.
+    NOT_WRITTEN: dict[str, str] = {}
+
+    #: Functions that write an entry. The first argument of each is the
+    #: event, whether spelled as a literal or as `Event.…`.
+    WRITERS = frozenset({"record", "audited", "_audit"})
+
+    def _backend(self):
+        import pathlib
+
+        root = pathlib.Path(__file__).resolve().parent.parent / "backend"
+        return [
+            path
+            for path in root.rglob("*.py")
+            # `audit/` declares the vocabulary and `migrations/` repeat it
+            # in frozen copies; neither is a caller.
+            if "migrations" not in path.parts and "audit" not in path.parts
+        ]
+
+    def _written(self) -> dict[str, list[str]]:
+        """Every event name handed to a writer, and where."""
+        import ast
+
+        from audit.models import Event
+
+        by_name = {member.name: member.value for member in Event}
+        found: dict[str, list[str]] = {}
+
+        for path in self._backend():
+            tree = ast.parse(path.read_text(encoding="utf-8"))
+            for node in ast.walk(tree):
+                if not isinstance(node, ast.Call) or not node.args:
+                    continue
+
+                called = node.func
+                name = (
+                    called.attr
+                    if isinstance(called, ast.Attribute)
+                    else getattr(called, "id", "")
+                )
+                if name not in self.WRITERS:
+                    continue
+
+                event = node.args[0]
+                if isinstance(event, ast.Constant) and isinstance(event.value, str):
+                    spelled = event.value
+                elif (
+                    isinstance(event, ast.Attribute)
+                    and getattr(event.value, "id", "") == "Event"
+                ):
+                    spelled = by_name.get(event.attr, f"Event.{event.attr}")
+                else:
+                    continue
+
+                found.setdefault(spelled, []).append(path.name)
+        return found
+
+    def test_every_event_the_catalogue_declares_is_written_by_something(self):
+        from audit.models import Event
+
+        written = self._written()
+        silent = sorted(
+            value
+            for value in Event.values
+            if value not in written and value not in self.NOT_WRITTEN
+        )
+
+        assert silent == [], (
+            "an audit event nothing records: write it where it happens, or "
+            f"name it in NOT_WRITTEN with the reason — {silent}"
+        )
+
+    def test_every_event_a_caller_names_is_one_the_catalogue_has(self):
+        """The other half, and the one that would 500 a sign-in.
+
+        `trail.record` raises on an unknown event, deliberately — a caller
+        inventing a vocabulary would leave the trail with a hole shaped
+        like it. The call sites in `api/authentication.py` spell their
+        events as **strings**, because that module is imported before
+        `django.setup()` and cannot import the enum, so a typo there would
+        be a `ValueError` discovered at somebody's sign-in. This is the
+        check that makes it a failed build instead.
+        """
+        from audit.models import Event
+
+        unknown = sorted(
+            spelled
+            for spelled in self._written()
+            if spelled not in Event.values
+        )
+
+        assert unknown == [], f"a caller names an event that does not exist: {unknown}"
+
+    def test_every_exemption_still_names_a_declared_event(self):
+        from audit.models import Event
+
+        for name in self.NOT_WRITTEN:
+            assert name in Event.values, f"{name} is no longer an event"

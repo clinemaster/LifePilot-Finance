@@ -63,6 +63,12 @@ log = logging.getLogger(__name__)
 #: hour is fine for "is this account in use"; a write per request is not.
 SEEN_INTERVAL = timedelta(hours=1)
 
+#: How often one address can add a refused sign-in to the owner's trail.
+#:
+#: The caller decides how many refusals happen, so without a ceiling the
+#: caller decides how long the owner's trail is. See `refusal_recorded`.
+REFUSAL_INTERVAL = timedelta(hours=1)
+
 
 def accounts():
     """The user model, imported late.
@@ -91,7 +97,7 @@ def touch(user) -> None:
     user.save(update_fields=["last_seen_at"])
 
 
-def permitted_to_sign_in(email: str, tongue: str) -> None:
+def permitted_to_sign_in(email: str, tongue: str, *, request=None) -> None:
     """The owner gate: one account per installation, by configuration.
 
     Raises unless [email] is the configured owner's. This is the only thing
@@ -136,6 +142,10 @@ def permitted_to_sign_in(email: str, tongue: str) -> None:
         # "that account is valid, just not the right one" confirms which
         # address the server belongs to.
         log.info("Refused a verified token for a different account")
+        # Recorded here rather than at the call site, so that the policy
+        # and the record of enforcing it cannot be separated by a future
+        # caller who forgets the second half (Stage 30).
+        refusal_recorded(request)
         raise exceptions.AuthenticationFailed(
             refusals.written("auth.not_authorised", tongue)
         )
@@ -146,14 +156,103 @@ def audited(event: str, *, user_id: int, request=None) -> None:
 
     `api.authentication` is imported while DRF reads its settings, before
     `django.setup()` has finished, so a module-level import of a model
-    would be circular — the same reason `accounts()` exists above.
+    would be circular — the same reason `accounts()` exists above. It is
+    also why the events here are **spelled as strings** while every other
+    module names `Event.…`: the enum lives on a model module.
 
-    `trail.record` never raises: the audit trail is not what the caller
-    asked for, and a full disk must not turn somebody's sign-in into a 500.
+    `trail.record` swallows a failed write, so a full disk must not turn
+    somebody's sign-in into a 500. It does **raise** for an event name it
+    does not recognise, which is the one way this function can fail — so
+    `tests/test_audit.py::TestTheVocabulary` reads these call sites and
+    fails the build on a name the catalogue has never heard of, rather
+    than leaving a typo here to be discovered as a 500 at a sign-in.
     """
     from audit import trail
 
     trail.record(event, user_id=user_id, request=request)
+
+
+def refusal_recorded(request=None) -> None:
+    """Record that somebody else's verified token was turned away.
+
+    Phase 2 Stage 30. `Event.SIGN_IN_REFUSED` has existed since Phase 1B
+    step 7, and `trail.ADDRESS_MATTERS` has named it since the same day as
+    one of the two events *where the caller's address is the point of the
+    entry* — and **nothing ever wrote it**. So the most security-bearing
+    thing this server does, refusing a verified Google account that is not
+    the owner's, left no record anywhere a person could read: not in the
+    trail, not in the export, nowhere but a log line on the host.
+
+    Three decisions in it, and each is about what *not* to keep:
+
+    * the entry goes on the **owner's** trail, because the owner is whom
+      it concerns and the stranger has no account here;
+    * it carries the caller's address and **nothing else**. The attempted
+      email is deliberately not stored: `audit.AuditEntry` has no
+      free-text column on purpose, and a stranger's address is a third
+      party's personal data that this account has no reason to hold;
+    * it is skipped when no owner account exists yet, because a trail
+      belongs to an account and there is nothing to attach it to. A
+      server nobody has ever signed in to records nothing about the
+      people knocking on it.
+
+    ## One an hour, per address
+
+    A refusal is caused by whoever is calling, which means the caller
+    decides how many rows get written. Somebody looping over tokens could
+    otherwise fill the owner's trail — and the trail is the thing that
+    has to stay readable for the attempt to be worth recording at all.
+
+    So the same address is recorded at most once an hour, the way `touch`
+    rewrites `last_seen_at` at most once an hour: enough to answer *is
+    somebody trying*, and bounded whatever the caller does. The honest
+    cost is that attempts eleven through a thousand in the same hour from
+    the same address are not individually counted.
+
+    ## It reverses a decision from Phase 1B step 7
+
+    That step wrote the event, named it in `ADDRESS_MATTERS`, and then
+    added a test that nothing may be recorded: *"a stranger's attempt
+    must not appear in the owner's trail… the owner did nothing."* The
+    argument treats the trail as a record of the owner's **actions**, and
+    it is not one — `SHARE_RESOLVED`, the other half of that same
+    frozenset, records **somebody else** opening a document the owner
+    shared, because that is an event concerning the account. A stranger
+    presenting a verified token for this installation is the same kind of
+    event, and it is the one a person most wants to know about.
+
+    What survives from the original decision is the half that was right:
+    the attempted **email** is still not stored.
+    """
+    owner = settings.LIFEPILOT_OWNER_EMAIL
+    if not owner:
+        return
+
+    holder = (
+        accounts().objects.filter(email=owner).values_list("pk", flat=True).first()
+    )
+    if holder is None:
+        return
+
+    from audit import trail
+    from audit.models import AuditEntry, Event
+
+    address = trail.address_of(request)
+    since = timezone.now() - REFUSAL_INTERVAL
+    # `objects` because `AuditEntry` holds `user_id` as a plain column
+    # rather than a relation — an entry has to survive the row it
+    # describes — so it has no `OwnedManager` and this filter is the
+    # scoping, written out.
+    already = AuditEntry.objects.filter(
+        user_id=holder,
+        event=Event.SIGN_IN_REFUSED,
+        source_address=address,
+        at__gte=since,
+    ).exists()
+    if already:
+        return
+
+    audited("sign_in_refused", user_id=holder, request=request)
 
 
 def _usable_or_refused(user, tongue: str):
@@ -233,7 +332,7 @@ class GoogleIDTokenAuthentication(authentication.BaseAuthentication):
                 refusals.written("auth.email.unverified", tongue)
             )
 
-        permitted_to_sign_in(email, tongue)
+        permitted_to_sign_in(email, tongue, request=request)
 
         # Only now, with the token verified and the account authorised, do
         # the claims reach the database.
@@ -251,6 +350,10 @@ class GoogleIDTokenAuthentication(authentication.BaseAuthentication):
             # other unauthorised token: the caller learns nothing about who
             # holds the address.
             log.warning("Refused a token whose address belongs to another identity")
+            # The same event as the wrong-account refusal, and the more
+            # alarming of the two: a different Google identity presenting
+            # the owner's own address.
+            refusal_recorded(request)
             raise exceptions.AuthenticationFailed(
                 refusals.written("auth.not_authorised", tongue)
             )
