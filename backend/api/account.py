@@ -69,7 +69,7 @@ from . import language
 from .errors import detail, refusal, refused
 from .files import FileTransferThrottle
 from .jobs_views import payload as job_payload
-from .serializers import Refusing
+from .serializers import Refusing, validated
 from .views import BadRequest, _int_param
 
 log = logging.getLogger(__name__)
@@ -186,11 +186,7 @@ class Account(APIView):
         return Response(profile(request.user), status=http.HTTP_202_ACCEPTED)
 
     def patch(self, request):
-        form = ProfilePatch(data=request.data if isinstance(request.data, dict) else {})
-        if not form.is_valid():
-            return Response(form.errors, status=400)
-
-        changes = dict(form.validated_data)
+        changes = dict(validated(ProfilePatch, request, partial=True))
 
         if "preferred_currency" in changes:
             code = str(changes["preferred_currency"]).strip().upper()

@@ -59,7 +59,7 @@ from wallet.models import Document, DocumentShare, UploadState
 
 from . import language
 from .errors import detail, refusal
-from .serializers import Refusing
+from .serializers import Refusing, validated
 from .throttling import AccountScopedThrottle
 
 log = logging.getLogger(__name__)
@@ -149,11 +149,9 @@ class ShareList(APIView):
         if document is None:
             return detail(request, "wallet.document.unknown", http.HTTP_404_NOT_FOUND)
 
-        form = ShareWrite(data=request.data if isinstance(request.data, dict) else {})
-        if not form.is_valid():
-            return Response(form.errors, status=http.HTTP_400_BAD_REQUEST)
+        sent = validated(ShareWrite, request)
 
-        hours = shares.valid_hours(form.validated_data["expires_in_hours"])
+        hours = shares.valid_hours(sent["expires_in_hours"])
         if hours is None:
             # Refused rather than clamped: a share's lifetime is a decision
             # somebody is making about another person's access to their
@@ -166,7 +164,7 @@ class ShareList(APIView):
                 hours=shares.MAX_HOURS,
             )
 
-        cap = shares.valid_views(form.validated_data.get("max_views"))
+        cap = shares.valid_views(sent.get("max_views"))
         if cap is not None and cap < 1:
             return refusal(request, "max_views", "wallet.share.views.invalid")
 

@@ -72,7 +72,7 @@ from meetings.models import (
 from . import language
 from .errors import detail, refusal, refused
 from .jobs_views import payload as jobs_payload
-from .serializers import Refusing
+from .serializers import Refusing, validated as _read
 from .views import BadRequest, _int_param
 
 log = logging.getLogger(__name__)
@@ -191,23 +191,6 @@ class ItemWrite(Refusing):
 # --- helpers --------------------------------------------------------------
 
 
-def _read(form_class, request, *, partial: bool = False):
-    """One validated form, or a refusal already in the right language.
-
-    The same helper `notes_views` and `recordings` use: the language goes
-    in the context so `Refusing` can word a length limit, and DRF's own
-    refusals are **raised** rather than returned, because
-    `Response(form.errors)` skips the handler that turns DRF's `required`
-    into this project's catalogue and answers a Kiswahili client in
-    English.
-    """
-    form = form_class(
-        data=request.data if isinstance(request.data, dict) else {},
-        partial=partial,
-        context={"language": language.requested(request)},
-    )
-    form.is_valid(raise_exception=True)
-    return form.validated_data
 
 
 def _my_recording(request, pk: int, *, include_deleted: bool = False):

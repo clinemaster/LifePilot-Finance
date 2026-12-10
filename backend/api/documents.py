@@ -58,7 +58,7 @@ from wallet.models import Document, DocumentFile, OcrResult, OcrState, UploadSta
 from . import language
 from .errors import detail, refusal, refused
 from .jobs_views import payload as jobs_payload
-from .serializers import Refusing
+from .serializers import Refusing, validated
 from .views import BadRequest, _date_param, _int_param
 
 log = logging.getLogger(__name__)
@@ -415,11 +415,7 @@ class DocumentList(APIView):
         )
 
     def post(self, request):
-        form = DocumentWrite(data=request.data if isinstance(request.data, dict) else {})
-        if not form.is_valid():
-            return Response(form.errors, status=http.HTTP_400_BAD_REQUEST)
-
-        sent = dict(form.validated_data)
+        sent = dict(validated(DocumentWrite, request))
         title = (sent.get("title") or "").strip()
         if not title:
             return refusal(request, "title", "wallet.document.title.required")
@@ -525,11 +521,7 @@ class DocumentDetail(APIView):
         if document is None:
             return detail(request, "wallet.document.unknown", http.HTTP_404_NOT_FOUND)
 
-        form = DocumentWrite(data=request.data if isinstance(request.data, dict) else {})
-        if not form.is_valid():
-            return Response(form.errors, status=http.HTTP_400_BAD_REQUEST)
-
-        sent = dict(form.validated_data)
+        sent = dict(validated(DocumentWrite, request, partial=True))
         changed: list[str] = []
 
         if "kind" in sent:
@@ -705,11 +697,7 @@ class DocumentFiles(APIView):
         if document is None:
             return detail(request, "wallet.document.unknown", http.HTTP_404_NOT_FOUND)
 
-        form = FileTicketWrite(data=request.data if isinstance(request.data, dict) else {})
-        if not form.is_valid():
-            return Response(form.errors, status=http.HTTP_400_BAD_REQUEST)
-
-        sent = form.validated_data
+        sent = validated(FileTicketWrite, request)
         content_type = str(sent["content_type"])
         byte_size = int(sent["byte_size"])
 

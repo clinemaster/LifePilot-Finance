@@ -5,6 +5,7 @@ things that matter: that it is read, that the question can still
 override it, and that it never touches money.
 """
 
+import pathlib
 from datetime import date
 
 import pytest
@@ -167,3 +168,325 @@ class TestItNeverTouchesMoney:
 
         assert body["totals"]["expense_minor"] == 12500
         assert body["currency"] == "TZS"
+
+
+# --- every endpoint, in both languages ------------------------------------
+
+
+#: Endpoints the sweep below does not send an empty body to, with why.
+#:
+#: Phase 2 Stage 20. Every exemption is a decision somebody can argue
+#: with, which is the point of writing them down rather than filtering
+#: them out in the loop.
+NOT_SWEPT = {
+    # Destructive. `DELETE /account/` opens a fourteen-day window, and a
+    # sweep that starts somebody's deletion half way through would change
+    # the answers of every endpoint after it.
+    ("delete", "/api/v1/account/"): "it starts an account deletion",
+    # Takes bytes through a parser rather than a JSON body, and its
+    # refusals are the storage seam's — `tests/test_api_files.py` holds
+    # those, in both languages.
+    ("post", "/api/v1/files/upload/<token>/"): "not a JSON body",
+}
+
+#: Sentences that are legitimately the same in both languages.
+#:
+#: Empty so far, and worth keeping empty: `tests/test_phrases.py` and
+#: `test_api_refusals.py` already fail on a Kiswahili string that is a
+#: straight copy of the English, so an identical sentence here means a
+#: path that never reached the catalogue at all.
+SAME_IN_BOTH: dict[str, str] = {}
+
+
+def _writable_paths():
+    """Every URL the API serves, with its placeholders filled in.
+
+    Read from the URL conf rather than listed, so an endpoint added later
+    is swept without anybody remembering to add it — the same reason
+    `test_isolation.py` walks the router and `test_api_reference.py`
+    walks the same list for documentation.
+    """
+    import re
+
+    from api import urls as api_urls
+
+    filled = []
+    for pattern in api_urls.urlpatterns:
+        route = str(pattern.pattern)
+        url = (
+            route.replace("<int:pk>", "1")
+            .replace("<int:file_id>", "1")
+            .replace("<int:index>", "0")
+            .replace("<path:token>", "x")
+            .replace("<str:token>", "x")
+        )
+        # Any remaining `<int:…>` is an id, and 1 is as good as any: the
+        # sweep is about the *language* of an answer, and a 404 in
+        # Kiswahili is as much an answer as a 400.
+        url = re.sub(r"<int:[a-z_]+>", "1", url)
+        if "<" in url:
+            raise AssertionError(f"a placeholder this sweep cannot fill: {route}")
+        filled.append((f"/api/v1/{url}", route))
+    return filled
+
+
+#: A value of the wrong type for every typed field in the API.
+#:
+#: The second body this sweep sends, and the one that actually found R42:
+#: an **empty** body trips `required` and `blank`, which the exception
+#: handler words from the catalogue, while a *wrong type* trips `invalid`
+#: — and `invalid` is one of the three only the form can word, because
+#: "not a date" and "not a whole number" are different sentences. A form
+#: built without the language in its context words those in English
+#: however the request asked.
+#:
+#: DRF ignores a field a serializer does not declare, so one dictionary
+#: can be sent to every endpoint: each one refuses whichever of these it
+#: owns. Add a field here when a new serializer declares a typed one.
+WRONG_TYPES = {
+    "amount_minor": "nope",
+    "byte_size": "nope",
+    "date": "nope",
+    "document_id": "nope",
+    "due_on": "nope",
+    "duration_ms": "nope",
+    "expires_in_hours": "nope",
+    "expires_on": "nope",
+    "index": "nope",
+    "month": "nope",
+    "remind_on": "nope",
+    "start_ms": "nope",
+    "target_minor": "nope",
+}
+
+#: Keys whose value is **not** prose, and must read the same in both.
+#:
+#: `code` is the refusal's name, sent beside the sentence since Stage 11
+#: so a client can act differently without copying the catalogue. A code
+#: that changed with `Accept-Language` would be the defect, not the fix —
+#: which is why this sweep has to know the difference between a string
+#: for a reader and a string for a program.
+NOT_PROSE = frozenset({"code"})
+
+
+def _sentences(response):
+    """Every string a refusal says to a **person**, flattened, in order."""
+    try:
+        body = response.json()
+    except Exception:
+        return []
+
+    found = []
+
+    def walk(value, *, key=""):
+        if key in NOT_PROSE:
+            return
+        if isinstance(value, str):
+            found.append(value)
+        elif isinstance(value, dict):
+            for name, one in value.items():
+                walk(one, key=name)
+        elif isinstance(value, list):
+            for one in value:
+                walk(one, key=key)
+
+    walk(body)
+    return found
+
+
+
+def _one_of_everything(api):
+    """Make the rows the id-bearing endpoints look for.
+
+    Without this, half the sweep never reaches a form: `PATCH
+    /documents/1/` with an empty body is refused at the **lookup**, so
+    the validation that R42 lived in is never asked. Seeding one document
+    and one recording is what turns those rows from a 404 into a real
+    field refusal.
+
+    It is also why the source gate beside this test exists. Even with
+    these, an endpoint can refuse before validating — an unstored
+    recording cannot be transcribed, whatever the body says — so the two
+    halves cover different ground: this one proves the sentences, and the
+    other proves no view can take the shortcut in the first place.
+    """
+    made = api.post(
+        "/api/v1/documents/",
+        {"kind": "nida", "title": "NIDA"},
+        format="json",
+    )
+    assert made.status_code == 201, made.json()
+
+    recorded = api.post(
+        "/api/v1/recordings/",
+        {
+            "consent_acknowledged": True,
+            "duration_ms": 60_000,
+            "language_hint": "mixed",
+            "title": "Board meeting",
+        },
+        format="json",
+    )
+    assert recorded.status_code == 201, recorded.json()
+
+    noted = api.post(
+        "/api/v1/notes/", {"title": "A note", "body": "x"}, format="json"
+    )
+    assert noted.status_code == 201, noted.json()
+
+    foldered = api.post("/api/v1/folders/", {"name": "Work"}, format="json")
+    assert foldered.status_code == 201, foldered.json()
+
+class TestEveryRefusalIsTranslated:
+    """The gate for risk **R42**, which is a class and not a case.
+
+    A refusal that comes back **identical** in English and Kiswahili is a
+    refusal that was never translated. That is the whole invariant, and it
+    needs no catalogue lookup: `tests/test_phrases.py` already forbids a
+    Kiswahili string that copies the English, so two identical answers
+    mean the sentence came from somewhere else — DRF's own defaults,
+    almost always, through a view that **returned** `form.errors` instead
+    of raising them.
+
+    R42 was exactly that, for four call sites in two modules, and it
+    survived nineteen stages of a project whose localization tests are
+    otherwise thorough: every one of those tests asks *is the catalogue
+    complete?* and none asked *does this endpoint use it?*
+    """
+
+    def test_every_write_endpoint_is_refused_in_the_language_that_asked(
+        self, api
+    ):
+        """Every write endpoint, with two bodies, in both languages.
+
+        **An empty body** reaches DRF's own `required` and `blank`, which
+        the exception handler words from the catalogue — so a view that
+        returns `form.errors` instead of raising is caught here.
+
+        **A wrong type** reaches `invalid`, which only the form can word
+        because "not a date" and "not a whole number" are different
+        sentences — so a view that builds its form without the language
+        in its context is caught here too. That second one is the half
+        R42 actually leaked on, and the half an empty body would have
+        missed: `DocumentWrite` has no required fields, so `{}` is a
+        perfectly valid patch.
+        """
+        from django.core.cache import cache
+
+        _one_of_everything(api)
+
+        checked = []
+        leaked = []
+        broke = []
+
+        for url, route in _writable_paths():
+            for method, body in (
+                ("post", {}),
+                ("patch", {}),
+                ("post", WRONG_TYPES),
+                ("patch", WRONG_TYPES),
+            ):
+                if NOT_SWEPT.get((method, f"/api/v1/{route}")):
+                    continue
+
+                # The rate limiter's memory is per process and this sweep
+                # makes a hundred requests. Without clearing it, the
+                # endpoints late in the list answer **429** — which is
+                # translated, so the test would still pass while checking
+                # the throttle over and over instead of each endpoint.
+                cache.clear()
+
+                swahili = getattr(api, method)(
+                    url, body, format="json", HTTP_ACCEPT_LANGUAGE="sw"
+                )
+                cache.clear()
+                english = getattr(api, method)(
+                    url, body, format="json", HTTP_ACCEPT_LANGUAGE="en"
+                )
+
+                # **Nothing may answer 500.** Cheap, and worth saying
+                # out loud because a 500 is invisible to the rest of this
+                # test: its sentence comes from the catalogue like any
+                # other, so it differs by language and reads as a refusal
+                # working correctly.
+                #
+                # It is **not** a safety net for this sweep's blind spot.
+                # Stage 20 put a `NameError` into `shares.py` on a line
+                # that only runs once validation has *passed*, and no
+                # body this sweep sends gets that far — `tests/
+                # test_api_shares.py` is what caught it. The sweep's reach
+                # ends where validation ends, which is the honest limit of
+                # a test that refuses everything on purpose.
+                for answer in (swahili, english):
+                    if answer.status_code >= 500:
+                        broke.append(f"{method.upper()} {url} -> {answer.status_code}")
+
+                # Only refusals. An empty body is a **valid** no-op patch
+                # on some endpoints, and a 200 carrying somebody's email
+                # address is supposed to read the same in both languages.
+                if swahili.status_code < 400 or english.status_code < 400:
+                    continue
+
+                said_sw = _sentences(swahili)
+                said_en = _sentences(english)
+
+                if not said_sw or not said_en:
+                    continue
+
+                checked.append(f"{method.upper()} {url}")
+
+                for one_sw, one_en in zip(said_sw, said_en):
+                    if one_sw != one_en:
+                        continue
+                    if one_sw in SAME_IN_BOTH:
+                        continue
+                    leaked.append(f"{method.upper()} {url}: {one_sw!r}")
+
+        assert broke == [], (
+            "an endpoint raised rather than refusing, on a path this sweep "
+            f"does reach — {broke}"
+        )
+        assert leaked == [], (
+            "a refusal that reads the same in both languages was never "
+            f"translated — see risk R42 — {leaked}"
+        )
+        # And the sweep actually swept something: a filter that quietly
+        # matched nothing would pass for ever.
+        assert len(checked) > 20, checked
+
+
+def test_no_view_returns_drfs_own_errors():
+    """The source half of the same gate.
+
+    `Response(form.errors)` is the one line that produces R42, and it is
+    easier to see in a diff than in a response body. `api.serializers.validated`
+    is the only way a view may read a body: it puts the language in the
+    form's context **and** raises, and both halves are needed.
+    """
+    import ast
+
+    root = pathlib.Path(__file__).resolve().parent.parent / "backend/api"
+    offending = []
+
+    # Parsed rather than grepped, because the first version of this test
+    # matched **its own docstring** — the sentence explaining the rule
+    # contains the line that breaks it. A regex over source cannot tell
+    # code from prose about code.
+    for path in sorted(root.glob("*.py")):
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.Call):
+                continue
+            called = node.func
+            if not (isinstance(called, ast.Name) and called.id == "Response"):
+                continue
+            if not node.args:
+                continue
+            first = node.args[0]
+            if isinstance(first, ast.Attribute) and first.attr == "errors":
+                offending.append(f"{path.name}:{node.lineno}")
+
+    assert offending == [], (
+        "a view returning DRF's own errors answers in English whatever "
+        f"language was asked for — use `serializers.validated` — {offending}"
+    )

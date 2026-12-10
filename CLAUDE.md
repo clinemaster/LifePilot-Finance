@@ -620,6 +620,25 @@ has no translation files of its own.
 (`backend/api/errors.py` for HTTP, `phrases.py` for CLI/web). Do not let an interface word a
 rule itself — that is a second copy of the rule.
 
+**A view reads a request body through `api.serializers.validated` and no other way**
+(Phase 2 Stage 20, risk R42). Two things have to be true for a field refusal to come back
+in the language that asked for it, and that function is the only place both are:
+
+- the **language goes in the form's context**, because `Refusing` words the three refusals
+  only a form can word — `max_length` knows its number, and `invalid` means something
+  different on a date than on an integer;
+- DRF's own refusals are **raised, not returned**, because `Response(form.errors)` skips
+  `errors.exception_handler`, and the handler is what turns DRF's `required` into this
+  project's catalogue.
+
+Both were already documented, three times, in three modules that each had a private copy
+of this helper — and the two modules written before it (`documents.py`, `account.py`) and
+one written after (`shares.py`) had neither half. Six call sites answered *"Date has wrong
+format. Use one of these formats instead: YYYY-MM-DD."* to a client that asked in
+Kiswahili. `tests/test_api_language.py` now holds it two ways: a sweep that refuses every
+write endpoint in both languages and fails on an answer that reads the same, and an `ast`
+walk that fails the build on a `Response(…errors)` anywhere under `backend/api/`.
+
 Since Phase 2 Stage 11, `errors.detail` sends the **code** beside the sentence, additively.
 Almost nothing needs it: a client shows the sentence. A handful of refusals need the client
 to do something *different* rather than say something different — a transcript that is not
@@ -647,6 +666,10 @@ all fail on: a key in one language and not the other, a placeholder that differs
 blank, Kiswahili that is a straight copy of the English, a code no catalogue has, **and a
 key nothing reads**. A dead key is worse than a missing one — it looks translated, so the
 next person who wants that word writes a second copy.
+
+Every one of those asks *is the catalogue complete?* — and none of them asked *does this
+endpoint use it?*, which is how R42 survived nineteen stages. `tests/test_api_language.py`
+is the one that asks the second question.
 
 ## Reporting conventions that are easy to break
 

@@ -340,6 +340,39 @@ decoration.
 
 ---
 
+### 6a. A field refusal, and the two halves it needs (Stage 20)
+
+Risk **R42**, closed. The catalogue was complete and six endpoints did
+not use it: they answered *"Date has wrong format. Use one of these
+formats instead: YYYY-MM-DD."* to a client that asked in Kiswahili.
+
+A field refusal is the one kind of refusal this project does **not**
+write start to finish. DRF raises it first — `required`, `blank`,
+`null`, `invalid` — and two different mechanisms turn it into the
+reader's language:
+
+| DRF's code | Who words it | Why |
+|---|---|---|
+| `required`, `blank`, `null` | `errors.exception_handler`, from `DRF_CODES` | The sentence needs nothing but the code |
+| `max_length`, `invalid`, `invalid_choice` | `serializers.Refusing` | A length limit knows its number; *not a date* and *not a whole number* are different sentences; a refused choice has to be quoted |
+
+So a view has to do two things, and doing one is worse than obvious: put
+the language in the form's **context**, and **raise** rather than return.
+Miss the first and `Refusing` writes English; miss the second and the
+handler never runs. `api.serializers.validated` is both, and is the only
+way a view may read a body.
+
+What makes this a risk rather than a bug is that nothing noticed for
+nineteen stages. Every localization test in the project asks *is the
+catalogue complete?* `tests/test_api_language.py` is the one that asks
+*does this endpoint use it?* — by refusing every write endpoint in both
+languages and failing on an answer that reads the same, which needs no
+catalogue lookup at all: `test_phrases.py` already forbids a Kiswahili
+string that copies the English, so two identical answers mean the
+sentence never came from the catalogue.
+
+---
+
 ## 7. Longer sentences break layouts
 
 Kiswahili runs about a third longer than its English original, and a

@@ -62,7 +62,7 @@ from wallet import kinds as wallet_kinds
 from wallet.models import Document
 
 from .errors import detail, refusal, refused
-from .serializers import Refusing
+from .serializers import Refusing, validated as _read
 from .throttling import AccountScopedThrottle
 from .views import BadRequest, _int_param
 
@@ -309,30 +309,6 @@ class AttachWrite(Refusing):
 # --- helpers --------------------------------------------------------------
 
 
-def _read(form_class, request, *, partial: bool = False):
-    """One validated form, or a refusal that is already in the right language.
-
-    Two details, and both are about where a sentence gets written.
-
-    **The language goes in the context**, because `Refusing` words the three
-    refusals only a form can word — a length limit knows its number, and
-    `invalid` means something different on a date than on an integer — and
-    it needs to know which language to write them in.
-
-    **DRF's refusals are raised, not returned.** `Response(form.errors)`
-    skips the exception handler, and the handler is what turns DRF's
-    `required` and `blank` into this project's catalogue. A view that
-    returns them answers *"This field may not be blank."* in English to a
-    client that asked in Kiswahili, which is the one thing this project's
-    localization tests exist to prevent.
-    """
-    form = form_class(
-        data=request.data if isinstance(request.data, dict) else {},
-        partial=partial,
-        context={"language": _language(request)},
-    )
-    form.is_valid(raise_exception=True)
-    return form.validated_data
 
 
 def _audit(event: str, request, target_kind: str, target_id: object) -> None:

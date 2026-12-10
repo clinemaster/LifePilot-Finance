@@ -307,3 +307,44 @@ class CategorySerializer(serializers.Serializer):
     @staticmethod
     def represent(category) -> dict:
         return {"id": category.id, "label": category.label, "type": category.kind}
+
+
+def validated(form_class, request, *, partial: bool = False):
+    """One validated form, or a refusal already in the reader's language.
+
+    **The single way a view may read a body.** Phase 2 Stage 20, closing
+    risk R42: three modules each had a private copy of this function and
+    the two that predate it had none, so `api/documents.py` and
+    `api/account.py` answered a Kiswahili client in English.
+
+    Two details, and both are about where a sentence gets written.
+
+    **The language goes in the context**, because [Refusing] words the
+    three refusals only a form can word — a length limit knows its
+    number, `invalid` means something different on a date than on an
+    integer, and `invalid_choice` has to quote what it refused — and it
+    needs to know which language to write them in. A form built without
+    this context words them in English however the request asked.
+
+    **DRF's refusals are raised, not returned.** `Response(form.errors)`
+    skips `errors.exception_handler`, and the handler is what turns DRF's
+    `required` and `blank` into this project's catalogue. A view that
+    returns them answers *"This field may not be blank."* in English to a
+    client that asked in Kiswahili, which is the one thing this project's
+    localization tests exist to prevent.
+
+    Both halves have to be right, which is why this is a function and not
+    a convention: `tests/test_api_language.py` sweeps every write endpoint
+    in both languages and fails on a sentence that comes back the same,
+    and it also fails the build on a `Response(…errors)` anywhere under
+    `backend/api/`.
+    """
+    from . import language
+
+    form = form_class(
+        data=request.data if isinstance(request.data, dict) else {},
+        partial=partial,
+        context={"language": language.requested(request)},
+    )
+    form.is_valid(raise_exception=True)
+    return form.validated_data
