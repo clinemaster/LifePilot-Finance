@@ -414,6 +414,8 @@ String _walletScenarioLabel(AppStrings strings, MockWalletScenario scenario) =>
       MockWalletScenario.uploadFails =>
         strings.settingsWalletScenarioUploadFails,
       MockWalletScenario.ocrFails => strings.settingsWalletScenarioOcrFails,
+      MockWalletScenario.loadingFails =>
+        strings.settingsWalletScenarioLoading,
     };
 
 /// Offers the four, and keeps the seeded wallet while switching between

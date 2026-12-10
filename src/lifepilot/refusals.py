@@ -833,9 +833,15 @@ CATALOGUE: dict[str, dict[str, str]] = {
         ENGLISH: "This server cannot read documents of that kind yet.",
         SWAHILI: "Seva hii haiwezi kusoma hati za aina hiyo bado.",
     },
+    # The **unknown** cause, and only that one since Stage 22 (risk R70).
+    # It used to be the answer for every failed reading, including a
+    # missing Tesseract and a missing key — so it said *the document could
+    # not be read* about four different situations, three of which were
+    # the server's. The wording no longer calls the scan unreadable,
+    # because nothing established that.
     "wallet.ocr.unreadable": {
-        ENGLISH: "This document could not be read. You can ask again.",
-        SWAHILI: "Hati hii haikuweza kusomwa. Unaweza kuomba tena.",
+        ENGLISH: "We could not finish reading that scan. You can ask again.",
+        SWAHILI: "Hatukuweza kumaliza kusoma picha hiyo. Unaweza kuomba tena.",
     },
     # Asked for, and there is nothing to read — an audio file, or a scan
     # with no text in it. Distinct from a failure, because asking again

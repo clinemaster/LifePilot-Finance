@@ -33,6 +33,16 @@ enum MockWalletScenario {
   /// Reading starts, takes a while, and comes back `failed` with a
   /// "try again" that works on the second attempt.
   ocrFails,
+
+  /// Reading the list fails, which is the one screen a mock build
+  /// otherwise cannot show (Stage 22, risk **R46**).
+  ///
+  /// Every list in this app has an error state, and the wallet's was
+  /// unreachable in a build with no backend: the rule that *a mock needs
+  /// a scenario for every state a screen can show* was written in Stage
+  /// 7, and this module — the one with sharing, OCR and somebody's NIDA
+  /// number on it — was the one module that did not comply.
+  loadingFails,
 }
 
 /// Documents, without a server.
@@ -153,6 +163,7 @@ class MockWalletRepository implements WalletRepository {
     int offset = 0,
   }) async {
     await _wait();
+    _refuseIfReadsAreBroken();
 
     final needle = search.trim().toLowerCase();
     final today = _today();
@@ -201,6 +212,7 @@ class MockWalletRepository implements WalletRepository {
 
   @override
   Future<Document?> byId(String id) async {
+    _refuseIfReadsAreBroken();
     await _wait();
     final held = _find(id);
     return held == null ? null : _asDocument(held);
@@ -679,6 +691,23 @@ class MockWalletRepository implements WalletRepository {
   /// that accepted it would have every reviewer believing a format works
   /// that is refused in production.
   static Set<String> get acceptedTypes => maxFileBytes.keys.toSet();
+
+  /// The one scenario that breaks a read.
+  ///
+  /// `ApiUnreachable`-shaped rather than a refusal, for the reason the
+  /// notepad's is (Stage 7): a list that cannot be read is a connection
+  /// problem, and the error state a screen shows for it is the one worth
+  /// being able to look at.
+  ///
+  /// On the two **reads** only. An upload or a reveal that failed is a
+  /// different screen and already has its own scenario, and a mock that
+  /// refused everything would make the demo unusable rather than
+  /// reviewable.
+  void _refuseIfReadsAreBroken() {
+    if (scenario == MockWalletScenario.loadingFails) {
+      throw const ApiUnreachable();
+    }
+  }
 
   Future<void> _wait() =>
       delay == Duration.zero ? Future.value() : Future<void>.delayed(delay);

@@ -66,6 +66,15 @@ class _RecorderScreenState extends ConsumerState<RecorderScreen> {
     // at the call site because the upload outlives the tap that started
     // it: somebody who backs out while it is saving still gets the row.
     ref.listen(recorderProvider, (was, now) {
+      // A capture that held nothing (Stage 22, risk R57). Said here
+      // rather than drawn into the screen, because there is nothing left
+      // on screen to attach it to: the recorder has already gone back to
+      // its starting state, which is exactly what made the old
+      // behaviour read as a tap that did not register.
+      if (now.capturedNothing && !(was?.capturedNothing ?? false)) {
+        AppSnackbar.info(context, strings.meetNothingCaptured);
+      }
+
       final id = now.savedRecordingId;
       if (id == null || was?.savedRecordingId == id) return;
       ref.read(recorderProvider.notifier).done();

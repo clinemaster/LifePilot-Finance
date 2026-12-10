@@ -374,6 +374,10 @@ class AppStringsSw extends AppStrings {
   String get meetAudioAlreadyStored => 'Rekodi hii ina sauti tayari.';
 
   @override
+  String get meetNothingCaptured =>
+      'Hiyo ilikuwa fupi mno kuhifadhiwa — hakuna kilichohifadhiwa.';
+
+  @override
   String get meetUploadFailed => 'Sauti haikuweza kupakiwa.';
 
   @override
@@ -4643,6 +4647,9 @@ class AppStringsSw extends AppStrings {
 
   @override
   String get settingsWalletScenarioUploadFails => 'Kutuma kunashindikana';
+
+  @override
+  String get settingsWalletScenarioLoading => 'Kusoma orodha hushindikana';
 
   @override
   String get settingsWalletScenarioOcrFails =>

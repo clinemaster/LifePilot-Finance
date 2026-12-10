@@ -578,10 +578,13 @@ into; this is the one a meeting is recorded with. Two features, two seams, and n
 borrows the other's permission.
 
 A **mock also needs a scenario for every state a screen can show**, including the ones a
-working server never produces. Every list in this app has an error state, and until Stage 7
-nothing in a build without a backend could reach one — `MockNotesScenario.loadingFails` is
-that, and the wallet still lacks it (R46). Review controls, under Profile & settings, are
-where those scenarios are chosen.
+working server never produces. Every list in this app has an error state, and in a build
+without a backend almost none of them can be reached: `MockNotesScenario.loadingFails`
+(Stage 7) and `MockWalletScenario.loadingFails` (Stage 22, closing R46) are the only two
+mocks that can fail a read. **Ten cannot** — meetings, the account, the assistant, voice,
+notifications, transactions, budgets, savings, reports and the dashboard — which is risk
+**R72** and a good deal larger than R46 said it was. Review controls, under Profile &
+settings, are where these scenarios are chosen.
 
 The design system is one barrel import
 (`package:lifepilot_finance/core/design_system/design_system.dart`). No literal colours,

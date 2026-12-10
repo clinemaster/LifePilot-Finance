@@ -375,14 +375,107 @@ def test_the_failure_reaches_the_client_in_its_own_language(wallet, no_reader):
     assert "haiwezi kusoma" in swahili
 
 
-def test_reading_a_failed_file_says_it_can_be_asked_again(wallet, no_reader):
+@pytest.fixture
+def broken_reader(monkeypatch):
+    """A provider that fails for a reason nobody has identified.
+
+    The fourth way `OcrState.FAILED` happens, and the only one that is
+    actually about *this* reading rather than about the server.
+    """
+    from wallet import ocr
+
+    class Broken:
+        name = "local"
+        sends_file_offsite = False
+
+        def read(self, handle, *, content_type, language):
+            raise RuntimeError("the binary segfaulted")
+
+    monkeypatch.setitem(ocr.PROVIDERS, "local", Broken)
+    return ocr
+
+
+def test_a_failed_reading_says_which_of_the_four_things_went_wrong(
+    wallet, no_reader
+):
+    """Risk **R70**, and this test used to assert the opposite.
+
+    It was called *reading a failed file says it can be asked again* and
+    it ran with **no OCR provider installed** — so it asserted that a
+    server with no Tesseract tells the owner their scan could not be
+    read and invites them to try again, which is wrong twice over: it is
+    not about the scan, and asking again will not help until somebody
+    installs a package.
+
+    `OcrState.FAILED` has four causes. The job records which, and since
+    Stage 22 this endpoint reports it rather than substituting a verdict
+    on the file.
+    """
     document_id, file_id = with_file(wallet)
     wallet.post(ocr_url(document_id, file_id))
 
     asked = wallet.get(ocr_url(document_id, file_id))
 
     assert asked.status_code == 409
+    assert asked.json()["code"] == "wallet.ocr.unavailable"
+    assert "cannot read documents" in asked.json()["detail"]
+    # And specifically **not** the sentence that blames the scan.
+    assert "scan" not in asked.json()["detail"]
+
+
+def test_and_an_unexplained_failure_is_the_one_that_says_ask_again(
+    wallet, broken_reader
+):
+    """The fallback, which is now the only thing it is for.
+
+    The sentence no longer says the document could not be read — nothing
+    established that — and it keeps inviting another attempt, because an
+    unknown cause is the one `JobInterrupted` retries (Stage 18).
+    """
+    document_id, file_id = with_file(wallet)
+    wallet.post(ocr_url(document_id, file_id))
+
+    asked = wallet.get(ocr_url(document_id, file_id))
+
+    assert asked.status_code == 409
+    assert asked.json()["code"] == "wallet.ocr.unreadable"
     assert "ask again" in asked.json()["detail"]
+
+
+def test_a_reading_that_cannot_be_kept_says_that_instead(
+    wallet, settings_override, monkeypatch
+):
+    """The third cause: a server with no field key.
+
+    D112 forbids keeping the text in the clear, so the job fails — and
+    *"this server cannot keep document text safely"* is something an
+    operator can act on, where *"your scan could not be read"* is not.
+    """
+    from wallet import ocr
+
+    class Reads:
+        name = "local"
+        sends_file_offsite = False
+
+        def read(self, handle, *, content_type, language):
+            return ocr.Reading(
+                text="MAJINA: AMINA",
+                language="en",
+                confidence=0.9,
+            )
+
+    monkeypatch.setitem(ocr.PROVIDERS, "local", Reads)
+
+    document_id, file_id = with_file(
+        wallet, body=a_text_pdf(), content_type="application/pdf"
+    )
+
+    with settings_override(LIFEPILOT_FIELD_KEYS=""):
+        wallet.post(ocr_url(document_id, file_id))
+        asked = wallet.get(ocr_url(document_id, file_id))
+
+    assert asked.status_code == 409
+    assert asked.json()["code"] == "wallet.ocr.unstorable"
 
 
 def test_a_failed_reading_can_be_asked_for_again_through_the_endpoint(

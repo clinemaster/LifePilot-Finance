@@ -378,6 +378,10 @@ class AppStringsEn extends AppStrings {
   String get meetAudioAlreadyStored => 'This recording already has audio.';
 
   @override
+  String get meetNothingCaptured =>
+      'That was too short to keep — nothing was saved.';
+
+  @override
   String get meetUploadFailed => 'The audio could not be uploaded.';
 
   @override
@@ -4643,6 +4647,9 @@ class AppStringsEn extends AppStrings {
 
   @override
   String get settingsWalletScenarioUploadFails => 'Uploads fail';
+
+  @override
+  String get settingsWalletScenarioLoading => 'Reading the list fails';
 
   @override
   String get settingsWalletScenarioOcrFails => 'Reading fails once';

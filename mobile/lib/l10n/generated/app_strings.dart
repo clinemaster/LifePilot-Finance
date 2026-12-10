@@ -716,6 +716,12 @@ abstract class AppStrings {
   /// **'This recording already has audio.'**
   String get meetAudioAlreadyStored;
 
+  /// No description provided for @meetNothingCaptured.
+  ///
+  /// In en, this message translates to:
+  /// **'That was too short to keep — nothing was saved.'**
+  String get meetNothingCaptured;
+
   /// No description provided for @meetUploadFailed.
   ///
   /// In en, this message translates to:
@@ -7684,6 +7690,12 @@ abstract class AppStrings {
   /// In en, this message translates to:
   /// **'Uploads fail'**
   String get settingsWalletScenarioUploadFails;
+
+  /// No description provided for @settingsWalletScenarioLoading.
+  ///
+  /// In en, this message translates to:
+  /// **'Reading the list fails'**
+  String get settingsWalletScenarioLoading;
 
   /// No description provided for @settingsWalletScenarioOcrFails.
   ///

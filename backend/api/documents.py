@@ -1091,7 +1091,22 @@ class DocumentFileOcr(APIView):
         if stored.ocr_state == OcrState.UNSUPPORTED:
             return detail(request, "wallet.ocr.nothing", http.HTTP_409_CONFLICT)
         if stored.ocr_state == OcrState.FAILED:
-            return detail(request, "wallet.ocr.unreadable", http.HTTP_409_CONFLICT)
+            # **The job's own code, not a verdict on the file** (Stage 22,
+            # risk R70). `OcrState.FAILED` has four causes — no Tesseract
+            # installed, a file past a storage cap, no field key to keep
+            # the text with, and an unexplained error — and this endpoint
+            # answered all four with *"that document could not be read"*.
+            # Three of those are the server's problem and one of them is
+            # an operator's to fix, and none of them is a statement about
+            # somebody's scan.
+            #
+            # The same shape the transcript and the export use: the job
+            # carries the code, and the edge words it.
+            return detail(
+                request,
+                _why_reading_failed(request.user, stored),
+                http.HTTP_409_CONFLICT,
+            )
 
         # Never asked for. A 404 rather than a 409: there is nothing here,
         # as opposed to something that is not ready.
@@ -1151,3 +1166,24 @@ def _readings_today(owner) -> int:
         .filter(requested_at__lt=midnight + timedelta(days=1))
         .count()
     )
+
+
+def _why_reading_failed(owner, stored) -> str:
+    """The code the OCR job recorded for [stored], or a fallback.
+
+    Stage 22. `failure_code` is empty on a job that has not failed and on
+    a database written before the job table carried one, so the fallback
+    stays — and it is the *unknown cause* sentence, which is what this
+    endpoint used to say for every cause.
+    """
+    from jobs import queue
+    from jobs.models import Kind, ProcessingJob
+
+    job = (
+        ProcessingJob.objects.owned_by(owner)
+        .filter(idempotency_key=queue.key_for(Kind.OCR, "document_file", stored.pk))
+        .first()
+    )
+    if job is not None and job.failure_code:
+        return job.failure_code
+    return "wallet.ocr.unreadable"

@@ -26,6 +26,24 @@ void main() {
       expect(find.text('Expired 47 days ago'), findsOneWidget);
     });
 
+    testWidgets('a failure says so and offers another go', (tester) async {
+      // **Risk R46.** Every list in this app has an error state, and the
+      // wallet's was the one nothing in a build without a backend could
+      // reach — in the module that holds somebody's NIDA number, their
+      // scans and their share links. The rule that a mock needs a
+      // scenario for every state a screen can show is Stage 7's; this is
+      // the module that did not comply with it.
+      await WalletHarness.pump(
+        tester,
+        scenario: MockWalletScenario.loadingFails,
+      );
+
+      expect(find.text(en.walletLoadFailedTitle), findsOneWidget);
+      // And the way out is offered, which is the half that makes an error
+      // state worth looking at.
+      expect(find.text(en.actionRetry), findsOneWidget);
+    });
+
     testWidgets('never shows a number, not even a masked one', (tester) async {
       await WalletHarness.pump(
         tester,

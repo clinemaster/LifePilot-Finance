@@ -68,6 +68,7 @@ class CaptureProgress {
     this.blocker,
     this.error,
     this.savedRecordingId,
+    this.capturedNothing = false,
   });
 
   final CaptureState state;
@@ -100,6 +101,19 @@ class CaptureProgress {
   /// Set once the upload finished, so the screen can open what it made.
   final String? savedRecordingId;
 
+  /// Set when a capture was thrown away for being empty (Stage 22,
+  /// risk R57).
+  ///
+  /// **Not** `error`: nothing failed. Somebody tapped record and stop
+  /// inside the same second, there is no row and no file, and the only
+  /// thing wrong was the silence — the clock showed 0:00 and the screen
+  /// went back to the start as though the tap had not happened.
+  ///
+  /// A flag rather than a sentence, because a domain object that held
+  /// English would be a second copy of the catalogue: the screen words
+  /// it.
+  final bool capturedNothing;
+
   bool get isLive => state.isLive;
 
   bool get hasFailed => state == CaptureState.failed;
@@ -116,6 +130,7 @@ class CaptureProgress {
     String? error,
     bool clearError = false,
     String? savedRecordingId,
+    bool? capturedNothing,
   }) => CaptureProgress(
     state: state ?? this.state,
     elapsedMs: elapsedMs ?? this.elapsedMs,
@@ -125,6 +140,7 @@ class CaptureProgress {
     blocker: clearBlocker ? null : (blocker ?? this.blocker),
     error: clearError ? null : (error ?? this.error),
     savedRecordingId: savedRecordingId ?? this.savedRecordingId,
+    capturedNothing: capturedNothing ?? this.capturedNothing,
   );
 }
 
@@ -328,7 +344,10 @@ class RecorderController extends Notifier<CaptureProgress> {
       // `CapturedAudio.isEmpty` is deliberately not what is asked: it is
       // true whenever the *platform* reported no duration, which is the
       // normal case on a recorder that reports none at all.
-      state = const CaptureProgress();
+      // Said, not swallowed (R57). The state goes back to the start
+      // **and** carries the fact, so the screen can explain the one
+      // thing that just happened.
+      state = const CaptureProgress(capturedNothing: true);
       return;
     }
 

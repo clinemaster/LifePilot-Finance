@@ -158,6 +158,7 @@
   "meetAudioMissing": "The audio has not arrived",
   "meetAudioMissingWhy": "Nothing was uploaded for this meeting, so there is nothing to transcribe.",
   "meetAudioAlreadyStored": "This recording already has audio.",
+  "meetNothingCaptured": "That was too short to keep — nothing was saved.",
   "meetUploadFailed": "The audio could not be uploaded.",
   "meetTooLong": "A recording can be {count} minutes at most.",
   "@meetTooLong": {
@@ -3040,6 +3041,7 @@
   "settingsWalletScenarioNormal": "Everything works",
   "settingsWalletScenarioQuotaFull": "No space left",
   "settingsWalletScenarioUploadFails": "Uploads fail",
+  "settingsWalletScenarioLoading": "Reading the list fails",
   "settingsWalletScenarioOcrFails": "Reading fails once",
   "walletActivityTitle": "Activity",
   "walletActivityEmpty": "Nothing has happened to this document yet.",

@@ -363,6 +363,23 @@ void main() {
       expect((await h.meetings.recordings()).count, 0);
       // And no error: somebody who changed their mind should not meet one.
       expect(stateOf(h.container).error, isNull);
+      // **But it says so** (Stage 22, risk R57). Until now the screen
+      // went back to its starting state with no row, no error and no
+      // word, which reads as a tap that did not register — on a screen
+      // whose whole job is capturing something.
+      expect(stateOf(h.container).capturedNothing, isTrue);
+    });
+
+    test('and a capture that held something does not claim otherwise', () async {
+      final h = harness();
+      await record(h);
+      await controllerOf(h.container).stopAndSave();
+
+      // The flag is the one thing the screen turns into a sentence, so a
+      // true one here would tell somebody their meeting was thrown away
+      // while the row was being written.
+      expect(stateOf(h.container).capturedNothing, isFalse);
+      expect(stateOf(h.container).savedRecordingId, isNotNull);
     });
 
     test('a platform that loses the recording says so and stops', () async {
