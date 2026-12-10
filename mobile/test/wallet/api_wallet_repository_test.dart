@@ -11,7 +11,7 @@ ApiWalletRepository repositoryOver(FakeBackend backend) =>
     ApiWalletRepository(client: backend.apiClient());
 
 Map<String, Object?> wireDocument({
-  String id = '1',
+  int id = 1,
   int? daysUntilExpiry = -47,
   String expiryState = 'expired',
   String number = '••••3456',
@@ -36,7 +36,7 @@ Map<String, Object?> wireDocument({
   'notes': 'Renewal booked',
 };
 
-Map<String, Object?> wireFile({String id = 'f1'}) => {
+Map<String, Object?> wireFile({int id = 1}) => {
   'id': id,
   'content_type': 'image/jpeg',
   'byte_size': 842113,
@@ -194,9 +194,9 @@ void main() {
   group('the two-step upload', () {
     test('is a ticket, the bytes, and a confirmation', () async {
       final backend = FakeBackend()
-        ..write({'id': 'f9', 'upload_url': '/api/v1/uploads/tok/en/'})
+        ..write({'id': 9, 'upload_url': '/api/v1/uploads/tok/en/'})
         ..write(const {'ok': true})
-        ..write(wireFile(id: 'f9'));
+        ..write(wireFile(id: 9));
 
       final stored = await repositoryOver(backend).upload(
         '1',
@@ -204,7 +204,7 @@ void main() {
         contentType: 'image/jpeg',
       );
 
-      expect(stored.id, 'f9');
+      expect(stored.id, '9');
       expect(stored.uploadState, FileUploadState.stored);
 
       final sent = backend.requests;
@@ -213,14 +213,14 @@ void main() {
       expect(sent[0].url.path, endsWith('/documents/1/files/'));
       expect(sent[1].method, 'PUT');
       expect(sent[2].method, 'POST');
-      expect(sent[2].url.path, endsWith('/documents/1/files/f9/confirm/'));
+      expect(sent[2].url.path, endsWith('/documents/1/files/9/confirm/'));
     });
 
     test('declares the size and type at the ticket, before any bytes', () async {
       final backend = FakeBackend()
-        ..write({'id': 'f9', 'upload_url': '/api/v1/uploads/tok/en/'})
+        ..write({'id': 9, 'upload_url': '/api/v1/uploads/tok/en/'})
         ..write(const {'ok': true})
-        ..write(wireFile(id: 'f9'));
+        ..write(wireFile(id: 9));
 
       await repositoryOver(backend).upload(
         '1',
@@ -237,9 +237,9 @@ void main() {
 
     test('sends the bytes with no credential attached', () async {
       final backend = FakeBackend()
-        ..write({'id': 'f9', 'upload_url': '/api/v1/uploads/tok/en/'})
+        ..write({'id': 9, 'upload_url': '/api/v1/uploads/tok/en/'})
         ..write(const {'ok': true})
-        ..write(wireFile(id: 'f9'));
+        ..write(wireFile(id: 9));
 
       await repositoryOver(backend).upload(
         '1',

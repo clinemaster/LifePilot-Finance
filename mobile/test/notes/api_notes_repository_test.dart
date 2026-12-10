@@ -10,7 +10,7 @@ ApiNotesRepository repositoryOver(FakeBackend backend) =>
     ApiNotesRepository(client: backend.apiClient());
 
 Map<String, Object?> wireNote({
-  String id = '7',
+  int id = 7,
   bool withBody = false,
   Map<String, Object?>? draft,
 }) => {
@@ -35,7 +35,7 @@ Map<String, Object?> wireNote({
   if (withBody) 'documents': const [],
 };
 
-Map<String, Object?> wireFolder({String id = '3'}) => {
+Map<String, Object?> wireFolder({int id = 3}) => {
   'id': id,
   'name': 'Work',
   'parent': null,

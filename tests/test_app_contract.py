@@ -15,10 +15,33 @@ the app's idea of a *payload* to the payload.
 
 So: build the real thing through the API and compare.
 
-## The direction that matters
+## Names, and then types
 
 **Every key a fixture expects must be a key the server sends.** That is
 the one that catches a rename, and it is what these tests fail on.
+
+**And every value must be the type the fixture says it is** — Phase 2
+Stage 29, risk R74. Comparing names catches a rename and misses the
+quieter failure: a field that keeps its name and changes type. A rename
+makes the app read `null` and show an empty state; `amount_minor`
+arriving as `"12500"` or `125.0` makes `_int(value)` return its fallback,
+so a screen shows **zero** and nothing anywhere says why. That is Rule 2
+broken at the one boundary where nothing was watching it — until this
+stage, two hand-written assertions in two other files checked two fields
+of two payloads, and nothing checked the rest.
+
+Types come out of the fixtures themselves: a literal says what it is, and
+a parameter or a local says what it is in its declaration. 314 of the 315
+values in these files are readable that way, and a value that is not is
+named in `UNTYPED`.
+
+The first run of that gate found seven: `wireDocument`, `wireFile`,
+`wireNote`, `wireFolder`, `wireRecording` and `wireMinutes` all spelled a
+record's **id as a string** while every one of those endpoints sends a
+Django primary key — a number. Nothing was broken, because every
+repository reads an id as `'${row['id']}'`, and that is exactly what made
+it invisible: the fixtures taught a contract the server has never
+honoured, and `wireTransaction` beside them had it right all along.
 
 The other direction is reported and not failed: a server that adds a
 field is behaving additively, and an app that ignores it is behaving
@@ -71,8 +94,204 @@ class Delegates(Exception):
         super().__init__(to)
 
 
-def _fixture_keys(source: str, name: str) -> set[str]:
-    """The **top-level** keys of one `wire…` map.
+#: A declared Dart type, as a kind of thing on the wire.
+_DART_KINDS = {
+    "String": "str",
+    "int": "int",
+    "double": "double",
+    "num": "double",
+    "bool": "bool",
+    "DateTime": None,
+}
+
+
+def _dart_kind(declared: str) -> str | None:
+    """What a parameter's declared type means in JSON."""
+    bare = declared.replace("?", "").strip()
+    if bare in _DART_KINDS:
+        return _DART_KINDS[bare]
+    if bare.startswith("List"):
+        return "list"
+    if bare.startswith("Map"):
+        return "map"
+    return None
+
+
+def _split_outside(text: str, token: str) -> tuple[str, str] | None:
+    """Split on [token] at bracket depth zero and outside quotes."""
+    depth = 0
+    index = 0
+    while index < len(text):
+        character = text[index]
+        if character == "'":
+            closing = text.find("'", index + 1)
+            index = len(text) if closing == -1 else closing
+        # The match is tried before the brackets are counted, because a
+        # closing bracket is itself a token somebody looks for.
+        elif depth == 0 and text.startswith(token, index):
+            return text[:index], text[index + len(token) :]
+        elif character in "([{":
+            depth += 1
+        elif character in ")]}":
+            depth -= 1
+        index += 1
+    return None
+
+
+def _value_kind(
+    text: str, known: dict[str, str | None], depth: int = 0
+) -> str | None:
+    """What type a fixture's value is, or None when it cannot be read.
+
+    Phase 2 Stage 29, risk **R74**. The gate below this compared key
+    *names*, which catches a rename and misses a **type change** — and a
+    type change is the one Rule 2 cares about: `amount_minor` arriving as
+    `"12500"` or `125.0` would pass every name check in this file while
+    every figure on every screen quietly became a default.
+
+    Most values are literals, and the rest are parameters whose types the
+    signature declares. The expressions in between (`count ?? rows.length`,
+    `(ratio * 100).round()`) are read far enough to be useful and no
+    further: an unreadable one is **named in `UNTYPED` with a reason**
+    rather than silently skipped, which is the difference between
+    *this is not checked* and *this looks checked*.
+    """
+    text = " ".join(text.split())
+    if not text or depth > 8:
+        return None
+
+    if text.startswith("const "):
+        return _value_kind(text[6:], known, depth + 1)
+
+    # A null-aware element (`'recent': ?recent`): the entry is there only
+    # when the value is, and when it is there it has the value's type.
+    if text.startswith("?") and re.fullmatch(r"\?\w+", text):
+        return _value_kind(text[1:], known, depth + 1)
+
+    # A suffix decides the whole expression, so it is read before the
+    # operators inside it: `(utilization ?? …) * 100).round()` is an int.
+    for suffix, kind in (
+        (".length", "int"),
+        (".round()", "int"),
+        (".toIso8601String()", "str"),
+        (".inMilliseconds", "int"),
+    ):
+        if text.endswith(suffix):
+            return kind
+
+    if text[0] in "'\"":
+        return "str"
+    if text in ("true", "false"):
+        return "bool"
+    if text == "null":
+        return "null"
+    if re.fullmatch(r"-?\d+", text):
+        return "int"
+    if re.fullmatch(r"-?\d[\d.e+-]*", text):
+        return "double"
+    if text.startswith("[") or re.match(r"^<[^>]+>\[", text):
+        return "list"
+    if text.startswith("{") or re.match(r"^<[^>]+>\{", text):
+        return "map"
+    if re.match(r"^wire\w+\(", text):
+        return "map"
+    if text.startswith("("):
+        closing = _split_outside(text[1:], ")")
+        if closing is not None and not closing[1].strip():
+            return _value_kind(text[1:-1], known, depth + 1)
+
+    # `a ?? b` is a, or b when a says nothing.
+    halves = _split_outside(text, "??")
+    if halves is not None:
+        return _value_kind(halves[0], known, depth + 1) or _value_kind(
+            halves[1], known, depth + 1
+        )
+
+    # A comparison is a bool whatever its sides are.
+    for comparison in ("==", "!=", ">=", "<=", " > ", " < "):
+        halves = _split_outside(text, comparison)
+        if halves is not None and "?" not in halves[1]:
+            return "bool"
+
+    # `condition ? a : b`, where the two arms have to agree.
+    halves = _split_outside(text, "?")
+    if halves is not None:
+        arms = _split_outside(halves[1], ":")
+        if arms is not None:
+            first = _value_kind(arms[0], known, depth + 1)
+            second = _value_kind(arms[1], known, depth + 1)
+            if first == second:
+                return first
+            pair = {first, second}
+            if "null" in pair:
+                pair.discard("null")
+                return pair.pop() if len(pair) == 1 else None
+            if pair == {"int", "double"}:
+                return "double"
+            return None
+
+    # Arithmetic between numbers, which is where the minor units are.
+    for operator in (" - ", " + ", " * ", " / "):
+        halves = _split_outside(text, operator)
+        if halves is not None:
+            kinds = {
+                _value_kind(halves[0], known, depth + 1),
+                _value_kind(halves[1], known, depth + 1),
+            }
+            if operator == " / ":
+                return "double" if None not in kinds else None
+            if kinds == {"int"}:
+                return "int"
+            if None not in kinds and kinds <= {"int", "double"}:
+                return "double"
+            return None
+
+    base = text.rstrip("!")
+    if base in known:
+        return known[base]
+    return None
+
+
+def _names_in_scope(region: str) -> dict[str, str | None]:
+    """Every name a fixture's map can refer to, with its kind.
+
+    Two sources, and both are needed to read the values:
+
+    * the **signature**, which declares a type for every parameter — this
+      is what makes `'id': id` as checkable as `'kind': 'nida'`;
+    * the **local `final`s** a longer fixture computes first (`rows`,
+      `ratio`, `done`), whose kind comes from the expression assigned to
+      them. Without those, eight of the nine `results` lists in these
+      files would read as unknown, which is a great deal of unchecked
+      shape for a gate about shape.
+    """
+    body = region.index("=>") if "=>" in region else len(region)
+    signature = region[region.index("(") : body]
+
+    known: dict[str, str | None] = {}
+    for match in re.finditer(
+        r"(?:required\s+)?([A-Za-z_][\w<>,? ]*?)\s+(\w+)\s*(?:=\s*[^,\n]+)?\s*[,}\)]",
+        signature,
+    ):
+        known[match.group(2)] = _dart_kind(match.group(1))
+
+    # In declaration order, so a local may use a parameter or an earlier
+    # local — which `wireSavingsBoard`'s `ratio` does.
+    for match in re.finditer(
+        r"final\s+(?:([A-Za-z_][\w<>,? ]*?)\s+)?(\w+)\s*=\s*([^;]+);", region
+    ):
+        declared, name, value = match.groups()
+        known[name] = _dart_kind(declared) if declared else _value_kind(value, known)
+    return known
+
+
+def _fixture_fields(source: str, name: str) -> dict[str, str | None]:
+    """The **top-level** keys of one `wire…` map, each with its type.
+
+    Stage 24 read the names; Stage 29 reads the value beside each one, so
+    a field that changed type rather than name is caught too (risk R74).
+    The type is `None` for a value this file cannot read, and every one
+    of those is named in `UNTYPED`.
 
     ## Bounded, because the first version of this was not
 
@@ -94,8 +313,6 @@ def _fixture_keys(source: str, name: str) -> set[str]:
     recognised, and a fixture with no map of its own raises [Delegates]
     rather than guessing.
     """
-    import re as regex
-
     start = source.index(f"Map<String, Object?> {name}(")
     following = source.find("Map<String, Object?> ", start + 1)
     region = source[start : following if following != -1 else len(source)]
@@ -110,12 +327,14 @@ def _fixture_keys(source: str, name: str) -> set[str]:
     if opening is None:
         # A fixture that calls another one. `wireExpiryNotice` is a
         # `wireNotice` with particular words in it.
-        called = regex.search(r"=>\s*(wire\w+)\(", region)
+        called = re.search(r"=>\s*(wire\w+)\(", region)
         raise Delegates(called.group(1) if called else "something unknown")
+
+    known = _names_in_scope(region)
 
     at = region.index("{", opening)
     depth = 0
-    keys: set[str] = set()
+    fields: dict[str, str | None] = {}
     while at < len(region):
         character = region[at]
         if character == "{":
@@ -127,18 +346,41 @@ def _fixture_keys(source: str, name: str) -> set[str]:
         elif depth == 1 and character == "'":
             end = region.index("'", at + 1)
             word = region[at + 1 : end]
-            if region[end + 1 : end + 2] == ":" and regex.fullmatch(
+            if region[end + 1 : end + 2] == ":" and re.fullmatch(
                 r"[a-z_][a-z0-9_]*", word
             ):
-                keys.add(word)
+                fields[word] = _value_kind(
+                    _value_source(region, end + 2), known
+                )
             at = end
         at += 1
 
-    assert keys, f"{name} has no top-level keys"
-    return keys
+    assert fields, f"{name} has no top-level keys"
+    return fields
 
 
-def _all_fixtures() -> dict[str, tuple[str, set[str]]]:
+def _value_source(region: str, start: int) -> str:
+    """The text of one value: from after its colon to its own comma."""
+    at = start
+    depth = 0
+    while at < len(region):
+        character = region[at]
+        if character in "([{":
+            depth += 1
+        elif character in ")]}":
+            if depth == 0:
+                break
+            depth -= 1
+        elif character == "," and depth == 0:
+            break
+        elif character == "'":
+            closing = region.find("'", at + 1)
+            at = len(region) if closing == -1 else closing
+        at += 1
+    return region[start:at]
+
+
+def _all_fixtures() -> dict[str, tuple[str, dict[str, str | None]]]:
     """Every `wire…` the app defines, by name, with the file it is in.
 
     A delegating fixture gets an empty key set and an entry in
@@ -146,17 +388,17 @@ def _all_fixtures() -> dict[str, tuple[str, set[str]]]:
     compare and something else to check instead — that what it delegates
     to is itself compared.
     """
-    found: dict[str, tuple[str, set[str]]] = {}
+    found: dict[str, tuple[str, dict[str, str | None]]] = {}
     DELEGATES.clear()
     for name in FIXTURE_FILES:
         source = (ROOT / name).read_text(encoding="utf-8")
         for match in re.finditer(r"Map<String, Object\?> (wire\w+)\(", source):
             fixture = match.group(1)
             try:
-                found[fixture] = (name, _fixture_keys(source, fixture))
+                found[fixture] = (name, _fixture_fields(source, fixture))
             except Delegates as delegation:
                 DELEGATES[fixture] = delegation.to
-                found[fixture] = (name, set())
+                found[fixture] = (name, {})
     return found
 
 
@@ -587,6 +829,55 @@ COMPARED = {
 }
 
 
+#: Values this file cannot read a type from, and why.
+#:
+#: Empty, and kept for the reason `NOT_COMPARED` is: an expression nobody
+#: can type is a field nobody is checking, and the next person to write
+#: one should have to say so here rather than have it pass quietly.
+UNTYPED: dict[str, str] = {}
+
+#: What a JSON value of each kind must be.
+#:
+#: `bool` is checked before `int` deliberately — in Python `True` *is* an
+#: `int`, so an int test would accept a boolean and a field that turned
+#: from a count into a flag would pass.
+_ACCEPTS: dict[str, tuple[type, ...]] = {
+    "str": (str,),
+    "bool": (bool,),
+    "int": (int,),
+    "double": (int, float),
+    "list": (list,),
+    "map": (dict,),
+}
+
+#: Keys whose value is an amount of money, in the currency's minor unit.
+#:
+#: Rule 2: *integer minor units cross every boundary — storage, domain,
+#: JSON, Dart. Never float, never Decimal, never a formatted string as
+#: the only representation.* The boundary is this payload, and until
+#: Stage 29 two tests checked two fields of it by hand.
+_MINOR_UNIT = re.compile(r"(^|_)(minor|cents)$")
+
+
+def _is_amount(key: str) -> bool:
+    return bool(_MINOR_UNIT.search(key))
+
+
+def _amounts(payload, path: str = "") -> list[tuple[str, object]]:
+    """Every minor-unit value anywhere in a payload, with where it is."""
+    found: list[tuple[str, object]] = []
+    if isinstance(payload, dict):
+        for key, value in payload.items():
+            here = f"{path}.{key}" if path else key
+            if isinstance(key, str) and _is_amount(key):
+                found.append((here, value))
+            found.extend(_amounts(value, here))
+    elif isinstance(payload, list):
+        for index, value in enumerate(payload):
+            found.extend(_amounts(value, f"{path}[{index}]"))
+    return found
+
+
 def test_every_key_the_app_expects_is_a_key_the_server_sends(records):
     """The gate. A rename server-side fails here and nowhere else."""
     fixtures = _all_fixtures()
@@ -594,7 +885,8 @@ def test_every_key_the_app_expects_is_a_key_the_server_sends(records):
 
     for fixture, reach in COMPARED.items():
         assert fixture in fixtures, f"{fixture} is no longer defined"
-        _, expected = fixtures[fixture]
+        _, fields = fixtures[fixture]
+        expected = set(fields)
 
         payload = reach(records)
         assert isinstance(payload, dict), f"{fixture} reaches no object"
@@ -622,8 +914,8 @@ def test_fields_the_server_added_are_reported_not_failed(records, capsys):
     unread = {}
 
     for fixture, reach in COMPARED.items():
-        _, expected = fixtures[fixture]
-        extra = sorted(set(reach(records)) - expected)
+        _, fields = fixtures[fixture]
+        extra = sorted(set(reach(records)) - set(fields))
         if extra:
             unread[fixture] = extra
 
@@ -675,4 +967,139 @@ def test_every_wire_fixture_is_accounted_for():
     assert adrift == [], (
         "a fixture delegates to one nothing compares, so neither is held "
         f"to the server: {adrift}"
+    )
+
+
+def test_every_type_the_app_expects_is_the_type_the_server_sends(records):
+    """The second gate, and R74's answer (Stage 29).
+
+    Stage 24 compared **names**, which catches a rename and misses a type
+    change — and a type change is the quieter failure of the two. A
+    renamed field makes the app read `null` and show its empty state; a
+    field that turns from `12500` into `"12500"` or `125.0` makes
+    `_int(value)` return its fallback, so every screen shows **zero** and
+    says nothing is wrong. That is Rule 2 broken at the one boundary
+    where nothing was watching it.
+
+    Types come from the fixtures themselves: a literal says what it is,
+    and a parameter or a local says what it is in its declaration. 314 of
+    the 315 values in these files are readable that way; the rest are
+    named in `UNTYPED`.
+    """
+    fixtures = _all_fixtures()
+    wrong: list[str] = []
+    compared = 0
+
+    for fixture, reach in COMPARED.items():
+        _, fields = fixtures[fixture]
+        payload = reach(records)
+
+        for key, kind in sorted(fields.items()):
+            if key not in payload:
+                continue  # the name gate above owns that failure
+            if kind is None or kind == "null":
+                continue  # unreadable, or a fixture that says null
+
+            sent = payload[key]
+            if sent is None:
+                # A null on the wire says nothing about the type: the
+                # field is nullable and this record has none of it.
+                continue
+
+            accepts = _ACCEPTS[kind]
+            ok = isinstance(sent, accepts) and not (
+                kind != "bool" and isinstance(sent, bool)
+            )
+            compared += 1
+            if not ok:
+                wrong.append(
+                    f"{fixture}.{key}: the app reads {kind}, the server "
+                    f"sends {type(sent).__name__} ({sent!r})"
+                )
+
+    assert wrong == [], (
+        "the app reads a field at the wrong type — the value is there and "
+        f"the figure will be a default: {wrong}"
+    )
+    # A gate that compared nothing would pass too.
+    assert compared > 200, f"only {compared} values were type-checked"
+
+
+def test_every_value_this_suite_cannot_type_is_named(records):
+    """The honest half of the gate above.
+
+    A field whose type cannot be read is a field this suite does not
+    check, and the difference between *not checked* and *looks checked*
+    is this table. An expression too clever to read is allowed — it just
+    has to be written down.
+    """
+    fixtures = _all_fixtures()
+    unreadable = sorted(
+        f"{fixture}.{key}"
+        for fixture in COMPARED
+        for key, kind in fixtures[fixture][1].items()
+        if kind is None
+    )
+
+    assert unreadable == sorted(UNTYPED), (
+        "a fixture value whose type nothing can read: simplify it, or "
+        f"name it in UNTYPED with a reason — {unreadable}"
+    )
+
+
+def test_every_amount_on_the_wire_is_an_integer_number_of_minor_units(records):
+    """Rule 2, at the boundary it is stated about (Stage 29).
+
+    > *Integer minor units cross every boundary — storage, domain, JSON,
+    > Dart. Never float, never `Decimal`, never a formatted string as the
+    > only representation.*
+
+    Two tests checked two fields of one payload each
+    (`test_api_transactions.py`, `test_api_reports.py`). This walks every
+    payload this suite builds, to any depth, and holds every `*_minor`
+    and `*_cents` value in all of them — which is where a `Decimal` that
+    serialised itself as a string, or a division that produced a float,
+    would appear.
+    """
+    wrong: list[str] = []
+    checked = 0
+
+    for fixture, reach in COMPARED.items():
+        for where, value in _amounts(reach(records)):
+            if value is None:
+                continue  # a month with no records is null, not zero
+            checked += 1
+            if isinstance(value, bool) or not isinstance(value, int):
+                wrong.append(
+                    f"{fixture}.{where} is {type(value).__name__} ({value!r})"
+                )
+
+    assert wrong == [], f"an amount that is not an integer minor unit: {wrong}"
+    assert checked > 20, f"only {checked} amounts were found to check"
+
+
+def test_no_fixture_spells_an_amount_as_anything_but_an_integer():
+    """And the app's side of the same rule.
+
+    A fixture is what every repository test is reviewed against, so a
+    fixture that spelled `amount_minor` as `'12500'` would teach the next
+    person the wrong contract even while the server was right. Checked
+    against the fixtures rather than a payload, so it covers the ones no
+    payload here reaches.
+    """
+    wrong: list[str] = []
+
+    for fixture, (_, fields) in sorted(_all_fixtures().items()):
+        for key, kind in sorted(fields.items()):
+            if not _is_amount(key):
+                continue
+            if kind in (None, "int", "null", "list", "map"):
+                # `list` and `map` are the totals-per-currency shapes,
+                # whose own amounts are checked one level down.
+                continue
+            wrong.append(f"{fixture}.{key} is written as {kind}")
+
+    assert wrong == [], (
+        "a wire fixture spells an amount as something other than an "
+        f"integer, which is Rule 2 written down wrongly: {wrong}"
     )

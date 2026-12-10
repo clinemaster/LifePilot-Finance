@@ -18,7 +18,7 @@ ApiMeetingsRepository repositoryOver(FakeBackend backend) =>
     ApiMeetingsRepository(client: backend.apiClient());
 
 Map<String, Object?> wireRecording({
-  String id = '7',
+  int id = 7,
   String state = 'done',
   bool withTranscript = true,
   bool withMinutes = false,
@@ -54,7 +54,7 @@ Map<String, Object?> wireRecording({
       : null,
   'minutes': withMinutes
       ? {
-          'id': '9',
+          'id': 9,
           'state': minutesState,
           'provider': 'local',
           'language': 'sw',
@@ -88,8 +88,8 @@ Map<String, Object?> wireSegment({int index = 0, bool edited = false}) => {
 };
 
 Map<String, Object?> wireMinutes({String state = 'draft'}) => {
-  'id': '9',
-  'recording_id': '7',
+  'id': 9,
+  'recording_id': 7,
   'state': state,
   'body': 'We chose Ubungo.',
   'provider': 'local',
@@ -283,7 +283,7 @@ void main() {
     test('segments arrive with their own duration', () async {
       final backend = FakeBackend()
         ..endpoint('recordings/7/transcript', {
-          'recording_id': '7',
+          'recording_id': 7,
           'transcript': {
             'id': '3',
             'language': 'sw',

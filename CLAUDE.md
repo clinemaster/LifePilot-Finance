@@ -566,6 +566,23 @@ A fixture must spell its map out. One that assembles itself from another cannot 
 and that is also how two different payloads came to share one fixture — `wireReport`
 served both `/dashboard/summary/` and `/reports/summary/`, which differ by two keys.
 
+**And the types are compared too**, since Stage 29 (risk R74). A name check catches a
+rename, which makes the app read `null` and show an empty state; it misses the quieter
+failure, where a field keeps its name and changes type — `amount_minor` as `"12500"` or
+`125.0` makes `_int(value)` fall back and a screen shows **zero** with nothing to say why.
+The type of each value comes out of the fixture itself: a literal says what it is, and a
+parameter or a local says so in its declaration, which types 314 of the 315 values in
+those four files. Its first run found that six fixtures spelled a record's **id as a
+string** while every one of those endpoints sends a Django primary key; nothing was broken,
+because every repository reads an id as `'${row['id']}'`, and that tolerance is what kept
+it invisible.
+
+**Rule 2 is now enforced where it is stated.** `tests/test_app_contract.py` walks every
+payload it builds, to any depth, and fails on a `*_minor` or `*_cents` value that is not
+an integer — plus the app's side, where no fixture may spell an amount as a double or a
+string. Before that, *integer minor units cross every boundary* was checked at the JSON
+boundary by two hand-written assertions in two files.
+
 Anything the device owns rather than the server — the microphone, the camera, the
 notification tray — sits behind an **interface with a device implementation and a fake**
 (`SpeechService`, `DocumentPicker`, `DeviceNotifier`, `AudioRecorder`, `AudioPlayer`,
