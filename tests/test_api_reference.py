@@ -136,3 +136,50 @@ def test_the_not_yet_endpoints_still_say_not_yet():
     """
     for path in PROMISED_NOT_BUILT:
         assert path not in served(), f"{path} exists now; document it"
+
+
+# --- the environment -------------------------------------------------------
+
+
+def test_every_setting_the_code_reads_is_documented():
+    """`BACKEND_SETUP.md` is the environment, and it has to be complete.
+
+    Phase 2 Stage 24. A setting nobody documents is a setting nobody sets
+    — and the one that prompted this was worse than undocumented:
+    `PROPOSED_SYSTEM_ARCHITECTURE.md` said *"`LIFEPILOT_DISPLAY_DIGITS`
+    is the stopgap and `BACKEND_SETUP.md` says so"*, and
+    `BACKEND_SETUP.md` had never mentioned it. A cross-reference nothing
+    checks is a claim, not a reference.
+
+    Both directions, because an entry for a setting the code stopped
+    reading sends somebody to set something that does nothing.
+    """
+    import pathlib as paths
+    import re
+
+    root = paths.Path(__file__).resolve().parent.parent
+
+    names = re.compile(r"LIFEPILOT_[A-Z_]+")
+    read = set()
+    for folder in ("backend", "src"):
+        for path in (root / folder).rglob("*.py"):
+            read |= set(names.findall(path.read_text(encoding="utf-8")))
+
+    setup = (root / "docs/BACKEND_SETUP.md").read_text(encoding="utf-8")
+    documented = set(names.findall(setup))
+
+    # Test-only settings. Named because the alternative is a pattern that
+    # quietly excuses anything with TEST in it.
+    only_for_tests = {"LIFEPILOT_TEST_DATABASE_URL"}
+
+    undocumented = sorted(read - documented - only_for_tests)
+    assert undocumented == [], (
+        "a setting the code reads and `BACKEND_SETUP.md` does not "
+        f"mention: {undocumented}"
+    )
+
+    stale = sorted(documented - read - only_for_tests)
+    assert stale == [], (
+        "`BACKEND_SETUP.md` documents a setting nothing reads any more: "
+        f"{stale}"
+    )

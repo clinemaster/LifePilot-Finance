@@ -22,7 +22,7 @@
 > and TZS has none, so `12500` means TSh 12,500. `src/lifepilot/currencies.py` holds that
 > rule and the migration stamps pre-currency rows with a two-decimal currency so their cents
 > keep meaning cents. The CLI and the web dashboard still assume two decimals in their
-> renderer; `LIFEPILOT_DISPLAY_DIGITS` is the stopgap and `BACKEND_SETUP.md` says so.
+> renderer; `LIFEPILOT_DISPLAY_DIGITS` is the stopgap, and `BACKEND_SETUP.md` says so as of Phase 2 Stage 24 — it did not when this sentence was written, which is what a cross-reference nothing checks is worth.
 
 **Companion documents:** `PHASE_1_PROJECT_ASSESSMENT.md` (F1–F3),
 `EXISTING_DATABASE_ASSESSMENT.md` (D1–D10), `EXISTING_FEATURES_INVENTORY.md` (S1–S27)

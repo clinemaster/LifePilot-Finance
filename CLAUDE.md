@@ -526,6 +526,16 @@ test with the rule — a mock quietly disagreeing with the server is worse than 
 because every screen is then reviewed against behaviour that does not ship. It caught three
 drifts the hour it was written.
 
+**And the app's idea of a payload is held to the payload** (Phase 2 Stage 24).
+`mobile/test/**/api_*_repository_test.dart` and `test/api/fake_backend.dart` carry
+thirty-four hand-written `wire…` fixtures spelling out the JSON the server is believed to
+send; they were accurate when written and tied to nothing, so a rename server-side would
+leave every one of those tests passing while the app read `null`.
+`tests/test_app_contract.py` builds the real payloads through the API and fails if a
+fixture expects a key the server does not send. A field the server *adds* is reported and
+not failed — additive is allowed — and every fixture is either compared there or named in
+its `NOT_COMPARED` table with a reason, so a thirty-fifth cannot arrive unchecked.
+
 Anything the device owns rather than the server — the microphone, the camera, the
 notification tray — sits behind an **interface with a device implementation and a fake**
 (`SpeechService`, `DocumentPicker`, `DeviceNotifier`, `AudioRecorder`, `AudioPlayer`,
