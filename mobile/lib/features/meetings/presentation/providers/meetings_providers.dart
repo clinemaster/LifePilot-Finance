@@ -1,12 +1,16 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/api/api_client.dart';
+import '../../../../core/config/api_config.dart';
 import '../../../../core/l10n/locale_providers.dart';
 import '../../../../core/time/clock.dart';
 import '../../data/api_meetings_repository.dart';
+import '../../data/device_audio_player.dart';
 import '../../data/device_audio_recorder.dart';
+import '../../data/fake_audio_player.dart';
 import '../../data/fake_audio_recorder.dart';
 import '../../data/mock_meetings_repository.dart';
+import '../../domain/audio_player.dart';
 import '../../domain/audio_recorder.dart';
 import '../../domain/language_hint.dart';
 import '../../domain/meetings_repository.dart';
@@ -25,6 +29,20 @@ import '../../domain/recording.dart';
 /// phone. The fake is for tests and for a desktop build with no
 /// microphone to open.
 const String kAudioRecorder = String.fromEnvironment('AUDIO_RECORDER');
+
+/// Swaps the player out, the same way `AUDIO_RECORDER` does the
+/// microphone.
+///
+/// ```
+/// flutter run --dart-define=AUDIO_PLAYER=fake
+/// ```
+///
+/// A **mock build uses the fake**, which is the opposite of the
+/// recorder's default and for a reason: a mock build has no server, so
+/// the signed link a mock repository hands back names nothing. The
+/// recorder is the thing Module C is *for* and a reviewer needs to see it
+/// work; playback needs audio that exists.
+const String kAudioPlayer = String.fromEnvironment('AUDIO_PLAYER');
 
 /// Which awkward state a mock build is playing.
 class MockMeetingsScenarioController extends Notifier<MockMeetingsScenario> {
@@ -68,6 +86,23 @@ final audioRecorderProvider = Provider<AudioRecorder>((ref) {
   // microphone does not outlive the app's interest in it.
   ref.onDispose(recorder.dispose);
   return recorder;
+});
+
+/// The player.
+///
+/// One per screen that listens, which is what `autoDispose` gives: two
+/// recordings cannot play over each other, and leaving the screen stops
+/// the sound rather than leaving a meeting playing to an empty room.
+final audioPlayerProvider = Provider.autoDispose<AudioPlayer>((ref) {
+  final player =
+      kAudioPlayer == 'fake' || !ApiConfig.fromEnvironment.isConfigured
+      ? FakeAudioPlayer()
+      : DeviceAudioPlayer();
+
+  // Released when the provider goes, so the platform's player does not
+  // outlive the screen that opened it.
+  ref.onDispose(player.dispose);
+  return player;
 });
 
 /// Every recording the account has, newest meeting first.

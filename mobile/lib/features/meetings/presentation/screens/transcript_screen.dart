@@ -5,8 +5,10 @@ import '../../../../core/design_system/design_system.dart';
 import '../../../../core/l10n/strings.dart';
 import '../../domain/language_hint.dart';
 import '../../domain/transcript.dart';
+import '../providers/playback.dart';
 import '../providers/transcript_editor.dart';
 import '../widgets/meeting_widgets.dart';
+import '../widgets/player_bar.dart';
 
 /// What was said, editable.
 ///
@@ -70,11 +72,32 @@ class _TranscriptScreenState extends ConsumerState<TranscriptScreen> {
           ),
           TranscriptStatus.working => _Waiting(message: state.message),
           TranscriptStatus.absent => _Absent(state: state),
-          TranscriptStatus.ready => _Segments(
-            state: state,
-            editing: _editing,
-            onOpen: (index) => setState(() => _editing = index),
-            onClose: () => setState(() => _editing = null),
+          TranscriptStatus.ready => Column(
+            children: [
+              // Above the list rather than in it, because it must not
+              // scroll away: the point of it is to be reachable from the
+              // line somebody is correcting, which may be line 300.
+              Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpacing.screenH,
+                  AppSpacing.md,
+                  AppSpacing.screenH,
+                  0,
+                ),
+                child: PlayerBar(
+                  recordingId: widget.recordingId,
+                  showTapHint: true,
+                ),
+              ),
+              Expanded(
+                child: _Segments(
+                  state: state,
+                  editing: _editing,
+                  onOpen: (index) => setState(() => _editing = index),
+                  onClose: () => setState(() => _editing = null),
+                ),
+              ),
+            ],
           ),
         },
       ),
@@ -165,6 +188,15 @@ class _Segments extends ConsumerWidget {
     final strings = context.strings;
     final page = state.page!;
 
+    // Watched here rather than inside the row, so one position change
+    // rebuilds this list once instead of every row separately.
+    final playhead = ref.watch(playbackProvider).head;
+    final playingAt = playhead.isPlaying
+        ? segmentAt([
+            for (final one in page.segments) one.startMs,
+          ], playhead.positionMs)
+        : -1;
+
     return ListView.separated(
       padding: const EdgeInsets.fromLTRB(
         AppSpacing.screenH,
@@ -197,6 +229,14 @@ class _Segments extends ConsumerWidget {
           isEditing: editing == segment.index,
           isSaving: state.savingIndex == segment.index,
           error: editing == segment.index ? state.saveError : '',
+          // Which line the playhead is inside, worked out from the starts
+          // this page already has. `segmentAt` takes the numbers rather
+          // than the segments so the arithmetic is testable on its own.
+          isSpeaking:
+              playingAt >= 0 && page.segments[playingAt].index == segment.index,
+          onPlayFrom: () => ref
+              .read(playbackProvider.notifier)
+              .seekTo(segment.startMs, thenPlay: true),
           onOpen: () => onOpen(segment.index),
           onCancel: onClose,
           onSave: (text) async {
@@ -270,6 +310,8 @@ class SegmentRow extends StatefulWidget {
     required this.onOpen,
     required this.onCancel,
     required this.onSave,
+    this.isSpeaking = false,
+    this.onPlayFrom,
     super.key,
   });
 
@@ -280,6 +322,17 @@ class SegmentRow extends StatefulWidget {
   final VoidCallback onOpen;
   final VoidCallback onCancel;
   final Future<void> Function(String text) onSave;
+
+  /// Whether the playhead is inside this segment (Stage 19).
+  ///
+  /// Marked rather than scrolled to: a list that moved itself while
+  /// somebody was reading it would take the screen away from them, and
+  /// this screen exists for editing.
+  final bool isSpeaking;
+
+  /// Play from this segment's start. Null where there is no player —
+  /// the row is used by the layout sweeps on its own.
+  final VoidCallback? onPlayFrom;
 
   @override
   State<SegmentRow> createState() => _SegmentRowState();
@@ -338,12 +391,21 @@ class _SegmentRowState extends State<SegmentRow> {
                   runSpacing: AppSpacing.xxs,
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
-                    Text(
-                      clockLabel(segment.startMs),
-                      style: AppTypography.labelSmall.copyWith(
-                        color: finance.textSecondary,
-                        fontFeatures: const [FontFeature.tabularFigures()],
-                      ),
+                    // **The timestamp is the play control** (Stage 19).
+                    //
+                    // Not a second icon on every row: a transcript is
+                    // forty rows of its own words, and forty play buttons
+                    // is the overcrowding the directive asks us to avoid.
+                    // Tapping a time to hear that moment is also what the
+                    // number already means.
+                    //
+                    // The card's own tap still opens the editor, so the
+                    // two affordances do not compete: a precise tap on
+                    // the time plays, anywhere else edits.
+                    _Clock(
+                      startMs: segment.startMs,
+                      isSpeaking: widget.isSpeaking,
+                      onPlayFrom: widget.isEditing ? null : widget.onPlayFrom,
                     ),
                     if (segment.speakerLabel.isNotEmpty)
                       Text(
@@ -412,6 +474,59 @@ class _SegmentRowState extends State<SegmentRow> {
           ] else
             Text(segment.text, style: AppTypography.bodyMedium),
         ],
+      ),
+    );
+  }
+}
+
+/// A segment's start time, which is also how to hear it.
+class _Clock extends StatelessWidget {
+  const _Clock({
+    required this.startMs,
+    required this.isSpeaking,
+    required this.onPlayFrom,
+  });
+
+  final int startMs;
+  final bool isSpeaking;
+  final VoidCallback? onPlayFrom;
+
+  @override
+  Widget build(BuildContext context) {
+    final finance = context.finance;
+    final strings = context.strings;
+
+    final label = Text(
+      clockLabel(startMs),
+      style: AppTypography.labelSmall.copyWith(
+        // The line being spoken is marked on the **time**, which is the
+        // one part of the row the eye is already using to follow along.
+        // Not the body text: a highlight behind words somebody is about
+        // to edit makes them harder to read, and this screen is for
+        // editing.
+        color: isSpeaking ? finance.info : finance.textSecondary,
+        fontWeight: isSpeaking ? FontWeight.w700 : null,
+        fontFeatures: const [FontFeature.tabularFigures()],
+      ),
+    );
+
+    if (onPlayFrom == null) return label;
+
+    return Semantics(
+      button: true,
+      label: '${strings.meetPlay} ${clockLabel(startMs)}',
+      child: InkWell(
+        onTap: onPlayFrom,
+        borderRadius: BorderRadius.circular(AppRadius.sm),
+        child: Padding(
+          // A time label is a small target; this brings it to something a
+          // thumb can hit without making the row taller.
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpacing.xs,
+            vertical: AppSpacing.xxs,
+          ),
+          child: label,
+        ),
       ),
     );
   }

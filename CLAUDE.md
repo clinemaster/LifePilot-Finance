@@ -191,6 +191,7 @@ flutter run --dart-define=API_BASE_URL=http://10.0.2.2:8000        # against a l
 flutter run --dart-define=GOOGLE_SERVER_CLIENT_ID=<web client id>  # real Google Sign-In
 flutter run --dart-define=DOCUMENT_PICKER=fake                     # no camera (desktop, review)
 flutter run --dart-define=AUDIO_RECORDER=fake                      # no microphone (desktop, review)
+flutter run --dart-define=AUDIO_PLAYER=fake                        # no playback (the default without a backend)
 ```
 
 **The goldens are a local review artefact, not a gate.** Font hinting differs between
@@ -526,10 +527,29 @@ drifts the hour it was written.
 
 Anything the device owns rather than the server — the microphone, the camera, the
 notification tray — sits behind an **interface with a device implementation and a fake**
-(`SpeechService`, `DocumentPicker`, `DeviceNotifier`, `AudioRecorder`), chosen by a
-`--dart-define` or by a test override. That is what makes the states worth testing
+(`SpeechService`, `DocumentPicker`, `DeviceNotifier`, `AudioRecorder`, `AudioPlayer`),
+chosen by a `--dart-define` or by a test override. That is what makes the states worth testing
 reachable: a permission refused, a pick cancelled, a send that fails, an alarm scheduled
 for a moment that has not come, a recording that captured nothing.
+
+`AudioPlayer` (Phase 2 Stage 19, risk **R55**) is the fifth, and it is the one that
+closed the oldest gap in Module C: a meeting could be recorded, transcribed, corrected
+word by word and approved without ever being **heard**. What the app offered instead was
+the signed URL in a dialogue, to paste into a browser. Two rules come out of it, and
+`test/meetings/playback_test.dart` holds both:
+
+- **Nothing is fetched until somebody taps.** `PlaybackController.open` remembers which
+  recording a screen is showing and makes no request, so opening a transcript never
+  starts streaming ninety minutes of audio on somebody's mobile data. It is the listening
+  side of the recorder's own rule.
+- **A link that expired is replaced once, silently.** `audioUrl` is a five-minute
+  capability and a meeting runs ninety, so being refused part way through is the ordinary
+  case rather than the edge one. Refused twice is a sentence, and *try again* is offered
+  only where it would do something — backend Stage 18's rule on this side of the wire.
+
+The timestamp on each transcript line **is** the play control: tapping `0:04` plays from
+there, which is what the number already means and avoids forty play buttons on a screen
+that is forty lines of somebody's own words.
 
 `AudioRecorder` (Phase 2 Stage 11) is the fourth and the strictest. **It has exactly one
 caller of `start`**, in `RecorderController.consentGiven`, and

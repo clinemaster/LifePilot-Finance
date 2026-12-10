@@ -718,6 +718,41 @@ draws.
   wallet's deleted scans need.
 ---
 
+## 17c. You can listen to it (Phase 2 Stage 19)
+
+Risk **R55**, closed. Stage 11 recorded the reason for leaving it: *"a
+player is a platform capability; the signed URL is offered instead"* —
+which describes a cost rather than an obstacle, and the app already had
+four platform seams, one of them for the microphone.
+
+What it permitted is the part worth stating: **a transcript could be
+corrected word by word and approved without anybody hearing the
+meeting.** The directive asks for an editable timestamped transcript and
+a review-and-approve step, and both are guesswork without the audio.
+
+`AudioPlayer` is the fifth seam, with `DeviceAudioPlayer` over
+`just_audio` and `FakeAudioPlayer` for tests and mock builds. Three
+things about it are decisions rather than details:
+
+| | |
+|---|---|
+| **Nothing is fetched until a tap** | Opening a screen is not consent to spend mobile data on a ninety-minute stream. The same instinct that keeps `AudioRecorder.start` to one caller |
+| **The timestamp is the play control** | Tapping `0:04` plays from there. Forty play buttons on a forty-line transcript is the overcrowding §4 asks us to avoid, and a time already means *this moment* |
+| **An expired link is replaced once** | The capability lives five minutes and the meeting runs ninety. Refused twice is a sentence; *try again* appears only where it would work |
+
+The line being spoken is marked on its **time**, not behind its words: a
+highlight under text somebody is about to edit makes it harder to read,
+and this screen is for editing. Nothing scrolls on its own, for the same
+reason — a list that moved itself would take the screen away from the
+person using it.
+
+**It plays from a URL and never from a file**, so decision D174 stands
+and `architecture_test.dart` still fails the build if anything in this
+module touches `File`. What a platform player buffers while streaming is
+outside the app's reach, which is risk **R71** rather than a silence.
+
+---
+
 ## 17b. The duration stops being a claim (Phase 2 Stage 16)
 
 Risk **R50**, closed. `RecordingAudioConfirm` used to say so in its own

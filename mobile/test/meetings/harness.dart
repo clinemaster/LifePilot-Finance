@@ -11,6 +11,7 @@ import 'package:lifepilot_finance/features/budgets/data/mock_budget_repository.d
 import 'package:lifepilot_finance/features/budgets/presentation/providers/budget_providers.dart';
 import 'package:lifepilot_finance/features/dashboard/data/mock_dashboard_repository.dart';
 import 'package:lifepilot_finance/features/dashboard/presentation/providers/dashboard_providers.dart';
+import 'package:lifepilot_finance/features/meetings/data/fake_audio_player.dart';
 import 'package:lifepilot_finance/features/meetings/data/fake_audio_recorder.dart';
 import 'package:lifepilot_finance/features/meetings/data/mock_meetings_repository.dart';
 import 'package:lifepilot_finance/features/meetings/domain/language_hint.dart';
@@ -47,7 +48,7 @@ import 'package:material_ui/material_ui.dart';
 /// permission, a recording that captured nothing, a platform that fails on
 /// stop. None of those can be produced on a device on demand.
 class MeetingsHarness {
-  MeetingsHarness._(this.container, this.meetings, this.recorder);
+  MeetingsHarness._(this.container, this.meetings, this.recorder, this.player);
 
   final ProviderContainer container;
 
@@ -57,6 +58,13 @@ class MeetingsHarness {
 
   /// The fake microphone, and the record of what was asked of it.
   final FakeAudioRecorder recorder;
+
+  /// The fake player, and the record of every link it was handed.
+  ///
+  /// Stage 19. On the harness rather than built per test because the
+  /// interesting assertions are about *what the screen asked it to do*:
+  /// how many links it fetched, where it was told to seek.
+  final FakeAudioPlayer player;
 
   static const Size phoneSize = Size(393, 851);
   static const Size smallPhone = Size(320, 568);
@@ -70,6 +78,7 @@ class MeetingsHarness {
     List<HeldRecording>? seed,
     MockMeetingsScenario scenario = MockMeetingsScenario.normal,
     FakeAudioRecorder? recorder,
+    FakeAudioPlayer? player,
     Size size = phoneSize,
     double textScale = 1.0,
     Locale? locale,
@@ -120,6 +129,7 @@ class MeetingsHarness {
       recordings: seed,
     );
     final microphone = recorder ?? FakeAudioRecorder();
+    final speaker = player ?? FakeAudioPlayer();
 
     final container = ProviderContainer(
       overrides: [
@@ -163,6 +173,7 @@ class MeetingsHarness {
         ),
         meetingsRepositoryProvider.overrideWithValue(meetings),
         audioRecorderProvider.overrideWithValue(microphone),
+        audioPlayerProvider.overrideWithValue(speaker),
       ],
     );
     addTearDown(container.dispose);
@@ -194,7 +205,7 @@ class MeetingsHarness {
       await tester.pumpAndSettle();
     }
 
-    return MeetingsHarness._(container, meetings, microphone);
+    return MeetingsHarness._(container, meetings, microphone, speaker);
   }
 
   /// Brings a row into view, dragging until it has been built and then

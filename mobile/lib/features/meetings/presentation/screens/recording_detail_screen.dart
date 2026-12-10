@@ -13,6 +13,7 @@ import '../../domain/recording.dart';
 import '../providers/meetings_providers.dart';
 import '../widgets/export_sheet.dart';
 import '../widgets/meeting_widgets.dart';
+import '../widgets/player_bar.dart';
 
 /// One meeting: what it was, what was said, what was decided.
 ///
@@ -285,6 +286,18 @@ class _Body extends ConsumerWidget {
         SectionHeader(title: strings.meetTheAudio),
         const SizedBox(height: AppSpacing.sm),
         _AudioRow(recording: recording),
+
+        // **Listening to it, before paying to transcribe it** (Stage 19).
+        //
+        // This is where the question *did it actually record?* gets
+        // answered. It used to have no answer in the app at all: R58
+        // says an unuploaded capture can be lost, and the one thing
+        // somebody wants after a ninety-minute meeting is to hear thirty
+        // seconds of it before spending a transcription on it.
+        if (recording.isStored) ...[
+          const SizedBox(height: AppSpacing.md),
+          PlayerBar(recordingId: recording.id),
+        ],
       ],
     );
   }

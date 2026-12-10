@@ -95,7 +95,7 @@ class AppStringsSw extends AppStrings {
   String get meetPaused => 'Imesitishwa';
 
   @override
-  String get meetPause => 'Sitisha';
+  String get meetPause => 'Simamisha';
 
   @override
   String get meetResume => 'Endelea';
@@ -326,6 +326,35 @@ class AppStringsSw extends AppStrings {
 
   @override
   String get meetGetAudio => 'Pata kiungo';
+
+  @override
+  String get meetPlay => 'Sikiliza';
+
+  @override
+  String get meetPlayAgain => 'Sikiliza tena';
+
+  @override
+  String get meetListen => 'Sikiliza rekodi';
+
+  @override
+  String get meetPlayExpired =>
+      'Kiungo cha sauti kimeisha. Tafadhali jaribu tena.';
+
+  @override
+  String get meetPlayNotStored => 'Hakuna sauti kwenye seva kwa mkutano huu.';
+
+  @override
+  String get meetPlayUnsupported => 'Simu hii haiwezi kucheza rekodi hiyo.';
+
+  @override
+  String get meetPlayUnreachable =>
+      'Sauti haikuweza kufikiwa. Angalia mtandao wako.';
+
+  @override
+  String get meetPlayFailed => 'Rekodi haikuweza kuchezwa.';
+
+  @override
+  String get meetPlayTapSegment => 'Gusa mstari ili kuusikiliza.';
 
   @override
   String get meetAudioLink => 'Kiungo cha sauti';

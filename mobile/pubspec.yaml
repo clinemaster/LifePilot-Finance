@@ -66,6 +66,17 @@ dependencies:
   image_picker: ^1.2.4
   file_picker: ^13.6.0
   record: ^7.2.0
+  # Hearing a meeting back (Phase 2 Stage 19, risk R55). A recording could
+  # be transcribed, corrected word by word and approved without anybody
+  # ever listening to it, and reviewing a machine's transcript without the
+  # audio is guesswork.
+  #
+  # Playing an MP4-contained AAC stream over HTTPS with a seekable
+  # position is the platform's media stack, reachable only through a
+  # plugin — the same argument `record` needed. Nothing was replaced:
+  # `record` captures, this plays. Behind `AudioPlayer`, so a test stands
+  # in for it like every other device capability.
+  just_audio: ^0.10.6
 
 dev_dependencies:
   flutter_test:

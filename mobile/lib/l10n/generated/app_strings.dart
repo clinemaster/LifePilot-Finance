@@ -632,6 +632,60 @@ abstract class AppStrings {
   /// **'Get a link'**
   String get meetGetAudio;
 
+  /// No description provided for @meetPlay.
+  ///
+  /// In en, this message translates to:
+  /// **'Play'**
+  String get meetPlay;
+
+  /// No description provided for @meetPlayAgain.
+  ///
+  /// In en, this message translates to:
+  /// **'Play again'**
+  String get meetPlayAgain;
+
+  /// No description provided for @meetListen.
+  ///
+  /// In en, this message translates to:
+  /// **'Listen to the recording'**
+  String get meetListen;
+
+  /// No description provided for @meetPlayExpired.
+  ///
+  /// In en, this message translates to:
+  /// **'The link to the audio ran out. Please try again.'**
+  String get meetPlayExpired;
+
+  /// No description provided for @meetPlayNotStored.
+  ///
+  /// In en, this message translates to:
+  /// **'There is no audio on the server for this meeting.'**
+  String get meetPlayNotStored;
+
+  /// No description provided for @meetPlayUnsupported.
+  ///
+  /// In en, this message translates to:
+  /// **'This phone cannot play that recording.'**
+  String get meetPlayUnsupported;
+
+  /// No description provided for @meetPlayUnreachable.
+  ///
+  /// In en, this message translates to:
+  /// **'The audio could not be reached. Check your connection.'**
+  String get meetPlayUnreachable;
+
+  /// No description provided for @meetPlayFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'The recording could not be played.'**
+  String get meetPlayFailed;
+
+  /// No description provided for @meetPlayTapSegment.
+  ///
+  /// In en, this message translates to:
+  /// **'Tap a line to hear it.'**
+  String get meetPlayTapSegment;
+
   /// No description provided for @meetAudioLink.
   ///
   /// In en, this message translates to:

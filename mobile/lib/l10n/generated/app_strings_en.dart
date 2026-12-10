@@ -331,6 +331,36 @@ class AppStringsEn extends AppStrings {
   String get meetGetAudio => 'Get a link';
 
   @override
+  String get meetPlay => 'Play';
+
+  @override
+  String get meetPlayAgain => 'Play again';
+
+  @override
+  String get meetListen => 'Listen to the recording';
+
+  @override
+  String get meetPlayExpired =>
+      'The link to the audio ran out. Please try again.';
+
+  @override
+  String get meetPlayNotStored =>
+      'There is no audio on the server for this meeting.';
+
+  @override
+  String get meetPlayUnsupported => 'This phone cannot play that recording.';
+
+  @override
+  String get meetPlayUnreachable =>
+      'The audio could not be reached. Check your connection.';
+
+  @override
+  String get meetPlayFailed => 'The recording could not be played.';
+
+  @override
+  String get meetPlayTapSegment => 'Tap a line to hear it.';
+
+  @override
   String get meetAudioLink => 'A link to the audio';
 
   @override
