@@ -84,7 +84,12 @@ void main() {
       // before somebody opens a file holding their NIDA number in plain
       // text, not inside it.
       expect(find.text(en.accountCopyWarning), findsOneWidget);
-      expect(find.textContaining('/api/v1/files/'), findsOneWidget);
+      // The link the server issues since backend Stage 17: an endpoint
+      // that opens the sealed object, not the store's own path.
+      expect(
+        find.textContaining('/api/v1/account/export/'),
+        findsOneWidget,
+      );
     });
 
     testWidgets('waits, and says so, while the server is still building it', (

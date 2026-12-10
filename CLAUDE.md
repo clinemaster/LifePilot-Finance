@@ -273,9 +273,19 @@ computes a figure.
 - **`accounts.AccountExport`** (Stage 13). Where one copy of everything an account holds
   is waiting to be fetched: an owner, a storage key, a size and a checksum. Byte custody,
   which is D67's test. It is the shortest-lived row in the product — the artefact holds
-  document numbers and transcripts in plain text, so the retention policy removes it after
-  a day — and the key lives here rather than on the job row for the reason that table
-  holds no content.
+  every transcript and all of a document's text at once, so the retention policy removes
+  it after a day — and the key lives here rather than on the job row for the reason that
+  table holds no content.
+
+  **Sealed at rest since Stage 17** (risk R62), which is the thing to know before
+  touching the export. For four stages the object in the store was readable JSON: a
+  transcript that `fieldcrypt` protects in its column was plain text in the one file that
+  holds all of them. It is now an envelope — `lifepilot_api/sealed.py`, the same
+  primitive, with `key_id` on the row — and `GET /account/export/{token}/` is what opens
+  it, because a link that hands over the store's bytes hands over the envelope. Two rules
+  fall out of that: **there is no artefact content type that means plaintext**
+  (`storage.ARTEFACT_BYTES`), and **a server with no field keys fails the export** rather
+  than writing a readable one. `tests/test_export_privacy.py` holds both.
 - **`audit.AuditEntry`** (step 7). What happened to somebody's records, append-only:
   `save()` refuses to rewrite an existing row, and there is no update or delete API. A row
   is an event type from a closed list, the account, optionally a target kind and id,

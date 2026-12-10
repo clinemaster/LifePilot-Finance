@@ -11,6 +11,7 @@ records a document yet, and nothing queues OCR; both arrive in Stage 2 and Stage
 
 ---
 
+
 ## The three rules
 
 From decision D16, and they are the whole reason this module exists rather than each feature
@@ -119,6 +120,35 @@ is either broken or probing, and the difference does not matter here. So:
 
 A file that fails any of those leaves nothing behind: uploads are written to a `.part` name and
 moved into place only once they are whole.
+
+---
+
+## A sealed artefact (Phase 2 Stage 17)
+
+One content type on `ARTEFACT_BYTES` and one magic number, and between
+them the rule that **this service cannot write a readable artefact**.
+
+`application/vnd.lifepilot.sealed` is what the account export is stored
+as. The bytes are `LPSEAL1\n` followed by one `fieldcrypt` envelope, the
+key id is on the row that names the object, and `check_contents` refuses
+anything on that list which does not start with the magic number. That
+last part is what makes the rule structural rather than a convention: the
+store refuses the plaintext, so no caller can choose it.
+
+Two consequences worth knowing before adding an artefact:
+
+- **The store's own signed URL cannot deliver it.** An S3 presigned link,
+  or `/api/v1/files/{token}/`, serves what is at rest — which is the
+  envelope. A sealed artefact needs an endpoint of this service's own that
+  opens it, which for the export is
+  `GET /api/v1/account/export/{token}/`. That endpoint takes no credential
+  (the signature is the capability, as everywhere else here) and therefore
+  checks that the key it was handed names an export before it decrypts
+  anything.
+- **The size limit is on the object, not the document.** A Fernet token is
+  about four thirds of what went in, so a 64 MB document needs a 96 MB
+  ceiling. Getting that wrong means an export that builds and is then
+  refused on the way into the store.
 
 ---
 

@@ -1299,10 +1299,46 @@ asking twice returns the same job rather than a second pass over everything.
   "byte_size": 184310,
   "checksum_sha256": "…",
   "content_type": "application/json",
-  "url": "/api/v1/files/<signed>/",
+  "url": "/api/v1/account/export/<signed>/",
   "expires_in_seconds": 300
 }
 ```
+
+`byte_size` and `checksum_sha256` describe **the document the link hands
+over**, which is what somebody can check against the file they saved. The
+object in the store is sealed and about a third larger; see the download
+endpoint below.
+
+`account.export.unprotected` is the failure code to expect from a server
+with no field keys configured: it will not write a copy it cannot protect.
+Asking again on the same server produces the same answer, so the sentence
+tells the reader to talk to whoever runs it.
+
+## `GET /api/v1/account/export/{token}/`
+
+The document itself. **Takes no credential** — the signature in the path is
+the capability, honoured for the same five minutes as every other link
+here — so it can be opened in a browser and saved as a file.
+
+```
+GET /api/v1/account/export/eyJ…/
+
+200  application/json
+     Content-Disposition: attachment; filename="lifepilot-export-2026-12-10.json"
+     Cache-Control: private, no-store
+```
+
+| | |
+|---|---|
+| **200** | the document, decrypted for this request |
+| **409** | `account.export.unreadable` — the key that sealed it is gone; ask for a new copy |
+| **404** | a link that expired, was tampered with, or names anything that is not this account's export |
+
+This is the only endpoint in the product that decrypts an object on the way
+out, and the two things that make that safe are worth stating: the owner is
+taken from **inside** the signed key, and the row is then looked up by that
+owner and that key together. A perfectly valid signature over a document's
+scan is a **404** here rather than a decryption.
 
 ### What the document contains
 

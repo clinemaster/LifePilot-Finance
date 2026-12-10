@@ -270,10 +270,18 @@ class AccountExport(models.Model):
 
     ## It is the shortest-lived row in the product
 
-    The artefact holds document numbers and transcripts in plain text, so
-    the retention policy removes it after a day
+    The artefact holds every document number and every transcript the
+    account has, so the retention policy removes it after a day
     (`LIFEPILOT_RETAIN_EXPORT_HOURS`) — bytes first, like everything else.
     There is deliberately no way to ask for a longer one.
+
+    Short-lived *and* sealed since Stage 17: it used to be readable JSON
+    in the store, which made this the one object in the product that undid
+    the encryption every other row has (risk R62). The object is now an
+    envelope and this row holds the key id, so the bytes without the row
+    are worth nothing. `lifepilot_api.sealed` is both halves of that, and
+    `api.account.AccountExportDownload` is what opens it — plaintext
+    exists in flight and nowhere else.
     """
 
     owner = models.ForeignKey(
@@ -289,10 +297,22 @@ class AccountExport(models.Model):
     #: Server-generated, `"{owner}/{random}"`, never supplied by a caller.
     storage_key = models.CharField(max_length=120, unique=True)
 
+    #: **What the owner receives**, not what the store holds.
+    #:
+    #: Sealing adds base64, so the object in the store is about a third
+    #: bigger than this figure. The number worth reporting is the one a
+    #: person can check against the file they saved, which is why these
+    #: two describe the plaintext.
     byte_size = models.BigIntegerField(default=0)
 
-    #: So somebody can tell the file arrived whole.
+    #: So somebody can tell the file arrived whole. Of the plaintext, for
+    #: the reason above.
     checksum_sha256 = models.CharField(max_length=64, blank=True)
+
+    #: Which key sealed it (Stage 17). Blank for an artefact written
+    #: before that stage, which is readable in the store and gone within a
+    #: day — `lifepilot_api.sealed.opened` is where that is handled.
+    key_id = models.CharField(max_length=32, blank=True, default="")
 
     created_at = models.DateTimeField(default=timezone.now, db_index=True)
 

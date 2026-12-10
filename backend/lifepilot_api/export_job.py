@@ -40,11 +40,12 @@ Like `sweep_job`, this imports no feature at module scope.
 
 from __future__ import annotations
 
+import hashlib
 import io
 import logging
 
 from jobs.models import Kind
-from jobs.registry import register
+from jobs.registry import JobFailed, register
 
 log = logging.getLogger(__name__)
 
@@ -74,6 +75,13 @@ def export_an_account(job) -> None:
     **Quiet about content.** The log line counts bytes. It does not name
     the account's email, the storage key, or anything inside the document
     — which here is close to everything the account has.
+
+    ## And since Stage 17, sealed before it is written
+
+    The object in the store is an envelope, not the document (risk R62).
+    A server with no field keys **fails this job** rather than writing a
+    readable copy — the same rule Stage 15 applied to a transcript, and
+    the file this job writes holds every transcript at once.
     """
     from django.contrib.auth import get_user_model
     from django.utils import timezone
@@ -81,7 +89,7 @@ def export_an_account(job) -> None:
     from accounts.models import AccountExport
     from api.ledger import ledger
 
-    from . import export, storage
+    from . import export, sealed, storage
 
     owner = get_user_model().objects.filter(pk=job.owner_id).first()
     if owner is None:
@@ -100,6 +108,19 @@ def export_an_account(job) -> None:
 
     body = export.rendered(document)
 
+    # Sealed before anything is removed and before anything is written: a
+    # server with no keys should lose the *previous* artefact as well as
+    # failing to write a new one, and `CannotSeal` here means nothing has
+    # been touched yet.
+    try:
+        object_bytes, key_id = sealed.seal(body.decode("utf-8"))
+    except sealed.CannotSeal as unprotected:
+        # A code, like every other refusal: the edge words it, and
+        # `GET /account/export/` hands the sentence back when the attempts
+        # run out. Nothing has been written and nothing removed, so the
+        # artefact from yesterday — if there is one — is still there.
+        raise JobFailed(unprotected.code) from None
+
     # The previous artefact for this account goes before the new one
     # arrives: two copies of everything somebody owns is one more than the
     # point of a short retention window allows.
@@ -114,16 +135,21 @@ def export_an_account(job) -> None:
     key = storage.new_key(owner.pk)
     stored = store.put(
         key,
-        io.BytesIO(body),
+        io.BytesIO(object_bytes),
         owner_id=owner.pk,
-        content_type="application/json",
+        content_type=sealed.CONTENT_TYPE,
     )
 
+    # **The plaintext's** size and checksum, not the object's. `stored`
+    # describes what the store holds, which is a third larger and which
+    # nobody will ever see: the figures worth keeping are the ones the
+    # owner can check against the file they saved.
     AccountExport.objects.create_for(
         owner,
         storage_key=stored.key,
-        byte_size=stored.byte_size,
-        checksum_sha256=stored.checksum_sha256,
+        byte_size=len(body),
+        checksum_sha256=hashlib.sha256(body).hexdigest(),
+        key_id=key_id,
     )
 
     job.cost_units = len(body)

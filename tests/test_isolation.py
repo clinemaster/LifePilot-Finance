@@ -1026,6 +1026,14 @@ NOT_ACCOUNT_SCOPED = {
     # full account and reading the document back.
     "account/export/": "the caller",
     "account/restore/": "the caller",
+    # Stage 17. A signed capability like `files/` below, and the one that
+    # also **decrypts**, which is why its isolation property needs saying
+    # out loud: the owner comes from inside the key, and the row is then
+    # looked up by *that* owner and that key together, so a valid
+    # signature over anything which is not that account's export opens
+    # nothing. `tests/test_export_privacy.py` holds it with a real
+    # document scan and a real signature.
+    "account/export/<path:token>/": "a signed capability",
     # Bytes, reached by a signed capability rather than by a session. The
     # owner is inside the key and `LocalFileStorage._path` checks it against
     # the owner's own directory — `tests/test_api_files.py` holds that.
@@ -2145,7 +2153,15 @@ def read_export(client) -> str:
     assert row is not None
 
     with storage.provider().open(row.storage_key, owner_id=owner_id) as handle:
-        return handle.read().decode("utf-8")
+        raw = handle.read()
+
+    # Opened, because the object is sealed since Stage 17. The *leak*
+    # these tests look for is in the document, so they read the document;
+    # that the stored bytes are unreadable is
+    # `tests/test_export_privacy.py`.
+    from lifepilot_api import sealed
+
+    return sealed.opened(raw, row.key_id).decode("utf-8")
 
 
 def test_an_account_export_holds_nothing_of_anybody_else(both_have_everything):

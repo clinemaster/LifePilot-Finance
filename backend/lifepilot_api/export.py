@@ -29,15 +29,30 @@ checksummed, with the path that serves them, and they are not inlined. A
 hundred megabytes of base64 inside a JSON document is a file nothing can
 open, and the paths work for as long as the account does.
 
-## It holds document numbers and transcripts in the clear
+## What it holds in the clear, exactly
 
-That is the point of portability and it is also the most sensitive single
-object this product can produce — a NIDA number that is encrypted at rest
-in the database is plain text here. So:
+The most sensitive single object this product can produce, and worth being
+precise about because the first version of this paragraph was not:
 
-- the document says so, in both languages, in its own header;
-- the artefact is stored privately through the storage seam, reached only
-  by a signed expiring URL;
+- **every transcript segment and every set of minutes**, which are
+  encrypted in their columns (Stage 15) and readable here;
+- **the full text of every scan**, through `ocr_payload`, which is
+  encrypted in its column (D112) and readable here — and the text of a
+  NIDA card *is* the number on it, which is why that column is encrypted
+  in the first place;
+- **every note body**, which is in the clear in the database anyway (D128,
+  so search can work);
+- and a document's **number only as the masked last four**, because this
+  builds `document_payload` without `reveal`. The header says *"your
+  document numbers"*, which is true by way of the OCR text above and not
+  true of the field itself — see R68.
+
+So:
+
+- the document says what it is, in both languages, in its own header;
+- **the object in the store is sealed** (Stage 17, `sealed.py`), and
+  `api.account.AccountExportDownload` opens it for the owner;
+- it is reached only by a signed expiring link;
 - and the retention policy removes it after a day
   (`LIFEPILOT_RETAIN_EXPORT_HOURS`), which is short on purpose.
 

@@ -112,7 +112,7 @@ class MockAccountRightsRepository implements AccountRightsRepository {
       _copy = ExportCopy(
         createdAt: now(),
         byteSize: 184310,
-        url: '/api/v1/files/mock-export/',
+        url: '/api/v1/account/export/mock-export-token/',
         checksum: 'a' * 64,
         expiresInSeconds: 300,
       );

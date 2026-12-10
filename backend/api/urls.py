@@ -50,6 +50,19 @@ urlpatterns = [
         account.AccountExportView.as_view(),
         name="account-export",
     ),
+    # The copy itself, and the one route in this file that both takes no
+    # credential and reads a feature's table. The token is the capability,
+    # exactly as in `files/` below; the difference is that this one opens
+    # a sealed object on the way out, which is why it checks that the key
+    # it was handed names an export before it decrypts anything.
+    #
+    # Declared *after* `account/export/` so the bare path keeps matching
+    # the view that reports status, and `<path:token>` cannot swallow it.
+    path(
+        "account/export/<path:token>/",
+        account.AccountExportDownload.as_view(),
+        name="account-export-download",
+    ),
     path(
         "account/restore/",
         account.AccountRestore.as_view(),

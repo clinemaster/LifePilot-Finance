@@ -26,7 +26,7 @@ happen.**
 | Anything soft-deleted | **30 days** | `LIFEPILOT_RETAIN_DELETED_DAYS` | Deleted means deleted, after a month in which somebody who deleted the wrong thing can say so |
 | An expired or revoked share | **7 days** | `LIFEPILOT_RETAIN_SHARE_DAYS` | A dead link is already refused on resolution. The row outlives it only so the owner can see that it existed |
 | A finished job | **30 days** | `LIFEPILOT_RETAIN_JOB_DAYS` | One row per slow thing. A succeeded job is of no interest once its result is on screen |
-| An exported copy | **24 hours** | `LIFEPILOT_RETAIN_EXPORT_HOURS` | A copy of an entire account, in plain text, including document numbers and whole transcripts. The shortest window here, and short on purpose |
+| An exported copy | **24 hours** | `LIFEPILOT_RETAIN_EXPORT_HOURS` | A copy of an entire account — every transcript, and the full text of every scan. Sealed in the store since Stage 17 and still the shortest window here: the envelope reduces what a stolen object is worth, and it does not make keeping one for a month a good idea |
 | A deletion request | **14 days** | `LIFEPILOT_RETAIN_DELETION_DAYS` | The grace period after somebody asks to be deleted. The account keeps working throughout, so this is how long they have to change their mind — not how long their data survives them |
 | An audit entry | **400 days** | `LIFEPILOT_RETAIN_AUDIT_DAYS` | Thirteen months: a full year of *who opened my passport*, plus a month to notice. This is the table W2 is about |
 

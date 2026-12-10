@@ -50,7 +50,11 @@ product has no administrator.
 
 from __future__ import annotations
 
+import logging
+
+from django.http import HttpResponse
 from rest_framework import serializers
+from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -59,13 +63,16 @@ from rest_framework import status as http
 from audit import trail
 from audit.models import Event
 from lifepilot import currencies
-from lifepilot_api import quota
+from lifepilot_api import quota, sealed
 
 from . import language
 from .errors import detail, refusal, refused
+from .files import FileTransferThrottle
 from .jobs_views import payload as job_payload
 from .serializers import Refusing
 from .views import BadRequest, _int_param
+
+log = logging.getLogger(__name__)
 
 #: The languages an account may choose.
 #:
@@ -362,26 +369,144 @@ class AccountExportView(APIView):
                 http.HTTP_409_CONFLICT,
             )
 
-        trail.record(
-            Event.EXPORT_DOWNLOADED, user_id=request.user.pk, request=request
-        )
-
         return Response(
             {
                 "created_at": found.created_at.isoformat(timespec="seconds"),
                 "byte_size": found.byte_size,
                 "checksum_sha256": found.checksum_sha256,
-                "content_type": "application/json",
+                "content_type": sealed.PLAINTEXT_CONTENT_TYPE,
                 # Signed and expiring, like every other way bytes leave
-                # this service. An export is not a document, so this is
-                # the store's own link rather than the wallet's download
-                # endpoint.
-                "url": storage.provider().url(
-                    found.storage_key, owner_id=request.user.pk
+                # this service — and since Stage 17 it is **this
+                # service's** link rather than the store's.
+                #
+                # The store's own link cannot be used any more, and the
+                # reason is the whole shape of the fix: the object in the
+                # store is sealed, so a link that hands over the store's
+                # bytes hands over an envelope. Something has to open it,
+                # and the only thing that can is a request this service
+                # serves.
+                #
+                # The capability is identical — `storage.sign_key` over
+                # the same key, honoured for the same five minutes — so a
+                # link still works in a browser, which is the only way
+                # anybody gets the file today (R56).
+                "url": (
+                    "/api/v1/account/export/"
+                    f"{storage.sign_key(found.storage_key)}/"
                 ),
                 "expires_in_seconds": storage.DEFAULT_TTL,
             }
         )
+
+
+class AccountExportDownload(APIView):
+    """`GET /api/v1/account/export/{token}/` — the copy itself.
+
+    Stage 17. The one endpoint in this product that **decrypts something
+    on the way out**, and it exists because the artefact is sealed in the
+    store (risk R62): the bytes the store holds are an envelope, and
+    something has to open it.
+
+    ## Why it takes no credential
+
+    Because it is the same capability `api/files.py` has served since
+    Stage 2 — `storage.sign_key` over one key, signed with `SECRET_KEY`,
+    refused after five minutes — and that is deliberate rather than
+    convenient. A copy of your own data is not much use if the only thing
+    that can fetch it is the app's HTTP client: somebody wants it in a
+    file on a computer, and a link that works in a browser is how they
+    get one. R56 is still open, and this at least does not make it worse.
+
+    The exposure is exactly what it was before this stage, when the link
+    went to the store instead. What changed is what is sitting at rest at
+    the other end of it.
+
+    ## Why it is not `FileDownload`
+
+    That view serves bytes and says nothing about what they mean, which is
+    the right shape for a scan and the wrong one here — it would hand over
+    the envelope. It also must not learn to open envelopes, because then
+    one unauthenticated endpoint could be asked to decrypt any key it is
+    handed a valid token for.
+
+    So this one checks the key names an **`AccountExport` row** before it
+    opens anything. A token for a document's scan is a 404 here even
+    though the signature is perfectly good, and that check is the reason
+    this view can be allowed to decrypt at all.
+    """
+
+    authentication_classes: list = []
+    permission_classes = [AllowAny]
+    throttle_classes = [FileTransferThrottle]
+
+    def get(self, request, token: str):
+        from accounts.models import AccountExport
+        from lifepilot_api import storage
+        from lifepilot_api.storage import StorageRefused
+
+        try:
+            key = storage.unsign_key(token)
+            owner_id = storage.owner_of(key)
+        except StorageRefused as refused_link:
+            log.info("An export link was refused: %s", refused_link.code)
+            return detail(
+                request,
+                refused_link.code,
+                http.HTTP_404_NOT_FOUND,
+                **refused_link.params,
+            )
+
+        # Across accounts by name, and then narrowed by the owner the key
+        # itself names: the only row this can reach is an export whose key
+        # the caller holds a valid signature for.
+        found = AccountExport.across_accounts.filter(
+            storage_key=key, owner_id=owner_id
+        ).first()
+        if found is None:
+            # A valid signature over something that is not an export — a
+            # scan, a recording — or a row the retention sweep has already
+            # taken. Same answer for both: there is nothing here.
+            return detail(
+                request, "account.export.none", http.HTTP_404_NOT_FOUND
+            )
+
+        try:
+            with storage.provider().open(key, owner_id=owner_id) as handle:
+                object_bytes = handle.read()
+        except StorageRefused as missing:
+            return detail(
+                request,
+                missing.code,
+                http.HTTP_404_NOT_FOUND,
+                **missing.params,
+            )
+
+        try:
+            body = sealed.opened(object_bytes, found.key_id)
+        except sealed.CannotOpen as unreadable:
+            # The key that sealed it is no longer configured. Asking again
+            # produces one sealed with a key that is, which is what the
+            # sentence tells them to do.
+            return detail(request, unreadable.code, http.HTTP_409_CONFLICT)
+
+        # Recorded **here**, where the bytes actually leave, rather than
+        # where the link is handed out. Stage 13 put it on the metadata
+        # request because that was the last point this service was
+        # involved; now that the file passes through, the event can mean
+        # what its name says.
+        trail.record(Event.EXPORT_DOWNLOADED, user_id=owner_id, request=request)
+
+        response = HttpResponse(body, content_type=sealed.PLAINTEXT_CONTENT_TYPE)
+        # A name somebody can find again on their own machine, built from
+        # the date and from nothing inside the file. One export per
+        # account per day, so the date is what distinguishes two of them.
+        stamp = found.created_at.date().isoformat()
+        response["Content-Disposition"] = (
+            f'attachment; filename="lifepilot-export-{stamp}.json"'
+        )
+        response["X-Content-Type-Options"] = "nosniff"
+        response["Cache-Control"] = "private, no-store"
+        return response
 
 
 class AccountRestore(APIView):

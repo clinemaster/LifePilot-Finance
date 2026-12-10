@@ -713,6 +713,25 @@ CATALOGUE: dict[str, dict[str, str]] = {
         ENGLISH: "We could not prepare your copy. Please ask again.",
         SWAHILI: "Hatukuweza kutayarisha nakala yako. Tafadhali omba tena.",
     },
+    # Phase 2 Stage 17, risk R62. Both are about the envelope the copy is
+    # sealed in, and both are refusals a person can act on: the first
+    # needs somebody to configure the server, the second needs one more
+    # tap. Neither says the word "encryption", because what the reader
+    # needs to know is whether to wait, ask again, or tell somebody.
+    "account.export.unprotected": {
+        ENGLISH: (
+            "This server cannot protect a copy of your data, so it will "
+            "not make one. Please ask whoever runs it."
+        ),
+        SWAHILI: (
+            "Seva hii haiwezi kulinda nakala ya taarifa zako, kwa hivyo "
+            "haitaitayarisha. Tafadhali mjulishe anayeiendesha."
+        ),
+    },
+    "account.export.unreadable": {
+        ENGLISH: "This copy can no longer be opened. Please ask for a new one.",
+        SWAHILI: "Nakala hii haiwezi kufunguliwa tena. Tafadhali omba nyingine.",
+    },
     "account.deletion.in_progress": {
         ENGLISH: (
             "Your account is already being deleted and can no longer be "

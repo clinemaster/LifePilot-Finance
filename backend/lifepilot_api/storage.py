@@ -221,13 +221,40 @@ def check_owner(key: str, owner_id: int) -> str:
 #:
 #: Nothing reachable from an HTTP request writes one of these: the only
 #: caller is `export_job`, in the worker.
+#:
+#: **Every type on this list is sealed**, and that is Stage 17's rule
+#: rather than a coincidence. The list held `application/json` for four
+#: stages and the account export went into the store as readable JSON —
+#: every document number and every transcript in one file, in the clear,
+#: in the one object that holds all of them at once (risk R62). There is
+#: now no artefact type that means *plaintext*, so the plaintext path
+#: cannot be taken by mistake; `tests/test_export_privacy.py` asserts the
+#: whole list stays that way.
 ARTEFACT_BYTES = {
-    # Everything one account holds, as JSON. Ten thousand transactions
-    # with their descriptions is a few megabytes; 64 leaves room for an
-    # account with a decade of records and a wallet full of OCR text, and
-    # still refuses to be a file host.
-    "application/json": 64 * 1024 * 1024,
+    # Everything one account holds: JSON, sealed by `lifepilot_api.sealed`.
+    #
+    # Ten thousand transactions with their descriptions is a few megabytes
+    # of JSON, and 64 MB left room for an account with a decade of records
+    # and a wallet full of OCR text. Sealing adds base64 — a Fernet token
+    # is about four thirds of what went in — so the ceiling on the stored
+    # object is 96 MB for the same 64 MB of account. The export would
+    # otherwise build successfully and be refused on the way into the
+    # store, which is the worst of both.
+    "application/vnd.lifepilot.sealed": 96 * 1024 * 1024,
 }
+
+#: How a sealed object announces itself, in the first bytes of the file.
+#:
+#: Every other type this store validates is recognised by its own magic
+#: number (`SIGNATURES`), and a sealed artefact is no different: the
+#: question *is this file encrypted?* should be answerable from the bytes,
+#: by a reader who has no row and no key. The version digit is there so a
+#: second envelope can arrive without guessing.
+#:
+#: It also means `check_contents` can hold the rule that matters — **the
+#: store will not accept an artefact that is not sealed** — without
+#: knowing anything about Fernet, keys or `fieldcrypt`.
+SEALED_MAGIC = b"LPSEAL1\n"
 
 def limits() -> dict[str, int]:
     """Every limit this store knows, whoever the writer is.
@@ -320,13 +347,14 @@ def check_contents(head: bytes, content_type: str) -> str:
     declared = declared_type(content_type, allowed=limits())
 
     if declared in ARTEFACT_BYTES:
-        # JSON has no magic number, so the evidence is the grammar: the
-        # first non-space byte of a document this service wrote is always
-        # `{`. Weaker than a signature and still worth doing — it is the
-        # difference between *validated by content* and *trusted because
-        # we wrote it*, and the second is how a path that only the server
-        # can reach stops being one.
-        if head.lstrip()[:1] != b"{":
+        # An artefact is recognised by the envelope's own magic number,
+        # which is a stronger check than the one this branch used to make.
+        # Until Stage 17 the artefact was JSON, JSON has no magic number,
+        # and the evidence was the grammar — the first non-space byte of a
+        # document this service wrote is `{`. That check passed for every
+        # readable file and so could not tell a sealed artefact from an
+        # unsealed one, which is the only distinction that matters now.
+        if not head.startswith(SEALED_MAGIC):
             raise StorageRefused("storage.file.content.mismatch")
         return declared
 

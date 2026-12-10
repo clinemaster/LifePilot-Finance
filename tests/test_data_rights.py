@@ -173,11 +173,16 @@ def a_full_account(api) -> dict:
 
 
 def exported(api) -> dict:
-    """Ask for an export, run it, and read the document back."""
+    """Ask for an export, run it, and read the document back.
+
+    Through `sealed.opened` since Stage 17, because the object in the
+    store is an envelope — `tests/test_export_privacy.py` is what holds
+    *that* rather than this helper, which only wants the document.
+    """
     import json
 
     from accounts.models import AccountExport
-    from lifepilot_api import storage
+    from lifepilot_api import sealed, storage
 
     asked = api.post(EXPORT)
     assert asked.status_code == 202, asked.json()
@@ -186,7 +191,9 @@ def exported(api) -> dict:
     assert row is not None, "the job produced no artefact"
 
     with storage.provider().open(row.storage_key, owner_id=row.owner_id) as handle:
-        return json.loads(handle.read().decode("utf-8"))
+        raw = handle.read()
+
+    return json.loads(sealed.opened(raw, row.key_id).decode("utf-8"))
 
 
 # --- the export -----------------------------------------------------------
@@ -309,7 +316,10 @@ def test_fetching_an_export_hands_back_a_signed_expiring_link(account):
 
     assert found.status_code == 200
     body = found.json()
-    assert body["url"].startswith("/api/v1/files/")
+    # `/account/export/`, not `/files/`, since Stage 17: the object in the
+    # store is sealed, so the link has to point at something that can open
+    # it. The capability is the same signature over the same key.
+    assert body["url"].startswith("/api/v1/account/export/")
     assert body["byte_size"] > 0
     assert body["checksum_sha256"]
     assert body["expires_in_seconds"] > 0
@@ -326,7 +336,12 @@ def test_the_link_actually_serves_the_document(account):
     served = APIClient().get(url)
 
     assert served.status_code == 200
-    assert b"lifepilot_export" in b"".join(served.streaming_content)
+    # Not `streaming_content`: the view reads the object, opens it and
+    # answers with the plaintext, where `FileDownload` streams the bytes
+    # as they are. Opening an envelope is not a streaming operation.
+    assert b"lifepilot_export" in served.content
+    assert served["Content-Type"] == "application/json"
+    assert "attachment" in served["Content-Disposition"]
 
 
 def test_fetching_before_asking_is_a_404(account):
@@ -369,13 +384,33 @@ def test_asking_for_an_export_is_audited(account):
 
 
 def test_fetching_one_is_audited_separately(account):
-    """A copy of everything leaving is worth its own row."""
+    """A copy of everything leaving is worth its own row.
+
+    **Recorded where the bytes leave**, which changed in Stage 17 and is
+    the point of this test rather than an incidental detail. Stage 13 had
+    to record it when the link was handed out, because that was the last
+    moment this service was involved — the link went to the store. Now
+    the file passes through `AccountExportDownload`, so the event can
+    mean what it is called: asking where the copy is leaves no row, and
+    fetching it does.
+    """
+    from rest_framework.test import APIClient
+
     from audit.models import AuditEntry, Event
 
     exported(account)
-    account.get(EXPORT)
+    url = account.get(EXPORT).json()["url"]
 
-    assert AuditEntry.objects.filter(event=Event.EXPORT_DOWNLOADED).exists()
+    downloaded = AuditEntry.objects.filter(event=Event.EXPORT_DOWNLOADED)
+    assert not downloaded.exists(), "asking where it is, is not fetching it"
+
+    served = APIClient().get(url)
+
+    assert served.status_code == 200
+    assert downloaded.exists()
+    # The owner, even though the request carried no credential: the key
+    # names them, which is the same thing that authorised the read.
+    assert downloaded.first().user_id is not None
 
 
 def test_an_export_cannot_be_uploaded_as_a_document(account):
