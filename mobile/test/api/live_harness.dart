@@ -6,6 +6,7 @@ import 'package:lifepilot_finance/core/api/api_client.dart';
 import 'package:lifepilot_finance/core/router/app_router.dart';
 import 'package:lifepilot_finance/core/time/clock.dart';
 import 'package:lifepilot_finance/core/router/routes.dart';
+import 'package:lifepilot_finance/features/notifications/domain/device_notifier.dart';
 import 'package:lifepilot_finance/features/notifications/presentation/providers/notification_providers.dart';
 import 'package:lifepilot_finance/features/onboarding/data/mock_auth_repository.dart';
 import 'package:lifepilot_finance/features/onboarding/domain/auth_user.dart';
@@ -14,6 +15,7 @@ import 'package:lifepilot_finance/features/onboarding/presentation/providers/onb
 import 'package:material_ui/material_ui.dart';
 
 import 'fake_backend.dart';
+import '../core/device_seams.dart';
 
 /// Boots the real app against a fake server.
 ///
@@ -40,6 +42,10 @@ class LiveHarness {
     Size size = phone,
     List<Override> overrides = const [],
     bool withNotifications = false,
+    // Passed through `deviceSeams` rather than added beside it: a
+    // container given one provider twice throws, and this harness takes
+    // overrides from its callers (Stage 40, R83).
+    DeviceNotifier? notifier,
   }) async {
     tester.view
       ..physicalSize = size
@@ -48,6 +54,8 @@ class LiveHarness {
 
     final container = ProviderContainer(
       overrides: [
+        // A test never reaches a device (R83).
+        ...deviceSeams(notifier: notifier),
         clockProvider.overrideWithValue(() => now),
         authRepositoryProvider.overrideWithValue(
           MockAuthRepository(delay: Duration.zero),

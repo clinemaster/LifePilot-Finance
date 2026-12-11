@@ -7,12 +7,11 @@ import 'package:lifepilot_finance/core/l10n/app_language.dart';
 import 'package:lifepilot_finance/core/l10n/locale_providers.dart';
 import 'package:lifepilot_finance/core/storage/key_value_store.dart';
 import 'package:lifepilot_finance/core/time/clock.dart';
-import 'package:lifepilot_finance/features/notifications/presentation/providers/notification_providers.dart';
 import 'package:lifepilot_finance/features/onboarding/data/mock_auth_repository.dart';
 import 'package:lifepilot_finance/features/onboarding/presentation/providers/auth_providers.dart';
 import 'package:lifepilot_finance/features/onboarding/presentation/providers/onboarding_providers.dart';
 
-import '../api/recording_notifier.dart';
+import '../core/device_seams.dart';
 import '../notifications/quiet_inbox.dart';
 import 'harness.dart';
 
@@ -160,7 +159,10 @@ Future<void> ownDataApp(
       ),
       keyValueStoreProvider.overrideWithValue(InMemoryKeyValueStore()),
       notificationRepositoryProvider.overrideWithValue(quietInbox()),
-      deviceNotifierProvider.overrideWithValue(RecordingNotifier()),
+      // Every seam, not just the tray (Stage 40, R83). This file
+      // boots the app itself rather than through a harness, so it
+      // had the same hole and only one of the six plugged.
+      ...deviceSeams(),
       authRepositoryProvider.overrideWithValue(
         MockAuthRepository(delay: Duration.zero),
       ),

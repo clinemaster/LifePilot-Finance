@@ -27,6 +27,7 @@ import 'package:lifepilot_finance/features/wallet/presentation/providers/wallet_
 import 'package:material_ui/material_ui.dart';
 
 import '../notifications/quiet_inbox.dart';
+import '../core/device_seams.dart';
 
 /// Boots the real app with My Wallet in front of it.
 ///
@@ -156,7 +157,7 @@ class WalletHarness {
           ),
         ),
         walletRepositoryProvider.overrideWithValue(wallet),
-        documentPickerProvider.overrideWithValue(documentPicker),
+        ...deviceSeams(picker: documentPicker),
       ],
     );
     addTearDown(container.dispose);

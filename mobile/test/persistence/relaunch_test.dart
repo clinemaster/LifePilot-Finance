@@ -21,6 +21,7 @@ import 'package:lifepilot_finance/features/transactions/data/transaction_store.d
 import 'package:lifepilot_finance/features/transactions/presentation/providers/transaction_providers.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../core/device_seams.dart';
 import '../notifications/quiet_inbox.dart';
 
 final DateTime now = DateTime(2026, 11, 26, 9, 30);
@@ -65,7 +66,9 @@ Future<ProviderContainer> start(
 
   final container = ProviderContainer(
     overrides: [
-        notificationRepositoryProvider.overrideWithValue(quietInbox()),
+      // A test never reaches a device (Stage 40, R83).
+      ...deviceSeams(),
+      notificationRepositoryProvider.overrideWithValue(quietInbox()),
       keyValueStoreProvider.overrideWithValue(store),
       budgetRepositoryProvider.overrideWithValue(budgets),
       savingsRepositoryProvider.overrideWithValue(savings),

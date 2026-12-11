@@ -51,7 +51,7 @@ void main() {
       tester,
       backend: backend,
       route: route,
-      overrides: [deviceNotifierProvider.overrideWithValue(phone)],
+      notifier: phone,
       withNotifications: true,
     );
     await tester.pumpAndSettle();

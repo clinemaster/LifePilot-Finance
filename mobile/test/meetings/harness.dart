@@ -35,6 +35,7 @@ import 'package:lifepilot_finance/features/wallet/presentation/providers/wallet_
 import 'package:material_ui/material_ui.dart';
 
 import '../notifications/quiet_inbox.dart';
+import '../core/device_seams.dart';
 
 /// Boots the real app with the Meeting Recorder in front of it.
 ///
@@ -182,8 +183,7 @@ class MeetingsHarness {
           ),
         ),
         meetingsRepositoryProvider.overrideWithValue(meetings),
-        audioRecorderProvider.overrideWithValue(microphone),
-        audioPlayerProvider.overrideWithValue(speaker),
+        ...deviceSeams(recorder: microphone, player: speaker),
         // The account's own meter, which the recorder screen now reads.
         storageUsageProvider.overrideWith(
           (ref) async => StorageUsage(

@@ -318,8 +318,28 @@ It also found that `L10nHarness` had never overridden the **tray** seam, so the
 Kiswahili sweep had been opening the notification settings screen against a failed
 platform call since Stage 8 — and that nothing reported it, because a channel answers
 *after the test body ends* and an error that lands then is reported by nothing. That
-is **R83**: no gate says a test may not resolve a device seam to its device
-implementation, and a late async error is invisible to this whole suite.
+is **R83**, whose first half Stage 40 closed.
+
+**A test never reaches a device**, and since Stage 40 that is a gate rather than a
+habit. Each seam is chosen by a `--dart-define` and **the absence of the define
+selects the device implementation**, so in a widget test four of the six resolved to
+the real thing: `DeviceSpeechService`, `DeviceDocumentPicker`, `DeviceAudioRecorder`
+and `LocalDeviceNotifier` — the last with no fake branch in `lib/` at all.
+`test/core/device_seams.dart` is the one list of fakes, with a named parameter per
+seam so a harness wanting a particular one passes it through rather than adding a
+second override, and `test/core/seam_coverage_test.dart` fails the build when a file
+that boots `LifePilotApp` does not take them, when a seam is missing from the list
+(the seams are **read from `lib/`** — a provider whose body constructs a `Device*` or
+`Local*` class — so the seventh is covered the day it is written), or when anything
+overrides a seam twice.
+
+It is structural because **it cannot be dynamic**: a platform channel answers *after
+the test body ends*, and an error that lands then is reported by nothing, so a test
+whose platform call failed a moment after it finished is indistinguishable from one
+that passed. That is the half of R83 still open — the cause this suite had is gone,
+the blindness is not. The rule itself was already written down, in
+`RecordingNotifier`'s own docstring: *"A widget test has no notification tray and must
+never ask for one."*
 
 To actually launch it on an emulator here, use the `run-mobile-app` skill — the emulator
 and `adb` on this machine need non-obvious handling and will otherwise waste ~10 minutes.

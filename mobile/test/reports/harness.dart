@@ -20,6 +20,7 @@ import 'package:lifepilot_finance/features/transactions/presentation/providers/t
 import 'package:material_ui/material_ui.dart';
 
 import '../notifications/quiet_inbox.dart';
+import '../core/device_seams.dart';
 
 /// Boots the real app on a reports screen.
 ///
@@ -78,6 +79,8 @@ class ReportsHarness {
 
     final container = ProviderContainer(
       overrides: [
+        // A test never reaches a device (R83).
+        ...deviceSeams(),
         notificationRepositoryProvider.overrideWithValue(quietInbox()),
         clockProvider.overrideWithValue(() => now),
         authRepositoryProvider.overrideWithValue(

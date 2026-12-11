@@ -24,6 +24,7 @@ import 'package:lifepilot_finance/features/transactions/presentation/providers/t
 import 'package:material_ui/material_ui.dart';
 
 import '../notifications/quiet_inbox.dart';
+import '../core/device_seams.dart';
 
 /// Boots the real app on the Budgets tab.
 ///
@@ -97,6 +98,8 @@ class BudgetsHarness {
 
     final container = ProviderContainer(
       overrides: [
+        // A test never reaches a device (R83).
+        ...deviceSeams(),
         if (locale != null)
           appLanguageProvider.overrideWithValue(
             AppLanguage.forLocale(locale) ?? AppLanguage.initial,

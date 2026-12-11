@@ -13,7 +13,6 @@ import 'package:lifepilot_finance/features/dashboard/data/mock_dashboard_reposit
 import 'package:lifepilot_finance/features/dashboard/presentation/providers/dashboard_providers.dart';
 import 'package:lifepilot_finance/features/notes/data/mock_notes_repository.dart';
 import 'package:lifepilot_finance/features/notes/presentation/providers/notes_providers.dart';
-import 'package:lifepilot_finance/features/notifications/presentation/providers/notification_providers.dart';
 import 'package:lifepilot_finance/features/onboarding/data/mock_auth_repository.dart';
 import 'package:lifepilot_finance/features/onboarding/presentation/providers/auth_providers.dart';
 import 'package:lifepilot_finance/features/onboarding/presentation/providers/onboarding_providers.dart';
@@ -29,6 +28,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../notifications/quiet_inbox.dart';
 import '../api/recording_notifier.dart';
+import '../core/device_seams.dart';
 
 /// Boots the real app with Notepad in front of it.
 ///
@@ -138,7 +138,7 @@ class NotesHarness {
             AppLanguage.forLocale(locale) ?? AppLanguage.initial,
           ),
         keyValueStoreProvider.overrideWithValue(keyValues),
-        deviceNotifierProvider.overrideWithValue(recorder),
+        ...deviceSeams(notifier: recorder),
         authRepositoryProvider.overrideWithValue(
           MockAuthRepository(delay: Duration.zero),
         ),

@@ -10,6 +10,7 @@ import 'package:lifepilot_finance/features/onboarding/presentation/providers/aut
 import 'package:lifepilot_finance/features/onboarding/presentation/providers/onboarding_providers.dart';
 
 import '../notifications/quiet_inbox.dart';
+import '../core/device_seams.dart';
 
 /// Boots the real app — real router, real providers — with only the auth
 /// repository swapped.
@@ -66,6 +67,8 @@ class OnboardingHarness {
 
     final container = ProviderContainer(
       overrides: [
+        // A test never reaches a device (R83).
+        ...deviceSeams(),
         keyValueStoreProvider.overrideWithValue(store),
         notificationRepositoryProvider.overrideWithValue(quietInbox()),
         authConfigProvider.overrideWithValue(config),

@@ -28,6 +28,7 @@ import 'package:lifepilot_finance/core/platform/link_opener.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../notifications/quiet_inbox.dart';
+import '../core/device_seams.dart';
 
 /// Boots the real app on a settings screen.
 ///
@@ -128,7 +129,7 @@ class SettingsHarness {
         clockProvider.overrideWithValue(() => now),
         accountRepositoryProvider.overrideWithValue(account),
         keyValueStoreProvider.overrideWithValue(keyValue),
-        linkOpenerProvider.overrideWithValue(links),
+        ...deviceSeams(opener: links),
         authConfigProvider.overrideWithValue(config),
         authRepositoryProvider.overrideWithValue(
           MockAuthRepository(delay: Duration.zero),

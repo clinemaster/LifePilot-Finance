@@ -26,6 +26,7 @@ import 'package:lifepilot_finance/features/voice/presentation/widgets/voice_widg
 import 'package:material_ui/material_ui.dart';
 
 import '../notifications/quiet_inbox.dart';
+import '../core/device_seams.dart';
 
 /// Boots the real app on the voice screen.
 ///
@@ -125,7 +126,7 @@ class VoiceHarness {
         budgetRepositoryProvider.overrideWithValue(budgets),
         savingsRepositoryProvider.overrideWithValue(savings),
         voiceRepositoryProvider.overrideWithValue(voice),
-        speechServiceProvider.overrideWithValue(speech),
+        ...deviceSeams(speech: speech),
         dashboardRepositoryProvider.overrideWithValue(
           MockDashboardRepository(
             reports: reports,

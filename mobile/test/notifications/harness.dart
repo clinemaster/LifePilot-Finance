@@ -16,6 +16,7 @@ import 'package:lifepilot_finance/features/onboarding/presentation/providers/onb
 import 'package:material_ui/material_ui.dart';
 
 import '../api/recording_notifier.dart';
+import '../core/device_seams.dart';
 
 /// Boots the real app on the inbox, or on the notification settings.
 ///
@@ -71,7 +72,7 @@ class NotificationHarness {
           AppLanguage.forLocale(locale) ?? AppLanguage.initial,
         ),
         notificationRepositoryProvider.overrideWithValue(repository),
-        deviceNotifierProvider.overrideWithValue(notifier),
+        ...deviceSeams(notifier: notifier),
         authRepositoryProvider.overrideWithValue(
           MockAuthRepository(delay: Duration.zero),
         ),

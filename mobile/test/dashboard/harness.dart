@@ -19,6 +19,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:lifepilot_finance/features/notifications/data/mock_notification_repository.dart';
 
 import '../notifications/quiet_inbox.dart';
+import '../core/device_seams.dart';
 
 /// Boots the real app straight into the dashboard.
 ///
@@ -88,6 +89,8 @@ class DashboardHarness {
 
     final container = ProviderContainer(
       overrides: [
+        // A test never reaches a device (R83).
+        ...deviceSeams(),
         notificationRepositoryProvider.overrideWithValue(
           quietInbox(scenario: notices, now: now),
         ),
