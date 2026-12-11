@@ -145,6 +145,29 @@ Two consequences worth knowing before adding an artefact:
   (the signature is the capability, as everywhere else here) and therefore
   checks that the key it was handed names an export before it decrypts
   anything.
+
+### The two endpoints partition the store
+
+Phase 2 Stage 42, risk **R85**, and it was only half drawn until then.
+Stage 17 fenced `account/export/{token}/` against a key that is *not* an
+export. Nothing fenced `files/{token}/` against a key that *is* one — it
+served anything a valid signature named, so the export's own download
+token, pasted onto the other path, returned **200 and 6316 bytes** of
+sealed artefact.
+
+The bytes are worth nothing without a field key, so this was never a
+plaintext leak. What it was: **a copy of somebody's data leaving
+unrecorded.** `export_downloaded` is written by the export endpoint and
+by nothing else, and the trail's whole claim is that it says when a copy
+of everything an account holds left this server.
+
+`files/{token}/` now serves a key only if a **ticketed** table claims it
+— `lifepilot_api/uploads.py`, the registry Stage 41 built for a
+different question. Asked of the registry rather than of `AccountExport`
+by name, so an artefact added later is fenced out the day it exists. The
+refusal is `storage.file.missing`, which is true from that endpoint's
+point of view and tells a caller nothing about what else might be at
+that key.
 - **The size limit is on the object, not the document.** A Fernet token is
   about four thirds of what went in, so a 64 MB document needs a 96 MB
   ceiling. Getting that wrong means an export that builds and is then

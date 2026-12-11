@@ -303,7 +303,7 @@ def test_every_table_holding_a_storage_key_is_accounted_for():
     assert found, "no storage keys found, so this test proves nothing"
 
     reached = {table.label for table in uploads.TICKETED}
-    classified = reached | set(uploads.NEVER_TICKETED)
+    classified = reached | {table.label for table in uploads.NEVER_TICKETED}
 
     assert sorted(found - classified) == [], (
         "a table holding a storage key that nothing accounts for. Add it "
@@ -331,6 +331,13 @@ def test_the_registry_names_nothing_that_does_not_exist():
             f"{table.label}.{table.state} cannot be {table.open_state!r}"
         )
 
-    for label in uploads.NEVER_TICKETED:
-        app, model = label.split(".")
-        assert apps.get_model(app, model), label
+    for artefact in uploads.NEVER_TICKETED:
+        model = apps.get_model(artefact.app, artefact.model)
+        names = {field.name for field in model._meta.get_fields()}
+        assert artefact.storage_key in names, artefact.label
+        assert artefact.why, f"{artefact.label} has no reason"
+        # An artefact must have no upload state, which is what makes it
+        # an artefact rather than a table somebody forgot to ticket.
+        assert "upload_state" not in names, (
+            f"{artefact.label} has an upload state, so it looks ticketed"
+        )

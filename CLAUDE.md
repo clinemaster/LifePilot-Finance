@@ -1062,6 +1062,15 @@ all followed. Read the code before trusting them:
   models and fails on a `storage_key` column that neither `TICKETED` nor
   `NEVER_TICKETED` accounts for, because a third feature that starts storing bytes would
   otherwise get the old behaviour by default.
+- **The two unauthenticated download endpoints partition the store** (Stage 42,
+  risk R85). Stage 17 fenced `account/export/{token}/` against a key that is not an
+  export; nothing fenced `files/{token}/` against a key that is one, so the export's
+  own token on the other path returned 200 and the sealed object. Never a plaintext
+  leak — the envelope is useless without a field key — but `export_downloaded` is
+  written by the export endpoint and by nothing else, so **a copy of somebody's data
+  could leave unrecorded**. `files/` now serves a key only if a ticketed table claims
+  it, asked of `uploads.TICKETED` rather than of `AccountExport` by name so an
+  artefact added later is fenced out the day it exists.
 - **Storage is a seam with two providers declared and one written**
   (`docs/STORAGE.md`); documents have been uploading through it since Phase 2
   Stage 2. Three rules it exists to enforce: bytes never go in the database (a

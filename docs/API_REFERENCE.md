@@ -1512,8 +1512,14 @@ unauthenticated response is how a stored file becomes a stored script. The
 feature that owns the row knows the type and will say so on its own download
 endpoint.
 
-A dead token — expired, forged, or naming a file that is not there — is a
-**404**. Expired and forged keep different sentences, because one of them means
+The download serves **a feature's files and nothing else** (Phase 2 Stage
+42): a key belonging to an artefact — today only the account export — is
+a 404 here, because that object has an endpoint of its own which opens
+its envelope and records the download. Stage 17 drew the other half of
+that line; this is the half that was missing.
+
+A dead token — expired, forged, naming a file that is not there, or
+naming something this endpoint does not serve — is a **404**. Expired and forged keep different sentences, because one of them means
 *open it again*.
 
 A **spent** one is a `409 storage.upload.closed` (Phase 2 Stage 41). The PUT may

@@ -125,17 +125,81 @@ TICKETED: tuple[Ticketed, ...] = (
 )
 
 
+@dataclass(frozen=True)
+class Artefact:
+    """One table holding a key this service wrote itself."""
+
+    label: str
+    app: str
+    model: str
+    storage_key: str
+
+    #: Why no ticket writes it, and why `files/` must not serve it.
+    why: str
+
+    def row_for(self, key: str):
+        from django.apps import apps
+
+        model = apps.get_model(self.app, self.model)
+        manager = getattr(model, "across_accounts", None) or model._default_manager
+        return manager.filter(**{self.storage_key: key}).first()
+
+
 #: Tables holding a storage key that no ticket ever writes to.
 #:
 #: One entry, and the reason is the same reason it is the shortest-lived
 #: row in the product: the export is built *by the server* and written
-#: with `store.put` directly, so there is no token for anybody to replay.
-NEVER_TICKETED: dict[str, str] = {
-    "accounts.AccountExport": (
-        "written by the export job itself, never by a ticketed upload — "
-        "no client ever holds a token for it"
+#: with `store.put` directly, so there is no token for anybody to replay
+#: — and it has a download endpoint of its own, which is the half that
+#: matters to `files/`.
+NEVER_TICKETED: tuple[Artefact, ...] = (
+    Artefact(
+        label="accounts.AccountExport",
+        app="accounts",
+        model="AccountExport",
+        storage_key="storage_key",
+        why=(
+            "written by the export job itself, never by a ticketed upload. "
+            "`account/export/{token}/` is what opens its envelope and what "
+            "records `export_downloaded`, so serving it from `files/` would "
+            "hand over sealed bytes and write nothing down"
+        ),
     ),
-}
+)
+
+
+def is_an_artefact(key: str) -> bool:
+    """Whether [key] names something this service wrote for itself.
+
+    Phase 2 Stage 42, risk **R85**. `GET /files/{token}/` served any key
+    a valid signature named, which includes the account export's — and
+    the export is the one object with an endpoint of its own, because
+    that endpoint is what **opens** the envelope and what records
+    `export_downloaded` on the owner's trail. So a fetch through
+    `files/` handed over the sealed bytes and wrote nothing down.
+
+    Stage 17 fenced `account/export/{token}/` against a key that is not
+    an export; this is the other half of that line.
+
+    ## Why this asks what a key *is* and not what it is *not*
+
+    The first version asked the opposite — *does a ticketed table claim
+    this key?* — and refused everything else. That reads as the stricter
+    rule and it broke six tests in `tests/test_api_files.py`, which
+    exists to drive the seam's own flow (ticket, PUT, fetch) **without a
+    feature**: the storage endpoints were built and reviewed a stage
+    before any row recorded a document, and that independence is the
+    file's whole point.
+
+    It was also the wrong rule. `files/` is a byte endpoint; what it
+    must refuse is the one thing another endpoint owns, not everything
+    it cannot vouch for. Asked of the registry rather than of
+    `AccountExport` by name, so an artefact added later is fenced out
+    the day it exists — and `tests/test_uploads.py` fails the build on a
+    `storage_key` table that is in neither list, so there is no third
+    option.
+    """
+    return any(table.row_for(key) is not None for table in NEVER_TICKETED)
 
 
 def check_open(key: str) -> None:

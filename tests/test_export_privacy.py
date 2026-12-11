@@ -416,6 +416,126 @@ def test_a_token_for_something_else_is_not_opened(account):
     assert refused.json()["code"] == "account.export.none"
 
 
+def test_the_generic_file_endpoint_does_not_serve_the_export(account):
+    """The other half of the fence (Phase 2 Stage 42, risk **R85**).
+
+    The test above holds that `account/export/{token}/` opens nothing
+    but an export. This holds the direction nobody had checked:
+    `files/{token}/` served **anything** a valid signature named, and an
+    export's token is a valid signature over a key in the same store.
+
+    Measured before the fix: 200, and 6316 bytes of sealed artefact —
+    against 4666 bytes of plaintext from the export's own endpoint, the
+    difference being the envelope.
+
+    Two things made that worth closing, and the second is the one that
+    matters:
+
+    - the export has an endpoint of its own because that endpoint is
+      what **opens** the envelope; served from here it is bytes nobody
+      can read, which is a strange thing for a service to hand over;
+    - and `export_downloaded` is written by that endpoint and by nothing
+      else, so a fetch through `files/` was a copy of somebody's data
+      leaving **unrecorded**. `test_the_trail_is_not_bypassed` below is
+      that half.
+
+    Not a plaintext leak: the object is sealed and `fieldcrypt` keys do
+    not travel with it. An audit hole and a partition that was only half
+    drawn.
+    """
+    from rest_framework.test import APIClient
+
+    from lifepilot_api import storage
+
+    row, _ = artefact(account)
+    token = storage.sign_key(row.storage_key)
+
+    refused = APIClient().get(f"/api/v1/files/{token}/")
+
+    assert refused.status_code == 404
+    assert refused.json()["code"] == "storage.file.missing"
+
+
+def test_and_still_serves_a_real_scan(account):
+    """The property the fence must not break.
+
+    `files/{token}/` is how a document's scan and a meeting's audio are
+    fetched, and how a **share** hands a stranger a page of images. A
+    fence that refused those would have taken the wallet down with the
+    export.
+    """
+    from rest_framework.test import APIClient
+
+    from wallet.models import Document
+
+    artefact(account)
+    document = Document.across_accounts.first()
+
+    ticket = account.post(
+        f"{DOCUMENTS}{document.pk}/files/",
+        {"content_type": "image/jpeg", "byte_size": len(JPEG)},
+        format="json",
+    )
+    issued = ticket.json()
+    assert (
+        APIClient()
+        .put(issued["upload_url"], data=JPEG, content_type="image/jpeg")
+        .status_code
+        == 201
+    )
+    assert (
+        account.post(
+            f"{DOCUMENTS}{document.pk}/files/{issued['id']}/confirm/"
+        ).status_code
+        == 200
+    )
+
+    link = account.get(f"{DOCUMENTS}{document.pk}/files/{issued['id']}/download/")
+    assert link.status_code == 200, link.json()
+
+    token = link.json()["url"].split("/api/v1/files/", 1)[1].rstrip("/")
+    served = APIClient().get(f"/api/v1/files/{token}/")
+
+    assert served.status_code == 200
+    assert b"".join(served.streaming_content) == JPEG
+
+
+def test_the_trail_is_not_bypassed(account):
+    """Why the partition is worth drawing at all.
+
+    `export_downloaded` means *a copy of everything you hold left this
+    server*, and it is written in one place. Before the fence there were
+    two ways out and only one of them wrote it down.
+    """
+    from rest_framework.test import APIClient
+
+    from audit.models import AuditEntry, Event
+    from lifepilot_api import storage
+
+    row, _ = artefact(account)
+    token = storage.sign_key(row.storage_key)
+
+    before = AuditEntry.objects.filter(event=Event.EXPORT_DOWNLOADED).count()
+    through_files = APIClient().get(f"/api/v1/files/{token}/")
+    after = AuditEntry.objects.filter(event=Event.EXPORT_DOWNLOADED).count()
+
+    # **Both halves, and the first is what makes the second mean
+    # anything.** Written with only the second, this test passed with
+    # the fence removed — an unrecorded fetch that *succeeds* also
+    # records nothing. That is Stage 37's vacuous gate in miniature, and
+    # it was caught here by breaking the fence rather than by reading.
+    assert through_files.status_code == 404, "the bytes did not leave"
+    assert after == before, "and nothing was written down about it"
+
+    # And the way that **is** meant to work still records one.
+    where = account.get(EXPORT)
+    assert account.get(where.json()["url"]).status_code == 200
+    assert (
+        AuditEntry.objects.filter(event=Event.EXPORT_DOWNLOADED).count()
+        == before + 1
+    )
+
+
 def test_a_tampered_link_is_a_404(account):
     from rest_framework.test import APIClient
 

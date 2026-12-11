@@ -211,6 +211,20 @@ class FileDownload(APIView):
         try:
             key = storage.unsign_key(token)
             owner_id = storage.owner_of(key)
+            # This endpoint serves a feature's files and nothing else
+            # (Stage 42, risk R85). An artefact — today only the account
+            # export — has an endpoint of its own, because that endpoint
+            # is what opens the envelope and what records the download on
+            # the owner's trail; served from here it would hand over
+            # sealed bytes and write nothing down.
+            #
+            # `storage.file.missing` rather than a new code, and the
+            # sentence is true from here: there is no *file* at that key.
+            # A code meaning "there is an artefact here" would tell a
+            # caller something about a key this endpoint has no business
+            # describing.
+            if uploads.is_an_artefact(key):
+                raise StorageRefused("storage.file.missing")
             store = storage.provider()
             handle = store.open(key, owner_id=owner_id)
         except StorageRefused as refused:
