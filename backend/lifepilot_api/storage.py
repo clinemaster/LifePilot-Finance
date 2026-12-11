@@ -514,7 +514,17 @@ class StorageProvider(Protocol):
         """Permission to upload one file."""
 
     def put(self, key: str, stream: BinaryIO, *, owner_id: int, content_type: str) -> Stored:
-        """Store bytes under an existing key, checking them on the way in."""
+        """Store bytes under an existing key, checking them on the way in.
+
+        **Atomic over a key**, which became a requirement rather than an
+        implementation detail in Phase 2 Stage 38: the key rotation
+        re-seals the account export *at its own key*, so that a write
+        which fails leaves the object the old key sealed rather than a
+        row pointing at half a file. A reader sees the old bytes or the
+        new ones and never part of both. `LocalFileStorage` writes to a
+        staging name and moves it into place; an object store's PUT has
+        this property already.
+        """
 
     def open(self, key: str, *, owner_id: int) -> BinaryIO:
         """The bytes back, for a caller that has already checked ownership."""

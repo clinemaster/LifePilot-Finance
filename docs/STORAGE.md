@@ -149,6 +149,26 @@ Two consequences worth knowing before adding an artefact:
   about four thirds of what went in, so a 64 MB document needs a 96 MB
   ceiling. Getting that wrong means an export that builds and is then
   refused on the way into the store.
+- **It has to be reachable by the key rotation** (Phase 2 Stage 38, risk
+  **R82**). An artefact is sealed with a field key, so the key that
+  sealed it has to be retirable — and for three stages the export's was
+  not: `rotate_field_keys` walked every encrypted *column*, the export is
+  bytes with its key id on a row, and nothing connected them. Add an
+  entry to `rotation.ARTEFACTS` with the artefact, and
+  `tests/test_rotation.py` will fail the build until you do.
+
+### `put` is atomic over a key
+
+A requirement of the Protocol since Stage 38, rather than an accident of
+the one store that exists. The rotation re-seals an artefact **at its own
+key**, so that a write which fails leaves the object the old key sealed —
+something the old key still opens — rather than a row pointing at half a
+file. A reader sees the old bytes or the new ones and never part of both.
+
+`LocalFileStorage` has this because it writes to a `.part` name and moves
+it into place; an object store's PUT has it already. A store that cannot
+promise it would have to re-seal to a new key and delete the old object,
+which trades a recoverable failure for an orphan nothing has a row for.
 
 ---
 

@@ -166,10 +166,30 @@ behind, like `backfill_ownership --check`), and only then remove the old key.
 It never writes a row it could not read: a row no configured key opens is
 reported and left exactly as it is, because putting the key back is a recovery
 and overwriting the bytes is not. `lifepilot_api/rotation.py` holds the walk
-and the registry of encrypted columns, and `tests/test_rotation.py` fails the
-build if a `*_cipher` column exists that the registry does not name — a column
-the rotation skipped in silence is how an operator drops a key believing they
-are done.
+and two registries — `COLUMNS` and `ARTEFACTS`.
+
+**`ARTEFACTS` is Stage 38's half** (risk R82), and the reason it exists is the
+lesson: a key does not only write columns. The **account export** is bytes in
+the store sealed by the same envelope (Stage 17) with its key id on
+`accounts.AccountExport`, and the rotation walked straight past it — so an
+operator could follow every instruction above and make the one object holding
+every document number and every transcript at once permanently unreadable,
+while `--check` said *every row is on the current key*. It is re-sealed at its
+own key (`put` is atomic over a key, now stated in the storage Protocol, so a
+failed write leaves the object the old key sealed rather than half a file), and
+the row's `byte_size` and `checksum_sha256` are untouched because both describe
+the **plaintext**, which sealing does not change. An object the store no longer
+has is reported and deliberately does **not** hold the rotation open: dropping a
+key cannot make a file that is already gone less readable, and a `--check` that
+failed for ever would be the trap this command exists to remove.
+
+The registry is a gate, and **the gate is what let R82 live for three stages**.
+Stage 35 wrote it to ask *is every `*_cipher` column reached?* — the shape all
+six of the things it knew about happened to have — and the export has a key id
+and no cipher, so it was invisible to that question by construction.
+`tests/test_rotation.py` now reads the models for a `*key_id` column that
+neither registry reaches, which is the column that actually means *a field key
+wrote this*.
 
 ```bash
 python manage.py sweep_retention             # purge what the policy no longer keeps

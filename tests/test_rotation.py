@@ -17,6 +17,23 @@ trying to retire.
 These tests are about the two halves of finishing it — the walk, and the
 gate that says when it is safe to drop the old key — plus the one rule
 the walk must never break: it does not write a row it could not read.
+
+## And since Stage 38, the thing the walk did not reach
+
+A key does not only write columns. The **account export** is bytes in
+the store sealed by the same envelope (Stage 17), with its key id on
+`accounts.AccountExport`, and the rotation walked straight past it: an
+operator could follow every instruction this command gives and make the
+one object holding every document number and every transcript at once
+permanently unreadable, while `--check` said they were done (risk R82).
+
+The registry gate did not see it either, and that is the part worth
+remembering. Stage 35 wrote it to ask *is every `*_cipher` column
+reached?*, which is the shape all six of the things it knew about
+happened to have — and the export has a key id and no cipher.
+`test_everything_a_field_key_writes_is_reached` asks about the key id
+instead, which is the column that actually means *a field key wrote
+this*.
 """
 
 from __future__ import annotations
@@ -160,7 +177,38 @@ def encrypted_rows(api, tmp_path, settings_override, owner_email, two_keys):
             responsible_key_id=whose_key,
         )
 
+        # --- and the one sealed object (Stage 38) --------------------
+        #
+        # Everything above is a column. The export is bytes in the store
+        # sealed with the same key, and leaving it out of this fixture is
+        # what let R82 live: a fixture that holds one row of every
+        # **column** proves the walk reaches every column and says
+        # nothing about anything else a key wrote.
+        from accounts.models import AccountExport
+
+        asked = api.post("/api/v1/account/export/")
+        assert asked.status_code == 202, asked.json()
+        assert AccountExport.across_accounts.count() == 1, (
+            "the export job produced no artefact, so this fixture proves "
+            "nothing about re-sealing"
+        )
+
         yield owner
+
+
+def artefact_row():
+    from accounts.models import AccountExport
+
+    return AccountExport.across_accounts.get()
+
+
+def artefact_bytes():
+    """The object as the store holds it."""
+    from lifepilot_api import storage
+
+    row = artefact_row()
+    with storage.provider().open(row.storage_key, owner_id=row.owner_id) as handle:
+        return handle.read()
 
 
 def rotate(settings_override, material, **options):
@@ -229,6 +277,57 @@ def test_the_registry_names_nothing_that_does_not_exist():
         names = {field.name for field in model._meta.get_fields()}
         assert column.cipher in names, f"{column.label}.{column.cipher}"
         assert column.key_id in names, f"{column.label}.{column.key_id}"
+
+    for artefact in rotation.ARTEFACTS:
+        model = apps.get_model(artefact.app, artefact.model)
+        names = {field.name for field in model._meta.get_fields()}
+        assert artefact.key_id in names, f"{artefact.label}.{artefact.key_id}"
+        assert artefact.storage_key in names, f"{artefact.label}.{artefact.storage_key}"
+
+
+def test_everything_a_field_key_writes_is_reached():
+    """The gate the one above should have been (Stage 38, risk **R82**).
+
+    The test above asks about `*_cipher` columns, which is the shape all
+    six of the things Stage 35 knew about happened to have. The account
+    export has a **`key_id` and no cipher** — it is bytes in the store —
+    so it was invisible to that question from the moment it was sealed in
+    Stage 17, and the rotation walked past the one object that holds
+    every document number and every transcript at once.
+
+    The column that actually means *a field key wrote this* is the key
+    id, so that is what this reads. A new one has to be reached by a
+    registry: `COLUMNS` if it sits beside a ciphertext, `ARTEFACTS` if it
+    names bytes in the store.
+    """
+    from django.apps import apps
+
+    from lifepilot_api import rotation
+
+    ours = ("accounts", "audit", "jobs", "wallet", "notes", "meetings")
+    found = set()
+    for model in apps.get_models():
+        if model._meta.app_label not in ours:
+            continue
+        for field in model._meta.get_fields():
+            name = getattr(field, "name", "")
+            if name == "key_id" or name.endswith("_key_id"):
+                found.add(f"{model._meta.app_label}.{model.__name__}.{name}")
+
+    reached = {
+        f"{column.app}.{column.model}.{column.key_id}"
+        for column in rotation.COLUMNS
+    } | {
+        f"{artefact.app}.{artefact.model}.{artefact.key_id}"
+        for artefact in rotation.ARTEFACTS
+    }
+
+    assert found, "no key ids found, so this test proves nothing"
+    assert sorted(found - reached) == [], (
+        "something a field key wrote that the rotation does not reach: add "
+        "it to `rotation.COLUMNS` or `rotation.ARTEFACTS` — "
+        f"{sorted(found - reached)}"
+    )
 
 
 # --- the walk -------------------------------------------------------------
@@ -359,3 +458,249 @@ def test_no_key_at_all_is_a_configuration_error(encrypted_rows, settings_overrid
     with settings_override(LIFEPILOT_FIELD_KEYS=""):
         with pytest.raises(CommandError, match="LIFEPILOT_FIELD_KEYS"):
             call_command("rotate_field_keys")
+
+
+# --- the sealed artefact (Stage 38, risk R82) -----------------------------
+#
+# Everything above is about a column. The account export is bytes in the
+# store sealed with the same key, and the rotation did not touch it — so
+# an operator could follow every instruction the command gives and make
+# the one object holding every document number and every transcript at
+# once permanently unreadable, while `--check` said they were done.
+
+
+def test_the_export_is_re_sealed_onto_the_current_key(
+    encrypted_rows, settings_override, two_keys
+):
+    from lifepilot_api import storage
+
+    first, second = two_keys
+    before = artefact_bytes()
+    assert artefact_row().key_id == "k1"
+
+    rotate(settings_override, keys(("k2", second), ("k1", first)))
+
+    after = artefact_bytes()
+    assert after != before, "the object in the store was not re-written"
+    assert after.startswith(storage.SEALED_MAGIC), "it is still an envelope"
+    assert artefact_row().key_id == "k2"
+
+
+def test_and_then_the_export_still_downloads_with_the_old_key_gone(
+    api, encrypted_rows, settings_override, two_keys
+):
+    """R82, as the one assertion that says it.
+
+    Not *"the bytes changed"* — *"the owner can still collect their
+    copy"*, through the endpoint, with the old key no longer configured.
+    """
+    import hashlib
+    import json
+
+    first, second = two_keys
+    row = artefact_row()
+
+    rotate(settings_override, keys(("k2", second), ("k1", first)))
+
+    with settings_override(LIFEPILOT_FIELD_KEYS=keys(("k2", second))):
+        where = api.get("/api/v1/account/export/")
+        assert where.status_code == 200, where.json()
+
+        fetched = api.get(where.json()["url"])
+        assert fetched.status_code == 200, fetched.content
+
+    # And the row's figures still describe the file, because they always
+    # described the plaintext and sealing is not part of it.
+    assert hashlib.sha256(fetched.content).hexdigest() == row.checksum_sha256
+    assert len(fetched.content) == row.byte_size
+    assert json.loads(fetched.content)["lifepilot_export"]
+
+
+def test_without_the_rotation_dropping_the_key_loses_the_export(
+    api, encrypted_rows, settings_override, two_keys
+):
+    """The defect itself, so the test above is not passing for free.
+
+    This is what the product did for three stages: `--check` was silent,
+    the operator dropped the old key, and the copy of everything became
+    an object nobody can open.
+    """
+    _, second = two_keys
+
+    with settings_override(LIFEPILOT_FIELD_KEYS=keys(("k2", second))):
+        where = api.get("/api/v1/account/export/")
+        assert where.status_code == 200, where.json()
+
+        refused = api.get(where.json()["url"])
+
+    assert refused.status_code == 409
+    assert refused.json()["code"] == "account.export.unreadable"
+
+
+def test_a_new_key_leaves_the_export_behind_until_the_rotation_runs(
+    encrypted_rows, settings_override, two_keys
+):
+    """And `--check` says so, which is the half that was silent."""
+    from lifepilot_api import rotation
+
+    first, second = two_keys
+    material = keys(("k2", second), ("k1", first))
+
+    with settings_override(LIFEPILOT_FIELD_KEYS=material):
+        report = rotation.rotate(dry_run=True)
+
+    artefact = [row for row in report if row.label == "accounts.AccountExport"]
+    assert len(artefact) == 1, "the artefact is not in the report"
+    assert artefact[0].rotated == 1
+    assert "were not written by the current key" in checked(
+        settings_override, material
+    )
+
+
+def test_the_re_sealed_object_is_still_worth_nothing_on_its_own(
+    encrypted_rows, settings_override, two_keys
+):
+    """R62 held through a rotation.
+
+    A re-seal that wrote the plaintext back would pass every other test
+    in this section: the key id would move, the bytes would change, and
+    the download would work.
+    """
+    from lifepilot_api import sealed
+
+    first, second = two_keys
+    rotate(settings_override, keys(("k2", second), ("k1", first)))
+
+    raw = artefact_bytes()
+    assert b"Bridge kick-off" not in raw
+
+    # The canary. Without it, every assertion above also passes on an
+    # empty file — which is Stage 37's lesson in one line.
+    with settings_override(LIFEPILOT_FIELD_KEYS=keys(("k2", second))):
+        assert b"Bridge kick-off" in sealed.opened(raw, artefact_row().key_id)
+
+
+def test_an_export_no_key_can_open_is_left_exactly_as_it_is(
+    encrypted_rows, settings_override, two_keys
+):
+    """Rule 1, over bytes instead of a column.
+
+    The recovery is the same and so is the reason: putting the old key
+    back into `LIFEPILOT_FIELD_KEYS` works for as long as nothing has
+    overwritten the object.
+    """
+    from lifepilot_api import rotation, sealed
+
+    first, second = two_keys
+    before = artefact_bytes()
+
+    with settings_override(LIFEPILOT_FIELD_KEYS=keys(("k2", second))):
+        report = rotation.rotate()
+
+    artefact = next(
+        row for row in report if row.label == "accounts.AccountExport"
+    )
+    assert artefact.unreadable == 1
+    assert artefact.rotated == 0
+    assert artefact_bytes() == before
+
+    with settings_override(LIFEPILOT_FIELD_KEYS=keys(("k2", second), ("k1", first))):
+        assert sealed.opened(before, artefact_row().key_id)
+
+
+def test_an_object_the_store_has_lost_does_not_hold_the_rotation_open(
+    encrypted_rows, settings_override, two_keys
+):
+    """Reported, and not counted as pending — which is a judgement.
+
+    `--check` answers *is it safe to drop the old key?*. An object that
+    is already gone cannot be made less readable by dropping anything,
+    and no rotation can bring it back, so counting it would leave the
+    check failing for ever and the operator unable to finish. That is
+    the trap this command exists to remove, and it would be a poor
+    trade to reintroduce it for a row whose bytes a crash between the
+    retention sweep's two halves removed.
+    """
+    from lifepilot_api import rotation, storage
+
+    first, second = two_keys
+    row = artefact_row()
+    assert storage.provider().delete(row.storage_key, owner_id=row.owner_id)
+
+    material = keys(("k2", second), ("k1", first))
+
+    with settings_override(LIFEPILOT_FIELD_KEYS=material):
+        report = rotation.rotate(dry_run=True)
+
+    artefact = next(
+        found for found in report if found.label == "accounts.AccountExport"
+    )
+    assert artefact.missing == 1
+    assert artefact.pending == 0
+
+    rotate(settings_override, material)
+    assert checked(settings_override, material) == ""
+
+
+def test_a_store_that_is_down_is_not_an_artefact_that_is_gone(
+    encrypted_rows, settings_override, two_keys, monkeypatch
+):
+    """The other half of the judgement above.
+
+    *Missing* is forgiven because no key can bring the bytes back.
+    An unreachable store is a different thing entirely, and counting it
+    the same way would tell an operator their export had been lost when
+    it is sitting there — and then let them drop the key. Only
+    `storage.file.missing` is forgiven; anything else fails the command.
+    """
+    from lifepilot_api import rotation, storage
+
+    first, second = two_keys
+
+    def refuse(self, key, *, owner_id):
+        raise storage.StorageRefused("storage.unavailable")
+
+    monkeypatch.setattr(storage.LocalFileStorage, "open", refuse)
+
+    with settings_override(LIFEPILOT_FIELD_KEYS=keys(("k2", second), ("k1", first))):
+        with pytest.raises(storage.StorageRefused) as refused:
+            rotation.rotate()
+
+    assert refused.value.code == "storage.unavailable"
+
+
+def test_a_row_naming_the_wrong_key_over_the_right_bytes_is_corrected(
+    encrypted_rows, settings_override, two_keys
+):
+    """The window between the two writes, closed on the next run.
+
+    The object is replaced and then the row is saved, in that order,
+    because an id is a hint `decrypt` tries first and not a requirement:
+    a crash between them leaves a row naming the old key over bytes the
+    new one sealed, which still opens. It would otherwise stay wrong for
+    the life of the row, since the bytes are current and the walk skips
+    them.
+    """
+    from lifepilot_api import rotation
+
+    first, second = two_keys
+    material = keys(("k2", second), ("k1", first))
+
+    rotate(settings_override, material)
+    sealed_bytes = artefact_bytes()
+
+    # Exactly what the crash leaves behind.
+    row = artefact_row()
+    row.key_id = "k1"
+    row.save(update_fields=["key_id"])
+
+    with settings_override(LIFEPILOT_FIELD_KEYS=material):
+        report = rotation.rotate()
+
+    artefact = next(
+        found for found in report if found.label == "accounts.AccountExport"
+    )
+    assert artefact.current == 1, "the bytes are the current key's work"
+    assert artefact.rotated == 0, "and nothing needed re-sealing"
+    assert artefact_row().key_id == "k2"
+    assert artefact_bytes() == sealed_bytes, "the object was not rewritten"
