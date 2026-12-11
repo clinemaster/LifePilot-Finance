@@ -542,11 +542,27 @@ class MinutesItem(models.Model):
     and cannot tell apart from the ones they can, which makes it worse
     than no item at all.
 
-    `PROTECT` on that key, and it is deliberate: a segment that an item
+    `RESTRICT` on that key, and it is deliberate: a segment that an item
     cites cannot be deleted while the item exists. Nothing in the product
     deletes a segment today, and if something ever does, this is the
     database refusing to leave a citation pointing at nothing rather than
     a bug somebody finds in a review screen.
+
+    It was `PROTECT` from Stage 10 until Stage 34, and that was wrong in
+    a way nothing noticed for twenty-four stages. Django's `PROTECT`
+    raises **even when the citing row is itself being deleted in the same
+    operation** — so deleting the recording, which cascades to the
+    transcript, its segments, the minutes and these items, raised
+    `ProtectedError` instead. Which meant:
+
+    * `retention.purge_account` **could not delete an account** that had
+      ever drafted minutes — strategy §7's whole point;
+    * `sweep_retention` died on the first soft-deleted recording with
+      minutes, taking every other account's retention down with it.
+
+    `RESTRICT` is the one that says *"not while it is cited, unless the
+    citation is going too"*, which is the rule this docstring always
+    meant. See `docs/RELEASE_1_PHASE_2_STAGE_34.md`.
 
     ## No owner column
 
@@ -609,10 +625,11 @@ class MinutesItem(models.Model):
         default=minutes_rules.OPEN,
     )
 
-    #: The evidence. Required — see the class docstring.
+    #: The evidence. Required — see the class docstring, which explains
+    #: why this is `RESTRICT` and not `PROTECT`.
     source_segment = models.ForeignKey(
         TranscriptSegment,
-        on_delete=models.PROTECT,
+        on_delete=models.RESTRICT,
         related_name="cited_by",
         db_index=True,
     )

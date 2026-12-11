@@ -439,7 +439,18 @@ computes a figure.
   keeping plaintext.
 
   Stage 10 added the fourth load-bearing thing, and it is the rule the
-  minutes rest on: **`MinutesItem.source_segment` is not nullable**, and
+  minutes rest on — with the correction Stage 34 had to make to it.
+  **`MinutesItem.source_segment` is `on_delete=RESTRICT`, never `PROTECT`**:
+  Django's `PROTECT` raises even when the citing row is being deleted in the
+  same operation, so for twenty-four stages deleting a recording that had been
+  written up raised `ProtectedError` — which meant an account that had ever
+  drafted minutes **could not be deleted**, and `sweep_retention` died on the
+  first soft-deleted recording with minutes, taking every other account's
+  retention with it. `RESTRICT` means *not while it is cited, unless the
+  citation is going too*, which is what that field was always for.
+  `tests/test_purge_coverage.py` is the gate: one row in every table we own,
+  a purge, and a walk over `apps.get_models()` that fails on anything left.
+  **`MinutesItem.source_segment` is not nullable**, and
   `meetings.minutes.resolve` drops any item whose citation is missing or
   outside the transcript *before* it reaches a row. The assistant's rule
   generalised — *a provider may summarise segments it was given, and every

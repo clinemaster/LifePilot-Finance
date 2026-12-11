@@ -471,11 +471,23 @@ reading `1` as yes, and it is guarded the same way.
 |---|---|
 | `minutes.resolve` | drops a bad citation before anything is written |
 | `MinutesItem.source_segment` | `NOT NULL` with no default — nothing can write a row without one |
-| `on_delete=PROTECT` | a cited segment cannot be deleted while the item exists |
+| `on_delete=RESTRICT` | a cited segment cannot be deleted while the item exists |
 
-Nothing in the product deletes a segment today. `PROTECT` is there so that
+Nothing in the product deletes a segment today. `RESTRICT` is there so that
 if something ever does, the database refuses to leave a citation pointing
 at nothing rather than somebody finding it in a review screen.
+
+**It was `PROTECT` until Phase 2 Stage 34**, and that was a defect rather
+than a preference. Django's `PROTECT` raises even when the citing row is
+itself being deleted in the same operation, so deleting a *recording* —
+which cascades to its transcript, the segments, the minutes and the items
+— raised `ProtectedError`. Two things could not happen as a result: an
+account that had ever drafted minutes **could not be deleted**, and
+`sweep_retention` died on the first soft-deleted recording with minutes,
+taking every other account's retention down with it. `RESTRICT` is the
+one that means *not while it is cited, unless the citation is going too*.
+`tests/test_purge_coverage.py` holds it by building one row in every table
+and purging.
 
 ### How often a model lies is counted
 

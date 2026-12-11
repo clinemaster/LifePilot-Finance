@@ -249,18 +249,27 @@ class TestEveryItemCitesASegment:
     def test_a_cited_segment_cannot_be_deleted_from_under_an_item(
         self, meetings, transcribed_recording
     ):
-        """`PROTECT`, deliberately. Nothing in the product deletes a
+        """`RESTRICT`, deliberately. Nothing in the product deletes a
         segment today; if something ever does, this is the database
         refusing to leave a citation pointing at nothing rather than a bug
-        somebody finds in a review screen."""
-        from django.db.models import ProtectedError
+        somebody finds in a review screen.
+
+        **`RESTRICT` and not `PROTECT` since Stage 34**, which is the same
+        rule with one case taken out of it. `PROTECT` refuses even when
+        the citing item is itself being deleted in the same operation, so
+        it refused to let a *recording* go — and an account that had
+        drafted minutes could not be deleted at all. `RESTRICT` allows
+        that cascade and still refuses this: a segment deleted on its own,
+        with an item pointing at it.
+        """
+        from django.db.models import RestrictedError
 
         from meetings.models import MinutesItem
 
         drafted(meetings, transcribed_recording)
         item = MinutesItem.objects.first()
 
-        with pytest.raises(ProtectedError):
+        with pytest.raises(RestrictedError):
             item.source_segment.delete()
 
     def test_a_provider_whose_every_citation_is_invented_writes_nothing(

@@ -692,3 +692,95 @@ def test_a_disabled_window_is_not_an_unenforced_one(
     monkeypatch.setenv("LIFEPILOT_RETAIN_DELETED_DAYS", "0")
 
     call_command("sweep_retention", "--check")
+
+
+# --- the sweep and a meeting that was written up --------------------------
+
+
+def _a_meeting_with_minutes(api, owner_email):
+    """A recording with a transcript, minutes and one cited item.
+
+    Phase 2 Stage 34. Built through the ORM from the transcript down,
+    because the API cannot draft minutes without a transcription
+    provider — and the rows are what the sweep has to be able to delete.
+    """
+    from django.contrib.auth import get_user_model
+    from django.utils import timezone
+    from meetings.models import (
+        Minutes,
+        MinutesItem,
+        Recording,
+        Transcript,
+        TranscriptSegment,
+    )
+
+    api.get("/api/v1/transactions/")
+    owner = get_user_model().objects.get(email=owner_email)
+
+    recording = Recording.objects.create_for(
+        owner,
+        title="Bridge kick-off",
+        storage_key=f"{owner.pk}/meeting.m4a",
+        content_type="audio/mp4",
+        byte_size=2048,
+        duration_ms=60_000,
+        consent_acknowledged_at=timezone.now(),
+    )
+    transcript = Transcript.objects.create(recording=recording, language="sw")
+    segment = TranscriptSegment.objects.create(
+        transcript=transcript,
+        index=0,
+        start_ms=0,
+        end_ms=4_000,
+        text="Tuanze kikao.",
+    )
+    minutes = Minutes.objects.create_for(owner, recording=recording)
+    MinutesItem.objects.create(
+        minutes=minutes,
+        kind="decision",
+        text="The bridge budget rises by ten per cent.",
+        source_segment=segment,
+    )
+    return recording
+
+
+def test_a_deleted_meeting_with_minutes_is_swept(api, store, long_ago, owner_email):
+    """The sweep that died.
+
+    `MinutesItem.source_segment` was `PROTECT` until Stage 34, and
+    Django's `PROTECT` raises **even when the citing row is being deleted
+    in the same operation** — so this sweep ended in a `ProtectedError`
+    on the first soft-deleted recording that had been written up.
+
+    Which is worse than it sounds, because of what else is in this
+    function: one account's meeting stopped the orphan uploads, the share
+    expiry, the finished jobs and the audit window for **every** account
+    on the server, every night, silently.
+    """
+    from lifepilot_api import retention
+    from meetings.models import Minutes, MinutesItem, Recording, Transcript
+
+    recording = _a_meeting_with_minutes(api, owner_email)
+    Recording.across_accounts.filter(pk=recording.pk).update(deleted_at=long_ago)
+
+    swept = by_kind(retention.sweep())
+
+    assert swept["soft_deleted"].rows >= 1
+    assert Recording.across_accounts.count() == 0
+    # And everything that hung off it.
+    assert Transcript.objects.count() == 0
+    assert Minutes.across_accounts.count() == 0
+    assert MinutesItem.objects.count() == 0
+
+
+def test_a_live_meeting_with_minutes_is_left_alone(api, store, owner_email):
+    """The other half: nothing is deleted for being written up."""
+    from lifepilot_api import retention
+    from meetings.models import MinutesItem, Recording
+
+    _a_meeting_with_minutes(api, owner_email)
+
+    retention.sweep()
+
+    assert Recording.across_accounts.count() == 1
+    assert MinutesItem.objects.count() == 1
