@@ -63,6 +63,7 @@ from __future__ import annotations
 
 import pathlib
 import re
+from dataclasses import dataclass
 
 import pytest
 
@@ -75,6 +76,28 @@ FIXTURE_FILES = (
     "mobile/test/notes/api_notes_repository_test.dart",
     "mobile/test/meetings/api_meetings_repository_test.dart",
 )
+
+#: Fields whose **keys vary by row**, so a fixture's version of them
+#: cannot be compared against whichever row the payload happens to hold.
+#:
+#: Phase 2 Stage 37 found the only one in the product on its first run:
+#: `wireNotice.params` carries a budget notice's `{category, percent}`,
+#: and the notice the `records` fixture builds is a document expiry,
+#: whose params are `{title, kind, days}`. Both are correct; they are
+#: different templates.
+#:
+#: The real contract for `params` is **per template**, and it is held
+#: elsewhere: `tests/test_api_notifications.py` reads
+#: `notice_wording.dart` against `notifications.TEMPLATES`, and
+#: `mobile/test/notifications/inbox_test.dart` fails if a template has no
+#: seeded notice. This table is for a field that genuinely has no fixed
+#: shape — not for one nobody wants to compare.
+VARIES: dict[str, str] = {
+    "wireNotice.params": (
+        "the keys depend on the notice's template; held per template by "
+        "tests/test_api_notifications.py"
+    ),
+}
 
 #: Fixtures this suite does not build a real payload for, and why.
 #:
@@ -174,10 +197,14 @@ def _value_kind(
         (".length", "int"),
         (".round()", "int"),
         (".toIso8601String()", "str"),
-        (".inMilliseconds", "int"),
     ):
         if text.endswith(suffix):
             return kind
+
+    # Every `Duration` getter is a whole number of something, and the
+    # fixtures use `.inDays` and `.inMilliseconds`.
+    if re.search(r"\.in(Days|Hours|Minutes|Seconds|Milliseconds|Microseconds)$", text):
+        return "int"
 
     if text[0] in "'\"":
         return "str"
@@ -331,32 +358,135 @@ def _fixture_fields(source: str, name: str) -> dict[str, str | None]:
         raise Delegates(called.group(1) if called else "something unknown")
 
     known = _names_in_scope(region)
-
     at = region.index("{", opening)
+
+    fields = _fields_in(region[at:], known)
+    assert fields, f"{name} has no top-level keys"
+    return fields
+
+
+@dataclass(frozen=True)
+class Shape:
+    """A value's type, and — for a map or a list of maps — what is inside.
+
+    Phase 2 Stage 37, risk **R75**. Stages 24 and 29 compared a fixture's
+    **top-level** keys and their types; fifty-six of those values are a
+    map or a list, and what was inside them was compared by nothing. A
+    nested map written inline — a recording's `transcript`, a report's
+    `metrics`, a notice's `params` — could disagree with the server in
+    every field it has and every gate stayed green.
+    """
+
+    #: `str`, `int`, `double`, `bool`, `list`, `map`, `null`, or None for
+    #: a value this file cannot read.
+    kind: str | None
+
+    #: For a map literal: the fields inside it, recursively.
+    children: tuple[tuple[str, "Shape"], ...] = ()
+
+    #: For a list whose first element is a map literal: that element's
+    #: shape, so a page of rows is compared against the first row.
+    item: "Shape | None" = None
+
+    #: For a value that is another fixture — `wireTotals(income: 1)` —
+    #: the fixture's name. Nothing to compare here; the gate checks that
+    #: the fixture it delegates to is itself compared.
+    delegate: str = ""
+
+    @property
+    def inside(self) -> dict[str, "Shape"]:
+        return dict(self.children)
+
+
+def _fields_in(block: str, known: dict[str, str | None]) -> dict[str, Shape]:
+    """Every `'key': value` at the top level of one `{ … }` block.
+
+    [block] starts at the opening brace. Nested braces are skipped by the
+    depth counter and read by recursion, which is what makes a map inside
+    a map inside a list visible to the gate.
+    """
+    at = 0
     depth = 0
-    fields: dict[str, str | None] = {}
-    while at < len(region):
-        character = region[at]
+    fields: dict[str, Shape] = {}
+
+    while at < len(block):
+        character = block[at]
         if character == "{":
             depth += 1
         elif character == "}":
             depth -= 1
             if depth == 0:
                 break
+        elif character == "'" and depth != 1:
+            # A quoted string outside the level being read: skip it so a
+            # colon or a brace inside it cannot be mistaken for syntax.
+            closing = block.find("'", at + 1)
+            at = len(block) if closing == -1 else closing
         elif depth == 1 and character == "'":
-            end = region.index("'", at + 1)
-            word = region[at + 1 : end]
-            if region[end + 1 : end + 2] == ":" and re.fullmatch(
+            end = block.index("'", at + 1)
+            word = block[at + 1 : end]
+            if block[end + 1 : end + 2] == ":" and re.fullmatch(
                 r"[a-z_][a-z0-9_]*", word
             ):
-                fields[word] = _value_kind(
-                    _value_source(region, end + 2), known
-                )
+                fields[word] = _shape_of(_value_source(block, end + 2), known)
             at = end
         at += 1
 
-    assert fields, f"{name} has no top-level keys"
     return fields
+
+
+def _shape_of(text: str, known: dict[str, str | None]) -> Shape:
+    """A value's kind, and its insides when it has any."""
+    kind = _value_kind(text, known)
+    trimmed = " ".join(text.split())
+
+    if trimmed.startswith("const "):
+        trimmed = trimmed[6:].lstrip()
+
+    called = re.match(r"^(wire\w+)\(", trimmed)
+    if called:
+        return Shape(kind=kind, delegate=called.group(1))
+
+    if kind == "map":
+        opening = trimmed.find("{")
+        if opening != -1:
+            return Shape(
+                kind=kind,
+                children=tuple(_fields_in(trimmed[opening:], known).items()),
+            )
+        return Shape(kind=kind)
+
+    if kind == "list":
+        opening = trimmed.find("[")
+        if opening == -1:
+            return Shape(kind=kind)
+        first = _first_element(trimmed[opening + 1 :])
+        if first is None:
+            return Shape(kind=kind)
+        return Shape(kind=kind, item=_shape_of(first, known))
+
+    return Shape(kind=kind)
+
+
+def _first_element(text: str) -> str | None:
+    """The first element of a list literal, or None for an empty one."""
+    depth = 0
+    index = 0
+    while index < len(text):
+        character = text[index]
+        if character == "'":
+            closing = text.find("'", index + 1)
+            index = len(text) if closing == -1 else closing
+        elif character in "([{":
+            depth += 1
+        elif character == "]" and depth == 0:
+            return None
+        elif character in ")]}":
+            depth -= 1
+        elif character == "," and depth == 0:
+            return text[:index].strip() or None
+        index += 1
+    return text.strip() or None
 
 
 def _value_source(region: str, start: int) -> str:
@@ -556,6 +686,20 @@ def records(api, tmp_path, settings_override):
         # the citations. A suite that compared everything except the
         # moving parts would be checking the settled ones.
         made |= _said_and_decided(api, made["recording"]["id"], tmp_path)
+
+        # **Read back, after the transcript and the minutes exist.**
+        # Stage 37 (risk R75) took the comparison into nested maps, and
+        # found that `wireRecording.transcript` and `.minutes` were never
+        # reached: the payload captured above is the *create* response,
+        # where both are null, and a null says nothing about a shape. The
+        # fixture describes a recording that has been transcribed and
+        # written up, so the payload it is compared against has to be one
+        # too.
+        again = api.get(f"/api/v1/recordings/{made['recording']['id']}/")
+        assert again.status_code == 200, again.json()
+        assert again.json()["transcript"], "the recording has no transcript"
+        assert again.json()["minutes"], "the recording has no minutes"
+        made["recording"] = again.json()
 
         # And everything derived (Stage 25, risk R73). Stage 24 left
         # twenty-three fixtures classified rather than compared, each
@@ -887,26 +1031,149 @@ def _amounts(payload, path: str = "") -> list[tuple[str, object]]:
     return found
 
 
+# --- walking a fixture against a payload ---------------------------------
+
+
+def _walk(
+    fixture: str,
+    fields: dict[str, Shape],
+    payload: dict,
+    *,
+    path: str = "",
+    missing: list[str] | None = None,
+    wrong: list[str] | None = None,
+    counted: list[int] | None = None,
+    delegates: set[str] | None = None,
+) -> None:
+    """Compare one level of a fixture against one level of a payload.
+
+    Phase 2 Stage 37 (risk **R75**). Stages 24 and 29 stopped at the top
+    level; a map written inline inside a fixture — a recording's
+    `transcript`, a report's `metrics`, a notice's `params` — was compared
+    by nothing, in either direction. This recurses into a map, and into
+    the first element of a list of maps, which is where a page's rows are.
+
+    Everything it finds goes into the caller's lists so that one walk
+    serves the name gate and the type gate without building the tree
+    twice.
+    """
+    for key, shape in sorted(fields.items()):
+        here = f"{path}{key}"
+
+        if shape.delegate and delegates is not None:
+            delegates.add(shape.delegate)
+
+        if f"{fixture}.{here}" in VARIES:
+            # Its keys are not a shape — see `VARIES`. The field itself
+            # is still checked for being present and being a map; what is
+            # inside it is not.
+            shape = Shape(kind=shape.kind)
+
+        if key not in payload:
+            if missing is not None:
+                missing.append(f"{fixture} expects {here!r}; the payload has none")
+            continue
+
+        sent = payload[key]
+        if sent is None:
+            # A null says nothing about the type: the field is nullable
+            # and this record has none of it.
+            continue
+
+        if shape.kind not in (None, "null"):
+            accepts = _ACCEPTS[shape.kind]
+            ok = isinstance(sent, accepts) and not (
+                shape.kind != "bool" and isinstance(sent, bool)
+            )
+            if counted is not None:
+                counted[0] += 1
+            if not ok and wrong is not None:
+                wrong.append(
+                    f"{fixture}.{here}: the app reads {shape.kind}, the "
+                    f"server sends {type(sent).__name__} ({sent!r})"
+                )
+
+        if shape.children and isinstance(sent, dict):
+            _walk(
+                fixture,
+                shape.inside,
+                sent,
+                path=f"{here}.",
+                missing=missing,
+                wrong=wrong,
+                counted=counted,
+                delegates=delegates,
+            )
+
+        if shape.item is not None and isinstance(sent, list) and sent:
+            first = sent[0]
+            if shape.item.children and isinstance(first, dict):
+                _walk(
+                    fixture,
+                    shape.item.inside,
+                    first,
+                    path=f"{here}[0].",
+                    missing=missing,
+                    wrong=wrong,
+                    counted=counted,
+                    delegates=delegates,
+                )
+            if shape.item.delegate and delegates is not None:
+                delegates.add(shape.item.delegate)
+
+
+def _every_field(fields: dict[str, Shape], path: str = ""):
+    """Every field a fixture declares, at any depth, with its shape.
+
+    Stage 37. The version of this test before that stage read the top
+    level only — and once a field became a `Shape` rather than a kind
+    string, `kind is None` was never true and the gate passed vacuously.
+    Which is the shape of mistake this file is full of warnings about, so
+    it is written down here too.
+    """
+    for key, shape in sorted(fields.items()):
+        here = f"{path}{key}"
+        yield here, shape
+        if shape.children:
+            yield from _every_field(shape.inside, f"{here}.")
+        if shape.item is not None:
+            yield from _every_field(shape.item.inside, f"{here}[0].")
+
+
+def _amounts_in(fields: dict[str, Shape], path: str = ""):
+    """Every minor-unit field a fixture declares, at any depth."""
+    for key, shape in sorted(fields.items()):
+        here = f"{path}{key}"
+        if _is_amount(key):
+            yield here, shape
+        if shape.children:
+            yield from _amounts_in(shape.inside, f"{here}.")
+        if shape.item is not None and shape.item.children:
+            yield from _amounts_in(shape.item.inside, f"{here}[0].")
+
+
 def test_every_key_the_app_expects_is_a_key_the_server_sends(records):
-    """The gate. A rename server-side fails here and nowhere else."""
+    """The gate. A rename server-side fails here and nowhere else.
+
+    **At any depth** since Stage 37 (risk R75): a map written inline
+    inside a fixture was compared by nothing, and fifty-six of the
+    fixtures' fields are a map or a list.
+    """
     fixtures = _all_fixtures()
-    wrong: list[str] = []
+    missing: list[str] = []
 
     for fixture, reach in COMPARED.items():
         assert fixture in fixtures, f"{fixture} is no longer defined"
         _, fields = fixtures[fixture]
-        expected = set(fields)
 
         payload = reach(records)
         assert isinstance(payload, dict), f"{fixture} reaches no object"
-        sent = set(payload)
 
-        for key in sorted(expected - sent):
-            wrong.append(f"{fixture} expects {key!r}; the payload has no such key")
+        _walk(fixture, fields, payload, missing=missing)
 
-    assert wrong == [], (
+    assert missing == [], (
         "the app reads a field the server does not send — a screen will "
-        f"show a default and nothing will say why: {wrong}"
+        f"show a default and nothing will say why: {missing}"
     )
 
 
@@ -965,6 +1232,26 @@ def test_every_wire_fixture_is_accounted_for():
     )
     assert gone == [], f"named here and no longer in the app: {gone}"
 
+    # A fixture named **inside** another one — `wireReport.totals` is a
+    # `wireTotals(...)` — has nothing to compare at that spot either, and
+    # the same question applies: is the fixture it defers to compared?
+    # (Stage 37: before this, a nested delegate was invisible, so a
+    # fixture reachable only through another one could have gone
+    # uncompared with every gate green.)
+    nested: set[str] = set()
+    for name in COMPARED:
+        _walk(name, fixtures[name][1], {}, delegates=nested)
+
+    adrift_inside = sorted(
+        f"{one} (named inside a compared fixture)"
+        for one in nested
+        if one not in COMPARED and one not in NOT_COMPARED
+    )
+    assert adrift_inside == [], (
+        "a fixture is used inside another and compared nowhere: "
+        f"{adrift_inside}"
+    )
+
     # A delegating fixture has no shape of its own — `wireExpiryNotice`
     # is a `wireNotice` with particular words in it — so the question it
     # raises is whether the thing it delegates to is compared.
@@ -980,7 +1267,7 @@ def test_every_wire_fixture_is_accounted_for():
 
 
 def test_every_type_the_app_expects_is_the_type_the_server_sends(records):
-    """The second gate, and R74's answer (Stage 29).
+    """The second gate, and R74's answer (Stage 29) — now at any depth.
 
     Stage 24 compared **names**, which catches a rename and misses a type
     change — and a type change is the quieter failure of the two. A
@@ -991,47 +1278,24 @@ def test_every_type_the_app_expects_is_the_type_the_server_sends(records):
     where nothing was watching it.
 
     Types come from the fixtures themselves: a literal says what it is,
-    and a parameter or a local says what it is in its declaration. 314 of
-    the 315 values in these files are readable that way; the rest are
-    named in `UNTYPED`.
+    and a parameter or a local says what it is in its declaration.
+    Stage 37 (risk R75) took the same comparison into the maps and the
+    rows inside them, where fifty-six of the fixtures' fields live.
     """
     fixtures = _all_fixtures()
     wrong: list[str] = []
-    compared = 0
+    counted = [0]
 
     for fixture, reach in COMPARED.items():
         _, fields = fixtures[fixture]
-        payload = reach(records)
-
-        for key, kind in sorted(fields.items()):
-            if key not in payload:
-                continue  # the name gate above owns that failure
-            if kind is None or kind == "null":
-                continue  # unreadable, or a fixture that says null
-
-            sent = payload[key]
-            if sent is None:
-                # A null on the wire says nothing about the type: the
-                # field is nullable and this record has none of it.
-                continue
-
-            accepts = _ACCEPTS[kind]
-            ok = isinstance(sent, accepts) and not (
-                kind != "bool" and isinstance(sent, bool)
-            )
-            compared += 1
-            if not ok:
-                wrong.append(
-                    f"{fixture}.{key}: the app reads {kind}, the server "
-                    f"sends {type(sent).__name__} ({sent!r})"
-                )
+        _walk(fixture, fields, reach(records), wrong=wrong, counted=counted)
 
     assert wrong == [], (
         "the app reads a field at the wrong type — the value is there and "
         f"the figure will be a default: {wrong}"
     )
     # A gate that compared nothing would pass too.
-    assert compared > 200, f"only {compared} values were type-checked"
+    assert counted[0] > 300, f"only {counted[0]} values were type-checked"
 
 
 def test_every_value_this_suite_cannot_type_is_named(records):
@@ -1044,10 +1308,10 @@ def test_every_value_this_suite_cannot_type_is_named(records):
     """
     fixtures = _all_fixtures()
     unreadable = sorted(
-        f"{fixture}.{key}"
+        f"{fixture}.{where}"
         for fixture in COMPARED
-        for key, kind in fixtures[fixture][1].items()
-        if kind is None
+        for where, shape in _every_field(fixtures[fixture][1])
+        if shape.kind is None
     )
 
     assert unreadable == sorted(UNTYPED), (
@@ -1088,25 +1352,24 @@ def test_every_amount_on_the_wire_is_an_integer_number_of_minor_units(records):
 
 
 def test_no_fixture_spells_an_amount_as_anything_but_an_integer():
-    """And the app's side of the same rule.
+    """And the app's side of the same rule, at any depth.
 
     A fixture is what every repository test is reviewed against, so a
     fixture that spelled `amount_minor` as `'12500'` would teach the next
     person the wrong contract even while the server was right. Checked
     against the fixtures rather than a payload, so it covers the ones no
-    payload here reaches.
+    payload here reaches — and since Stage 37 it reaches the amounts
+    inside a nested map and inside a page's first row.
     """
     wrong: list[str] = []
 
     for fixture, (_, fields) in sorted(_all_fixtures().items()):
-        for key, kind in sorted(fields.items()):
-            if not _is_amount(key):
-                continue
-            if kind in (None, "int", "null", "list", "map"):
+        for where, shape in _amounts_in(fields):
+            if shape.kind in (None, "int", "null", "list", "map"):
                 # `list` and `map` are the totals-per-currency shapes,
                 # whose own amounts are checked one level down.
                 continue
-            wrong.append(f"{fixture}.{key} is written as {kind}")
+            wrong.append(f"{fixture}.{where} is written as {shape.kind}")
 
     assert wrong == [], (
         "a wire fixture spells an amount as something other than an "

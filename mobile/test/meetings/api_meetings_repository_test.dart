@@ -39,7 +39,10 @@ Map<String, Object?> wireRecording({
   'transcription_state': state,
   'transcript': withTranscript
       ? {
-          'id': '3',
+          // An int, like every other primary key — Stage 29 corrected
+          // six fixtures that said `String` and missed this one, because
+          // the gate could not see inside a nested map until Stage 37.
+          'id': 3,
           'language': 'sw',
           'provider': 'local',
           'has_speaker_labels': false,

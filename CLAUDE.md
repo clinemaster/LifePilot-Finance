@@ -670,6 +670,18 @@ string** while every one of those endpoints sends a Django primary key; nothing 
 because every repository reads an id as `'${row['id']}'`, and that tolerance is what kept
 it invisible.
 
+**And it reads the maps inside them**, since Stage 37 (risk R75). Fifty-six of the
+fixtures' fields are a map or a list, and what was inside them was compared by nothing:
+the gate stopped at the top level in both directions. It now walks a map's fields and a
+list's first row, which took it from 315 fields to **420** and from ~250 type comparisons
+to **364** — and found `wireRecording.transcript.id` saying `String` where the server
+sends an `int`, the eighth of the family Stage 29 found seven of. One field is classified
+in `VARIES` rather than compared: `wireNotice.params`, whose keys depend on the notice's
+template, and whose real contract is held per template by `tests/test_api_notifications.py`.
+The same stage found the *records* fixture comparing `wireRecording` against a **create**
+response, where `transcript` and `minutes` are null — so a nested map can be invisible
+because the payload says nothing rather than because the gate cannot look.
+
 **Rule 2 is now enforced where it is stated.** `tests/test_app_contract.py` walks every
 payload it builds, to any depth, and fails on a `*_minor` or `*_cents` value that is not
 an integer — plus the app's side, where no fixture may spell an amount as a double or a
