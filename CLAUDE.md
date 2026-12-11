@@ -376,6 +376,15 @@ computes a figure.
   imported before `django.setup()`, so it cannot import the enum) and `trail.record`
   raises on a name it does not know.
 
+  **An event's label names the moment it is recorded**, which took a correction in
+  Stage 36 (risk R77). `document_downloaded` said *"Document file downloaded"* and
+  fires when the server hands out a **signed URL**; the fetch that follows goes
+  straight to the store, and with an object store never reaches this server at all —
+  so issuing is the only moment any deployment can record, and the label was the half
+  that had to change. It and `recording_downloaded` now read *"Scan link issued"* and
+  *"Audio link issued"*, in both languages. The value in the column is untouched:
+  renaming it would have split one event across two spellings for no gain.
+
   **A refused sign-in is now recorded on the owner's trail** — a verified Google token
   for another account, or a second identity presenting an address that is taken — with
   the caller's address and nothing else. Not the attempted email: there is nowhere to

@@ -3,8 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/api/failure_message.dart';
 import '../../../../core/design_system/design_system.dart';
-import '../../../../core/l10n/date_labels.dart';
-import '../../../../core/l10n/event_labels.dart';
+import '../../../../core/audit/trail_event_row.dart';
 import '../../../../core/l10n/strings.dart';
 import '../../../../core/time/clock.dart';
 import '../../domain/activity.dart';
@@ -131,76 +130,8 @@ class _History extends ConsumerWidget {
           );
         }
 
-        return _Row(event: rows[index - 1], today: today);
+        return TrailEventRow(event: rows[index - 1], today: today);
       },
-    );
-  }
-}
-
-class _Row extends StatelessWidget {
-  const _Row({required this.event, required this.today});
-
-  final AccountEvent event;
-  final DateTime today;
-
-  @override
-  Widget build(BuildContext context) {
-    final finance = context.finance;
-    final strings = context.strings;
-    final dates = DateLabels.of(context);
-
-    final tone = event.isRefusal
-        ? finance.warningText
-        : event.isReveal
-        ? finance.warningText
-        : finance.textTertiary;
-
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(
-            switch (event) {
-              AccountEvent(isRefusal: true) => AppIcons.warning,
-              AccountEvent(isShare: true) => AppIcons.link,
-              AccountEvent(isReveal: true) => AppIcons.visible,
-              _ => AppIcons.history,
-            },
-            size: AppIconSize.sm,
-            color: tone,
-          ),
-          const SizedBox(width: AppSpacing.md),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  // The reader's language, written from the event rather
-                  // than taken from the server's English label.
-                  EventLabels.of(strings, event.event, fallback: event.label),
-                  style: AppTypography.bodySmall.copyWith(
-                    color: finance.textPrimary,
-                  ),
-                ),
-                if (event.sourceAddress.isNotEmpty)
-                  Text(
-                    strings.activityFrom(event.sourceAddress),
-                    style: AppTypography.caption.copyWith(color: tone),
-                  ),
-              ],
-            ),
-          ),
-          const SizedBox(width: AppSpacing.md),
-          Text(
-            dates.rowLabel(event.at, today),
-            textAlign: TextAlign.end,
-            style: AppTypography.caption.copyWith(
-              color: finance.textTertiary,
-            ),
-          ),
-        ],
-      ),
     );
   }
 }

@@ -1,3 +1,4 @@
+import '../../../core/audit/trail_event.dart';
 import '../../../core/api/api_client.dart';
 import '../../wallet/domain/expiry.dart';
 import '../domain/folder.dart';
@@ -164,6 +165,25 @@ class ApiNotesRepository implements NotesRepository {
 
     return [
       for (final row in _rows(body['results'])) _attachmentFrom(row),
+    ];
+  }
+
+  @override
+  Future<List<TrailEvent>> activity(String noteId) async {
+    final body = await client.get('$_notes$noteId/activity/');
+
+    return [
+      for (final row in _rows(body['results']))
+        TrailEvent(
+          event: '${row['event'] ?? ''}',
+          // The server's English, and only a fallback: `EventLabels`
+          // writes the words from `event` (Stage 31, risk R78).
+          label: '${row['label'] ?? ''}',
+          sourceAddress: '${row['source_address'] ?? ''}',
+          at:
+              DateTime.tryParse('${row['at'] ?? ''}')?.toLocal() ??
+              DateTime.now(),
+        ),
     ];
   }
 

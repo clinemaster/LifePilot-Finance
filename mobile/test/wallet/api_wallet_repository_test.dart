@@ -319,20 +319,26 @@ void main() {
   });
 
   group('what happened', () {
-    test('arrives worded by the server, newest first', () async {
+    test("arrives with the server's own words as a fallback", () async {
       final backend = FakeBackend()
         ..endpoint('documents/1/activity/', const {
           'count': 2,
           'results': [
             {
-              'event': 'number_revealed',
-              'label': 'Nambari imeonyeshwa',
+              // The server's own value (`audit/models.py`) and the
+              // server's own **English**. Stage 31 found the wallet's
+              // mock writing `number_revealed` here and fixed it there;
+              // this fixture kept the invented value and a Kiswahili
+              // label the server has never sent, which is the same
+              // belief about `label` that R78 was (Stage 36).
+              'event': 'document_revealed',
+              'label': 'Document number revealed',
               'source_address': '41.86.1.9',
               'at': '2026-12-09T10:00:00Z',
             },
             {
               'event': 'document_created',
-              'label': 'Hati imeundwa',
+              'label': 'Document created',
               'source_address': null,
               'at': '2026-12-01T08:30:00Z',
             },
@@ -342,8 +348,9 @@ void main() {
       final history = await repositoryOver(backend).activity('1');
 
       expect(history, hasLength(2));
-      // The sentence is the server's, in the language it was asked for.
-      expect(history.first.label, 'Nambari imeonyeshwa');
+      // The label is the server's English, and only a fallback: the
+      // screen writes the words from `event` (`EventLabels`, Stage 31).
+      expect(history.first.label, 'Document number revealed');
       expect(history.first.isReveal, isTrue);
       expect(history.first.sourceAddress, '41.86.1.9');
       expect(history.last.sourceAddress, isEmpty);

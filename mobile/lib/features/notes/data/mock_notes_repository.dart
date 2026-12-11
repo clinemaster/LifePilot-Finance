@@ -1,3 +1,4 @@
+import '../../../core/audit/trail_event.dart';
 import 'dart:math';
 
 import '../../../core/api/api_client.dart';
@@ -219,6 +220,7 @@ class MockNotesRepository implements NotesRepository {
     );
 
     _notes.add(held);
+    _record(held, 'note_created');
     return _asNote(held, withBody: true);
   }
 
@@ -269,15 +271,17 @@ class MockNotesRepository implements NotesRepository {
     // Saving is what the draft was a draft of.
     held.clearDraft();
 
+    _record(held, 'note_updated');
     return _asNote(held, withBody: true);
   }
 
   @override
   Future<void> delete(String id) async {
     await _wait();
-    _foundNote(id)
+    final held = _foundNote(id)
       ..deletedAt = now()
       ..updatedAt = now();
+    _record(held, 'note_deleted');
   }
 
   @override
@@ -287,6 +291,7 @@ class MockNotesRepository implements NotesRepository {
     held
       ..deletedAt = null
       ..updatedAt = now();
+    _record(held, 'note_restored');
     return _asNote(held, withBody: true);
   }
 
@@ -459,6 +464,25 @@ class MockNotesRepository implements NotesRepository {
   }
 
   @override
+  Future<List<TrailEvent>> activity(String noteId) async {
+    if (readsFail()) throw const ApiUnreachable();
+    await _wait();
+
+    // Newest first, which is `trail.for_target`'s ordering.
+    return [for (final event in _foundNote(noteId).events.reversed) event];
+  }
+
+  /// Records an event the way the server's trail would.
+  ///
+  /// **The event values are the server's** (`audit/models.py`), held to
+  /// them by `tests/test_api_notes.py` — the lesson the wallet's mock
+  /// learned in Stage 31, where it had been writing `number_revealed`
+  /// for an event the server calls `document_revealed`.
+  void _record(HeldNote held, String event) {
+    held.events.add(TrailEvent(event: event, at: now()));
+  }
+
+  @override
   Future<NoteAttachment> attach(String noteId, String documentId) async {
     await _wait();
 
@@ -491,13 +515,16 @@ class MockNotesRepository implements NotesRepository {
     );
 
     held.attachments.add(attachment);
+    _record(held, 'note_document_attached');
     return attachment;
   }
 
   @override
   Future<void> detach(String noteId, String documentId) async {
     await _wait();
-    _foundNote(noteId).attachments.removeWhere((a) => a.id == documentId);
+    final held = _foundNote(noteId)
+      ..attachments.removeWhere((a) => a.id == documentId);
+    _record(held, 'note_document_detached');
   }
 
   // --- the server's arithmetic -------------------------------------------
@@ -801,6 +828,13 @@ class MockNotesRepository implements NotesRepository {
 
     return [
       HeldNote(
+        // A history on the first note, so the section on the editor has
+        // something true to show in a build with no backend (Stage 36).
+        events: [
+          TrailEvent(event: 'note_created', at: ago(3)),
+          TrailEvent(event: 'note_updated', at: ago(1)),
+          TrailEvent(event: 'note_document_attached', at: ago(1)),
+        ],
         id: '1',
         title: 'Bridge meeting',
         body:
@@ -882,8 +916,10 @@ class HeldNote {
     DateTime? updatedAt,
     this.deletedAt,
     List<NoteAttachment>? attachments,
+    List<TrailEvent>? events,
   }) : tags = tags ?? [],
        attachments = attachments ?? [],
+       events = events ?? [],
        createdAt = createdAt ?? DateTime(2026, 12, 1),
        updatedAt = updatedAt ?? DateTime(2026, 12, 1);
 
@@ -909,6 +945,11 @@ class HeldNote {
   DateTime? deletedAt;
 
   final List<NoteAttachment> attachments;
+
+  /// What has happened to this note, oldest first — the server's trail,
+  /// played locally (Stage 36, risk R79). Appended to as a reviewer uses
+  /// the app, the way `MockWalletRepository` records a document's.
+  final List<TrailEvent> events;
 
   void clearDraft() {
     draftTitle = '';

@@ -1764,7 +1764,7 @@ spending a minute of somebody's mobile data.
 
 A link rather than the bytes: streaming a scan through a WSGI worker occupies
 it for the length of a mobile transfer. The link expires, and fetching it is
-recorded as `document_downloaded`.
+recorded as `document_downloaded`, whose label reads *Scan link issued* since Stage 36: the entry marks the **issuing** of the link, and with an object store the fetch itself never reaches this server.
 
 **409** for a file whose bytes never arrived.
 

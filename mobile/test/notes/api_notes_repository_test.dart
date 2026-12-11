@@ -383,4 +383,56 @@ void main() {
       );
     });
   });
+  group('what has happened to a note', () {
+    test('reads the rows the server sent, newest first', () async {
+      // Stage 36, risk R79. `GET /notes/{id}/activity/` has answered
+      // since Stage 6 and nothing in the app asked it.
+      final backend = FakeBackend()
+        ..endpoint('notes/7/activity', const {
+          'count': 2,
+          'limit': 50,
+          'results': [
+            {
+              'event': 'note_updated',
+              'label': 'Note changed',
+              'source_address': null,
+              'at': '2026-12-10T09:30:00+00:00',
+            },
+            {
+              'event': 'note_created',
+              'label': 'Note created',
+              'source_address': null,
+              'at': '2026-12-07T09:30:00+00:00',
+            },
+          ],
+        });
+
+      final history = await repositoryOver(backend).activity('7');
+
+      expect(history, hasLength(2));
+      expect(history.first.event, 'note_updated');
+      expect(history.first.at.isAfter(history.last.at), isTrue);
+      // A null address is an empty one: the app has one way of asking
+      // *is there an address*, and it is not `null ==`.
+      expect(history.first.sourceAddress, isEmpty);
+    });
+
+    test('keeps the server label only as a fallback', () async {
+      final backend = FakeBackend()
+        ..endpoint('notes/7/activity', const {
+          'results': [
+            {
+              'event': 'something_new',
+              'label': 'Something new',
+              'at': '2026-12-10T09:30:00+00:00',
+            },
+          ],
+        });
+
+      final row = (await repositoryOver(backend).activity('7')).single;
+
+      expect(row.event, 'something_new');
+      expect(row.label, 'Something new');
+    });
+  });
 }

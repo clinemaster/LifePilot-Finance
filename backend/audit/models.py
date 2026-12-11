@@ -81,11 +81,23 @@ class Event(models.TextChoices):
     DOCUMENT_REVEALED = "document_revealed", "Document number revealed"
     DOCUMENT_DELETED = "document_deleted", "Document deleted"
 
-    #: A scan was fetched. Worth its own event rather than folding into
-    #: `revealed`: the number and the image are different things to lose,
-    #: and an owner asking "what has been taken out of my wallet" means
-    #: both.
-    DOCUMENT_DOWNLOADED = "document_downloaded", "Document file downloaded"
+    #: A link to a scan was issued. Worth its own event rather than
+    #: folding into `revealed`: the number and the image are different
+    #: things to lose, and an owner asking "what has been taken out of my
+    #: wallet" means both.
+    #:
+    #: **The moment is the issuing, not the fetch**, and the label says so
+    #: since Stage 36 (risk R77). It said *"Document file downloaded"*,
+    #: which was the wrong half of the truth: `documents.py` records this
+    #: when it hands out a signed URL, and the fetch that follows goes
+    #: straight to the store. With the local provider it reaches
+    #: `api/files.py` a moment later and could have been recorded there;
+    #: with an object store it never touches this server at all, so
+    #: issuing is the only moment any deployment can record. The honest
+    #: fix was the name, not the moment — and the capability is arguably
+    #: the thing worth recording anyway: a link, once issued, is five
+    #: minutes of access to somebody's identity document.
+    DOCUMENT_DOWNLOADED = "document_downloaded", "Scan link issued"
 
     SHARE_CREATED = "share_created", "Share link created"
     SHARE_RESOLVED = "share_resolved", "Share link opened"
@@ -128,7 +140,11 @@ class Event(models.TextChoices):
     #: `updated`, for the reason `DOCUMENT_DOWNLOADED` is its own: an
     #: owner asking "what has been taken out of my account" means the
     #: bytes as well as the row.
-    RECORDING_DOWNLOADED = "recording_downloaded", "Recording audio downloaded"
+    #: The same correction as `DOCUMENT_DOWNLOADED` and for the same
+    #: reason (Stage 36): `recordings.py` records this when it issues the
+    #: signed audio URL, and with an object store the fetch never reaches
+    #: this server. The link is the capability; the label names it.
+    RECORDING_DOWNLOADED = "recording_downloaded", "Audio link issued"
 
     #: Transcription was asked for. The most expensive operation in the
     #: product and the one that sends the most sensitive content to

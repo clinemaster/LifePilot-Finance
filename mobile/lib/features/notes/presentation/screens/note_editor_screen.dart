@@ -1,3 +1,4 @@
+import '../../../../core/audit/trail_event_row.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -313,6 +314,11 @@ class _Editor extends ConsumerWidget {
         if (session.noteId != null) ...[
           _Attachments(noteId: session.noteId!, session: session),
           const SizedBox(height: AppSpacing.sectionGap),
+          // What has happened to this note (Stage 36, risk R79). Below
+          // the attachments and above the save button: it is the
+          // section a person reads rather than fills in.
+          _History(noteId: session.noteId!),
+          const SizedBox(height: AppSpacing.sectionGap),
         ],
 
         if (!session.isDeleted)
@@ -567,6 +573,67 @@ class _Attachments extends ConsumerWidget {
               ),
             ),
             _ => const Skeleton(height: 48, radius: AppRadius.sm),
+          },
+        ),
+      ],
+    );
+  }
+}
+
+/// What has happened to this note.
+///
+/// Phase 2 Stage 36, closing risk **R79**. `GET /notes/{id}/activity/`
+/// has answered since Stage 6 and nothing in the app asked it — the last
+/// of the server's three activity endpoints to get a screen.
+///
+/// A note is the one record here somebody edits over and over, so *when
+/// did I change this* is its own question; and because a note can be
+/// attached to a document and shared through it, *what happened to it*
+/// is not always something the owner did.
+class _History extends ConsumerWidget {
+  const _History({required this.noteId});
+
+  final String noteId;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final finance = context.finance;
+    final strings = context.strings;
+    final history = ref.watch(noteActivityProvider(noteId));
+    final today = ref.watch(clockProvider)();
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SectionHeader(title: strings.noteHistoryLabel, padding: EdgeInsets.zero),
+        const SizedBox(height: AppSpacing.md),
+        AppCard(
+          child: switch (history) {
+            AsyncData(:final value) when value.isEmpty => Text(
+              strings.noteHistoryNone,
+              style: AppTypography.bodySmall.copyWith(
+                color: finance.textSecondary,
+              ),
+            ),
+            AsyncData(:final value) => Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (final event in value)
+                  TrailEventRow(event: event, today: today),
+              ],
+            ),
+            AsyncError(:final error) => Text(
+              apiMessage(strings, error),
+              style: AppTypography.bodySmall.copyWith(
+                color: finance.expenseText,
+              ),
+            ),
+            _ => Text(
+              strings.stateLoading,
+              style: AppTypography.bodySmall.copyWith(
+                color: finance.textSecondary,
+              ),
+            ),
           },
         ),
       ],

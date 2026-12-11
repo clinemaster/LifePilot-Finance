@@ -1,3 +1,4 @@
+import '../../../core/audit/trail_event.dart';
 import 'folder.dart';
 import 'note.dart';
 import 'note_attachment.dart';
@@ -208,6 +209,16 @@ abstract interface class NotesRepository {
   // --- attachments --------------------------------------------------------
 
   Future<List<NoteAttachment>> attachments(String noteId);
+
+  /// What has happened to this note, newest first.
+  ///
+  /// Stage 36, closing risk R79. `GET /notes/{id}/activity/` has
+  /// answered since Stage 6 and nothing asked it — the third of the
+  /// server's three activity endpoints, and the last one the app could
+  /// not show. A note is the one record in this product a person edits
+  /// repeatedly, so *when did I change this* is a question its own
+  /// screen should answer.
+  Future<List<TrailEvent>> activity(String noteId);
 
   /// Links a wallet document. Attaching the same one twice is the same
   /// state, so this does not refuse it.

@@ -7778,7 +7778,7 @@ abstract class AppStrings {
   /// No description provided for @eventDocumentDownloaded.
   ///
   /// In en, this message translates to:
-  /// **'Scan opened'**
+  /// **'Scan link issued'**
   String get eventDocumentDownloaded;
 
   /// No description provided for @eventShareCreated.
@@ -7874,7 +7874,7 @@ abstract class AppStrings {
   /// No description provided for @eventRecordingDownloaded.
   ///
   /// In en, this message translates to:
-  /// **'Recording opened'**
+  /// **'Audio link issued'**
   String get eventRecordingDownloaded;
 
   /// No description provided for @eventTranscriptionRequested.
@@ -8674,6 +8674,18 @@ abstract class AppStrings {
   /// In en, this message translates to:
   /// **'Add a tag'**
   String get noteTagsHint;
+
+  /// No description provided for @noteHistoryLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'History'**
+  String get noteHistoryLabel;
+
+  /// No description provided for @noteHistoryNone.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing recorded yet'**
+  String get noteHistoryNone;
 
   /// No description provided for @noteAttachmentsLabel.
   ///

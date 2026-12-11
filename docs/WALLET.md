@@ -268,7 +268,7 @@ the row anyway, which would leave bytes nothing points at.
 `GET /documents/{id}/activity/`, over `audit.AuditEntry` filtered to this
 account **and** this document. Five events are raised as of this stage:
 `document_created`, `document_updated`, `document_revealed`,
-`document_downloaded`, `document_deleted`. The three share events are named and
+`document_downloaded` (the label reads *Scan link issued*: the entry marks the moment the signed link was handed out, which is the only moment an object store lets this server see), `document_deleted`. The three share events are named and
 still unraised.
 
 A download is its own event rather than being folded into a reveal, because

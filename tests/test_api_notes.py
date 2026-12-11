@@ -1278,3 +1278,63 @@ class TestTheAppAgreesWithTheServer:
         body = body[: body.index("_folderBody")]
 
         assert "'source'" not in body
+
+
+class TestTheNotesMockRecordsWhatTheServerRecords:
+    """The notepad's mock may only write events the server can write.
+
+    Phase 2 Stage 36, and the same gate `tests/test_api_documents.py`
+    grew in Stage 31 — written at the same time as the mock it guards,
+    this time, because that stage found the wallet's mock inventing
+    `number_revealed` for an event the server calls `document_revealed`
+    and a `file_stored` entry for something nothing audits.
+
+    A note's history is shown in the app from this stage (risk R79), so
+    the mock's rows are what a reviewer reads.
+    """
+
+    MOCK = (
+        Path(__file__).resolve().parent.parent
+        / "mobile/lib/features/notes/data/mock_notes_repository.dart"
+    )
+
+    def recorded(self) -> set[str]:
+        source = self.MOCK.read_text(encoding="utf-8")
+        return set(re.findall(r"_record\(held, '([a-z_]+)'\)", source))
+
+    def test_every_event_the_mock_writes_is_one_the_server_has(self):
+        from audit.models import Event
+
+        written = self.recorded()
+        assert written, "the mock no longer records anything"
+
+        unknown = sorted(written - set(Event.values))
+        assert unknown == [], (
+            "the notepad's mock writes an audit event the server does not "
+            f"have, so its history is one no account can hold — {unknown}"
+        )
+
+    def test_and_writes_one_for_everything_the_server_audits(self):
+        """The other direction, which the wallet's gate does not ask.
+
+        `notes_views.py` audits six things about a note. A mock that
+        recorded four of them would show a history with holes in it — and
+        a reviewer would read the gaps as *nothing happened*.
+        """
+        source = (
+            Path(__file__).resolve().parent.parent
+            / "backend/api/notes_views.py"
+        ).read_text(encoding="utf-8")
+
+        served = set(re.findall(r"_audit\(\s*Event\.([A-Z_]+)", source))
+        from audit.models import Event
+
+        values = {getattr(Event, name).value for name in served}
+        # Folders are their own screen and have no history section yet.
+        about_a_note = {one for one in values if one.startswith("note_")}
+
+        missing = sorted(about_a_note - self.recorded())
+        assert missing == [], (
+            "the server records this about a note and the mock does not, "
+            f"so a demo build shows a history with a hole in it — {missing}"
+        )

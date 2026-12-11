@@ -1,3 +1,4 @@
+import '../../../../core/audit/trail_event.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/api/api_client.dart';
@@ -121,6 +122,19 @@ final noteAttachmentsProvider =
       ref.watch(noteByIdProvider(noteId));
       return ref.read(notesRepositoryProvider).attachments(noteId);
     });
+
+/// What has happened to one note, newest first.
+///
+/// Stage 36, closing risk R79. `GET /notes/{id}/activity/` has answered
+/// since Stage 6 and nothing asked it. Watches the note itself, so an
+/// edit that writes a row refreshes the list under it.
+final noteActivityProvider = FutureProvider.family<List<TrailEvent>, String>((
+  ref,
+  noteId,
+) {
+  ref.watch(noteByIdProvider(noteId));
+  return ref.read(notesRepositoryProvider).activity(noteId);
+});
 
 /// Writes, plus the rebuild every write needs.
 ///

@@ -4695,7 +4695,7 @@ class AppStringsEn extends AppStrings {
   String get eventDocumentDeleted => 'Document deleted';
 
   @override
-  String get eventDocumentDownloaded => 'Scan opened';
+  String get eventDocumentDownloaded => 'Scan link issued';
 
   @override
   String get eventShareCreated => 'Share link created';
@@ -4743,7 +4743,7 @@ class AppStringsEn extends AppStrings {
   String get eventRecordingDeleted => 'Recording deleted';
 
   @override
-  String get eventRecordingDownloaded => 'Recording opened';
+  String get eventRecordingDownloaded => 'Audio link issued';
 
   @override
   String get eventTranscriptionRequested => 'Transcript requested';
@@ -5184,6 +5184,12 @@ class AppStringsEn extends AppStrings {
 
   @override
   String get noteTagsHint => 'Add a tag';
+
+  @override
+  String get noteHistoryLabel => 'History';
+
+  @override
+  String get noteHistoryNone => 'Nothing recorded yet';
 
   @override
   String get noteAttachmentsLabel => 'Documents';

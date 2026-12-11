@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lifepilot_finance/core/review/broken_reads.dart';
 import 'package:lifepilot_finance/core/api/api_client.dart';
 import 'package:lifepilot_finance/core/l10n/strings.dart';
 import 'package:lifepilot_finance/features/notes/data/mock_notes_repository.dart';
@@ -16,6 +17,7 @@ MockNotesRepository mock({
   MockNotesScenario scenario = MockNotesScenario.normal,
   List<HeldNote>? notes,
   List<HeldFolder>? folders,
+  bool Function()? readsFail,
 }) => MockNotesRepository(
   now: () => now,
   strings: en,
@@ -23,6 +25,7 @@ MockNotesRepository mock({
   delay: Duration.zero,
   notes: notes,
   folders: folders,
+  readsFail: readsFail ?? readsWork,
 );
 
 HeldNote held({
@@ -721,6 +724,49 @@ void main() {
         10,
         reason: 'matching quota.MAX_FILES_PER_DOCUMENT',
       );
+    });
+  });
+  group("what happened to a note", () {
+    test('records creating, editing, attaching and deleting', () async {
+      // Stage 36, risk R79. The values are the **server's**
+      // (`audit/models.py`) and `tests/test_api_notes.py` holds them to
+      // it — the lesson the wallet's mock learned in Stage 31, where it
+      // had been writing `number_revealed` for `document_revealed`.
+      final repository = mock(notes: []);
+
+      final note = await repository.create(
+        const NoteEdit(title: 'Bridge', body: 'Tulikubaliana.'),
+      );
+      await repository.update(note.id, const NoteEdit(body: 'Tulikubaliana tena.'));
+      await repository.delete(note.id);
+      await repository.restore(note.id);
+
+      final history = await repository.activity(note.id);
+
+      // Newest first, which is `trail.for_target`'s ordering.
+      expect(history.map((event) => event.event), [
+        'note_restored',
+        'note_deleted',
+        'note_updated',
+        'note_created',
+      ]);
+    });
+
+    test('an ordinary read records nothing', () async {
+      final repository = mock();
+      await repository.byId('1');
+
+      final history = await repository.activity('1');
+
+      // The seeded history and nothing added by reading it.
+      expect(history.every((event) => event.event != 'note_updated'), isFalse);
+      expect(history.length, 3);
+    });
+
+    test('and the read can fail, like every other list', () async {
+      final repository = mock(readsFail: () => true);
+
+      await expectLater(repository.activity('1'), throwsA(isA<Object>()));
     });
   });
 }

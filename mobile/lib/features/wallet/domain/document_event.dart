@@ -1,3 +1,7 @@
+import '../../../core/audit/trail_event.dart';
+
+export '../../../core/audit/trail_event.dart' show TrailEvent;
+
 /// One thing that happened to one document.
 ///
 /// ## Why the app does word these, after all
@@ -23,30 +27,10 @@
 /// absence is the design — so there is nothing here to render either. An
 /// activity list that said *which* number was revealed would be a second
 /// copy of the thing the trail exists to protect.
-class DocumentEvent {
-  const DocumentEvent({
-    required this.event,
-    required this.label,
-    required this.at,
-    this.sourceAddress = '',
-  });
-
-  /// The server's own name for it: `document_created`, `document_revealed`.
-  /// Shown to nobody; useful for an icon and for a test.
-  final String event;
-
-  /// The server's English, used only when this build has no words of its
-  /// own for [event] — see `EventLabels`.
-  final String label;
-
-  final DateTime at;
-
-  /// Where the request came from, when the server recorded one. Shown
-  /// because an opening somebody does not recognise is the whole reason to
-  /// keep a trail.
-  final String sourceAddress;
-
-  bool get isReveal => event.contains('revealed');
-
-  bool get isShare => event.contains('share');
-}
+///
+/// Since Stage 36 this is a **typedef** for `TrailEvent`: a
+/// document's history, the account's and a note's are the same four
+/// columns of `audit_auditentry`, and two of the three had each
+/// grown a class of their own. The name stays because it is the one
+/// that reads best on this screen.
+typedef DocumentEvent = TrailEvent;

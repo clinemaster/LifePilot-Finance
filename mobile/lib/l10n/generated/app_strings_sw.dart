@@ -4695,7 +4695,7 @@ class AppStringsSw extends AppStrings {
   String get eventDocumentDeleted => 'Hati imefutwa';
 
   @override
-  String get eventDocumentDownloaded => 'Picha imefunguliwa';
+  String get eventDocumentDownloaded => 'Kiungo cha picha kimetolewa';
 
   @override
   String get eventShareCreated => 'Kiungo cha kushirikisha kimetengenezwa';
@@ -4743,7 +4743,7 @@ class AppStringsSw extends AppStrings {
   String get eventRecordingDeleted => 'Rekodi imefutwa';
 
   @override
-  String get eventRecordingDownloaded => 'Rekodi imefunguliwa';
+  String get eventRecordingDownloaded => 'Kiungo cha sauti kimetolewa';
 
   @override
   String get eventTranscriptionRequested => 'Nakala imeombwa';
@@ -5186,6 +5186,12 @@ class AppStringsSw extends AppStrings {
 
   @override
   String get noteTagsHint => 'Ongeza lebo';
+
+  @override
+  String get noteHistoryLabel => 'Matukio';
+
+  @override
+  String get noteHistoryNone => 'Hakuna kumbukumbu bado';
 
   @override
   String get noteAttachmentsLabel => 'Hati';
