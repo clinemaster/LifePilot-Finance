@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:lifepilot_finance/app.dart';
 import 'package:lifepilot_finance/core/config/auth_config.dart';
 import 'package:lifepilot_finance/features/onboarding/data/mock_auth_repository.dart';
@@ -37,11 +38,21 @@ class OnboardingHarness {
 
   static Future<OnboardingHarness> pump(
     WidgetTester tester, {
+    // Stage 33: for the layout sweep. These four screens are the first
+    // anybody sees, and nothing had ever drawn them at 2.0x text.
+    Size? size,
     MockAuthScenario scenario = MockAuthScenario.success,
     Duration authDelay = Duration.zero,
     AuthConfig config = const AuthConfig(),
     AuthRepository? repository,
   }) async {
+    if (size != null) {
+      tester.view
+        ..physicalSize = size
+        ..devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+    }
+
     final container = ProviderContainer(
       overrides: [
         notificationRepositoryProvider.overrideWithValue(quietInbox()),
@@ -74,21 +85,36 @@ class OnboardingHarness {
 
   /// Taps "Continue with Google" and lets the flow settle.
   Future<void> signIn(WidgetTester tester) async {
-    await tester.tap(find.text('Continue with Google'));
+    // Scrolled into view first (Stage 33): at 2.0x text the welcome
+    // screen's only button sits 268 logical pixels below the fold, so a
+    // tap at its centre lands outside the render tree. The screen
+    // scrolls — the sweep proves it raises no overflow — but a test has
+    // to scroll with it.
+    final button = find.text('Continue with Google');
+    await tester.ensureVisible(button);
+    await tester.pumpAndSettle();
+    await tester.tap(button);
     await tester.pumpAndSettle();
   }
 
   /// Signs in and walks to the preferences step.
   Future<void> reachPreferences(WidgetTester tester) async {
     await signIn(tester);
-    await tester.tap(find.text('Continue'));
+    await next(tester);
+  }
+
+  /// Taps *Continue*, scrolling to it first for the reason `signIn` does.
+  Future<void> next(WidgetTester tester) async {
+    final button = find.text('Continue').first;
+    await tester.ensureVisible(button);
+    await tester.pumpAndSettle();
+    await tester.tap(button);
     await tester.pumpAndSettle();
   }
 
   /// Signs in and walks to the review step.
   Future<void> reachCompletion(WidgetTester tester) async {
     await reachPreferences(tester);
-    await tester.tap(find.text('Continue'));
-    await tester.pumpAndSettle();
+    await next(tester);
   }
 }

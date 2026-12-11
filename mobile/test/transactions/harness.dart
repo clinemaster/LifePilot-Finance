@@ -1,5 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lifepilot_finance/core/l10n/locale_providers.dart';
+import 'package:lifepilot_finance/core/l10n/app_language.dart';
 import 'package:lifepilot_finance/app.dart';
 import 'package:lifepilot_finance/core/router/app_router.dart';
 import 'package:lifepilot_finance/core/router/routes.dart';
@@ -54,6 +56,10 @@ class TransactionsHarness {
     List<Transaction>? seed,
     Size size = phone,
     bool brokenReads = false,
+    // Stage 33: a route and a language, so the sweep can open the edit
+    // form and the typed form in Kiswahili.
+    String route = Routes.transactions,
+    Locale? locale,
   }) async {
     tester.view
       ..physicalSize = size
@@ -91,6 +97,10 @@ class TransactionsHarness {
 
     final container = ProviderContainer(
       overrides: [
+        if (locale != null)
+          appLanguageProvider.overrideWithValue(
+            AppLanguage.forLocale(locale) ?? AppLanguage.initial,
+          ),
         notificationRepositoryProvider.overrideWithValue(quietInbox()),
         clockProvider.overrideWithValue(() => now),
         authRepositoryProvider.overrideWithValue(
@@ -126,7 +136,7 @@ class TransactionsHarness {
     await tester.pumpAndSettle();
 
     // Straight to the tab under test.
-    container.read(routerProvider).go(Routes.transactions);
+    container.read(routerProvider).go(route);
     await tester.pumpAndSettle();
 
     return TransactionsHarness._(container, repository);

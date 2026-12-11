@@ -23,6 +23,10 @@ import 'harness.dart';
 void main() {
   const screens = <String, String>{
     'the dashboard': Routes.home,
+    // The two hubs behind the bar's middle tabs. `organize` was swept by
+    // the notepad's own file and `finance` by nothing (Stage 33).
+    'the finance hub': Routes.finance,
+    'the organize hub': Routes.organize,
     'transactions': Routes.transactions,
     'budgets': Routes.budgets,
     'goals': Routes.goals,

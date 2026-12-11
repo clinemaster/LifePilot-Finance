@@ -213,6 +213,16 @@ as soon as the intrinsic one is wider than the row.* The answer is `Flexible` on
 child — `StatusIndicator` and `MoneyText` already shrink inside the width they are given —
 and never a width threshold, which Stage 13 tried and got wrong by 11px.
 
+**And since Stage 33 a gate says which screens are swept.**
+`test/core/sweep_coverage_test.dart` walks `Routes` — the closed list the router test already
+holds the router to — and fails on a destination no sweep opens. Three tables, each a
+reason rather than a shrug: `exempt` (a path prefix; the design-system gallery), `reached`
+(a screen a sweep opens by **navigating**, naming the file and how — the transcript and the
+minutes, because tapping *Transcribe* is better coverage than a route constant), and
+everything else must be named by a sweep. It also fails a `layout_test` that never changes
+the text size, which it caught in its own first run: the meetings sweep hands a scale to its
+harness rather than setting the platform value, and both spellings are real.
+
 Two more things that stage settled. **Every sweep overrode the data it swept**, each with
 its own seeded ledger and pinned clock, so none of them had ever drawn the state a build
 with no backend starts in — `test/dashboard/layout_test.dart`'s last group pumps the app

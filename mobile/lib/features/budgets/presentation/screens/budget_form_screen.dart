@@ -553,9 +553,21 @@ class _CategoryChip extends StatelessWidget {
                     color: foreground,
                   ),
                   const SizedBox(width: AppSpacing.xs),
-                  Text(
-                    category.label(context.strings),
-                    style: AppTypography.labelSmall.copyWith(color: foreground),
+                  // Flexible since Stage 33: a `Wrap` line is as wide as
+                  // the screen, and *Burudani* at 2.0x text is wider
+                  // than that with an icon beside it. The icon carries
+                  // the category when the word has to give way, and the
+                  // whole label still reaches a screen reader through
+                  // the `Semantics` above.
+                  Flexible(
+                    child: Text(
+                      category.label(context.strings),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppTypography.labelSmall.copyWith(
+                        color: foreground,
+                      ),
+                    ),
                   ),
                 ],
               ),

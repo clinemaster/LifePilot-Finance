@@ -1,5 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lifepilot_finance/core/l10n/locale_providers.dart';
+import 'package:lifepilot_finance/core/l10n/app_language.dart';
 import 'package:lifepilot_finance/app.dart';
 import 'package:lifepilot_finance/core/money/money.dart';
 import 'package:lifepilot_finance/core/router/app_router.dart';
@@ -61,6 +63,8 @@ class BudgetsHarness {
     List<Budget>? plans,
     List<Transaction>? seed,
     Size size = phone,
+    // Stage 33: the longer language, for the layout sweeps.
+    Locale? locale,
   }) async {
     tester.view
       ..physicalSize = size
@@ -93,6 +97,10 @@ class BudgetsHarness {
 
     final container = ProviderContainer(
       overrides: [
+        if (locale != null)
+          appLanguageProvider.overrideWithValue(
+            AppLanguage.forLocale(locale) ?? AppLanguage.initial,
+          ),
         notificationRepositoryProvider.overrideWithValue(quietInbox()),
         clockProvider.overrideWithValue(() => now),
         authRepositoryProvider.overrideWithValue(
