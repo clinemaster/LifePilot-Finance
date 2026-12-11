@@ -149,6 +149,29 @@ exactly like a migrated one** — which is why the command exists and why
 deployment.
 
 ```bash
+python manage.py rotate_field_keys             # re-encrypt with the newest key
+python manage.py rotate_field_keys --dry-run   # report, change nothing
+python manage.py rotate_field_keys --check     # fail while any row is behind
+```
+
+The step that **finishes** a key rotation, added in Phase 2 Stage 35.
+`fieldcrypt` has recorded which key wrote every ciphertext since Stage 2 and
+`LIFEPILOT_FIELD_KEYS` has taken several keys, newest first — but nothing
+re-encrypted the old rows, so adding a key was a thing an operator could start
+and never complete, and the key they were retiring could never be dropped.
+
+The order is: add the new key **first** in the list keeping the old one, run
+this, run it again with `--check` (which exits non-zero while anything is
+behind, like `backfill_ownership --check`), and only then remove the old key.
+It never writes a row it could not read: a row no configured key opens is
+reported and left exactly as it is, because putting the key back is a recovery
+and overwriting the bytes is not. `lifepilot_api/rotation.py` holds the walk
+and the registry of encrypted columns, and `tests/test_rotation.py` fails the
+build if a `*_cipher` column exists that the registry does not name — a column
+the rotation skipped in silence is how an operator drops a key believing they
+are done.
+
+```bash
 python manage.py sweep_retention             # purge what the policy no longer keeps
 python manage.py sweep_retention --dry-run   # report, purge nothing
 python manage.py sweep_retention --policy    # print the windows in force

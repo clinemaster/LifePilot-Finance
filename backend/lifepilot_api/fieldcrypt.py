@@ -212,6 +212,28 @@ def decrypt(cipher: bytes, key_id: str = "") -> str:
     raise FieldCryptUnavailable("wallet.number.unreadable")
 
 
+def written_by_current(cipher: bytes) -> bool:
+    """Whether the **current** key is the one that wrote these bytes.
+
+    Phase 2 Stage 35, for the rotation sweep, and asked by decrypting
+    rather than by comparing ids for the reason
+    `unreadable_with_current_keys` gives: a row's `key_id` can name a key
+    that is still configured while its bytes were written by another one.
+    An id is a hint; the bytes are the fact.
+    """
+    if not cipher:
+        return True
+
+    key_id, material = _configured()[0]
+    try:
+        _fernet(material).decrypt(bytes(cipher))
+    except FieldCryptUnavailable:
+        raise
+    except Exception:
+        return False
+    return True
+
+
 def unreadable_with_current_keys(cipher: bytes, key_id: str = "") -> bool:
     """Whether this row would need re-encrypting before its key is dropped.
 
