@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:lifepilot_finance/app.dart';
 import 'package:lifepilot_finance/core/config/auth_config.dart';
+import 'package:lifepilot_finance/core/storage/key_value_store.dart';
 import 'package:lifepilot_finance/features/onboarding/data/mock_auth_repository.dart';
 import 'package:lifepilot_finance/features/onboarding/domain/auth_repository.dart';
 import 'package:lifepilot_finance/features/onboarding/presentation/providers/auth_providers.dart';
@@ -45,6 +46,10 @@ class OnboardingHarness {
     Duration authDelay = Duration.zero,
     AuthConfig config = const AuthConfig(),
     AuthRepository? repository,
+    // Stage 39: for the accessibility sweep. These four screens are the
+    // first anybody sees and nothing had ever measured their contrast,
+    // in either theme.
+    ThemeMode theme = ThemeMode.light,
   }) async {
     if (size != null) {
       tester.view
@@ -53,8 +58,15 @@ class OnboardingHarness {
       addTearDown(tester.view.reset);
     }
 
+    // Seeded before the pump, because `ThemeModeController.build` reads
+    // it once — and the contrast of a screen is a property of its first
+    // frame.
+    final store = InMemoryKeyValueStore();
+    await store.setString('settings.themeMode', theme.name);
+
     final container = ProviderContainer(
       overrides: [
+        keyValueStoreProvider.overrideWithValue(store),
         notificationRepositoryProvider.overrideWithValue(quietInbox()),
         authConfigProvider.overrideWithValue(config),
         authRepositoryProvider.overrideWithValue(

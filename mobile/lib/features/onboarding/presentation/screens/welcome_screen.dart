@@ -226,6 +226,14 @@ class _Brand extends StatelessWidget {
       children: [
         GestureDetector(
           onLongPress: onLongPress,
+          // The long press opens the review controls, which is a
+          // developer gesture and not an action on this screen. Left in
+          // the semantics tree it was an 88x88 node a screen reader
+          // could find, announce as actionable, and say nothing about —
+          // the first such node on the first screen anybody meets
+          // (Phase 2 Stage 39). The wordmark below carries the name, so
+          // nothing is lost by taking the mark out.
+          excludeFromSemantics: true,
           child: const BrandMark(size: 88),
         ),
         const SizedBox(height: AppSpacing.xl),

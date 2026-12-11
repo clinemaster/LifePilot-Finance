@@ -127,11 +127,19 @@ class TranscriptionChip extends StatelessWidget {
     final finance = context.finance;
     final strings = context.strings;
 
+    // The `*Text` ink and not the mark, which is what this read until
+    // Phase 2 Stage 39. `income` is documented in `app_colors.dart` as
+    // **non-text only** — 3.30:1 — and this chip is a label on the tint
+    // that colour is made for, which is the one pairing a mark must not
+    // be used on.
     final (background, foreground) = switch (state) {
-      TranscriptionState.done => (finance.incomeSurface, finance.income),
+      TranscriptionState.done => (finance.incomeSurface, finance.incomeText),
       TranscriptionState.queued ||
-      TranscriptionState.running => (finance.infoSurface, finance.info),
-      TranscriptionState.failed => (finance.expenseSurface, finance.expense),
+      TranscriptionState.running => (finance.infoSurface, finance.infoText),
+      TranscriptionState.failed => (
+        finance.expenseSurface,
+        finance.expenseText,
+      ),
       TranscriptionState.unsupported ||
       TranscriptionState.none => (finance.surfaceMuted, finance.textSecondary),
     };

@@ -427,10 +427,24 @@ class UsageBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return AppBadge(
-      label: '${usage.remaining}/${usage.dailyLimit}',
-      icon: AppIcons.assistant,
-      tone: usage.isExhausted ? BadgeTone.warning : BadgeTone.neutral,
+    // Capped, and without the icon it used to carry (Phase 2 Stage 39).
+    //
+    // In an app bar's `actions` a child is unconstrained, so at 2.0x
+    // text this badge grew to **153 of a 320-pixel bar** and squeezed
+    // the screen's own name to 18.8 pixels — "Assistant" ellipsised to
+    // nothing, raising no overflow, so every layout sweep passed. A
+    // name a person cannot read is worse than a figure they have to
+    // open a screen for, so the badge is the one that gives way; the
+    // label inside is already `Flexible` and wraps within the pill.
+    //
+    // The icon went because it said *assistant* on the assistant's own
+    // screen, and it was a third of the width.
+    return ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 72),
+      child: AppBadge(
+        label: '${usage.remaining}/${usage.dailyLimit}',
+        tone: usage.isExhausted ? BadgeTone.warning : BadgeTone.neutral,
+      ),
     );
   }
 }

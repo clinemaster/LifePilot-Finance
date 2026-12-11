@@ -6,11 +6,13 @@ import 'package:lifepilot_finance/core/router/app_router.dart';
 import 'package:lifepilot_finance/core/router/routes.dart';
 import 'package:lifepilot_finance/core/storage/key_value_store.dart';
 import 'package:lifepilot_finance/core/time/clock.dart';
+import 'package:lifepilot_finance/features/notifications/presentation/providers/notification_providers.dart';
 import 'package:lifepilot_finance/features/onboarding/data/mock_auth_repository.dart';
 import 'package:lifepilot_finance/features/onboarding/presentation/providers/auth_providers.dart';
 import 'package:lifepilot_finance/features/onboarding/presentation/providers/onboarding_providers.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../api/recording_notifier.dart';
 import '../notifications/quiet_inbox.dart';
 
 /// Boots the whole app in one language, on one screen, at one size.
@@ -42,6 +44,7 @@ class L10nHarness {
     required AppLanguage language,
     String route = Routes.home,
     Size size = phone,
+    ThemeMode theme = ThemeMode.light,
   }) async {
     tester.view
       ..physicalSize = size
@@ -50,8 +53,17 @@ class L10nHarness {
 
     DateTime clock() => now;
 
-    // Deliberately only four overrides: the clock, the storage, and a
-    // session. Everything else is the app's own wiring, which is the
+    // Seeded in the store rather than set afterwards, because
+    // `ThemeModeController.build` reads it once — and because the
+    // contrast of a screen is a property of its first frame, not of
+    // one after a rebuild.
+    final store = InMemoryKeyValueStore();
+    await store.setString('settings.themeMode', theme.name);
+
+    // Deliberately few overrides: the clock, the storage, a session,
+    // and the two device seams a screen reaches for on its own (the
+    // tray, and the inbox a quiet one needs). Everything else is the
+    // app's own wiring, which is the
     // point — the repositories build themselves from
     // `dateLabelsProvider`, so a language change rebuilds them and the
     // group headings they produce ("Leo", "Jana") come back in the new
@@ -60,8 +72,21 @@ class L10nHarness {
     final container = ProviderContainer(
       overrides: [
         notificationRepositoryProvider.overrideWithValue(quietInbox()),
+        // The notification settings screen asks the tray for its
+        // permission in `initState`, and the real one is a platform
+        // channel with nothing behind it in a test. Overridden here
+        // rather than per sweep because the device seams exist exactly
+        // so a test does not have to reach a device.
+        //
+        // Stage 39, and the reason this had gone unnoticed for seven
+        // stages: the channel answers **after the test body ends**, so
+        // the Kiswahili sweep never saw it — its
+        // `expect(tester.takeException(), isNull)` had already run and
+        // passed. A sweep that drains time before finishing (the
+        // accessibility one does) is what surfaced it.
+        deviceNotifierProvider.overrideWithValue(RecordingNotifier()),
         clockProvider.overrideWithValue(clock),
-        keyValueStoreProvider.overrideWithValue(InMemoryKeyValueStore()),
+        keyValueStoreProvider.overrideWithValue(store),
         authRepositoryProvider.overrideWithValue(
           MockAuthRepository(delay: Duration.zero),
         ),

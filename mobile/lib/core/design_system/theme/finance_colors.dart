@@ -202,7 +202,10 @@ class FinanceColors extends ThemeExtension<FinanceColors> {
     successText: AppColors.darkIncomeText,
     successSurface: AppColors.darkIncomeSurface,
     info: AppColors.darkPrimary,
-    infoText: AppColors.darkPrimary,
+    // Not `darkPrimary` twice. A mark and an ink are different values
+    // in every other semantic here, because an ink on its own tint is
+    // the pairing that fails AA — 4.07:1, until Stage 39.
+    infoText: AppColors.darkInfoText,
     infoSurface: AppColors.darkPrimaryLight,
     textPrimary: AppColors.darkTextPrimary,
     textSecondary: AppColors.darkTextSecondary,

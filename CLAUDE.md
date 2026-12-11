@@ -274,6 +274,53 @@ decides how wide the widest label is. And **a fixed-height placeholder is a row 
 not fit**: the annual report's two loading skeletons are 424 logical pixels in a box that is
 397 at 2.0×, which is why that screen's `_ => …` branch scrolls.
 
+**And since Stage 39 a sweep asks what no isolated widget can answer.**
+`test/core/screen_accessibility_test.dart` opens every destination in **both themes**
+at 1.0x and 2.0x text and runs Flutter's own `androidTapTargetGuideline`,
+`labeledTapTargetGuideline` and `textContrastGuideline` over the laid-out semantics
+tree. `test/accessibility_test.dart` had held this product's accessibility promises
+since Phase 1 and is careful work — WCAG luminance from the spec, a 48x48 floor, a
+screen reader's sentence for an amount — but every test in it mounts **one widget**
+and measures **one pair of colours**, so it answered *does the design system meet the
+guidelines?* and nothing asked *do the screens?*. That is R42's shape, and R42
+survived nineteen stages.
+
+The first run found five defects. Two things a screen reader could find and not name:
+the **welcome screen's brand mark** (an 88x88 node carrying the developer long-press,
+announced as actionable with no label — the first such node on the first screen
+anybody meets, now out of the semantics tree) and a **notification settings switch**
+announced as *"on, switch"*, because `SettingsRow` merged its semantics for a row that
+*opens* something and not for a row whose control **is** the row. Then **text below AA
+on fifteen screens, in both themes**: `textSecondary` promised *AA at any size* and
+had been measured against two of the three surfaces (4.34:1 on `surfaceMuted`, where
+every input fill and table stripe is); `textTertiary` was documented *large text only*
+and used at 12pt in **a hundred and twenty places**, so the exemption was the part
+that was wrong; and in the dark theme `infoText` **was** `info` — one colour under two
+names — while `darkExpenseText` measured 3.62:1 on its own tint. `app_colors.dart`
+already explained beside the red that an ink must be measured against its own tint and
+ended *"Caught by a contrast test, not by eye"*; the dark palette has five tints and
+that had been checked for none of them. And the **assistant's app-bar title** was
+squeezed to 18.8 of 320 points at 2.0x by an unconstrained usage badge — no overflow,
+no exception, so every layout sweep passed, and it surfaced only because the contrast
+guideline sampled a node too narrow to hold a glyph and reported 1.00:1.
+
+Two rules come out of it. **Every text ink is AA at any size on every surface** —
+there is no large-text exemption left, `textDisabled` excepted because WCAG exempts
+inactive controls — and `accessibility_test.dart` now crosses the inks with the
+grounds **by slot, over both palettes**, so a token that changes or a theme that is
+added is covered without anybody adding a pair. **A mark is never an ink**, in either
+theme. The arithmetic half and the on-screen half catch the same defect two ways,
+deliberately: the matrix is milliseconds and knows the palette, the sweep is six
+minutes and knows the pairings the palette does not know it has. A gate reads `Routes`
+and fails on a destination neither opens.
+
+It also found that `L10nHarness` had never overridden the **tray** seam, so the
+Kiswahili sweep had been opening the notification settings screen against a failed
+platform call since Stage 8 — and that nothing reported it, because a channel answers
+*after the test body ends* and an error that lands then is reported by nothing. That
+is **R83**: no gate says a test may not resolve a device seam to its device
+implementation, and a late async error is invisible to this whole suite.
+
 To actually launch it on an emulator here, use the `run-mobile-app` skill — the emulator
 and `adb` on this machine need non-obvious handling and will otherwise waste ~10 minutes.
 
@@ -1009,4 +1056,5 @@ all followed. Read the code before trusting them:
 - Review affordances for states that are hard to reach (sign-in cancelled/failed, the empty
   dashboard, the assistant failing, the voice states) live under Profile & settings → Review
   controls, and behind a long-press on the welcome screen's brand mark. They disappear with
-  the mock data.
+  the mock data. That long-press is **excluded from the semantics tree** (Stage 39): it is a
+  developer gesture, and a screen reader that can find it cannot be told what it does.

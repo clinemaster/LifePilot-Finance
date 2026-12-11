@@ -120,7 +120,16 @@ class SettingsRow extends StatelessWidget {
       ),
     );
 
-    if (onTap == null) return content;
+    if (onTap == null) {
+      // A row whose control **is** the row — a switch — read as two
+      // unrelated nodes until Phase 2 Stage 39: the title as text, and
+      // the switch as a tappable node with no label at all, so a screen
+      // reader announced "on, switch" and nothing about what was on.
+      // Merged, it reads the way the `onTap` branch below already did
+      // and the way a budget card does: one node, one sentence, the
+      // state at the end.
+      return MergeSemantics(child: content);
+    }
 
     return Semantics(
       button: true,

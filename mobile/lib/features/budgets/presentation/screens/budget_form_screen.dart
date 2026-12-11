@@ -384,7 +384,13 @@ class _KindHalf extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final finance = context.finance;
-    final primary = context.colors.primary;
+    // `infoText` and not `colors.primary`: the fill below is
+    // `infoSurface`, and the design system has an ink for that tint.
+    // Material's primary is a mark, and on its own tint in the dark
+    // theme it measured 4.07:1 (Phase 2 Stage 39). The border keeps the
+    // mark, which is right for a border.
+    final primary = finance.infoText;
+    final mark = context.colors.primary;
 
     return Semantics(
       button: true,
@@ -403,7 +409,7 @@ class _KindHalf extends StatelessWidget {
             decoration: BoxDecoration(
               borderRadius: AppRadius.buttonAll,
               border: Border.all(
-                color: isSelected ? primary : finance.border,
+                color: isSelected ? mark : finance.border,
                 width: isSelected ? AppStroke.focus : AppStroke.hairline,
               ),
             ),

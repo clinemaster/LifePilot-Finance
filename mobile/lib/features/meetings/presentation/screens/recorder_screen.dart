@@ -486,7 +486,10 @@ class _HintRow extends StatelessWidget {
             Icon(
               selected ? AppIcons.check : AppIcons.chevronRight,
               size: 18,
-              color: selected ? finance.info : finance.textTertiary,
+              // The ink made for this tint, not the mark (Stage 39).
+              // The border above keeps the mark: a border is decoration
+              // and clears the 3:1 floor that applies to it.
+              color: selected ? finance.infoText : finance.textTertiary,
             ),
             const SizedBox(width: AppSpacing.sm),
             Expanded(

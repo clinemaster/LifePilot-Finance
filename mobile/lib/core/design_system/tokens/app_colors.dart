@@ -69,12 +69,32 @@ abstract final class AppColors {
   /// Body copy, headings, and every monetary amount. 17.85:1 — AAA.
   static const Color textPrimary = Color(0xFF0F172A);
 
-  /// Labels and supporting copy. 4.76:1 — AA at any size.
-  static const Color textSecondary = Color(0xFF64748B);
+  /// Labels and supporting copy. AA at any size on **every** surface:
+  /// 7.58:1 on [surface], 7.24:1 on [background], 6.92:1 on
+  /// [surfaceMuted].
+  ///
+  /// It was `#64748B` until Phase 2 Stage 39, where its own promise —
+  /// *AA at any size* — turned out to have been measured against two of
+  /// the three surfaces. On [surfaceMuted] it was **4.34:1**, which is
+  /// under the floor, and `surfaceMuted` is where input fills and table
+  /// stripes are: a label on a form field was the most common text in
+  /// the product and the one pairing nothing had measured.
+  static const Color textSecondary = Color(0xFF475569);
 
-  /// Captions and metadata. 3.46:1 — **large text only** (>=18pt, or >=14pt
-  /// semibold). Never use for body copy.
-  static const Color textTertiary = Color(0xFF7C8BA1);
+  /// Captions and metadata. AA at any size: 5.43:1 on [surface], 5.19:1
+  /// on [background], 4.95:1 on [surfaceMuted].
+  ///
+  /// It was `#7C8BA1` and documented as **large text only** (>=18pt) —
+  /// and then used at `AppTypography.caption`, which is 12pt, in a
+  /// hundred and twenty places. A rule that lives in a doc comment is
+  /// not a rule, and the size it reserved the ink for does not occur in
+  /// this product, so the exemption was the part that was wrong (Phase 2
+  /// Stage 39).
+  ///
+  /// The **gap** between this tier and [textSecondary] is what the
+  /// design depends on, and it is unchanged: 1.37:1 before, 1.40:1 now.
+  /// Both tiers moved one step down the same scale.
+  static const Color textTertiary = Color(0xFF5B6B82);
 
   /// Disabled labels and controls only. 2.56:1 — fails AA by design; WCAG
   /// exempts inactive controls, and nothing essential may rely on it.
@@ -330,18 +350,42 @@ abstract final class AppColors {
   static const Color darkTextSecondary = Color(0xFFCBD5E1);
 
   /// 4.6:1 on [darkSurface].
-  static const Color darkTextTertiary = Color(0xFF94A3B8);
+  /// 8.59:1 on [darkBackground], 7.04:1 on [darkSurface], and — the
+  /// pairing that moved it off `#94A3B8` in Stage 39 — **4.98:1** on
+  /// [darkSurfaceMuted], where it measured 4.04:1 before. The dark
+  /// palette had the same defect as the light one and in the same
+  /// place: the recessed surface nobody had measured an ink against.
+  static const Color darkTextTertiary = Color(0xFFA8B5C7);
   static const Color darkTextDisabled = Color(0xFF64748B);
 
   static const Color darkPrimary = Color(0xFF60A5FA);
   static const Color darkPrimaryLight = Color(0xFF1E3A8A);
+
+  /// Informational text on [darkPrimaryLight]. 5.74:1 on that tint,
+  /// 8.11:1 on [darkSurface], 9.90:1 on [darkBackground].
+  ///
+  /// Added in Phase 2 Stage 39, because the dark theme had no such
+  /// value: `FinanceColors.dark` gave `info` **and** `infoText` the same
+  /// `darkPrimary`, so every informational note, selected chip and
+  /// selected tile in the product drew the mark colour on the mark's own
+  /// tint at 4.07:1. Every other semantic in this file has a separate
+  /// text value for exactly that reason, and the call sites were already
+  /// asking for `infoText` — there was simply nothing different behind
+  /// it.
+  static const Color darkInfoText = Color(0xFF93C5FD);
 
   static const Color darkIncome = Color(0xFF22C55E);
   static const Color darkIncomeText = Color(0xFF4ADE80);
   static const Color darkIncomeSurface = Color(0xFF14532D);
 
   static const Color darkExpense = Color(0xFFEF4444);
-  static const Color darkExpenseText = Color(0xFFF87171);
+  /// 7.71:1 on [darkSurface] and — the pairing Stage 39 added, and the
+  /// one that moved it off `#F87171` — **5.28:1 on
+  /// [darkExpenseSurface]**, its own tint, where it measured 3.62:1. The
+  /// light palette learned this for red in Phase 1 and wrote it down
+  /// above; the dark palette had not been measured against its own
+  /// tints at all.
+  static const Color darkExpenseText = Color(0xFFFCA5A5);
   static const Color darkExpenseSurface = Color(0xFF7F1D1D);
 
   static const Color darkSavings = Color(0xFF14B8A6);
