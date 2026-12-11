@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../../core/l10n/event_labels.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -656,8 +657,14 @@ class _Event extends StatelessWidget {
           const SizedBox(width: AppSpacing.md),
           Expanded(
             child: Text(
-              // The server's own sentence.
-              event.label,
+              // **The reader's language, not the server's** (Stage 31,
+              // risk R78). `event.label` is the server's English — a
+              // Django enum label, with no `Accept-Language` anywhere
+              // near it — so showing it put an English history on a
+              // Kiswahili screen. The label is kept as the fallback for
+              // an event a newer server records and this build has never
+              // heard of.
+              EventLabels.of(strings, event.event, fallback: event.label),
               style: AppTypography.bodySmall.copyWith(
                 color: finance.textPrimary,
               ),
@@ -668,7 +675,7 @@ class _Event extends StatelessWidget {
               event.sourceAddress.isEmpty
                   ? dates.rowLabel(event.at, today)
                   : '${dates.rowLabel(event.at, today)}'
-                        ' · ${strings.walletActivityFrom(event.sourceAddress)}',
+                        ' · ${strings.activityFrom(event.sourceAddress)}',
               textAlign: TextAlign.end,
               maxLines: 2,
               overflow: TextOverflow.ellipsis,

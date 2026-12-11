@@ -3,6 +3,7 @@ import '../../../meetings/data/mock_meetings_repository.dart';
 import '../../../meetings/presentation/providers/meetings_providers.dart';
 import '../../../wallet/data/mock_wallet_repository.dart';
 import '../../../wallet/presentation/providers/wallet_providers.dart';
+import '../../domain/activity.dart';
 import '../../domain/storage_usage.dart';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -40,8 +41,37 @@ final accountRepositoryProvider = Provider<AccountRepository>((
     recordingBytes: () => _recordingBytes(ref),
     documentAndFileCounts: () => _documentCounts(ref),
     recordingCount: () => _recordingCount(ref),
+    // **One history, as the server keeps one** (Stage 31). The account's
+    // trail holds what happened to the account, and what happened to a
+    // document happened to the account: so the wallet is asked what it
+    // has recorded rather than the account keeping a copy that stops
+    // being true as soon as a reviewer reveals a number.
+    documentEvents: () => _documentEvents(ref),
   );
 });
+
+/// What the wallet's mock has recorded, as account events.
+///
+/// The mapping is the server's: a document event is an account event
+/// whose target is a document. The wallet keeps `DocumentEvent` because
+/// its own screen shows a document's history; this is the same rows, read
+/// from the other end.
+List<AccountEvent> _documentEvents(Ref ref) {
+  final wallet = ref.read(walletRepositoryProvider);
+  if (wallet is! MockWalletRepository) return const [];
+
+  return [
+    for (final (documentId, event) in wallet.eventsHeld())
+      AccountEvent(
+        event: event.event,
+        label: event.label,
+        targetKind: 'document',
+        targetId: documentId,
+        sourceAddress: event.sourceAddress,
+        at: event.at,
+      ),
+  ];
+}
 
 /// The wallet's own figure, or nothing when the wallet is not a mock.
 ///
@@ -81,6 +111,15 @@ int _recordingCount(Ref ref) {
 /// screen said anything about running out of room (R64).
 final storageUsageProvider = FutureProvider<StorageUsage>((ref) {
   return ref.read(accountRepositoryProvider).usage();
+});
+
+/// What has happened to this account, newest first.
+///
+/// Stage 31. `GET /account/activity/` has answered since Stage 13 and
+/// nothing asked it: the trail reached its owner only inside a copy of
+/// all their data.
+final accountActivityProvider = FutureProvider<List<AccountEvent>>((ref) {
+  return ref.read(accountRepositoryProvider).activity();
 });
 
 /// Which awkward state a mock build is playing.

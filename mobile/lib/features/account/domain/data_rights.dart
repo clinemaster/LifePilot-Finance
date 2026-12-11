@@ -13,6 +13,7 @@
 /// rather than where the profile happens to be held.
 library;
 
+import 'activity.dart';
 import 'storage_usage.dart';
 
 
@@ -132,4 +133,12 @@ abstract class AccountRepository {
   /// through `WalletRepository` meant the recorder had to reach into
   /// another feature to ask about its own uploads.
   Future<StorageUsage> usage();
+
+  /// What has happened to this account, newest first.
+  ///
+  /// Stage 31. The server has answered this since Stage 13 and nothing
+  /// asked: the only way the owner could read their own trail was to
+  /// request a copy of all their data. `limit` is the server's, which
+  /// defaults to fifty and caps at two hundred.
+  Future<List<AccountEvent>> activity({int limit = 50});
 }

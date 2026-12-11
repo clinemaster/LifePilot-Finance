@@ -556,3 +556,65 @@ class TestTheVocabulary:
 
         for name in self.NOT_WRITTEN:
             assert name in Event.values, f"{name} is no longer an event"
+
+
+class TestTheWords:
+    """Every event has a sentence in the app, in both languages.
+
+    Phase 2 Stage 31. `str(Event(value).label)` is **English** — a Django
+    enum label, with no `Accept-Language` anywhere near it — and both
+    activity endpoints send it. `GET /account/activity/` says so in its
+    own documentation: *`event` is the machine value and `label` is the
+    English, and the app writes the words from the first of those.*
+
+    The wallet's activity list did not. It showed `label` under a comment
+    claiming the sentence *"arrives from the server already written in the
+    reader's language"*, which was never true, so a Kiswahili reader read
+    an English history of their own documents from Stage 4 to Stage 31
+    (risk R78).
+
+    `EventLabels` now writes them, and this is the half that keeps it
+    complete: the app's set has to cover every event the server can send.
+    The reverse is allowed — the app may know a word for an event this
+    server does not have yet, which is how a newer app on an older server
+    behaves.
+    """
+
+    def labels(self) -> str:
+        import pathlib
+
+        root = pathlib.Path(__file__).resolve().parent.parent
+        return (root / "mobile/lib/core/l10n/event_labels.dart").read_text(
+            encoding="utf-8"
+        )
+
+    def test_the_app_has_a_sentence_for_every_event_the_server_sends(self):
+        import re
+
+        from audit.models import Event
+
+        worded = set(re.findall(r"'([a-z_]+)' => strings\.", self.labels()))
+        missing = sorted(set(Event.values) - worded)
+
+        assert missing == [], (
+            "an event the server records and the app has no words for: it "
+            "would reach a Kiswahili screen in English — add it to "
+            f"`EventLabels` and to both ARB files — {missing}"
+        )
+
+    def test_the_app_keeps_the_server_label_as_the_fallback(self):
+        """And only as the fallback.
+
+        A newer server's event has to read as its own English sentence
+        rather than as `transcript_summarised`, and this build's own word
+        has to win where it has one — which is the opposite of
+        `DocumentKindLabels`, where the server is the authority on its own
+        localised set.
+        """
+        source = self.labels()
+
+        assert "fallback" in source
+        # The order is the rule: this build's word, then the server's.
+        assert source.index("EventLabels.known") < source.index(
+            "final sent = fallback"
+        )

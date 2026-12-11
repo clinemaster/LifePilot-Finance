@@ -1397,8 +1397,9 @@ Newest first. `limit` defaults to 50 and caps at 200.
 - `target_kind` and `target_id` are a kind and a row id, never a name. A title
   is content, and there is deliberately no column for content in this table.
 - `source_address` is present only for the events where it is the point —
-  a share link being opened. An address is personal data, and collecting it
-  for every sign-in to no purpose is not done.
+  a share link being opened, and (since Phase 2 Stage 30) a sign-in being
+  refused. An address is personal data, and collecting it for every sign-in
+  to no purpose is not done.
 
 ---
 

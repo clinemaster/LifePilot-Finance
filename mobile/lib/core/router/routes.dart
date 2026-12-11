@@ -90,6 +90,10 @@ abstract final class Routes {
   /// doing, because reading a notice is an interruption you chose.
   static const String notifications = '/notifications';
   static const String settingsPrivacy = '/settings/privacy';
+
+  /// What has happened to this account (Stage 31). Under privacy because
+  /// that is where somebody goes with the question it answers.
+  static const String settingsActivity = '/settings/activity';
   static const String settingsSubscription = '/settings/subscription';
   static const String settingsHelp = '/settings/help';
 

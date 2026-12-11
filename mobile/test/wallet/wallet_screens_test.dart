@@ -602,6 +602,29 @@ void main() {
       expect(find.text('Number revealed'), findsOneWidget);
     });
 
+    testWidgets("in Kiswahili the history is in Kiswahili too", (tester) async {
+      // **The regression that matters** (Stage 31, risk R78). The server
+      // sends `label` as a Django enum label — English, always, on both
+      // activity endpoints — and this list showed it, under a comment
+      // saying it *"arrives from the server already written in the
+      // reader's language"*. It never did, so a Kiswahili reader read an
+      // English history of their own documents from Stage 4 to Stage 31.
+      final sw = lookupAppStrings(const Locale('sw'));
+      await WalletHarness.pump(
+        tester,
+        route: Routes.documentDetail('1'),
+        locale: const Locale('sw'),
+        seed: [document(id: '1', number: '4001123456')],
+      );
+
+      await tester.tap(find.text(sw.walletNumberReveal));
+      await tester.pumpAndSettle();
+      await WalletHarness.scrollTo(tester, find.text(sw.walletActivityTitle));
+
+      expect(find.text(sw.eventDocumentRevealed), findsOneWidget);
+      expect(find.text('Document number revealed'), findsNothing);
+    });
+
     testWidgets('says so when nothing has happened', (tester) async {
       await WalletHarness.pump(
         tester,

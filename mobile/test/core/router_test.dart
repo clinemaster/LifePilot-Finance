@@ -69,6 +69,9 @@ void main() {
     'settingsPreferences': overShell,
     'settingsNotifications': overShell,
     'settingsPrivacy': overShell,
+    // The account's own history (Stage 31). A destination of its own, so
+    // it covers the bar like every other settings screen.
+    'settingsActivity': overShell,
     'settingsSubscription': overShell,
     'settingsHelp': overShell,
     'notifications': overShell,

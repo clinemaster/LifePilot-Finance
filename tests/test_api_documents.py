@@ -902,3 +902,62 @@ class TestTheAppAgreesWithTheServer:
         # `unknown` is the fallback rather than a parsed word, which is why
         # it is the one state the Dart does not spell in its switch.
         assert parsed | {expiry.UNKNOWN} == set(expiry.STATES)
+
+
+class TestTheMockRecordsWhatTheServerRecords:
+    """The wallet's mock may only write events the server can write.
+
+    Phase 2 Stage 31, and the same family as Stage 28's *the mock inbox
+    only plays notices this server can write*. Until this stage the
+    wallet's mock recorded `number_revealed` where the server writes
+    `document_revealed`, and a `file_stored` entry for storing a scan,
+    which the server audits nowhere.
+
+    Neither was visible while the screen showed the label beside the
+    event. The moment the app started writing the words from the event
+    (`EventLabels`), the first became an English row on a Kiswahili
+    screen and the second a row no real account can have.
+    """
+
+    MOCK = (
+        Path(__file__).resolve().parent.parent
+        / "mobile/lib/features/wallet/data/mock_wallet_repository.dart"
+    )
+
+    def recorded(self) -> dict[str, str]:
+        source = self.MOCK.read_text(encoding="utf-8")
+        return dict(
+            re.findall(r"_record\(held, '([a-z_]+)', '([^']+)'\)", source)
+        )
+
+    def test_every_event_the_mock_writes_is_one_the_server_has(self):
+        from audit.models import Event
+
+        written = self.recorded()
+        assert written, "the mock no longer records anything"
+
+        unknown = sorted(set(written) - set(Event.values))
+        assert unknown == [], (
+            "the mock writes an audit event the server does not have, so a "
+            "screen is reviewed against a history no account can hold — "
+            f"{unknown}"
+        )
+
+    def test_and_spells_its_label_the_way_the_server_does(self):
+        """The label is the fallback, and a fallback has to be the truth.
+
+        `EventLabels` prefers the app's own sentence, so these labels are
+        only ever shown for an event a newer server records — but a mock
+        that invents them teaches the next person a sentence the server
+        never sends.
+        """
+        from audit.models import Event
+
+        official = {member.value: str(member.label) for member in Event}
+
+        wrong = sorted(
+            f"{event}: mock says {label!r}, server says {official[event]!r}"
+            for event, label in self.recorded().items()
+            if event in official and label != official[event]
+        )
+        assert wrong == [], wrong

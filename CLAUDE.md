@@ -768,6 +768,20 @@ any of them, and `tests/test_api_recordings.py` reads it against `refusals.py`. 
 notification, written once and read later, possibly after the user switched language: the
 server stores the shape and the app writes the words (`docs/NOTIFICATIONS.md` §5).
 
+**An audit entry is the same exception**, and since Phase 2 Stage 31 it is honoured. Both
+activity endpoints send `event` (the stable value) and `label` — and `label` is
+`str(audit.Event(value).label)`, a Django enum label, **English always**, with no
+`Accept-Language` near it. `GET /account/activity/` documented that from the start; the
+wallet's activity list showed `label` anyway, under a comment claiming the sentence
+*"arrives from the server already written in the reader's language"*. It never did, so a
+Kiswahili reader read an English history of their own documents from Stage 4 to Stage 31
+(risk R78). `mobile/lib/core/l10n/event_labels.dart` writes all thirty-four, this build's
+word always wins, and the server's label is the fallback for an event a **newer** server
+records. `tests/test_audit.py::TestTheWords` fails the build if the server gains an event
+the app has no sentence for, and `tests/test_api_documents.py` fails it if a mock records
+an event the server does not have — which the wallet's did (`number_revealed` for
+`document_revealed`, and a `file_stored` entry for something nothing audits).
+
 Adding a string:
 
 - **App** — add the key to *both* ARB files, `flutter gen-l10n`, then `context.strings.key`

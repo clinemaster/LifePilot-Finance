@@ -4674,7 +4674,129 @@ class AppStringsSw extends AppStrings {
   String get walletActivityEmpty => 'Hakuna lililotokea kwa hati hii bado.';
 
   @override
-  String walletActivityFrom(String address) {
+  String get eventSignedIn => 'Umeingia';
+
+  @override
+  String get eventSignInRefused => 'Jaribio la kuingia limekataliwa';
+
+  @override
+  String get eventAccountCreated => 'Akaunti imeundwa';
+
+  @override
+  String get eventDocumentCreated => 'Hati imeongezwa';
+
+  @override
+  String get eventDocumentUpdated => 'Hati imebadilishwa';
+
+  @override
+  String get eventDocumentRevealed => 'Namba imeonyeshwa';
+
+  @override
+  String get eventDocumentDeleted => 'Hati imefutwa';
+
+  @override
+  String get eventDocumentDownloaded => 'Picha imefunguliwa';
+
+  @override
+  String get eventShareCreated => 'Kiungo cha kushirikisha kimetengenezwa';
+
+  @override
+  String get eventShareResolved => 'Kiungo cha kushirikisha kimefunguliwa';
+
+  @override
+  String get eventShareRevoked => 'Kiungo cha kushirikisha kimezimwa';
+
+  @override
+  String get eventNoteCreated => 'Dokezo limeundwa';
+
+  @override
+  String get eventNoteUpdated => 'Dokezo limebadilishwa';
+
+  @override
+  String get eventNoteDeleted => 'Dokezo limefutwa';
+
+  @override
+  String get eventNoteRestored => 'Dokezo limerejeshwa';
+
+  @override
+  String get eventNoteDocumentAttached => 'Hati imeambatishwa kwenye dokezo';
+
+  @override
+  String get eventNoteDocumentDetached => 'Hati imeondolewa kwenye dokezo';
+
+  @override
+  String get eventFolderCreated => 'Folda imeundwa';
+
+  @override
+  String get eventFolderUpdated => 'Folda imebadilishwa';
+
+  @override
+  String get eventFolderDeleted => 'Folda imefutwa';
+
+  @override
+  String get eventRecordingCreated => 'Rekodi imehifadhiwa';
+
+  @override
+  String get eventRecordingUpdated => 'Rekodi imebadilishwa';
+
+  @override
+  String get eventRecordingDeleted => 'Rekodi imefutwa';
+
+  @override
+  String get eventRecordingDownloaded => 'Rekodi imefunguliwa';
+
+  @override
+  String get eventTranscriptionRequested => 'Nakala imeombwa';
+
+  @override
+  String get eventTranscriptEdited => 'Nakala imesahihishwa';
+
+  @override
+  String get eventMinutesRequested => 'Muhtasari umeombwa';
+
+  @override
+  String get eventMinutesEdited => 'Muhtasari umehaririwa';
+
+  @override
+  String get eventMinutesApproved => 'Muhtasari umethibitishwa';
+
+  @override
+  String get eventMinutesExported => 'Kumbukumbu ya mkutano imehamishwa';
+
+  @override
+  String get eventExportRequested => 'Nakala ya taarifa zako imeombwa';
+
+  @override
+  String get eventExportDownloaded => 'Nakala ya taarifa zako imepakuliwa';
+
+  @override
+  String get eventDeletionRequested => 'Ufutaji wa akaunti umeombwa';
+
+  @override
+  String get eventDeletionCancelled => 'Ufutaji wa akaunti umesitishwa';
+
+  @override
+  String get activityTitle => 'Matukio ya karibuni';
+
+  @override
+  String get activityWhy => 'Yaliyotokea kwenye akaunti yako, mapya kwanza.';
+
+  @override
+  String get activityEmptyTitle => 'Hakuna kumbukumbu bado';
+
+  @override
+  String get activityEmptyBody =>
+      'Kuingia, kufungua picha na kushirikisha hati — yote yanaandikwa hapa.';
+
+  @override
+  String get activityFailed => 'Hatukuweza kupakia matukio yako';
+
+  @override
+  String get activityRefusedWhy =>
+      'Mtu aliingia kwa akaunti ya Google isiyo yako na akazuiwa. Kama hukuwa wewe, anwani imeandikwa pembeni.';
+
+  @override
+  String activityFrom(String address) {
     return 'kutoka $address';
   }
 

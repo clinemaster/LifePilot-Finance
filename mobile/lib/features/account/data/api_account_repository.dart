@@ -1,4 +1,5 @@
 import '../../../core/api/api_client.dart';
+import '../domain/activity.dart';
 import '../domain/data_rights.dart';
 import '../domain/storage_usage.dart';
 
@@ -117,6 +118,30 @@ class ApiAccountRepository implements AccountRepository {
       fileCount: _int(storage['file_count']),
       recordingCount: _int(storage['recording_count']),
     );
+  }
+
+  @override
+  Future<List<AccountEvent>> activity({int limit = 50}) async {
+    final body = await client.get(
+      '/account/activity/',
+      query: {'limit': '$limit'},
+    );
+
+    return [
+      for (final row in (body['results'] as List<Object?>? ?? const [])
+          .whereType<Map<String, dynamic>>())
+        AccountEvent(
+          event: '${row['event'] ?? ''}',
+          // The server's English, kept as the fallback and nothing more:
+          // `EventLabels` writes the words from `event`.
+          label: '${row['label'] ?? ''}',
+          targetKind: '${row['target_kind'] ?? ''}',
+          targetId: '${row['target_id'] ?? ''}',
+          sourceAddress: '${row['source_address'] ?? ''}',
+          at: DateTime.tryParse('${row['at'] ?? ''}')?.toLocal() ??
+              DateTime.now(),
+        ),
+    ];
   }
 
   static double _double(Object? value) =>

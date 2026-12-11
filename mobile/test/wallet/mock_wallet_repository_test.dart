@@ -698,7 +698,7 @@ void main() {
   });
 
   group('what happened', () {
-    test('records filing, revealing, scanning and sharing', () async {
+    test("records filing, revealing and sharing, in the server's words", () async {
       final repository = mock();
 
       final saved = await repository.create(
@@ -714,10 +714,14 @@ void main() {
 
       final history = await repository.activity(saved.id);
 
-      // Newest first, which is `trail.for_target`'s ordering.
+      // Newest first, which is `trail.for_target`'s ordering — and the
+      // **server's event values**, which this mock did not use until
+      // Stage 31: `number_revealed` is `document_revealed` on the server,
+      // and storing a scan is audited nowhere, so the `file_stored` row
+      // this used to assert was one no real account can have.
       expect(
         history.map((event) => event.event),
-        ['share_created', 'file_stored', 'number_revealed', 'document_created'],
+        ['share_created', 'document_revealed', 'document_created'],
       );
     });
 

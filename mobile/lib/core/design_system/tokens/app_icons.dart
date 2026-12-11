@@ -111,6 +111,10 @@ abstract final class AppIcons {
   static const IconData info = Icons.info_rounded;
   static const IconData pending = Icons.schedule_rounded;
 
+  /// What has already happened — an account's audit trail (Stage 31).
+  /// Distinct from [pending], which is something that has not yet.
+  static const IconData history = Icons.history_rounded;
+
   // -------------------------------------------------------------- spending
   // Everyday categories. Deliberately ordinary objects — a first-time user
   // should not have to decode a metaphor.

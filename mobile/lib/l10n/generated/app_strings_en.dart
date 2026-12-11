@@ -4674,7 +4674,129 @@ class AppStringsEn extends AppStrings {
       'Nothing has happened to this document yet.';
 
   @override
-  String walletActivityFrom(String address) {
+  String get eventSignedIn => 'You signed in';
+
+  @override
+  String get eventSignInRefused => 'A sign-in was refused';
+
+  @override
+  String get eventAccountCreated => 'Account created';
+
+  @override
+  String get eventDocumentCreated => 'Document added';
+
+  @override
+  String get eventDocumentUpdated => 'Document changed';
+
+  @override
+  String get eventDocumentRevealed => 'Number revealed';
+
+  @override
+  String get eventDocumentDeleted => 'Document deleted';
+
+  @override
+  String get eventDocumentDownloaded => 'Scan opened';
+
+  @override
+  String get eventShareCreated => 'Share link created';
+
+  @override
+  String get eventShareResolved => 'Share link opened';
+
+  @override
+  String get eventShareRevoked => 'Share link revoked';
+
+  @override
+  String get eventNoteCreated => 'Note created';
+
+  @override
+  String get eventNoteUpdated => 'Note changed';
+
+  @override
+  String get eventNoteDeleted => 'Note deleted';
+
+  @override
+  String get eventNoteRestored => 'Note restored';
+
+  @override
+  String get eventNoteDocumentAttached => 'Document attached to a note';
+
+  @override
+  String get eventNoteDocumentDetached => 'Document removed from a note';
+
+  @override
+  String get eventFolderCreated => 'Folder created';
+
+  @override
+  String get eventFolderUpdated => 'Folder changed';
+
+  @override
+  String get eventFolderDeleted => 'Folder deleted';
+
+  @override
+  String get eventRecordingCreated => 'Recording saved';
+
+  @override
+  String get eventRecordingUpdated => 'Recording changed';
+
+  @override
+  String get eventRecordingDeleted => 'Recording deleted';
+
+  @override
+  String get eventRecordingDownloaded => 'Recording opened';
+
+  @override
+  String get eventTranscriptionRequested => 'Transcript requested';
+
+  @override
+  String get eventTranscriptEdited => 'Transcript corrected';
+
+  @override
+  String get eventMinutesRequested => 'Minutes requested';
+
+  @override
+  String get eventMinutesEdited => 'Minutes edited';
+
+  @override
+  String get eventMinutesApproved => 'Minutes approved';
+
+  @override
+  String get eventMinutesExported => 'Meeting record exported';
+
+  @override
+  String get eventExportRequested => 'Copy of your data requested';
+
+  @override
+  String get eventExportDownloaded => 'Copy of your data downloaded';
+
+  @override
+  String get eventDeletionRequested => 'Account deletion requested';
+
+  @override
+  String get eventDeletionCancelled => 'Account deletion cancelled';
+
+  @override
+  String get activityTitle => 'Recent activity';
+
+  @override
+  String get activityWhy => 'What has happened to your account, newest first.';
+
+  @override
+  String get activityEmptyTitle => 'Nothing recorded yet';
+
+  @override
+  String get activityEmptyBody =>
+      'Signing in, opening a scan and sharing a document are all recorded here.';
+
+  @override
+  String get activityFailed => 'We could not load your activity';
+
+  @override
+  String get activityRefusedWhy =>
+      'Somebody signed in to a Google account that is not yours and was turned away. If that was not you, the address is beside it.';
+
+  @override
+  String activityFrom(String address) {
     return 'from $address';
   }
 

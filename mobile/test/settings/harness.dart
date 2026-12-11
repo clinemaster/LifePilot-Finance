@@ -2,11 +2,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lifepilot_finance/app.dart';
 import 'package:lifepilot_finance/core/config/auth_config.dart';
+import 'package:lifepilot_finance/core/l10n/app_language.dart';
+import 'package:lifepilot_finance/core/l10n/locale_providers.dart';
 import 'package:lifepilot_finance/core/l10n/strings.dart';
 import 'package:lifepilot_finance/core/router/app_router.dart';
 import 'package:lifepilot_finance/core/router/routes.dart';
 import 'package:lifepilot_finance/core/storage/key_value_store.dart';
 import 'package:lifepilot_finance/features/account/data/mock_account_repository.dart';
+import 'package:lifepilot_finance/features/account/domain/activity.dart';
 import 'package:lifepilot_finance/features/account/presentation/providers/account_providers.dart';
 import 'package:lifepilot_finance/features/budgets/data/mock_budget_repository.dart';
 import 'package:lifepilot_finance/features/budgets/presentation/providers/budget_providers.dart';
@@ -73,6 +76,13 @@ class SettingsHarness {
     AuthConfig config = const AuthConfig(),
     MockAccountScenario accountScenario = MockAccountScenario.normal,
     FakeLinkOpener? opener,
+    // Stage 31: the account's own history, for the activity screen. Null
+    // takes the mock's seeded history, which is what a reviewer sees.
+    List<AccountEvent>? history,
+    bool readsFail = false,
+    // Stage 31: for the screens whose words are the app's rather than the
+    // server's, which is every screen that reads an audit event.
+    Locale? locale,
   }) async {
     tester.view
       ..physicalSize = size
@@ -104,11 +114,17 @@ class SettingsHarness {
       strings: lookupAppStrings(const Locale('en')),
       delay: Duration.zero,
       scenario: accountScenario,
+      history: history,
+      readsFail: () => readsFail,
     );
 
     final container = ProviderContainer(
       overrides: [
         notificationRepositoryProvider.overrideWithValue(quietInbox()),
+        if (locale != null)
+          appLanguageProvider.overrideWithValue(
+            AppLanguage.forLocale(locale) ?? AppLanguage.initial,
+          ),
         clockProvider.overrideWithValue(() => now),
         accountRepositoryProvider.overrideWithValue(account),
         keyValueStoreProvider.overrideWithValue(keyValue),

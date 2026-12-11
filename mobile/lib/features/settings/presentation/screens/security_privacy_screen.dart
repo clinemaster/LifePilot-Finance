@@ -1,9 +1,11 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/api/api_client.dart';
 import '../../../../core/l10n/locale_providers.dart';
 import '../../../../core/l10n/strings.dart';
+import '../../../../core/router/routes.dart';
 import '../../../../core/platform/open_link.dart';
 import '../../../../core/design_system/design_system.dart';
 import '../../../account/presentation/providers/account_providers.dart';
@@ -155,6 +157,15 @@ class _SecurityPrivacyScreenState
                   subtitle: _copySubtitle(strings, rights),
                   icon: AppIcons.download,
                   onTap: rights.isAsking ? null : () => _copy(context),
+                ),
+                // Stage 31. The trail has been written to since Phase 1B
+                // and readable over the API since Stage 13; this is the
+                // first way into it that is not a data export.
+                SettingsRow(
+                  title: strings.activityTitle,
+                  subtitle: strings.activityWhy,
+                  icon: AppIcons.history,
+                  onTap: () => context.push(Routes.settingsActivity),
                 ),
                 SettingsRow(
                   title: strings.secPrivacyPolicy,

@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../features/account/presentation/screens/activity_screen.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -243,6 +244,10 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: Routes.settingsPrivacy,
         builder: (context, state) => const SecurityPrivacyScreen(),
+      ),
+      GoRoute(
+        path: Routes.settingsActivity,
+        builder: (context, state) => const ActivityScreen(),
       ),
       GoRoute(
         path: Routes.settingsSubscription,

@@ -1,13 +1,20 @@
 /// One thing that happened to one document.
 ///
-/// ## Why the app does not word these
+/// ## Why the app does word these, after all
 ///
-/// [label] arrives from the server already written in the reader's language,
-/// and this class holds no catalogue of event names. That is deliberate: the
-/// closed list lives in `audit/models.py`, a server that records a new kind
-/// of event should be able to say so without the app being rebuilt, and an
-/// app that worded them itself would show nothing for the one event it had
-/// never heard of.
+/// This said the opposite for seven stages: *"[label] arrives from the
+/// server already written in the reader's language, and this class holds no
+/// catalogue of event names."* It does not and it never did —
+/// `str(Event(value).label)` is a Django enum label, English always, with
+/// no `Accept-Language` anywhere near it — so a Kiswahili reader read an
+/// English history of their own documents from Stage 4 to Stage 31 (risk
+/// **R78**).
+///
+/// `core/l10n/event_labels.dart` holds the catalogue now, and [label] is
+/// what it falls back to: the half of the old argument that was right is
+/// that *a server recording a new kind of event should be able to say so
+/// without the app being rebuilt*, and an English sentence is a better
+/// answer to that than a blank row.
 ///
 /// ## What is deliberately absent
 ///
@@ -24,11 +31,12 @@ class DocumentEvent {
     this.sourceAddress = '',
   });
 
-  /// The server's own name for it: `document_created`, `number_revealed`.
+  /// The server's own name for it: `document_created`, `document_revealed`.
   /// Shown to nobody; useful for an icon and for a test.
   final String event;
 
-  /// What to show, already in the reader's language.
+  /// The server's English, used only when this build has no words of its
+  /// own for [event] — see `EventLabels`.
   final String label;
 
   final DateTime at;

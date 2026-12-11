@@ -191,4 +191,60 @@ void main() {
       expect(AccountCode.meansNothingYet(AccountCode.exportNone), isTrue);
     });
   });
+  group('what has happened to this account', () {
+    test('reads the rows the server sent, newest first', () async {
+      // Stage 31. The endpoint has existed since Stage 13 and nothing in
+      // the app called it.
+      final backend = FakeBackend()
+        ..endpoint('account/activity', {
+          'count': 2,
+          'limit': 50,
+          'results': [
+            wireActivityEntry(),
+            wireActivityEntry(
+              event: 'signed_in',
+              label: 'Signed in',
+              targetKind: '',
+              targetId: '',
+              sourceAddress: null,
+            ),
+          ],
+        });
+
+      final history = await over(backend).activity();
+
+      expect(history, hasLength(2));
+      expect(history.first.event, 'share_resolved');
+      expect(history.first.sourceAddress, '41.86.182.3');
+      expect(history.first.isShare, isTrue);
+      // A null address is an empty one here: the app has one way of
+      // asking *is there an address* and it is not `null ==`.
+      expect(history.last.sourceAddress, isEmpty);
+    });
+
+    test('asks for the limit it wants', () async {
+      final backend = FakeBackend()
+        ..endpoint('account/activity', const {'results': []});
+
+      await over(backend).activity(limit: 25);
+
+      expect(backend.requests.single.url.query, contains('limit=25'));
+    });
+
+    test('keeps the server label only as a fallback', () async {
+      // The words come from `event`. `label` is there for an event a
+      // newer server records and this build has never heard of.
+      final backend = FakeBackend()
+        ..endpoint('account/activity', {
+          'results': [
+            wireActivityEntry(event: 'something_new', label: 'Something new'),
+          ],
+        });
+
+      final row = (await over(backend).activity()).single;
+
+      expect(row.event, 'something_new');
+      expect(row.label, 'Something new');
+    });
+  });
 }

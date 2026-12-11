@@ -230,7 +230,7 @@ class MockWalletRepository implements WalletRepository {
     // write to, but the count is kept so a test can prove a screen does not
     // reveal a number on build.
     held.reveals++;
-    _record(held, 'number_revealed', 'Number revealed');
+    _record(held, 'document_revealed', 'Document number revealed');
     return _asDocument(held, revealed: true);
   }
 
@@ -280,7 +280,7 @@ class MockWalletRepository implements WalletRepository {
       held.number = draft.documentNumber!.trim();
     }
 
-    _record(held, 'document_updated', 'Document updated');
+    _record(held, 'document_updated', 'Document changed');
     return _asDocument(held);
   }
 
@@ -374,7 +374,6 @@ class MockWalletRepository implements WalletRepository {
     );
 
     held.files.add(file);
-    _record(held, 'file_stored', 'Scan added');
     return file;
   }
 
@@ -452,9 +451,18 @@ class MockWalletRepository implements WalletRepository {
 
   /// Records an event the way the server's trail would.
   ///
-  /// The labels are English, like every other sentence this mock writes —
-  /// the server words these in both languages from a closed list, and the
-  /// app deliberately holds no copy of it.
+  /// **The event values are the server's** (`audit/models.py`), and that
+  /// was not true until Stage 31: this mock wrote `number_revealed` where
+  /// the server writes `document_revealed`, and a `file_stored` entry for
+  /// something the server does not audit at all. Both were invisible
+  /// while the screen showed the label beside them; the moment the app
+  /// started writing the words from the event, the first became an
+  /// English row on a Kiswahili screen and the second a row no real
+  /// account can have.
+  ///
+  /// The labels are the server's English, which `EventLabels` uses only
+  /// as the fallback for an event a newer server records.
+  /// `tests/test_api_documents.py` holds both sides.
   void _record(HeldDocument held, String event, String label) {
     held.events.add(
       DocumentEvent(event: event, label: label, at: now(), sourceAddress: ''),
@@ -505,7 +513,7 @@ class MockWalletRepository implements WalletRepository {
     );
 
     held.shares.insert(0, share);
-    _record(held, 'share_created', 'Link created');
+    _record(held, 'share_created', 'Share link created');
     return share;
   }
 
@@ -522,7 +530,7 @@ class MockWalletRepository implements WalletRepository {
       revokedAt: now(),
       clearToken: true,
     );
-    _record(held, 'share_revoked', 'Link stopped');
+    _record(held, 'share_revoked', 'Share link revoked');
   }
 
   /// How many bytes of scans this wallet is holding, for the account's
@@ -540,6 +548,19 @@ class MockWalletRepository implements WalletRepository {
 
   /// What the allowance is, as the server would report it.
   int get allowanceBytes => quotaBytes;
+
+  /// Every document event this mock has recorded, with the document.
+  ///
+  /// For the **account's** activity list (Stage 31), the way `bytesHeld`
+  /// is for the account's meter (Stage 27): the server's trail holds one
+  /// account's whole history, and a mock that could not see what the
+  /// wallet had recorded would show a history that stopped at the last
+  /// seeded entry — so revealing a number in a demo build would appear on
+  /// the document screen and nowhere else.
+  List<(String, DocumentEvent)> eventsHeld() => [
+    for (final held in _held)
+      for (final event in held.events) (held.id, event),
+  ];
 
   /// Living documents, and their scans, for the counts on the meter.
   (int, int) documentAndFileCounts() {

@@ -988,6 +988,27 @@ Map<String, Object?> wireNoteReminderNotice({
   params: {'title': title},
 );
 
+/// One row of `/account/activity/`, as the server sends it.
+///
+/// Stage 31. `label` is the server's **English** — a `audit.Event` label,
+/// with no `Accept-Language` near it — and the app writes the words from
+/// `event`, which is what that endpoint's documentation asks for and what
+/// the wallet's activity list failed to do for seven stages (R78).
+Map<String, Object?> wireActivityEntry({
+  String event = 'share_resolved',
+  String label = 'Share link opened',
+  String targetKind = 'share',
+  String targetId = '2',
+  String? sourceAddress = '41.86.182.3',
+}) => {
+  'event': event,
+  'label': label,
+  'target_kind': targetKind,
+  'target_id': targetId,
+  'source_address': sourceAddress,
+  'at': '2026-12-09T06:40:00+00:00',
+};
+
 /// The notification preferences, as `/notifications/preferences/` sends
 /// them.
 Map<String, Object?> wireNoticeSettings({

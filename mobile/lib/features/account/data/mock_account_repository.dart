@@ -1,4 +1,5 @@
 import '../../../core/l10n/strings.dart';
+import '../domain/activity.dart';
 import '../domain/data_rights.dart';
 import '../domain/storage_usage.dart';
 
@@ -45,7 +46,9 @@ class MockAccountRepository implements AccountRepository {
     this.allowanceBytes = 100 * 1024 * 1024,
     this.documentAndFileCounts = _noCounts,
     this.recordingCount = _noRecordings,
-  });
+    this.documentEvents = _noEvents,
+    List<AccountEvent>? history,
+  }) : _history = history ?? seededHistory(now());
 
   /// What the wallet is holding, asked at the moment of the read.
   ///
@@ -69,6 +72,17 @@ class MockAccountRepository implements AccountRepository {
 
   /// How many recordings are counted in the figure above.
   final int Function() recordingCount;
+
+  /// What the wallet has recorded, asked at the moment of the read.
+  ///
+  /// Stage 31, and the same arrangement as the byte figures above: the
+  /// server's trail is one account's whole history, so the account asks
+  /// each feature what it has seen rather than holding a copy that stops
+  /// being true the moment a reviewer does something.
+  final List<AccountEvent> Function() documentEvents;
+
+  /// The account-level half of the history, which no feature holds.
+  final List<AccountEvent> _history;
 
   /// Whether a read should fail, asked **at the moment of the read**.
   ///
@@ -210,9 +224,81 @@ class MockAccountRepository implements AccountRepository {
   }
 
 
+  @override
+  Future<List<AccountEvent>> activity({int limit = 50}) async {
+    if (readsFail()) throw const ApiUnreachable();
+    await _wait();
+
+    final rows = [..._history, ...documentEvents()]
+      ..sort((first, second) => second.at.compareTo(first.at));
+
+    return rows.take(limit).toList(growable: false);
+  }
+
+  /// The history that belongs to the account rather than to a feature.
+  ///
+  /// Signing in, the data rights, and — the row this list exists for — a
+  /// **refused sign-in** with the address beside it. Stage 30 made the
+  /// server record that; until this stage nothing in a build without a
+  /// backend could show what it looks like.
+  static List<AccountEvent> seededHistory(DateTime today) {
+    DateTime ago({int days = 0, int hours = 0, int minutes = 0}) =>
+        today.subtract(Duration(days: days, hours: hours, minutes: minutes));
+
+    return [
+      AccountEvent(event: 'signed_in', at: ago(minutes: 4)),
+      AccountEvent(
+        event: 'sign_in_refused',
+        sourceAddress: '102.68.77.14',
+        at: ago(hours: 9),
+      ),
+      AccountEvent(
+        event: 'share_resolved',
+        targetKind: 'share',
+        targetId: '2',
+        sourceAddress: '41.86.182.3',
+        at: ago(days: 1, hours: 2),
+      ),
+      AccountEvent(
+        event: 'share_created',
+        targetKind: 'share',
+        targetId: '2',
+        at: ago(days: 1, hours: 5),
+      ),
+      AccountEvent(event: 'signed_in', at: ago(days: 1, hours: 6)),
+      AccountEvent(
+        event: 'recording_created',
+        targetKind: 'recording',
+        targetId: '1',
+        at: ago(days: 2),
+      ),
+      AccountEvent(
+        event: 'transcription_requested',
+        targetKind: 'recording',
+        targetId: '1',
+        at: ago(days: 2),
+      ),
+      AccountEvent(
+        event: 'export_downloaded',
+        at: ago(days: 4, hours: 3),
+      ),
+      AccountEvent(event: 'export_requested', at: ago(days: 4, hours: 4)),
+      AccountEvent(
+        event: 'note_created',
+        targetKind: 'note',
+        targetId: '4',
+        at: ago(days: 6),
+      ),
+      // The oldest entry there can be, and the only one that happens once.
+      AccountEvent(event: 'account_created', at: ago(days: 90)),
+    ];
+  }
+
   Future<void> _wait() async {
     if (delay > Duration.zero) await Future<void>.delayed(delay);
   }
+
+  static List<AccountEvent> _noEvents() => const [];
 }
 
 /// An account holding nothing, which is what a unit test gets unless it

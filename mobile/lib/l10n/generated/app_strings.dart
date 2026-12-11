@@ -7733,11 +7733,251 @@ abstract class AppStrings {
   /// **'Nothing has happened to this document yet.'**
   String get walletActivityEmpty;
 
+  /// No description provided for @eventSignedIn.
+  ///
+  /// In en, this message translates to:
+  /// **'You signed in'**
+  String get eventSignedIn;
+
+  /// No description provided for @eventSignInRefused.
+  ///
+  /// In en, this message translates to:
+  /// **'A sign-in was refused'**
+  String get eventSignInRefused;
+
+  /// No description provided for @eventAccountCreated.
+  ///
+  /// In en, this message translates to:
+  /// **'Account created'**
+  String get eventAccountCreated;
+
+  /// No description provided for @eventDocumentCreated.
+  ///
+  /// In en, this message translates to:
+  /// **'Document added'**
+  String get eventDocumentCreated;
+
+  /// No description provided for @eventDocumentUpdated.
+  ///
+  /// In en, this message translates to:
+  /// **'Document changed'**
+  String get eventDocumentUpdated;
+
+  /// No description provided for @eventDocumentRevealed.
+  ///
+  /// In en, this message translates to:
+  /// **'Number revealed'**
+  String get eventDocumentRevealed;
+
+  /// No description provided for @eventDocumentDeleted.
+  ///
+  /// In en, this message translates to:
+  /// **'Document deleted'**
+  String get eventDocumentDeleted;
+
+  /// No description provided for @eventDocumentDownloaded.
+  ///
+  /// In en, this message translates to:
+  /// **'Scan opened'**
+  String get eventDocumentDownloaded;
+
+  /// No description provided for @eventShareCreated.
+  ///
+  /// In en, this message translates to:
+  /// **'Share link created'**
+  String get eventShareCreated;
+
+  /// No description provided for @eventShareResolved.
+  ///
+  /// In en, this message translates to:
+  /// **'Share link opened'**
+  String get eventShareResolved;
+
+  /// No description provided for @eventShareRevoked.
+  ///
+  /// In en, this message translates to:
+  /// **'Share link revoked'**
+  String get eventShareRevoked;
+
+  /// No description provided for @eventNoteCreated.
+  ///
+  /// In en, this message translates to:
+  /// **'Note created'**
+  String get eventNoteCreated;
+
+  /// No description provided for @eventNoteUpdated.
+  ///
+  /// In en, this message translates to:
+  /// **'Note changed'**
+  String get eventNoteUpdated;
+
+  /// No description provided for @eventNoteDeleted.
+  ///
+  /// In en, this message translates to:
+  /// **'Note deleted'**
+  String get eventNoteDeleted;
+
+  /// No description provided for @eventNoteRestored.
+  ///
+  /// In en, this message translates to:
+  /// **'Note restored'**
+  String get eventNoteRestored;
+
+  /// No description provided for @eventNoteDocumentAttached.
+  ///
+  /// In en, this message translates to:
+  /// **'Document attached to a note'**
+  String get eventNoteDocumentAttached;
+
+  /// No description provided for @eventNoteDocumentDetached.
+  ///
+  /// In en, this message translates to:
+  /// **'Document removed from a note'**
+  String get eventNoteDocumentDetached;
+
+  /// No description provided for @eventFolderCreated.
+  ///
+  /// In en, this message translates to:
+  /// **'Folder created'**
+  String get eventFolderCreated;
+
+  /// No description provided for @eventFolderUpdated.
+  ///
+  /// In en, this message translates to:
+  /// **'Folder changed'**
+  String get eventFolderUpdated;
+
+  /// No description provided for @eventFolderDeleted.
+  ///
+  /// In en, this message translates to:
+  /// **'Folder deleted'**
+  String get eventFolderDeleted;
+
+  /// No description provided for @eventRecordingCreated.
+  ///
+  /// In en, this message translates to:
+  /// **'Recording saved'**
+  String get eventRecordingCreated;
+
+  /// No description provided for @eventRecordingUpdated.
+  ///
+  /// In en, this message translates to:
+  /// **'Recording changed'**
+  String get eventRecordingUpdated;
+
+  /// No description provided for @eventRecordingDeleted.
+  ///
+  /// In en, this message translates to:
+  /// **'Recording deleted'**
+  String get eventRecordingDeleted;
+
+  /// No description provided for @eventRecordingDownloaded.
+  ///
+  /// In en, this message translates to:
+  /// **'Recording opened'**
+  String get eventRecordingDownloaded;
+
+  /// No description provided for @eventTranscriptionRequested.
+  ///
+  /// In en, this message translates to:
+  /// **'Transcript requested'**
+  String get eventTranscriptionRequested;
+
+  /// No description provided for @eventTranscriptEdited.
+  ///
+  /// In en, this message translates to:
+  /// **'Transcript corrected'**
+  String get eventTranscriptEdited;
+
+  /// No description provided for @eventMinutesRequested.
+  ///
+  /// In en, this message translates to:
+  /// **'Minutes requested'**
+  String get eventMinutesRequested;
+
+  /// No description provided for @eventMinutesEdited.
+  ///
+  /// In en, this message translates to:
+  /// **'Minutes edited'**
+  String get eventMinutesEdited;
+
+  /// No description provided for @eventMinutesApproved.
+  ///
+  /// In en, this message translates to:
+  /// **'Minutes approved'**
+  String get eventMinutesApproved;
+
+  /// No description provided for @eventMinutesExported.
+  ///
+  /// In en, this message translates to:
+  /// **'Meeting record exported'**
+  String get eventMinutesExported;
+
+  /// No description provided for @eventExportRequested.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy of your data requested'**
+  String get eventExportRequested;
+
+  /// No description provided for @eventExportDownloaded.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy of your data downloaded'**
+  String get eventExportDownloaded;
+
+  /// No description provided for @eventDeletionRequested.
+  ///
+  /// In en, this message translates to:
+  /// **'Account deletion requested'**
+  String get eventDeletionRequested;
+
+  /// No description provided for @eventDeletionCancelled.
+  ///
+  /// In en, this message translates to:
+  /// **'Account deletion cancelled'**
+  String get eventDeletionCancelled;
+
+  /// No description provided for @activityTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Recent activity'**
+  String get activityTitle;
+
+  /// No description provided for @activityWhy.
+  ///
+  /// In en, this message translates to:
+  /// **'What has happened to your account, newest first.'**
+  String get activityWhy;
+
+  /// No description provided for @activityEmptyTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing recorded yet'**
+  String get activityEmptyTitle;
+
+  /// No description provided for @activityEmptyBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Signing in, opening a scan and sharing a document are all recorded here.'**
+  String get activityEmptyBody;
+
+  /// No description provided for @activityFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'We could not load your activity'**
+  String get activityFailed;
+
+  /// No description provided for @activityRefusedWhy.
+  ///
+  /// In en, this message translates to:
+  /// **'Somebody signed in to a Google account that is not yours and was turned away. If that was not you, the address is beside it.'**
+  String get activityRefusedWhy;
+
   /// Where a recorded event came from.
   ///
   /// In en, this message translates to:
   /// **'from {address}'**
-  String walletActivityFrom(String address);
+  String activityFrom(String address);
 
   /// No description provided for @navFinance.
   ///

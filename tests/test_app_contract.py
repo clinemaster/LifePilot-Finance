@@ -656,6 +656,13 @@ def _derived(api, made: dict) -> dict:
     assert inbox.status_code == 200, inbox.json()
     found["inbox"] = inbox.json()
 
+    # Everything above has been recorded, so the trail has rows in it —
+    # which is what makes `wireActivityEntry` comparable (Stage 31).
+    history = api.get("/api/v1/account/activity/")
+    assert history.status_code == 200, history.json()
+    assert history.json()["results"], "nothing was audited by all of that"
+    found["activity"] = history.json()
+
     listed = api.get("/api/v1/transactions/?limit=5")
     assert listed.status_code == 200, listed.json()
     found["page"] = listed.json()
@@ -826,6 +833,8 @@ COMPARED = {
     "wireNotice": lambda r: r["inbox"]["results"][0],
     "wireNoticeSettings": lambda r: r["sync"]["preferences"],
     "wireSyncResult": lambda r: r["sync"],
+    # --- what happened to the account ----------------------------------
+    "wireActivityEntry": lambda r: r["activity"]["results"][0],
 }
 
 
