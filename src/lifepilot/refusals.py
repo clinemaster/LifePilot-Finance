@@ -606,6 +606,10 @@ CATALOGUE: dict[str, dict[str, str]] = {
         ENGLISH: "That file reference is not valid.",
         SWAHILI: "Kirejeo hicho cha faili si sahihi.",
     },
+    "storage.upload.closed": {
+        ENGLISH: "This file has already been saved. Start a new upload.",
+        SWAHILI: "Faili hili limehifadhiwa tayari. Anza upakiaji mpya.",
+    },
     "storage.link.expired": {
         ENGLISH: "This link has expired. Open the file again.",
         SWAHILI: "Muda wa kiungo hiki umeisha. Fungua faili tena.",

@@ -79,7 +79,7 @@ from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from lifepilot_api import storage
+from lifepilot_api import storage, uploads
 from lifepilot_api.storage import StorageRefused
 
 from .errors import detail
@@ -165,6 +165,12 @@ class FileUpload(APIView):
         try:
             key = storage.unsign_key(token)
             owner_id = storage.owner_of(key)
+            # A ticket is spent once its file has been confirmed (Stage
+            # 41, risk R84). Asked before any bytes are read, so a
+            # replay costs the store nothing — and asked of the row
+            # rather than of a token blacklist, because the row is
+            # already the truth about whether that file exists.
+            uploads.check_open(key)
             store = storage.provider()
             stored = store.put(
                 key,
@@ -253,8 +259,19 @@ NOT_FOUND = frozenset(
 )
 
 
+#: A request that was understood, authorised and arrived too late.
+#:
+#: 409 rather than 400, because nothing about the request is malformed:
+#: the token is valid, the bytes are fine, and the only thing wrong is
+#: that this file was finished before they got here. A client that reads
+#: 400 as *"fix the request and retry"* would retry for ever.
+CONFLICT = frozenset({"storage.upload.closed"})
+
+
 def _status_for(refused: StorageRefused) -> int:
-    """404 for a dead link, 400 for a file the store will not take."""
+    """404 for a dead link, 409 for a finished one, 400 for bad bytes."""
     if refused.code in NOT_FOUND:
         return http.HTTP_404_NOT_FOUND
+    if refused.code in CONFLICT:
+        return http.HTTP_409_CONFLICT
     return http.HTTP_400_BAD_REQUEST

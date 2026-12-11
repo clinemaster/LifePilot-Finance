@@ -1042,6 +1042,26 @@ all followed. Read the code before trusting them:
   introduce one* (the assistant) becomes *a provider may summarise segments it
   was given, and every extracted item points at one* (minutes) — enforced by
   dropping items, not by asking nicely.
+- **A ticket is spent when its file is confirmed** (Phase 2 Stage 41, risk R84).
+  `PUT /files/upload/{token}/` is unauthenticated by design — the signature is the
+  capability, which is what keeps bytes out of a WSGI worker (D18) — and it never asked
+  whether that key's file had already been confirmed. So for the five minutes a ticket
+  lives the same token could be replayed and the object replaced, while the row kept
+  every figure the confirm step had taken from the first upload: a scan's checksum, byte
+  size, page count, dimensions and OCR **text**, and a recording's
+  `measured_duration_ms`. The last is the serious one, because Stage 16 exists to make
+  that figure *read from the file* rather than *claimed by the uploader* and D72's
+  ninety-minute ceiling is enforced against it — a replay put a **three-hour** file
+  behind a row that said sixty seconds. Not a cross-account hole (`storage.owner_of`
+  takes the owner from inside the key), but an integrity one against the oldest rule in
+  the storage design: a row holds metadata and a key, and the metadata has to describe
+  what the key points at. `lifepilot_api/uploads.py` asks the key's row before any bytes
+  are read; a late PUT is `409 storage.upload.closed`. **Step 2 may still be repeated**
+  — a client whose upload failed half way sends it again — which is why the rule is
+  *spent at confirm* and not *spent at first use*. `tests/test_uploads.py` reads the
+  models and fails on a `storage_key` column that neither `TICKETED` nor
+  `NEVER_TICKETED` accounts for, because a third feature that starts storing bytes would
+  otherwise get the old behaviour by default.
 - **Storage is a seam with two providers declared and one written**
   (`docs/STORAGE.md`); documents have been uploading through it since Phase 2
   Stage 2. Three rules it exists to enforce: bytes never go in the database (a

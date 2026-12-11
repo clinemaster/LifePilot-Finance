@@ -207,6 +207,30 @@ a scheduled sweep are for (`RELEASE_1_PHASE_1_REVIEW.md` §7.3). **Phase 2 Stage
 sweep**: `manage.py sweep_retention` removes a ticket nobody used after a day, bytes first —
 see `docs/RETENTION.md`.
 
+### A ticket is spent at step 3
+
+Phase 2 Stage 41, risk **R84**. Step 2 may be repeated — a client whose connection drops half
+way sends the bytes again, and that retry has to keep working — but **once step 3 has run, the
+token is finished**. `lifepilot_api/uploads.py` asks the key's own row before any bytes are
+read, and a PUT that arrives afterwards is refused `409 storage.upload.closed`.
+
+Until that stage it was accepted, and the object was replaced while the row kept every figure
+step 3 had taken from the first upload. Measured: a scan confirmed at 22 bytes with checksum
+`d20f6ffd…` replaced by 382 different bytes, the row unchanged — so the checksum an owner
+verifies a download against, the byte size the quota counts, the page count, the dimensions
+and (once OCR had run) the **text** all described a file that was gone. And a recording
+confirmed at `measured_duration_ms = 60000` replaced by a **three-hour** file, which is the
+serious one: Stage 16 exists to make that figure something read from the file rather than
+claimed by the uploader, and D72's ninety-minute ceiling is enforced against it.
+
+It is not a cross-account hole — `storage.owner_of` takes the owner from inside the key — and
+the token is a five-minute capability normally held only by the owner's own client. It is an
+integrity hole, against the oldest rule here: **a row holds metadata and a key, and the
+metadata has to describe what the key points at.**
+
+The row is the state, so nothing new is stored: there is no token blacklist to sweep and no
+second source of truth about a file that could disagree with the file's own row.
+
 ---
 
 ## Configuration

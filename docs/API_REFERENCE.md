@@ -1516,6 +1516,13 @@ A dead token — expired, forged, or naming a file that is not there — is a
 **404**. Expired and forged keep different sentences, because one of them means
 *open it again*.
 
+A **spent** one is a `409 storage.upload.closed` (Phase 2 Stage 41). The PUT may
+be repeated as often as a bad connection requires, but once the confirm step has
+run — measuring, checksumming and counting the bytes — the token is finished, and
+a late PUT would replace the object while the row went on describing the file
+that was there before. 409 rather than 400 because nothing about the request is
+malformed: a client that read 400 as *fix it and retry* would retry for ever.
+
 ### Where a ticket comes from
 
 Nowhere yet, for a client. The ticket is issued by whichever feature owns the
