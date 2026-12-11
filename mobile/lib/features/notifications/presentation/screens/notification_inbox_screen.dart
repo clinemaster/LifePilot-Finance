@@ -48,14 +48,14 @@ class _NotificationInboxScreenState
         title: strings.navNotifications,
         showBack: true,
         onBack: () => _leave(context),
+        // **One action, and it is an icon** (Stage 32). *Mark all read*
+        // was a text button here, and a bar is a fixed height with a back
+        // button on one side: at 2.0x text the three of them overflowed
+        // the bar's own row by up to 141 pixels on a 320pt phone, which
+        // is content nobody can see. It moved into the list, where it has
+        // a whole line — the same answer the dashboard's two amounts got
+        // in Stage 5: stacked, not side by side.
         actions: [
-          if (state.inbox.hasUnread)
-            AppButton.text(
-              label: strings.noticeMarkAllRead,
-              size: AppButtonSize.small,
-              onPressed: controller.markAllRead,
-            ),
-          const SizedBox(width: AppSpacing.xs),
           AppIconButton(
             icon: AppIcons.settings,
             tooltip: strings.noticeSettingsTooltip,
@@ -120,10 +120,24 @@ class _NotificationInboxScreenState
         AppSpacing.screenH,
         AppSpacing.xxl,
       ),
-      itemCount: state.inbox.notices.length,
+      // One extra row at the top when there is something to mark, which
+      // is where *mark all read* lives now.
+      itemCount: state.inbox.notices.length + (state.inbox.hasUnread ? 1 : 0),
       separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.sm),
       itemBuilder: (context, index) {
-        final notice = state.inbox.notices[index];
+        if (state.inbox.hasUnread && index == 0) {
+          return Align(
+            alignment: AlignmentDirectional.centerEnd,
+            child: AppButton.text(
+              label: context.strings.noticeMarkAllRead,
+              size: AppButtonSize.small,
+              onPressed: controller.markAllRead,
+            ),
+          );
+        }
+
+        final notice =
+            state.inbox.notices[index - (state.inbox.hasUnread ? 1 : 0)];
 
         return _NoticeCard(
           notice: notice,

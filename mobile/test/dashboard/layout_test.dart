@@ -1,7 +1,19 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lifepilot_finance/features/dashboard/data/mock_dashboard_repository.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:lifepilot_finance/app.dart';
+import 'package:lifepilot_finance/core/l10n/app_language.dart';
+import 'package:lifepilot_finance/core/l10n/locale_providers.dart';
+import 'package:lifepilot_finance/core/storage/key_value_store.dart';
+import 'package:lifepilot_finance/core/time/clock.dart';
+import 'package:lifepilot_finance/features/notifications/presentation/providers/notification_providers.dart';
+import 'package:lifepilot_finance/features/onboarding/data/mock_auth_repository.dart';
+import 'package:lifepilot_finance/features/onboarding/presentation/providers/auth_providers.dart';
+import 'package:lifepilot_finance/features/onboarding/presentation/providers/onboarding_providers.dart';
 
+import '../api/recording_notifier.dart';
+import '../notifications/quiet_inbox.dart';
 import 'harness.dart';
 
 /// The first screen of the app, at three sizes and three text scales.
@@ -73,4 +85,102 @@ void main() {
       });
     }
   }
+  group("the app's own data, which no harness was sweeping", () {
+    /// **Why this group exists** (Stage 32).
+    ///
+    /// Every sweep in this project overrides the repositories it sweeps,
+    /// each with its own seed and its own pinned clock — which means no
+    /// sweep had ever drawn the state **a build with no backend actually
+    /// starts in**. The budget card above passed at 2.0x text for nine
+    /// stages, and the same card overflowed by up to 141 pixels the
+    /// moment a different clock put the month over its limit: *Close to
+    /// limit* is a wider label than *On track*, and an inflexible child
+    /// asks for its intrinsic width.
+    ///
+    /// Stage 31's notification harness found it by accident, because it
+    /// is the only one that overrides nothing financial. This is that
+    /// accident, written down as a test: the app, its own mocks, nothing
+    /// seeded.
+    // Two months, because the mock generates a month's activity from the
+    // clock and the budget status it produces is what decides how wide
+    // the longest label on the screen is. November was the only month any
+    // sweep had ever drawn; December is the one that overflowed.
+    final months = <DateTime>[
+      DateTime(2026, 11, 26, 9, 30),
+      DateTime(2026, 12, 10, 9, 30),
+    ];
+
+    for (final (name, size) in sizes.entries.map((e) => (e.key, e.value))) {
+      for (final locale in const [Locale('en'), Locale('sw')]) {
+        for (final month in months) {
+          testWidgets(
+            '$name at 2.0x text in ${locale.languageCode}, '
+            'in ${month.month}/${month.year}',
+            (tester) async {
+              tester.platformDispatcher.textScaleFactorTestValue = 2.0;
+              addTearDown(
+                tester.platformDispatcher.clearTextScaleFactorTestValue,
+              );
+
+              await ownDataApp(
+                tester,
+                size: size,
+                locale: locale,
+                now: month,
+              );
+
+              expect(tester.takeException(), isNull, reason: '$name / $locale');
+            },
+          );
+        }
+      }
+    }
+  });
+}
+
+/// The app with **nothing seeded**: the clock, a signed-in session, a
+/// quiet inbox and a handset that records. Every figure on screen is the
+/// app's own mock deciding what a demo build holds.
+Future<void> ownDataApp(
+  WidgetTester tester, {
+  required Size size,
+  required Locale locale,
+  required DateTime now,
+}) async {
+  tester.view
+    ..physicalSize = size
+    ..devicePixelRatio = 1.0;
+  addTearDown(tester.view.reset);
+
+  final container = ProviderContainer(
+    overrides: [
+      clockProvider.overrideWithValue(() => now),
+      appLanguageProvider.overrideWithValue(
+        AppLanguage.forLocale(locale) ?? AppLanguage.initial,
+      ),
+      keyValueStoreProvider.overrideWithValue(InMemoryKeyValueStore()),
+      notificationRepositoryProvider.overrideWithValue(quietInbox()),
+      deviceNotifierProvider.overrideWithValue(RecordingNotifier()),
+      authRepositoryProvider.overrideWithValue(
+        MockAuthRepository(delay: Duration.zero),
+      ),
+      authControllerProvider.overrideWith(_SignedIn.new),
+    ],
+  );
+  addTearDown(container.dispose);
+
+  container.read(onboardingControllerProvider.notifier).complete();
+
+  await tester.pumpWidget(
+    UncontrolledProviderScope(
+      container: container,
+      child: const LifePilotApp(),
+    ),
+  );
+  await tester.pumpAndSettle();
+}
+
+class _SignedIn extends AuthController {
+  @override
+  AuthState build() => const AuthAuthenticated(MockAuthRepository.demoUser);
 }

@@ -453,10 +453,17 @@ class _CategoryRow extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(width: AppSpacing.sm),
-                  MoneyText(
-                    slice.amount,
-                    size: MoneySize.small,
-                    colorBySign: false,
+                  // Flexible since Stage 32, and **not** ellipsized: a
+                  // truncated amount is a wrong amount. `MoneyText` is a
+                  // `FittedBox`, so given a bounded width it scales the
+                  // figure down instead — which is the one thing that can
+                  // happen to money on a narrow row without lying.
+                  Flexible(
+                    child: MoneyText(
+                      slice.amount,
+                      size: MoneySize.small,
+                      colorBySign: false,
+                    ),
                   ),
                 ],
               ),

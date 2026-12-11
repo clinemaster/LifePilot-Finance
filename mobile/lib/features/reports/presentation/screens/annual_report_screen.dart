@@ -104,7 +104,14 @@ class _AnnualReportScreenState extends ConsumerState<AnnualReportScreen> {
                   message: apiMessage(strings, error),
                   onRetry: () => ref.invalidate(reportForProvider(period)),
                 ),
-                _ => const Padding(
+                // **Scrollable** (Stage 32). Two fixed-height skeletons
+                // and a gap are 424 logical pixels, and the box they sit
+                // in is whatever the bar and the year stepper leave: at
+                // 2.0x text on a 320pt phone that is 397, so the
+                // placeholder for a scrolling list overflowed by 27
+                // pixels while it waited. It stands in for a `ListView`,
+                // so it scrolls like one.
+                _ => const SingleChildScrollView(
                   padding: EdgeInsets.all(AppSpacing.screenH),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,

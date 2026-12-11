@@ -130,7 +130,10 @@ class OverallBudgetCard extends StatelessWidget {
                   ),
                 ),
               ),
-              BudgetStatusChip(status: progress.status),
+              // Flexible since Stage 32: `BudgetStatusChip` ellipsizes
+              // inside the width it is given and asked for its intrinsic
+              // width as a fixed child.
+              Flexible(child: BudgetStatusChip(status: progress.status)),
             ],
           ),
           const SizedBox(height: AppSpacing.lg),
@@ -295,7 +298,12 @@ class CategoryBudgetRow extends StatelessWidget {
                   // Only the levels worth acting on carry a badge. A chip
                   // on every row makes all of them wallpaper.
                   if (progress.status.needsAttention)
-                    BudgetStatusChip(status: progress.status, compact: true),
+                    Flexible(
+                      child: BudgetStatusChip(
+                        status: progress.status,
+                        compact: true,
+                      ),
+                    ),
                 ],
               ),
             ],

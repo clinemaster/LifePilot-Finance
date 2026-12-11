@@ -609,10 +609,16 @@ class _PeriodRow extends StatelessWidget {
                   ),
                 ),
               ),
-              Text(
-                context.strings.budgetMonthly,
-                style: AppTypography.caption.copyWith(
-                  color: finance.textTertiary,
+              // Flexible since Stage 32: the word *Kila mwezi* beside a
+              // month and a year is wider than a 320pt field at 2.0x.
+              Flexible(
+                child: Text(
+                  context.strings.budgetMonthly,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppTypography.caption.copyWith(
+                    color: finance.textTertiary,
+                  ),
                 ),
               ),
             ],

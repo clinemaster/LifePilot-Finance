@@ -74,14 +74,22 @@ class BudgetOverviewSection extends StatelessWidget {
                         ),
                       ),
                     ),
-                    StatusIndicator(
-                      label: current.status.label(strings),
-                      tone: switch (current.status) {
-                        BudgetStatus.comfortable => StatusTone.success,
-                        BudgetStatus.closeToLimit => StatusTone.warning,
-                        BudgetStatus.overBudget => StatusTone.error,
-                      },
-                      compact: true,
+                    // **Flexible, not fixed** (Stage 32). `StatusIndicator`
+                    // already ellipsizes inside the width it is given, and
+                    // as an inflexible child it asked for its intrinsic
+                    // width: *Close to limit* at 2.0x text overflowed this
+                    // row by up to 141px on a 320pt phone. Two flexible
+                    // children share what there is instead.
+                    Flexible(
+                      child: StatusIndicator(
+                        label: current.status.label(strings),
+                        tone: switch (current.status) {
+                          BudgetStatus.comfortable => StatusTone.success,
+                          BudgetStatus.closeToLimit => StatusTone.warning,
+                          BudgetStatus.overBudget => StatusTone.error,
+                        },
+                        compact: true,
+                      ),
                     ),
                   ],
                 ),

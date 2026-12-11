@@ -217,9 +217,19 @@ class _Chip extends StatelessWidget {
               children: [
                 Icon(icon, size: AppIconSize.sm, color: foreground),
                 const SizedBox(width: AppSpacing.xs),
-                Text(
-                  label,
-                  style: AppTypography.labelSmall.copyWith(color: foreground),
+                // Flexible since Stage 32: two chips share the width, so
+                // half a 320pt phone at 2.0x text is narrower than the
+                // word *Matumizi*. The icon carries the meaning when the
+                // label has to give way.
+                Flexible(
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppTypography.labelSmall.copyWith(
+                      color: foreground,
+                    ),
+                  ),
                 ),
               ],
             ),

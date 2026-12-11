@@ -202,6 +202,25 @@ row that does not fit — is checked portably instead, by sweeping screens acros
 and text scales and failing on the layout exception (`test/wallet/layout_test.dart`). Add
 one of those with a feature; do not add a golden as a regression gate.
 
+**Three widths × three text scales, and the longer language.** Since Phase 2 Stage 32 the
+sweep reaches the whole app rather than the four features whose stages happened to write
+one: `test/l10n/kiswahili_layout_test.dart` crosses its twenty-one screens with 1.0×, 1.3×
+and 2.0× text, and `test/settings/layout_test.dart` and `test/notifications/layout_test.dart`
+cover the settings tree, the inbox and the activity screen. That stage found **nine
+overflows on seven shipped screens**, all at 1.3× or 2.0×, and the lesson worth keeping is
+the shape they shared: *a `Row` with one `Expanded` child and one intrinsic child overflows
+as soon as the intrinsic one is wider than the row.* The answer is `Flexible` on the other
+child — `StatusIndicator` and `MoneyText` already shrink inside the width they are given —
+and never a width threshold, which Stage 13 tried and got wrong by 11px.
+
+Two more things that stage settled. **Every sweep overrode the data it swept**, each with
+its own seeded ledger and pinned clock, so none of them had ever drawn the state a build
+with no backend starts in — `test/dashboard/layout_test.dart`'s last group pumps the app
+with nothing seeded, in two months, because the budget status the mock computes is what
+decides how wide the widest label is. And **a fixed-height placeholder is a row that does
+not fit**: the annual report's two loading skeletons are 424 logical pixels in a box that is
+397 at 2.0×, which is why that screen's `_ => …` branch scrolls.
+
 To actually launch it on an emulator here, use the `run-mobile-app` skill — the emulator
 and `adb` on this machine need non-obvious handling and will otherwise waste ~10 minutes.
 

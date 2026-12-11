@@ -198,17 +198,25 @@ class GoalCard extends StatelessWidget {
                     ),
                   ),
                 ),
+                // Both flexible since Stage 32: either one as a fixed
+                // child overflowed this row at 2.0x text.
                 if (progress.isComplete)
-                  StatusIndicator(
-                    label: strings.goalComplete,
-                    tone: StatusTone.success,
-                    compact: true,
+                  Flexible(
+                    child: StatusIndicator(
+                      label: strings.goalComplete,
+                      tone: StatusTone.success,
+                      compact: true,
+                    ),
                   )
                 else if (timing != null)
-                  Text(
-                    timing,
-                    style: AppTypography.caption.copyWith(
-                      color: finance.textTertiary,
+                  Flexible(
+                    child: Text(
+                      timing,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppTypography.caption.copyWith(
+                        color: finance.textTertiary,
+                      ),
                     ),
                   ),
               ],

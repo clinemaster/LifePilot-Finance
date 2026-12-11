@@ -45,25 +45,46 @@ void main() {
     'the voice entry': Routes.addVoice,
   };
 
+  /// What Android's font-size setting actually offers.
+  ///
+  /// **The axis this suite was missing** (Stage 32). It swept twenty-one
+  /// screens in the longer language at two widths and *one* text size,
+  /// while the per-feature sweeps crossed three widths with three text
+  /// sizes over four features. So the worst case in the product —
+  /// Kiswahili at an accessibility text size — was covered for the
+  /// wallet, the notepad, the recorder and the dashboard, and for nothing
+  /// else: not the transactions, the budgets, the goals, the reports, the
+  /// assistant or the settings tree.
+  const scales = <double>[1.0, 1.3, 2.0];
+
   for (final screen in screens.entries) {
     group(screen.key, () {
       for (final (name, size) in [
         ('a phone', L10nHarness.phone),
         ('a small phone', L10nHarness.smallPhone),
       ]) {
-        testWidgets('fits $name in Kiswahili', (tester) async {
-          await L10nHarness.pump(
+        for (final scale in scales) {
+          testWidgets('fits $name at ${scale}x text in Kiswahili', (
             tester,
-            language: AppLanguage.swahili,
-            route: screen.value,
-            size: size,
-          );
+          ) async {
+            tester.platformDispatcher.textScaleFactorTestValue = scale;
+            addTearDown(
+              tester.platformDispatcher.clearTextScaleFactorTestValue,
+            );
 
-          expect(tester.takeException(), isNull);
+            await L10nHarness.pump(
+              tester,
+              language: AppLanguage.swahili,
+              route: screen.value,
+              size: size,
+            );
 
-          await L10nHarness.scrollThrough(tester);
-          expect(tester.takeException(), isNull);
-        });
+            expect(tester.takeException(), isNull);
+
+            await L10nHarness.scrollThrough(tester);
+            expect(tester.takeException(), isNull);
+          });
+        }
       }
     });
   }
