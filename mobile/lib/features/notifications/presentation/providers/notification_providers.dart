@@ -349,8 +349,21 @@ class NotificationController extends Notifier<NotificationState> {
   }
 
   Future<void> refreshBlocker() async {
-    final status = await _device.status();
-    state = state.copyWith(blocker: status.blocker);
+    // Caught, because the caller cannot catch it: every screen that asks
+    // this does so from a `Future.microtask` in `initState` whose future
+    // is discarded, so a throw here is an error with no listener. In a
+    // test that is reported or not depending on how long the test runs
+    // afterwards; in somebody's hands it is a screen that quietly keeps
+    // saying `none`, which means *nothing is wrong* (Phase 2 Stage 46).
+    try {
+      final status = await _device.status();
+      state = state.copyWith(blocker: status.blocker);
+    } catch (_) {
+      // Not `none`. We did not learn that nothing is wrong; we learned
+      // nothing. The screen says so and offers the two things that
+      // might help.
+      state = state.copyWith(blocker: NotifierBlocker.unknown);
+    }
   }
 
   void _applyLocally(String id, {required bool isRead}) {

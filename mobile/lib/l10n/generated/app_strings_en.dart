@@ -2518,6 +2518,10 @@ class AppStringsEn extends AppStrings {
       'This phone cannot show notifications. Everything else works as usual.';
 
   @override
+  String get noticeBlockedUnknown =>
+      'We could not check whether this phone will show notifications. Try allowing them, or open your phone\'s settings.';
+
+  @override
   String get noticeLoadFailed =>
       'We could not load your notifications just now.';
 

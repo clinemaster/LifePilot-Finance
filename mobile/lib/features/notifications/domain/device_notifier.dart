@@ -16,6 +16,22 @@ enum NotifierBlocker {
 
   /// The platform cannot show them at all.
   unsupported,
+
+  /// **The tray could not be asked.** A platform channel that failed, an
+  /// OS that answered with something unexpected, a plugin that is not
+  /// there.
+  ///
+  /// Phase 2 Stage 46. Different from [unsupported], which is a definite
+  /// answer, and the difference matters to the person reading the
+  /// screen: *this phone will not show notifications* and *we could not
+  /// find out* are not the same sentence.
+  ///
+  /// It exists because [none] means **"nothing is wrong"** and was the
+  /// value the screen kept when the question failed — so a tray that
+  /// could not be reached read as a tray that was happy.
+  /// `RecorderBlocker.unknown` has been this value's twin since Stage
+  /// 11; the notifier simply never got one.
+  unknown,
 }
 
 /// What the device can do about notifications.

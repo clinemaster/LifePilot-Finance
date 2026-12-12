@@ -218,7 +218,62 @@ void main() {
       }
     });
   });
+
+  group('no key is defined twice', () {
+    // The gate `jsonDecode` could never be. See `_keysAsWritten`.
+    for (final (name, path) in [
+      ('English', '$root/lib/l10n/app_en.arb'),
+      ('Kiswahili', '$root/lib/l10n/app_sw.arb'),
+    ]) {
+      test(name, () {
+        final seen = <String, int>{};
+        for (final key in _keysAsWritten(path)) {
+          seen[key] = (seen[key] ?? 0) + 1;
+        }
+
+        final twice = [
+          for (final entry in seen.entries)
+            if (entry.value > 1) '${entry.key} (${entry.value}x)',
+        ]..sort();
+
+        expect(seen, isNotEmpty, reason: 'no keys found, so this proves nothing');
+        expect(
+          twice,
+          isEmpty,
+          reason:
+              'a key defined more than once. The generator takes the last, '
+              'so the earlier one is dead and nothing else in this file can '
+              'see it — and the two values may differ, which is how a '
+              "Kiswahili button came to say the wrong word",
+        );
+      });
+    }
+  });
 }
+
+/// Every top-level key, **as written**, duplicates included.
+///
+/// Phase 2 Stage 46. Everything else in this file goes through `_arb`,
+/// which is `jsonDecode` — and a JSON object with a key twice is parsed
+/// last-wins, so a duplicated key is **invisible** to every check here:
+/// not a missing translation, not a placeholder mismatch, not a dead
+/// key. The suite read the file the same lossy way the generator does.
+///
+/// `meetPause` was defined twice in both files. English said "Pause" in
+/// both places so nothing looked wrong; Kiswahili said "Sitisha" beside
+/// the recorder's words and "Simamisha" beside the player's, the
+/// generator took the last, and the **recorder's pause button read
+/// "Simamisha"** — this app's word for *stop*, next to a "Stop and
+/// save" button that uses it.
+///
+/// So this one reads lines. Two-space indent is the top level in these
+/// files; anything deeper is a placeholder's name inside an `@` block
+/// and is legitimately repeated.
+List<String> _keysAsWritten(String path) => [
+  for (final line in File(path).readAsLinesSync())
+    if (RegExp(r'^  "([A-Za-z0-9_@]+)"\s*:').firstMatch(line) case final m?)
+      m.group(1)!,
+];
 
 /// The ARB's strings, without its `@`-prefixed metadata.
 Map<String, String> _arb(String path) {

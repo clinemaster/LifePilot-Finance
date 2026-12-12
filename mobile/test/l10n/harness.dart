@@ -6,6 +6,7 @@ import 'package:lifepilot_finance/core/router/app_router.dart';
 import 'package:lifepilot_finance/core/router/routes.dart';
 import 'package:lifepilot_finance/core/storage/key_value_store.dart';
 import 'package:lifepilot_finance/core/time/clock.dart';
+import 'package:lifepilot_finance/features/notifications/domain/device_notifier.dart';
 import 'package:lifepilot_finance/features/onboarding/data/mock_auth_repository.dart';
 import 'package:lifepilot_finance/features/onboarding/presentation/providers/auth_providers.dart';
 import 'package:lifepilot_finance/features/onboarding/presentation/providers/onboarding_providers.dart';
@@ -44,6 +45,7 @@ class L10nHarness {
     String route = Routes.home,
     Size size = phone,
     ThemeMode theme = ThemeMode.light,
+    DeviceNotifier? notifier,
   }) async {
     tester.view
       ..physicalSize = size
@@ -76,7 +78,7 @@ class L10nHarness {
         // of them: the tray in `initState`, and the microphone, the
         // camera and the recorder behind the voice entry, a new scan
         // and the recorder screen.
-        ...deviceSeams(),
+        ...deviceSeams(notifier: notifier),
         clockProvider.overrideWithValue(clock),
         keyValueStoreProvider.overrideWithValue(store),
         authRepositoryProvider.overrideWithValue(

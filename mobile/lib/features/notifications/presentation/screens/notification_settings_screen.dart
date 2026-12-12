@@ -404,6 +404,14 @@ class _BlockedNote extends StatelessWidget {
         null,
         null,
       ),
+      // Both actions are offered, because either might work and we do
+      // not know which: asking is what would teach us the answer, and
+      // Settings is what fixes it if the answer is no.
+      NotifierBlocker.unknown => (
+        strings.noticeBlockedUnknown,
+        strings.noticeAllowAction,
+        onAllow,
+      ),
       NotifierBlocker.none => ('', null, null),
     };
 

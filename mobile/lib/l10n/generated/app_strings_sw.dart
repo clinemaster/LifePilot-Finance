@@ -103,7 +103,7 @@ class AppStringsSw extends AppStrings {
   String get meetPaused => 'Imesitishwa';
 
   @override
-  String get meetPause => 'Simamisha';
+  String get meetPause => 'Sitisha';
 
   @override
   String get meetResume => 'Endelea';
@@ -2513,6 +2513,10 @@ class AppStringsSw extends AppStrings {
   @override
   String get noticeUnsupported =>
       'Simu hii haiwezi kuonyesha taarifa. Kila kitu kingine kinafanya kazi kama kawaida.';
+
+  @override
+  String get noticeBlockedUnknown =>
+      'Hatukuweza kuthibitisha kama simu hii itaonyesha taarifa. Jaribu kuruhusu, au fungua mipangilio ya simu yako.';
 
   @override
   String get noticeLoadFailed => 'Hatukuweza kupakua taarifa zako kwa sasa.';

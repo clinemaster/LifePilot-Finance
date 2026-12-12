@@ -217,10 +217,21 @@ class RecorderController extends Notifier<CaptureProgress> {
   /// Safe to call when a screen opens, which is the point: a permission
   /// dialogue raised by opening a screen is a dialogue nobody asked for.
   Future<void> check() async {
-    final status = await _recorder.status();
-    state = status.canRecord
-        ? state.copyWith(clearBlocker: true)
-        : state.copyWith(blocker: status.blocker ?? RecorderBlocker.unknown);
+    // Caught for the reason `NotificationController.refreshBlocker` is
+    // (Stage 46): the recorder screen asks this from a discarded
+    // `Future.microtask`, so a throw has no listener. `DeviceAudioRecorder`
+    // already answers `blocked(unknown)` rather than throwing, which is
+    // why this was never a defect in the shipped path — but a seam is a
+    // seam, and the controller should not depend on one implementation's
+    // good manners.
+    try {
+      final status = await _recorder.status();
+      state = status.canRecord
+          ? state.copyWith(clearBlocker: true)
+          : state.copyWith(blocker: status.blocker ?? RecorderBlocker.unknown);
+    } catch (_) {
+      state = state.copyWith(blocker: RecorderBlocker.unknown);
+    }
   }
 
   /// The user tapped record. Show the notice; record nothing.

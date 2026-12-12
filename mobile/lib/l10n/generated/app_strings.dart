@@ -4292,6 +4292,12 @@ abstract class AppStrings {
   /// **'This phone cannot show notifications. Everything else works as usual.'**
   String get noticeUnsupported;
 
+  /// No description provided for @noticeBlockedUnknown.
+  ///
+  /// In en, this message translates to:
+  /// **'We could not check whether this phone will show notifications. Try allowing them, or open your phone\'s settings.'**
+  String get noticeBlockedUnknown;
+
   /// No description provided for @noticeLoadFailed.
   ///
   /// In en, this message translates to:
