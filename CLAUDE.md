@@ -52,6 +52,15 @@ lifepilot -L sw report summary          # any command, in Kiswahili
 python -m lifepilot --help              # without installing
 ```
 
+**Run `pytest`, not `python -m pytest`.** They are not the same command: the module form
+puts the working directory on `sys.path` and the console script does not, so
+`tests/test_meetings.py`'s `from tests.test_minutes import ...` passed one way and raised
+`ModuleNotFoundError: No module named 'tests'` the other — for **sixteen stages**, because
+the local habit was the module form and CI runs the console script. `pythonpath` in
+`pyproject.toml` now carries `.` so both work, and `tests/test_harness.py` holds it. The
+general version is the lesson: **verify the suite the way the thing that gates it runs
+the suite.**
+
 There is no linter or formatter configured. `pytest` is the gate, and since Phase 1B
 step 7 `.github/workflows/ci.yml` enforces it: the suite on SQLite, the dialect-dependent
 tests on PostgreSQL, `flutter analyze` + `flutter test`, and a job that installs

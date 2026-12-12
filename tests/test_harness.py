@@ -165,3 +165,50 @@ def test_sweeping_a_clean_server_finds_nothing(postgres_conn):
     # The only schemas present belong to this running session, so they are
     # all live by definition.
     assert conftest.sweep_stale_schemas(url) == []
+
+
+def test_one_test_module_can_import_another():
+    """The property `pythonpath` gained a third entry for.
+
+    `tests/test_meetings.py` delegates to `tests/test_minutes.py` so that
+    the rule *no rule module imports Django* is asserted in one place
+    rather than two. That import needs the repository root on
+    `sys.path` — which `python -m pytest` supplies as the working
+    directory and the `pytest` console script does not.
+
+    So for sixteen stages the suite passed one way and failed the other,
+    and the way it failed is the way CI runs it. This is the assertion
+    that fails in **both** invocations if the configuration regresses,
+    rather than only on a runner nobody was watching.
+    """
+    import importlib
+
+    assert importlib.import_module("tests.test_minutes") is not None
+
+
+def test_the_root_is_on_the_path_by_configuration_not_by_invocation():
+    """The cause, where the test above holds only the effect.
+
+    Removing `.` from `pythonpath` fails the test above under the
+    `pytest` console script and **passes** under `python -m pytest`,
+    because the module form puts the working directory on `sys.path`
+    anyway. That asymmetry is the whole defect: it is why sixteen stages
+    went by with a suite that was green one way and red the other.
+
+    So this one reads the configuration rather than the effect, and fails
+    in either invocation. Measured, by breaking it both ways.
+    """
+    import tomllib
+    import pathlib
+
+    root = pathlib.Path(__file__).resolve().parent.parent
+    config = tomllib.loads(
+        (root / "pyproject.toml").read_text(encoding="utf-8")
+    )
+    paths = config["tool"]["pytest"]["ini_options"]["pythonpath"]
+
+    assert "." in paths, (
+        "`pythonpath` must name the repository root, so that `tests` is a "
+        "package however pytest was invoked — `pytest` and "
+        f"`python -m pytest` do not agree otherwise. Found: {paths}"
+    )

@@ -65,51 +65,80 @@ there. No policy, no setting, nothing on a timer.
 
 Read this before deploying anything.
 
-### CI has never run
+### CI has now run, and the first observed run found a real defect
 
-`.github/workflows/ci.yml` exists and has been maintained for fifty-three
-stages **without a single observed run**. `gh` is not authenticated on
-this machine, so I have never seen its output. It is written to do four
-things: the suite on SQLite, the dialect tests on PostgreSQL,
-`flutter analyze` + `flutter test`, and a job that installs
-`pip install -e .` and drives the CLI to prove the core install still
-needs nothing.
+This section said *"CI has never run... without a single observed run"*.
+That was wrong in a way worth correcting precisely: CI had run **thirteen
+times**; *I* had never observed one. And the branch was already red — run
+13, on the commit before this phase was pushed, failed on
+`flutter analyze`.
 
-The most likely things to fail on a first run, in order:
+The push of all 47 commits produced run 14, and it is the reason this
+section is shorter than it was:
 
-1. **`test/core/late_errors_test.dart` shells out to `flutter`** (Stage
-   51). It is the only test in either suite that runs a subprocess. A
-   runner that restricts subprocesses fails it.
-2. **The PostgreSQL job** — the whole suite there takes ~36 minutes and
+| Job | Result |
+|---|---|
+| `pip install -e .` installs nothing | passed |
+| `pytest (SQLite)` | **failed** — one test |
+| `pytest (PostgreSQL, engine suite)` | passed |
+| `flutter analyze and test` | passed, including the Stage 51 subprocess test |
+
+**What it found**, and it had been true for sixteen stages:
+`tests/test_meetings.py` does `from tests.test_minutes import …` so that
+one rule is asserted in one place. That import needs the repository root
+on `sys.path` — which `python -m pytest` supplies as the working
+directory and the bare `pytest` console script **does not**. CI runs the
+console script. So the suite was green locally and red on the runner,
+every time, for every one of those stages, and nobody had looked.
+
+It reproduces exactly on this machine once invoked the way CI invokes it:
+*1 failed, 2750 passed, 22 skipped*, the same figures the runner
+reported. Fixed by naming the root in `pythonpath`, held by two tests in
+`tests/test_harness.py` — one for the effect, one that reads the
+configuration so it fails under **either** invocation, because the whole
+defect was that the two disagreed.
+
+> **Verify the suite the way the thing that gates it runs the suite.**
+
+**And a second finding, from run 13 going red and run 14 going green with
+nobody touching the app**: `flutter analyze` floats. The workflow asked
+for `channel: stable`, which is whatever stable was that morning, and
+`flutter analyze` exits non-zero on an informational lint — so a CI that
+floats goes red for reasons no diff can explain. It is pinned to 3.50.0
+now, the version this suite is developed against; bumping it is a
+deliberate commit with a local run first.
+
+Still unwatched, and the reason this section is not empty:
+
+1. **The PostgreSQL job** — the whole suite there takes ~36 minutes and
    is meant to be nightly; the per-push job runs only the
-   dialect-dependent tests. Nobody has watched either.
-3. **Font-dependent golden tests** are excluded by tag, and that
-   exclusion has never been exercised by the real runner.
+   dialect-dependent tests. The nightly has never been observed.
+2. **Font-dependent golden tests** are excluded by tag, and that
+   exclusion has now been exercised once, which is not the same as being
+   understood.
+3. **`actions/checkout@v4` and `setup-python@v5`** raise a Node 20
+   deprecation warning on the runner. They still work; they will stop.
+   One line each, and not bundled into a commit that is fixing something
+   else.
 
-### Forty-six commits are unpushed
+### Pushed — and this is what it cost to find out
 
-Every stage is committed locally on `release-1/phase-1b` and **nothing is
-on the remote**. This is the largest risk in the project right now —
-larger than anything in the register — because the entire phase exists on
-one disk.
+Forty-seven commits went to the remote in one push, which means the
+remote had been **sixteen stages behind** and CI had never seen any of
+this work. That is why one push surfaced a defect from Stage 10: the
+branch was not slightly stale, it was a different phase.
 
-I cannot push: the permission classifier blocks it. You can:
+The lesson is about cadence rather than about the defect. A gate nobody
+has run is not a gate, and a gate that cannot be run from the machine the
+work happens on will not be run. **Push every stage.** The cost of one
+push is a minute; the cost of forty-seven is that the first red run has
+sixteen stages of suspects in it.
 
-```bash
-git push -u origin release-1/phase-1b
-```
-
-Then, to see CI for the first time:
-
-```bash
-gh auth login                                   # once, on this machine
-gh run list    --branch release-1/phase-1b --limit 5
-gh run watch                                    # the newest run
-gh run view --log-failed                        # if anything fails
-```
-
-If `gh` is not available, the Actions tab on the branch shows the same
-thing.
+For reading a run without `gh` logged in: the jobs API gives step names,
+annotations give the failing step, and the log endpoint needs a token.
+`gh auth login` is a device-code flow and needs a browser; a stored git
+credential also works for the API. The Actions tab shows everything
+without any of that.
 
 ### The app has never run against the real backend
 
@@ -188,9 +217,10 @@ without them the server refuses to start or refuses every request.
 
 ## 5. What I would do next, in order
 
-1. **Push** (one command, above). Nothing else matters while the phase
-   lives on one disk.
-2. **Watch CI** and fix what it finds. My guess is the subprocess test.
+1. ~~**Push.**~~ Done. ~~**Watch CI.**~~ Done, and it found the
+   `pythonpath` defect above. My guess had been the subprocess test; it
+   passed.
+2. **Watch the next run**, which should be green on all four jobs.
 3. **Answer Q4**, which unblocks five pieces of work.
 4. **Run the app against the backend** once, by hand, with a real
    sign-in and a real upload.

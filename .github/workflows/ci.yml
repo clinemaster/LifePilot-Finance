@@ -207,6 +207,18 @@ jobs:
       - uses: actions/checkout@v4
       - uses: subosito/flutter-action@v2
         with:
+          # **Pinned**, and the reason is run 13 of this workflow. It
+          # failed on `flutter analyze` with nobody having touched the
+          # app, and run 14 passed again the same way — because
+          # `channel: stable` is whatever stable was that morning, and
+          # `flutter analyze` exits non-zero on an informational lint. A
+          # CI that floats goes red for reasons the diff cannot explain,
+          # which is worse than being a version behind.
+          #
+          # This is the version the suite is actually developed against.
+          # Bumping it is a deliberate commit, with a local
+          # `flutter analyze` run first.
+          flutter-version: 3.50.0
           channel: stable
           cache: true
       - run: flutter pub get
