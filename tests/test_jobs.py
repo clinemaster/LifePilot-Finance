@@ -36,6 +36,23 @@ def stranded(job, *, ago):
         started_at=when, heartbeat_at=when
     )
 
+def wedged(job, *, running_for):
+    """Make [job] look like one whose handler is alive and stuck.
+
+    The opposite of `stranded`: the start is backdated and the beat is
+    **now**, which is a process that is still reporting and has been at it
+    for [running_for]. Stage 44 made that immortal; Stage 52 gave it a
+    ceiling.
+    """
+    from jobs.models import ProcessingJob
+
+    from django.utils import timezone
+
+    ProcessingJob.across_accounts.filter(pk=job.pk).update(
+        started_at=timezone.now() - running_for, heartbeat_at=timezone.now()
+    )
+
+
 from django.utils import timezone
 
 
@@ -1190,6 +1207,277 @@ CLASSIFIED = {
         "the `except Exception` around the drafter",
     ),
 }
+
+
+# --- a beat says the process is alive, not that the work is moving -------
+
+
+def test_a_job_that_beats_for_ever_used_to_run_for_ever(owner):
+    """The defect, as the measurement that found it.
+
+    Seven days of beating, inside a kind whose window is six hours. Before
+    Stage 52 `reclaim_stale` matched no clause for this row at any age,
+    and `may_be_retried` is false while a job is running — so the owner
+    was told *still working on it*, permanently, with no way to ask again.
+    """
+    from jobs import queue
+    from jobs.models import Kind, State
+
+    job = queue.enqueue(
+        owner=owner, kind=Kind.TRANSCRIPTION, target_id=1, start=False
+    )
+    queue.claim(job.pk)
+    wedged(job, running_for=timedelta(days=7))
+
+    # Still true, and still right: its worker is not gone.
+    assert queue.reclaim_stale() == 0
+
+    assert queue.end_unending() == 1
+    job.refresh_from_db()
+    assert job.state == State.FAILED
+    assert job.failure_code == queue.STALLED
+    assert job.may_be_retried, "the owner cannot ask again"
+
+
+def test_a_stalled_job_is_not_queued_again(owner, handles):
+    """The property that decides the design, and Stage 43's lesson.
+
+    Re-queueing would put a second run beside a handler that is **still
+    there** — the provider billed twice, and a failure reported for work
+    that succeeded. So it stops at `failed`, and starting again is a
+    person's decision.
+    """
+    from jobs import queue
+    from jobs.models import Kind, State
+
+    runs = []
+    handles(Kind.OCR, runs.append)
+
+    job = queue.enqueue(owner=owner, kind=Kind.OCR, target_id=2, start=False)
+    queue.claim(job.pk)
+    wedged(job, running_for=timedelta(hours=3))
+
+    queue.end_unending()
+    queue.run_next()
+
+    job.refresh_from_db()
+    assert job.state == State.FAILED
+    assert runs == [], "the work was started a second time"
+
+
+def test_a_job_inside_its_window_is_left_alone(owner):
+    """So this does not undo Stage 44.
+
+    Five hours of transcription is a long meeting and a slow machine, not
+    a wedged worker, and a beating job inside its kind's window is exactly
+    what the heartbeat column exists to protect.
+    """
+    from jobs import queue
+    from jobs.models import Kind, State
+
+    job = queue.enqueue(
+        owner=owner, kind=Kind.TRANSCRIPTION, target_id=3, start=False
+    )
+    queue.claim(job.pk)
+    wedged(job, running_for=timedelta(hours=5))
+
+    assert queue.end_unending() == 0
+    assert queue.reclaim_stale() == 0
+    job.refresh_from_db()
+    assert job.state == State.RUNNING
+
+
+def test_each_kind_is_judged_by_its_own_window(owner):
+    """OCR of one page and ninety minutes of audio are not the same wait.
+
+    Stage 43's rule, now applied to a beating job as well: three hours is
+    past every window except transcription's.
+    """
+    from jobs import queue
+    from jobs.models import Kind, State
+
+    ocr = queue.enqueue(owner=owner, kind=Kind.OCR, target_id=4, start=False)
+    audio = queue.enqueue(
+        owner=owner, kind=Kind.TRANSCRIPTION, target_id=5, start=False
+    )
+    for job in (ocr, audio):
+        queue.claim(job.pk)
+        wedged(job, running_for=timedelta(hours=3))
+
+    assert queue.end_unending() == 1
+
+    ocr.refresh_from_db()
+    audio.refresh_from_db()
+    assert ocr.state == State.FAILED
+    assert audio.state == State.RUNNING
+
+
+def test_a_silent_overdue_job_is_still_reclaimed_rather_than_stopped(owner):
+    """The two sweeps are disjoint, so neither can take the other's row.
+
+    A worker that is gone leaves work nothing will finish, and that is
+    safe to run again — which is why it goes back to the queue instead of
+    being failed.
+    """
+    from jobs import queue
+    from jobs.models import Kind, State
+
+    job = queue.enqueue(owner=owner, kind=Kind.OCR, target_id=6, start=False)
+    queue.claim(job.pk)
+    stranded(job, ago=timedelta(hours=3))
+
+    assert queue.end_unending() == 0
+    assert queue.reclaim_stale() == 1
+    job.refresh_from_db()
+    assert job.state == State.QUEUED
+
+
+def test_a_late_success_still_wins(owner):
+    """Because somebody's transcript exists either way.
+
+    The wedged handler may finish eventually. `_succeeded` writes its row
+    unconditionally, so the work is recorded rather than thrown away —
+    which is deliberate, and the opposite of `touch`, where a late beat
+    must not resurrect a settled job.
+    """
+    from jobs import queue
+    from jobs.models import Kind, ProcessingJob, State
+
+    job = queue.enqueue(owner=owner, kind=Kind.OCR, target_id=7, start=False)
+    queue.claim(job.pk)
+    wedged(job, running_for=timedelta(hours=3))
+    queue.end_unending()
+
+    # The handler, finally returning.
+    queue._succeeded(ProcessingJob.across_accounts.get(pk=job.pk))
+
+    job.refresh_from_db()
+    assert job.state == State.SUCCEEDED
+    assert job.failure_code == ""
+
+
+def test_a_beat_that_arrives_after_the_job_was_stopped_changes_nothing(owner):
+    """And the other direction, which `touch` already held.
+
+    The watchdog thread does not know the row was failed, and the next
+    beat must not put it back to looking like work in progress.
+    """
+    from jobs import queue
+    from jobs.models import Kind, State
+
+    job = queue.enqueue(owner=owner, kind=Kind.OCR, target_id=8, start=False)
+    queue.claim(job.pk)
+    wedged(job, running_for=timedelta(hours=3))
+    queue.end_unending()
+
+    assert queue.touch(job.pk) is False
+    job.refresh_from_db()
+    assert job.state == State.FAILED
+    assert job.heartbeat_at is None
+
+
+def test_the_owner_is_told_what_happened_and_may_ask_again(api, owner_email):
+    """The end of it, from where the person is standing.
+
+    The whole defect was what a client reads: `running` with
+    `may_be_retried` false is *still working on it, and you cannot ask
+    again*, and that was permanent. This is the payload for the same job
+    after Stage 52.
+    """
+    from django.contrib.auth import get_user_model
+    from jobs import queue
+    from jobs.models import Kind
+
+    # The row arrives on first sign-in, so there has to be a request
+    # before there is an account to own anything.
+    assert api.get("/api/v1/account/").status_code == 200
+    owner = get_user_model().objects.get(email=owner_email)
+
+    job = queue.enqueue(
+        owner=owner, kind=Kind.TRANSCRIPTION, target_id=9, start=False
+    )
+    queue.claim(job.pk)
+    wedged(job, running_for=timedelta(days=7))
+    queue.end_unending()
+
+    seen = api.get(f"/api/v1/jobs/{job.pk}/").json()
+    assert seen["state"] == "failed"
+    assert seen["may_be_retried"] is True
+
+    # A sentence, never a code (Stage 1's rule), in the language asked
+    # for — which matters here because a job is read long after it ran.
+    assert "too long" in seen["failure"]
+    swahili = api.get(
+        f"/api/v1/jobs/{job.pk}/", HTTP_ACCEPT_LANGUAGE="sw"
+    ).json()
+    assert swahili["failure"] and swahili["failure"] != seen["failure"]
+
+    # And asking again is a real answer rather than a refusal.
+    again = api.post(f"/api/v1/jobs/{job.pk}/retry/")
+    assert again.status_code in (200, 202), again.json()
+
+
+#: The same two questions, for the codes **no handler raises**.
+#:
+#: Phase 2 Stage 52. `CLASSIFIED` is about raise sites: it is keyed on the
+#: argument as written, its reverse check fails on a raise that has been
+#: deleted, and `test_the_retryable_half_is_the_small_one` holds every
+#: retryable entry to naming the `except Exception` it came from. All three
+#: of those are true of a handler and none of them is true of
+#: `jobs.job.stalled`, which is written by a bulk `UPDATE` in the queue and
+#: raised nowhere.
+#:
+#: Putting them in the same table broke two of those gates, which were
+#: right to object — so the queue's codes get their own, two inches away,
+#: and `queue.OWN_FAILURES` is what says the table is complete.
+OWN_CODES = {
+    "jobs.job.failed": (
+        "retry",
+        "a handler raised something that was not a `JobFailed`, so nobody "
+        "knows what went wrong — the one case worth another attempt "
+        "(Stage 18)",
+    ),
+    "jobs.job.stalled": (
+        "final",
+        "the handler is alive and past the longest its kind may run, so "
+        "the queue stops the job rather than running a second copy beside "
+        "a live one, which is Stage 43's defect. Final by construction — "
+        "`end_unending` does not re-queue — and a human retry is the point "
+        "(Stage 52)",
+    ),
+}
+
+
+def test_every_code_the_queue_stores_is_classified_and_worded():
+    """A gate, for the codes no handler raises.
+
+    `test_every_job_failure_is_classified` reads the **handlers**, so a
+    code the queue writes on its own account is invisible to it —
+    `jobs.job.stalled` is written by a bulk `UPDATE` and never raised
+    anywhere. `queue.OWN_FAILURES` is the registry and `OWN_CODES` the
+    table, and this holds every entry to the same two questions as a
+    handler's: is another attempt worth making, and can the owner read the
+    answer in their own language.
+
+    It also fails on a **stale** table entry, which is the half the
+    handlers' gate taught: a code that stopped being written is one
+    somebody has to delete rather than leave reading as covered.
+    """
+    from jobs import queue
+    from lifepilot import refusals
+
+    for code in queue.OWN_FAILURES:
+        assert code in OWN_CODES, (
+            f"the queue can store {code} and nobody has said whether "
+            "another attempt would change anything"
+        )
+
+        for tongue in ("en", "sw"):
+            said = refusals.written(code, tongue)
+            assert said, f"{code} has no sentence in {tongue}"
+
+    stale = sorted(set(OWN_CODES) - set(queue.OWN_FAILURES))
+    assert stale == [], f"the queue no longer stores these: {stale}"
 
 
 def test_every_job_failure_is_classified():

@@ -1462,6 +1462,20 @@ one so the retry has somewhere to go.
 
 Another account's job is a **404**.
 
+### A job can also be stopped by the worker
+
+`jobs.job.stalled` (Phase 2 Stage 52, risk R87) means the job was still
+running, and still reporting that it was running, past the longest its kind
+may legitimately take — six hours for a transcription, twenty minutes for
+everything else. A heartbeat says the **process** is alive, not that the
+work is moving, so without this a handler blocked for ever left a client
+reading *still working on it* permanently, with `may_be_retried` false.
+
+It is **not** re-queued, and that is deliberate: the process is
+demonstrably still there, so a second run would sit beside a live one. The
+job stops at `failed`, `may_be_retried` is true, and `POST /jobs/{id}/retry/`
+starts a fresh one when the person decides to.
+
 ### Asking for work twice is free
 
 Every job carries an idempotency key derived from the work itself, so two

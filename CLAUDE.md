@@ -120,9 +120,44 @@ cannot drift apart in silence again.
 `ProcessingJob.heartbeat_at` is a fact reported by the process doing the work instead of
 an inference from a clock: `queue.beating` runs a watchdog thread around the handler
 call, and `reclaim_stale` reads **silence first and elapsed time second**. Both halves of
-Stage 43's trade got better at once — a job that is beating is never reclaimed however
-long it runs, and one that has gone quiet is reclaimed after two minutes instead of six
-hours.
+Stage 43's trade got better at once — a job that is beating is not reclaimed while it is
+inside its kind's window, and one that has gone quiet is reclaimed after two minutes
+instead of six hours.
+
+**That first clause said "never reclaimed however long it runs" until Stage 52**, and it
+was both the intent and risk **R87**: *a beat says the process is alive, not that the work
+is moving.* A watchdog thread beats on a timer and knows nothing about the work, so a
+handler blocked for ever — a database lock, a provider call with no timeout, a loop —
+kept a fresh beat and matched no clause in `reclaim_stale` at any age. Measured: a job
+beating for **seven days** was not reclaimed, and `may_be_retried` is false while a job
+runs, so the owner was told *still working on it* permanently and could not even ask
+again. That is Stage 18's defect arriving through a different door.
+
+`queue.end_unending()` is the answer and it **fails** such a job rather than re-queueing
+it, which is the design decision worth knowing: `reclaim_stale`'s assumption is *the
+process is gone*, and that is what makes running the work again safe. Here the process is
+demonstrably **not** gone, so a second run would sit beside a live one — Stage 43's
+defect exactly, the provider billed twice and a failure reported for work that succeeded.
+So the job stops at `failed` with `jobs.job.stalled`, `may_be_retried` becomes true, and
+starting again is a person's decision. The two sweeps' conditions are **disjoint**
+(beating-and-overdue versus silent-or-no-beat-and-overdue), so they run in either order
+and no row is ever both; `run_jobs` calls both.
+
+Two more things fall out of it. **A late result still wins**: if the wedged handler
+eventually finishes, `_succeeded` writes its row unconditionally, so somebody's transcript
+is not thrown away by the job that made it being marked failed — deliberate, and held by a
+test. And the ceiling **is** `stale_after(kind)`, which already means *the longest this
+kind may legitimately run*; what the beat buys is earlier reclaim of a dead worker, not
+unlimited life for a live one. Measured in Stage 52 for the slowest of the rest: an export
+runs at **0.28 s/MB**, so a 256 MB copy is about 1.2 minutes inside a twenty-minute
+window.
+
+`queue.OWN_FAILURES` names the codes the queue stores on its own account — two — and
+`tests/test_jobs.py::test_every_code_the_queue_stores_is_classified_and_worded` holds each
+to the same two questions as a handler's raise site: is another attempt worth making, and
+can the owner read the answer in their own language. It needed a table of its own:
+`CLASSIFIED` is keyed on raise sites, and putting a bulk-`UPDATE` code in it broke two
+existing gates that were right to object.
 
 Three things about it are load-bearing. **The first beat is one interval in**, so a job
 that finishes in milliseconds — every job in the suite — writes nothing, and the watchdog

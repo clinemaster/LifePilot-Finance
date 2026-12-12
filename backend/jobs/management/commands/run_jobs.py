@@ -74,6 +74,17 @@ class Command(BaseCommand):
         self._stopping = False
         self._listen_for_a_polite_stop()
 
+        # Both, and in either order: the conditions are disjoint. One
+        # returns jobs whose worker is gone; the other stops jobs whose
+        # worker is there and getting nowhere (Stage 52, risk R87).
+        stopped = queue.end_unending()
+        if stopped:
+            self.stdout.write(
+                self.style.WARNING(
+                    f"{stopped} job(s) stopped for running too long"
+                )
+            )
+
         reclaimed = queue.reclaim_stale()
         if reclaimed:
             # Worth saying out loud rather than only counting: a number

@@ -674,6 +674,19 @@ CATALOGUE: dict[str, dict[str, str]] = {
         ENGLISH: "That did not work. You can ask for it again.",
         SWAHILI: "Haikufanikiwa. Unaweza kuomba tena.",
     },
+    # Phase 2 Stage 52. No number in it, like its neighbours: the length
+    # a job may run differs by kind, and *six hours* means nothing to
+    # somebody who asked for a transcript and has been watching a spinner.
+    "jobs.job.stalled": {
+        ENGLISH: (
+            "That work ran for too long without finishing, so it was "
+            "stopped. You can ask for it again."
+        ),
+        SWAHILI: (
+            "Kazi hiyo ilichukua muda mrefu kupita kiasi bila kumalizika, "
+            "hivyo ilisitishwa. Unaweza kuomba tena."
+        ),
+    },
     # No placeholder for the state on purpose: a machine value like
     # `succeeded` dropped into a Kiswahili sentence reads like a stack
     # trace, and the client already has the state in the payload.

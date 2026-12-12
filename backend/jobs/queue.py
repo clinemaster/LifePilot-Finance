@@ -118,9 +118,17 @@ def stale_after(kind: str) -> int:
 #: Phase 2 Stage 44, closing risk **R86**. The windows above are an
 #: inference from elapsed time; this is a fact reported by the process
 #: doing the work, and it makes both halves of Stage 43's trade better at
-#: once: a job that is beating is **never** reclaimed however long it
-#: runs, and one that has gone quiet is reclaimed in a couple of minutes
-#: instead of six hours.
+#: once: a job that is beating is not reclaimed while it is **inside its
+#: kind's window**, and one that has gone quiet is reclaimed in a couple
+#: of minutes instead of six hours.
+#:
+#: That first clause said *"never reclaimed however long it runs"* until
+#: Stage 52, and it was both the intent and risk **R87**: a beat says the
+#: process is alive, not that the work is moving, so a handler blocked for
+#: ever beat for ever and the job stayed `running` with `may_be_retried`
+#: false — which a client reads as *still working on it*, permanently. The
+#: window is a ceiling again; what the beat buys is **earlier** reclaim of
+#: a dead worker, not unlimited life for a live one. See `end_unending`.
 #:
 #: Zero turns the watchdog off, which is what a runner with no spare
 #: thread would do. The fallback is then the per-kind window, so turning
@@ -212,6 +220,25 @@ def beating(job_id: int, *, every: int | None = None):
 #: `JobFailed`. A bug rather than a refusal, worded as the one thing that is
 #: honestly true: it did not work and trying again may.
 UNEXPLAINED = "jobs.job.failed"
+
+#: A job that was alive and had stopped getting anywhere.
+#:
+#: Phase 2 Stage 52, closing risk **R87**. See `end_unending`.
+STALLED = "jobs.job.stalled"
+
+#: Every failure code the **queue** stores on its own account.
+#:
+#: Two, and they are the two things that can be known from out here: a
+#: handler raised something nobody classified, and a handler is alive but
+#: past the longest its kind may run. Everything else in `failure_code`
+#: was written by a handler and classified at the raise.
+#:
+#: A registry rather than a pair of constants because
+#: `tests/test_jobs.py` reads it: a code the queue can store has to be
+#: classified as retryable or final and worded in both languages, and
+#: the next one added here is held to that the day it is written. The
+#: same shape as `uploads.TICKETED` and `rotation.ARTEFACTS`.
+OWN_FAILURES: tuple[str, ...] = (UNEXPLAINED, STALLED)
 
 
 class JobRefused(refusals.Refused):
@@ -489,6 +516,101 @@ def retry(job: ProcessingJob, *, start: bool = True) -> ProcessingJob:
     return job
 
 
+def end_unending() -> int:
+    """Fail jobs that are alive and past the longest their kind may run.
+
+    Phase 2 Stage 52, closing risk **R87** — which Stage 44 raised against
+    itself: *"a heartbeat proves the process is alive, not that the handler
+    is progressing."*
+
+    ## What it is for
+
+    A watchdog thread beats on a timer and knows nothing about the work.
+    So a handler blocked for ever — a database lock on PostgreSQL, a
+    provider call with no timeout, a loop — kept its job `running` with a
+    fresh beat, and `reclaim_stale` matched no clause for it at any age.
+    Measured in Stage 52: a job beating for **seven days** was not
+    reclaimed, and `may_be_retried` is false while a job is running, so
+    the owner was told *still working on it* permanently and could not
+    even ask again. That is Stage 18's defect arriving through a different
+    door.
+
+    ## Why it fails the job instead of re-queueing it
+
+    `reclaim_stale`'s assumption is *the process is gone*, which is what
+    makes running the work again safe. Here the process is demonstrably
+    **not** gone — it is beating — so re-queueing would put a second run
+    beside a live one, which is Stage 43's defect: the provider billed
+    twice, the second run writing the transcript, the first failing on a
+    uniqueness constraint, and a failure reported for work that succeeded.
+
+    So the job stops at `failed` with `STALLED`. `may_be_retried` is then
+    true, which hands the decision to the person: asking again is a new
+    run, started deliberately, after whatever was wedged has been dealt
+    with.
+
+    **And a late result still wins.** If the wedged handler eventually
+    finishes, `_succeeded` writes its row unconditionally, so the work is
+    recorded as having succeeded rather than being thrown away. That is
+    deliberate and `tests/test_jobs.py` holds it: the alternative is
+    somebody's transcript existing while the job that made it says it
+    failed.
+
+    ## The ceiling is the window, and that is the point
+
+    `stale_after(kind)` already means *the longest this kind may
+    legitimately run* — six hours for transcription against a 4.5-hour
+    worst case, twenty minutes for everything else. Stage 44 turned it
+    into a fallback for rows with no beat; this makes it a ceiling again
+    for every row. Measured in Stage 52, the slowest of the rest is an
+    export at **0.28 s/MB**, so a 256 MB copy — the whole
+    `ARTEFACT_PLAINTEXT_BYTES` ceiling — is about 1.2 minutes of work
+    inside a twenty-minute window.
+
+    Returns how many were stopped.
+    """
+    now = timezone.now()
+
+    # Disjoint from `reclaim_stale`'s conditions on purpose — beating
+    # **and** overdue, where that one takes silent-and-overdue — so the
+    # two can run in either order and no row is ever both.
+    stalled = Q()
+    for kind in Kind.values:
+        stalled |= Q(
+            kind=kind,
+            heartbeat_at__isnull=False,
+            heartbeat_at__gte=now - timedelta(seconds=SILENT_AFTER_SECONDS),
+            started_at__lt=now - timedelta(seconds=stale_after(kind)),
+        )
+
+    found = ProcessingJob.across_accounts.filter(state=State.RUNNING).filter(
+        stalled
+    )
+
+    # Named one at a time before the update, because an operator reading
+    # *"1 job stopped"* cannot act on it and this is the one failure in
+    # the product that says something about a **worker** rather than about
+    # somebody's data. Ids and times only: the row holds no content, for
+    # the reason the audit trail holds none.
+    for job in found:
+        log.warning(
+            "Job %s (%s) stopped: running since %s, still beating at %s, "
+            "which is past the %ss this kind may take",
+            job.pk,
+            job.kind,
+            job.started_at,
+            job.heartbeat_at,
+            stale_after(job.kind),
+        )
+
+    return found.update(
+        state=State.FAILED,
+        failure_code=STALLED,
+        finished_at=now,
+        heartbeat_at=None,
+    )
+
+
 def reclaim_stale(*, older_than: int | None = None) -> int:
     """Return long-`running` jobs to the queue. Returns how many.
 
@@ -521,12 +643,18 @@ def reclaim_stale(*, older_than: int | None = None) -> int:
     # settles rather than a new one.
     #
     # **Silence first, elapsed time second** (Stage 44). A job whose
-    # process is still reporting is not stale however long it has run,
-    # which is the half Stage 43 could only approximate; a job that has
-    # gone quiet is stale in a couple of minutes, which is the half
-    # Stage 43 had to give up to be safe. The per-kind window is the
-    # fallback for a row with no beat at all — claimed by an older
+    # process is still reporting is not stale *while it is inside its
+    # kind's window*, which is the half Stage 43 could only approximate;
+    # a job that has gone quiet is stale in a couple of minutes, which is
+    # the half Stage 43 had to give up to be safe. The per-kind window is
+    # the fallback for a row with no beat at all — claimed by an older
     # worker, or by a runner that cannot beat.
+    #
+    # A job that is **beating and past its window** belongs to neither
+    # clause here and is `end_unending`'s, because the two situations want
+    # opposite things: a silent worker is presumed gone and its job is
+    # safe to run again, and a live one must not be run a second time
+    # beside itself — which is Stage 43's defect exactly.
     silent = Q(
         heartbeat_at__isnull=False,
         heartbeat_at__lt=now - timedelta(seconds=SILENT_AFTER_SECONDS),
