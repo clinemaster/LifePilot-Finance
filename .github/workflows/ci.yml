@@ -58,13 +58,29 @@ env:
   # English assertions must not depend on the runner's locale.
   LIFEPILOT_LANGUAGE: en
 
+# The actions are pinned to a **major** tag, which floats within that
+# major. That is the GitHub convention and it is a deliberate choice here
+# rather than an unexamined one: a tag is a mutable reference to somebody
+# else's code running with this repository's credentials, so pinning to a
+# commit SHA is the stricter option and would need a bot to keep current.
+# Worth revisiting; not worth adopting quietly.
+#
+# `checkout@v4` and `setup-python@v5` target Node 20, which the runner now
+# forces onto Node 24 while warning that it will stop. v7 of each is the
+# version that actually runs on Node 24. The only inputs this workflow
+# passes are `python-version` and `cache`, both unchanged — v7 of
+# setup-python removed `pip-install` (never used here) and dropped
+# end-of-life Python versions (this pins 3.12).
+#
+# `subosito/flutter-action` is still on v2 upstream, so it is not behind.
+
 jobs:
   python:
     name: pytest (SQLite)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
           cache: pip
@@ -89,8 +105,8 @@ jobs:
     env:
       LIFEPILOT_TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/lifepilot_test
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
           cache: pip
@@ -169,8 +185,8 @@ jobs:
     env:
       LIFEPILOT_TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/lifepilot_test
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
           cache: pip
@@ -181,8 +197,8 @@ jobs:
     name: pip install -e . installs nothing
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       # Rule 3: the CLI and the dashboard stay dependency-free, and
@@ -204,7 +220,7 @@ jobs:
       run:
         working-directory: mobile
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: subosito/flutter-action@v2
         with:
           # **Pinned**, and the reason is run 13 of this workflow. It
