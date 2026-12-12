@@ -24,7 +24,7 @@ from .dialect import Connection
 from .filters import TransactionQuery
 from .models import Budget, Rule, Transaction
 
-SCHEMA_VERSION = 12
+SCHEMA_VERSION = 13
 
 DEFAULT_DB_PATH = Path("data") / "finance.db"
 
@@ -881,6 +881,69 @@ def _to_v12(conn: Connection) -> None:
     )
 
 
+def _to_v13(conn: Connection) -> None:
+    """Say whether a transaction is a record of money that moved.
+
+    Release 2 Phase B, the owner's decision **Q6**. Two columns, additive,
+    both defaulted (Rule 4) -- and the defaults are the load-bearing part.
+
+    ## `status` defaults to `confirmed`
+
+    Not to `scheduled`, and this is the difference between an additive
+    migration and a destructive one. A migration can be additive in schema
+    and still change what existing rows **mean**: defaulting to `scheduled`
+    would retroactively turn a year of somebody's recorded spending into a
+    forecast, and every figure in the product would move the moment this
+    ran. Defaulting to `confirmed` means every row that exists today keeps
+    exactly the meaning it has today, and only rows written from here on
+    can say anything else.
+
+    ## `schedule_id` defaults to zero
+
+    `models.MANUAL`, the same sentinel shape as `UNASSIGNED_OWNER`: no
+    schedule has id 0, so an existing row matches no schedule rather than
+    matching the first one.
+
+    ## No backfill, and nothing to backfill
+
+    Both defaults are the right answer for every row already there, which
+    is what makes this the rare migration with no follow-up command. v9
+    needed `backfill_ownership` because `DEFAULT 0` was a sentinel nobody
+    could resolve from inside the engine; here the default is the truth.
+
+    ## Why the index
+
+    "Which of my transactions are scheduled?" is a list the app draws, and
+    "which rows did this schedule write?" is what a schedule's detail
+    screen shows. Both are narrow reads over a wide table.
+    """
+    # Checked first: the runner stamps a version only after the step
+    # commits, so an interrupted upgrade retries this, and a bare ALTER on
+    # the retry fails with "duplicate column" and strands the database at
+    # v12 for good. v11 learned this the hard way.
+    held = conn.dialect.table_columns(conn, "transactions")
+
+    if "status" not in held:
+        conn.execute(
+            "ALTER TABLE transactions "
+            "ADD COLUMN status TEXT NOT NULL DEFAULT 'confirmed'"
+        )
+    if "schedule_id" not in held:
+        conn.execute(
+            "ALTER TABLE transactions "
+            "ADD COLUMN schedule_id INTEGER NOT NULL DEFAULT 0"
+        )
+
+    conn.execute(
+        """CREATE INDEX IF NOT EXISTS idx_tx_status
+               ON transactions (user_id, status)"""
+    )
+    conn.execute(
+        """CREATE INDEX IF NOT EXISTS idx_tx_schedule
+               ON transactions (schedule_id)"""
+    )
+
+
 MIGRATIONS = {
     2: _to_v2,
     3: _to_v3,
@@ -893,6 +956,7 @@ MIGRATIONS = {
     10: _to_v10,
     11: _to_v11,
     12: _to_v12,
+    13: _to_v13,
 }
 
 
@@ -1156,8 +1220,9 @@ def add_transaction(
         cur = conn.execute(
             """INSERT OR IGNORE INTO transactions
                    (user_id, date, description, amount_cents, account, category,
-                    notes, fingerprint, currency, created_at, updated_at)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                    notes, fingerprint, currency, created_at, updated_at,
+                    status, schedule_id)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
             (
                 owner,
                 tx.date.isoformat(),
@@ -1170,9 +1235,64 @@ def add_transaction(
                 tx.currency or currencies.legacy_currency(),
                 tx.created_at or stamp,
                 tx.updated_at or stamp,
+                # Taken from the record rather than defaulted here, because
+                # `Transaction` already defaults them to "money that moved,
+                # scheduled by nobody" -- so an importer, the CLI and every
+                # caller written before Phase B keep writing exactly what
+                # they wrote before.
+                tx.status,
+                tx.schedule_id,
             ),
         )
     return cur.lastrowid if cur.rowcount else None
+
+
+def set_transaction_status(
+    conn: Connection,
+    tx_id: int,
+    status: str,
+    *,
+    owner_id: int,
+    now: str | None = None,
+) -> bool:
+    """Say whether one transaction is a record of money that moved.
+
+    Release 2 Phase B. Its own statement rather than a field on
+    `update_transaction`, for the reason that function gives about the
+    fingerprint: an edit is somebody correcting what a record *says*, and
+    confirming is somebody asserting that it *happened*. Two different
+    acts, two different audit events, and only one of them is allowed to
+    reach this column.
+
+    The fingerprint is untouched here too, which is what lets a confirmed
+    occurrence still be recognised as already generated.
+    """
+    stamp = now or utc_now()
+    with conn:
+        cur = conn.execute(
+            """UPDATE transactions SET status = ?, updated_at = ?
+                WHERE id = ? AND user_id = ?""",
+            (status, stamp, tx_id, _owner(owner_id)),
+        )
+    return cur.rowcount > 0
+
+
+def list_schedule_transactions(
+    conn: Connection, schedule_id: int, *, owner_id: int
+) -> list[Transaction]:
+    """What one schedule has written, newest first.
+
+    What a schedule's detail screen shows, and what makes the directive's
+    *"identify recurring transactions separately from manually entered
+    transactions"* an indexed read rather than a scan.
+    """
+    rows = conn.execute(
+        """SELECT * FROM transactions
+            WHERE schedule_id = ? AND user_id = ?
+            ORDER BY date DESC, id DESC""",
+        (schedule_id, _owner(owner_id)),
+    )
+    return [Transaction.from_row(row) for row in rows]
 
 
 def add_transactions(

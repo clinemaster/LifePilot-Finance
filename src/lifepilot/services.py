@@ -23,6 +23,7 @@ from datetime import date as Date
 from . import budgets, categories, currencies, db, money, notifications
 from . import periods, refusals, reports, savings
 from .filters import CurrencyTotals, TransactionQuery
+from . import models
 from .models import Transaction, parse_date
 
 
@@ -118,6 +119,8 @@ def create_transaction(
     notes: str = "",
     account: str = "default",
     idempotency_key: str | None = None,
+    status: str = models.CONFIRMED,
+    schedule_id: int = models.MANUAL,
     owner_id: int,
 ) -> tuple[Transaction, bool]:
     """Record one transaction. Returns it, and whether it was newly created.
@@ -138,6 +141,7 @@ def create_transaction(
     code = _valid_currency(currency)
     amount = _valid_amount(amount_minor)
     filed_under = _valid_category(category, kind)
+    state = _valid_status(status)
 
     tx = Transaction(
         date=when,
@@ -147,6 +151,12 @@ def create_transaction(
         category=filed_under,
         notes=notes.strip(),
         currency=code,
+        # Both default to what every caller written before Release 2 Phase
+        # B meant: money that moved, scheduled by nobody. So the voice
+        # flow, the CSV importer, the CLI and the app's own form keep
+        # writing exactly what they wrote before.
+        status=state,
+        schedule_id=int(schedule_id),
     )
 
     # A client write never uses the content fingerprint. That hash exists so
@@ -168,6 +178,44 @@ def create_transaction(
     stored = db.get_transaction(conn, new_id, owner_id=owner_id)
     assert stored is not None  # just inserted, inside the same connection
     return stored, True
+
+
+def _valid_status(status: str) -> str:
+    """One of the two things a transaction can be, or a refusal."""
+    if status not in models.TRANSACTION_STATUSES:
+        raise InvalidTransaction("status", "transaction.status.invalid")
+    return status
+
+
+def set_transaction_status(
+    conn,
+    tx_id: int,
+    *,
+    status: str,
+    owner_id: int,
+) -> Transaction | None:
+    """Say whether a transaction records money that moved. None if gone.
+
+    Release 2 Phase B. The directive asks that users be able to *"update
+    their status accordingly"*, which is two directions rather than one:
+    confirming a scheduled entry when the rent actually went out, and
+    putting a confirmed one back when it turns out it did not. The same
+    verb serves both, so neither is a special case.
+
+    Idempotent on purpose. Confirming something already confirmed returns
+    the row rather than refusing, because the gesture that gets repeated is
+    a tap on a phone with a slow connection, and a refusal there would read
+    as a failure to the person who already got what they wanted.
+    """
+    state = _valid_status(status)
+    current = db.get_transaction(conn, tx_id, owner_id=owner_id)
+    if current is None:
+        return None
+    if current.status == state:
+        return current
+
+    db.set_transaction_status(conn, tx_id, state, owner_id=owner_id)
+    return db.get_transaction(conn, tx_id, owner_id=owner_id)
 
 
 def replace_transaction(

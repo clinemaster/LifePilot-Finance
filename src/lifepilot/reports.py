@@ -14,6 +14,7 @@ from datetime import date as Date
 from . import budgets as plans
 from .dialect import Connection
 from .filters import CurrencyTotals, TransactionQuery
+from .models import CONFIRMED
 from .refusals import Refused
 
 
@@ -96,6 +97,32 @@ def _owner(owner_id: int) -> int:
     return value
 
 
+#: What a figure is computed from: money that moved, and nothing else.
+#:
+#: Release 2 Phase B, the owner's decision **Q6**. A transaction generated
+#: by a schedule is a record the product made, not evidence the money
+#: arrived, so it does not reach a total until somebody says it did --
+#: either by confirming it, or in advance by marking the schedule as one
+#: that confirms its own entries. `models.CONFIRMED` says the rest.
+#:
+#: **This appears in every statement in this module**, spelled at each
+#: site rather than folded into `_range_clause`, for the same reason
+#: `{clause}` is visible at each site: a reader of one query should be
+#: able to see what it counts without going looking. Ten statements, ten
+#: appearances, one definition.
+#:
+#: It is a literal rather than a `?` parameter, which is a deliberate
+#: exception to this module's habit. The value is a module constant from a
+#: closed vocabulary of two and can never be caller input, and making it a
+#: parameter would mean inserting a value at the right position in ten
+#: argument lists that are built four different ways -- a positional
+#: mistake waiting to happen in exchange for nothing.
+#: `tests/test_transaction_status.py` holds the fragment to
+#: `models.CONFIRMED` so the two cannot drift, and counts the statements
+#: so a query added later without it fails the build.
+_COUNTED = f" AND status = '{CONFIRMED}'"
+
+
 def _range_clause(start: str | None, end: str | None) -> tuple[str, list[object]]:
     sql, params = "", []
     if start:
@@ -149,7 +176,7 @@ def summary(
                 COALESCE(SUM(CASE WHEN amount_cents > 0 THEN amount_cents END), 0)  AS income,
                 COALESCE(SUM(CASE WHEN amount_cents < 0 THEN -amount_cents END), 0) AS expense,
                 COUNT(*)                                                            AS n
-            FROM transactions WHERE user_id = ?{clause}""",
+            FROM transactions WHERE user_id = ?{_COUNTED}{clause}""",
         [_owner(owner_id), *params],
     ).fetchone()
     return Summary(income_cents=row["income"], expense_cents=row["expense"], count=row["n"])
@@ -179,7 +206,7 @@ def by_category(
 
     rows = conn.execute(
         f"""SELECT category, SUM(amount_cents) AS total, COUNT(*) AS n
-            FROM transactions WHERE user_id = ?{clause}
+            FROM transactions WHERE user_id = ?{_COUNTED}{clause}
             GROUP BY category""",
         [_owner(owner_id), *params],
     ).fetchall()
@@ -219,7 +246,7 @@ def monthly_trend(
                    COALESCE(SUM(CASE WHEN amount_cents > 0 THEN amount_cents END), 0)  AS income,
                    COALESCE(SUM(CASE WHEN amount_cents < 0 THEN -amount_cents END), 0) AS expense,
                    COUNT(*) AS n
-            FROM transactions WHERE user_id = ?{clause}
+            FROM transactions WHERE user_id = ?{_COUNTED}{clause}
             GROUP BY month
             ORDER BY month DESC
             LIMIT ?""",
@@ -258,9 +285,9 @@ def budget_report(conn: Connection, month: str, *, owner_id: int) -> list[Budget
     spent_by_category = {
         row["category"]: row["spent"]
         for row in conn.execute(
-            """SELECT category, SUM(-amount_cents) AS spent
+            f"""SELECT category, SUM(-amount_cents) AS spent
                  FROM transactions
-                WHERE user_id = ? AND amount_cents < 0
+                WHERE user_id = ?{_COUNTED} AND amount_cents < 0
                   AND date BETWEEN ? AND ?
                 GROUP BY category""",
             (_owner(owner_id), start, end),
@@ -306,7 +333,7 @@ def available_years(
     clause, params = _currency_clause(currency)
     rows = conn.execute(
         "SELECT DISTINCT substr(date, 1, 4) AS year FROM transactions "
-        f"WHERE user_id = ?{clause} ORDER BY year DESC",
+        f"WHERE user_id = ?{_COUNTED}{clause} ORDER BY year DESC",
         [_owner(owner_id), *params],
     ).fetchall()
     return [int(row["year"]) for row in rows]
@@ -343,7 +370,7 @@ def month_series(
                    COALESCE(SUM(CASE WHEN amount_cents < 0 THEN -amount_cents END), 0) AS expense,
                    COUNT(*) AS n
             FROM transactions
-            WHERE user_id = ? AND date BETWEEN ? AND ?{clause}
+            WHERE user_id = ?{_COUNTED} AND date BETWEEN ? AND ?{clause}
             GROUP BY month""",
         params,
     ).fetchall()
@@ -375,7 +402,7 @@ def yearly_summaries(
                    COALESCE(SUM(CASE WHEN amount_cents > 0 THEN amount_cents END), 0)  AS income,
                    COALESCE(SUM(CASE WHEN amount_cents < 0 THEN -amount_cents END), 0) AS expense,
                    COUNT(*) AS n
-            FROM transactions WHERE user_id = ?{clause}
+            FROM transactions WHERE user_id = ?{_COUNTED}{clause}
             GROUP BY year
             ORDER BY year""",
         [_owner(owner_id), *params],
@@ -425,7 +452,7 @@ def totals_by_currency(
                 COALESCE(SUM(CASE WHEN amount_cents > 0 THEN amount_cents END), 0)  AS income,
                 COALESCE(SUM(CASE WHEN amount_cents < 0 THEN -amount_cents END), 0) AS expense,
                 COUNT(*)                                                            AS n
-            FROM transactions WHERE user_id = ?{clause}
+            FROM transactions WHERE user_id = ?{_COUNTED}{clause}
             GROUP BY currency
             ORDER BY n DESC, currency ASC""",
         [_owner(owner_id), *params],
@@ -487,7 +514,7 @@ def bucket_series(
                    COALESCE(SUM(CASE WHEN amount_cents < 0 THEN -amount_cents END), 0) AS expense,
                    COUNT(*) AS n
             FROM transactions
-            WHERE user_id = ? AND date BETWEEN ? AND ?{clause}
+            WHERE user_id = ?{_COUNTED} AND date BETWEEN ? AND ?{clause}
             GROUP BY date
             ORDER BY date""",
         [_owner(owner_id), span_start, span_end, *params],
@@ -532,7 +559,7 @@ def currencies_present(
     clause, params = _range_clause(start, end)
     rows = conn.execute(
         f"""SELECT currency, COUNT(*) AS n FROM transactions
-            WHERE user_id = ?{clause}
+            WHERE user_id = ?{_COUNTED}{clause}
             GROUP BY currency ORDER BY n DESC, currency ASC""",
         [_owner(owner_id), *params],
     ).fetchall()

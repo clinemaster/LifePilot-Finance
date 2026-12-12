@@ -315,6 +315,10 @@ CATALOGUE: dict[str, dict[str, str]] = {
         ENGLISH: "Unknown movement type: {kind}.",
         SWAHILI: "Aina hii ya muamala haijulikani: {kind}.",
     },
+    "transaction.status.invalid": {
+        ENGLISH: 'A transaction is either "confirmed" or "scheduled".',
+        SWAHILI: 'Muamala ni "confirmed" au "scheduled".',
+    },
     # -- repeating income and expenses ----------------------------------
     #
     # Release 2 Phase A. Four of these name no value on purpose: the value

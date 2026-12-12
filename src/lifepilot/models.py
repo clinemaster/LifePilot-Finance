@@ -9,6 +9,39 @@ from .refusals import Refused
 
 UNCATEGORIZED = "uncategorized"
 
+#: Whether a transaction is a record of money that moved.
+#:
+#: Release 2 Phase B, the owner's decision **Q6**, answer C. The directive
+#: asks for two things that pull against each other: an automatically
+#: generated entry is *"not proof that money has actually been received or
+#: paid"* (section 4), and generated entries *"should contribute to the
+#: relevant income summaries and reports"* (section 5). Both at once would
+#: put money nobody spent into every figure in the product.
+#:
+#: So a transaction says which it is, and the engine answers the two
+#: questions separately:
+#:
+#: - **what happened** -- `reports.py`, which counts `confirmed` only;
+#: - **what is in my ledger** -- `db.py`'s readers, which count everything,
+#:   because a scheduled row the owner cannot see is one they can never
+#:   confirm or correct.
+#:
+#: There is a precedent for a transaction that exists and does not count:
+#: transfers have been excluded from every summary since Phase 1. This is
+#: the same mechanism with a different reason.
+CONFIRMED = "confirmed"
+SCHEDULED = "scheduled"
+
+TRANSACTION_STATUSES = (CONFIRMED, SCHEDULED)
+
+#: `schedule_id` on a transaction nobody scheduled.
+#:
+#: Zero rather than NULL, so the column is NOT NULL with a default and the
+#: migration stays additive -- the same shape, and the same reasoning, as
+#: `db.UNASSIGNED_OWNER`. No schedule has id 0, so a hand-entered row
+#: matches no schedule.
+MANUAL = 0
+
 # Tried in order; the first that parses wins. ISO first so unambiguous input
 # never gets read as day/month.
 DATE_FORMATS = (
@@ -67,9 +100,44 @@ class Transaction:
     created_at: str | None = None
     updated_at: str | None = None
 
+    #: Whether this is a record of money that moved. See [CONFIRMED].
+    #:
+    #: Defaulted to `confirmed` rather than left to a caller, because every
+    #: row written before Phase B is a record of money that moved and the
+    #: default is what keeps that true.
+    status: str = CONFIRMED
+
+    #: The schedule that generated this, or [MANUAL].
+    #:
+    #: A column rather than something read out of the fingerprint: the
+    #: directive asks that recurring transactions be identifiable
+    #: separately from hand-entered ones, and that should be an indexed
+    #: predicate rather than a LIKE over a hash.
+    schedule_id: int = MANUAL
+
     @property
     def is_expense(self) -> bool:
         return self.amount_cents < 0
+
+    @property
+    def is_confirmed(self) -> bool:
+        """Whether this counts towards a figure."""
+        return self.status == CONFIRMED
+
+    @property
+    def is_scheduled(self) -> bool:
+        """Recorded by a schedule and not yet confirmed by anybody.
+
+        Not the same question as [is_recurring]: a schedule that confirms
+        its own entries writes rows that are recurring and confirmed from
+        the moment they exist.
+        """
+        return self.status == SCHEDULED
+
+    @property
+    def is_recurring(self) -> bool:
+        """Whether a schedule wrote this, whatever its status."""
+        return self.schedule_id != MANUAL
 
     @property
     def month(self) -> str:
@@ -128,6 +196,14 @@ class Transaction:
             currency=(row["currency"] or "") if "currency" in columns else "",
             created_at=row["created_at"] if "created_at" in columns else None,
             updated_at=row["updated_at"] if "updated_at" in columns else None,
+            # Phase B's two, read the same defensive way and for the same
+            # reason. A row from before v13 is a record of money that
+            # moved and belongs to no schedule, which is exactly what
+            # these defaults say.
+            status=(row["status"] or CONFIRMED) if "status" in columns else CONFIRMED,
+            schedule_id=(
+                (row["schedule_id"] or MANUAL) if "schedule_id" in columns else MANUAL
+            ),
         )
 
 
