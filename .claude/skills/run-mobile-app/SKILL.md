@@ -107,13 +107,46 @@ Emulator Bluetooth noise (`bt_btu_hcif`, `AdapterState`) also matches
 
 ## What you should see
 
-As of Phase 02, `main.dart` runs `DesignSystemShowcase` — there are no product
-screens yet, and every figure is placeholder data. Five scrollable tabs:
-Colour, Type, Components, Finance, Charts. The eye icon in the app bar is a
-light/dark theme toggle (not a privacy/hide-amounts control, which is what it
-looks like in a finance app).
+The welcome screen, then a three-step onboarding, then the app: four tabs —
+Home, Finance, Organize, Assistant (decision D69).
 
-Phase 03 replaces `main.dart` with the real root widget. When that lands, this
-section is the part of this skill that goes stale first.
+This section said *"As of Phase 02, `main.dart` runs `DesignSystemShowcase`"*
+until Phase 2's close-out, and predicted its own staleness: *"Phase 03 replaces
+`main.dart` with the real root widget. When that lands, this section is the part
+of this skill that goes stale first."* It did, fifty-odd stages ago, and nobody
+came back. The showcase is still reachable — Profile & settings → Review
+controls → Design system showcase — which is where that description belongs.
+
+## Running it against the real backend
+
+The app talks to a live Django server when `API_BASE_URL` is compiled in, and
+that selects the **API** repositories over the mocks on every screen. Two
+things make this work without a Google client id:
+
+```bash
+flutter run -d emulator-5554 --debug \
+  --dart-define=API_BASE_URL=http://10.0.2.2:8010 \
+  --dart-define=API_TOKEN=<the server's LIFEPILOT_API_TOKEN> \
+  --dart-define=SIGN_IN_PROVIDER=mock \
+  --dart-define=DOCUMENT_PICKER=fake \
+  --dart-define=AUDIO_RECORDER=fake \
+  --dart-define=AUDIO_PLAYER=fake \
+  --dart-define=LINK_OPENER=fake
+```
+
+`SIGN_IN_PROVIDER=mock` is the stand-in that contacts nothing, and `API_TOKEN`
+becomes `config.developmentToken`, which the client sends as
+`Authorization: Bearer` when no credential is stored — the server's static-token
+path. **This does not exercise Google**, which is the one half that still needs a
+client id and an account on the device.
+
+`10.0.2.2` is how the emulator reaches the host, so the server must bind
+`0.0.0.0`, not `127.0.0.1`.
+
+**Check which server you are talking to.** A machine running more than one
+Django project will have something on 8000 already, and a `/api/v1/health/` that
+answers `{"status":"ok"}` proves nothing — several projects have one. Ask for a
+route only this project has, such as `/api/v1/account/`, and expect a **401**
+without a token rather than a 404.
 
 Process name for `pidof` and `am` commands: `com.lifepilot.lifepilot_finance`.

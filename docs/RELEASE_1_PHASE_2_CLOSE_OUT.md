@@ -146,13 +146,58 @@ annotations give the failing step, and the log endpoint needs a token.
 credential also works for the API. The Actions tab shows everything
 without any of that.
 
-### The app has never run against the real backend
+### The app has now run against the real backend — and found something
 
-Both halves are tested and the contract between them is held by
-`tests/test_app_contract.py` (420 fields, 364 type comparisons) — but
-nobody has run the Flutter app against a live Django server with a real
-Google sign-in and a real file upload. The mock plays the server
-faithfully enough that this is plausible rather than certain.
+Done on this machine: Django on a scratch database, the Flutter app on
+an emulator with `API_BASE_URL` pointing at it, and the app's **API
+repositories** reading the live server on every screen. The wire contract
+holds — `dashboard/summary`, `transactions`, `budgets/summary`,
+`savings-goals/summary`, `documents`, `notes`, `recordings`,
+`notifications/sync` and `notifications/preferences` all answered **200**
+and rendered. No `EXCEPTION CAUGHT`, no `RenderFlex`, no overflow in
+logcat.
+
+Three things this project spent stages on were visible working: the
+document number arrived **masked** with *"Showing this is recorded in
+your activity"* beside it (D76/D112), the activity row read **"Scan link
+issued"** rather than "downloaded" (Stage 36, risk R77), and *Space used:
+4 KB of 100 MB* counted **store bytes** through `quota.py` (Stage 14,
+risk R51).
+
+**What it did not test: Google.** There is no `GOOGLE_SERVER_CLIENT_ID`
+here, so sign-in ran as `SIGN_IN_PROVIDER=mock` — the stand-in that
+contacts nothing — and the requests authenticated with
+`LIFEPILOT_API_TOKEN` through `--dart-define=API_TOKEN`, which is the
+**static bearer** path. So `verify_google_id_token` and everything
+`permitted_to_sign_in` guards remain unexercised against a real token.
+That needs a client id and a Google account on the device.
+
+**And the finding (R94).** The wallet listed **two scans** for a document
+that has one. The second row is an upload whose ticket was issued and
+whose bytes never arrived:
+
+```
+id=1  state=ticketed  is_stored=False  byte_size=4102  checksum=EMPTY
+id=2  state=stored    is_stored=True   byte_size=4086  checksum=yes
+```
+
+The app shows both as *"4 KB"*, and the 4,102 is the size the **client
+declared** when it asked for the ticket — a claim, displayed exactly like
+the measured figure beside it. The server distinguishes them in every
+field; the app reads none of those fields.
+
+Narrow in practice: a ticketed row only exists while an upload is in
+flight, or after one was interrupted, and `_orphan_uploads` sweeps it
+within a day. But "an upload that never happened looks like a file you
+have" is the wrong way round for a wallet, and it is the same shape as
+risk R50 — *"`measured_duration_ms` is null when the container does not
+say, which is how a reader tells a figure from a claim."* The wallet
+needs the same distinction on screen.
+
+Worth noting how it was found: no test could have. The mock wallet never
+produces a ticketed-but-unuploaded row, so there is no fixture for the
+state, and the contract suite compares fields rather than what a screen
+does with them.
 
 ```bash
 cd backend && python manage.py migrate && python manage.py runserver 127.0.0.1:8000
