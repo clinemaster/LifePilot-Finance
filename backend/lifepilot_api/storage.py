@@ -238,7 +238,7 @@ ARTEFACT_BYTES = {
     # `ARTEFACT_PLAINTEXT_BYTES` below is the one on the document that
     # goes into it. The pair has to stay in that ratio, which
     # `tests/test_export_size.py` holds.
-    "application/vnd.lifepilot.sealed": 96 * 1024 * 1024,
+    "application/vnd.lifepilot.sealed": 384 * 1024 * 1024,
 }
 
 #: What one account's copy may weigh **before** it is sealed.
@@ -275,7 +275,16 @@ ARTEFACT_BYTES = {
 #: the database. So this ceiling is the only thing bounding them, and
 #: R91 is the real answer — a copy that does not have to fit in one
 #: object.
-ARTEFACT_PLAINTEXT_BYTES = 64 * 1024 * 1024
+#: Raised in Stage 49, when frames made memory stop being the reason.
+#:
+#: 64 MB was a number a worker could hold three copies of. With
+#: `SEALED_FRAMED_MAGIC` the writer, the store and the reader each handle
+#: one frame at a time, so what bounds a copy now is `export.build`,
+#: which still materialises every row as Python objects before any of
+#: them are rendered. 256 MB of JSON is a few hundred thousand
+#: transactions and a plausible amount of Python to hold; more than that
+#: wants R92, which is building the document incrementally too.
+ARTEFACT_PLAINTEXT_BYTES = 256 * 1024 * 1024
 
 #: How a sealed object announces itself, in the first bytes of the file.
 #:
@@ -289,6 +298,24 @@ ARTEFACT_PLAINTEXT_BYTES = 64 * 1024 * 1024
 #: store will not accept an artefact that is not sealed** — without
 #: knowing anything about Fernet, keys or `fieldcrypt`.
 SEALED_MAGIC = b"LPSEAL1\n"
+
+#: How a **framed** sealed object announces itself.
+#:
+#: Phase 2 Stage 49, risk **R91**. One Fernet envelope needs the whole
+#: plaintext in memory at once, so an artefact sealed as one envelope can
+#: never be larger than a worker can hold — which is why Stage 48 had to
+#: refuse a large account its copy rather than give it one.
+#:
+#: `LPSEAL2` is the same primitive applied in frames: the magic, then
+#: repeated `[4-byte big-endian length][envelope]`. Each envelope holds a
+#: slice of the document, so sealing, storing, fetching and opening are
+#: all O(one frame) and the ceiling stops being about memory.
+#:
+#: The version digit in `LPSEAL1` was put there in Stage 17 so that "a
+#: second envelope can arrive without guessing". This is that second
+#: envelope, and the first still opens: an artefact lives a day, so both
+#: formats are readable and only one is written.
+SEALED_FRAMED_MAGIC = b"LPSEAL2\n"
 
 def limits() -> dict[str, int]:
     """Every limit this store knows, whoever the writer is.
@@ -388,7 +415,10 @@ def check_contents(head: bytes, content_type: str) -> str:
         # document this service wrote is `{`. That check passed for every
         # readable file and so could not tell a sealed artefact from an
         # unsealed one, which is the only distinction that matters now.
-        if not head.startswith(SEALED_MAGIC):
+        if not (
+            head.startswith(SEALED_MAGIC)
+            or head.startswith(SEALED_FRAMED_MAGIC)
+        ):
             raise StorageRefused("storage.file.content.mismatch")
         return declared
 
@@ -580,6 +610,41 @@ class StorageProvider(Protocol):
         what covers the keys nothing has a row for. On a local store it is
         one directory; on an object store it is a prefix.
         """
+
+
+class Streamed:
+    """A read-only file over an iterator of byte strings.
+
+    `StorageProvider.put` takes something with `read(n)`, because that is
+    what a store wants: it reads in 64 KB pieces, counting and hashing as
+    it goes, and never holds the whole file. This is the adapter that
+    lets a generator go straight in (Phase 2 Stage 49) — the export seals
+    a frame at a time and the key rotation re-seals one, and neither has
+    the object anywhere in memory.
+
+    It is here rather than in either caller because `put` is what defines
+    the shape, and because two modules writing this by eye is how the
+    same four lines end up subtly different.
+    """
+
+    def __init__(self, chunks) -> None:
+        self._chunks = iter(chunks)
+        self._held = b""
+
+    def read(self, size: int = -1) -> bytes:
+        if size is None or size < 0:
+            rest = [self._held, *self._chunks]
+            self._held = b""
+            return b"".join(rest)
+
+        while len(self._held) < size:
+            try:
+                self._held += next(self._chunks)
+            except StopIteration:
+                break
+
+        out, self._held = self._held[:size], self._held[size:]
+        return out
 
 
 class LocalFileStorage:

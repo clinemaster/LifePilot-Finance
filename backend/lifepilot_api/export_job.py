@@ -41,7 +41,6 @@ Like `sweep_job`, this imports no feature at module scope.
 from __future__ import annotations
 
 import hashlib
-import io
 import logging
 
 from jobs.models import Kind
@@ -89,7 +88,7 @@ def export_an_account(job) -> None:
     from accounts.models import AccountExport
     from api.ledger import ledger
 
-    from . import export, sealed, storage
+    from . import export, fieldcrypt, sealed, storage
 
     owner = get_user_model().objects.filter(pk=job.owner_id).first()
     if owner is None:
@@ -106,57 +105,69 @@ def export_an_account(job) -> None:
             language=owner.preferred_language or "en",
         )
 
-    body = export.rendered(document)
+    # Nothing is written and nothing removed until the keys are known to
+    # be there: a server that cannot protect this must lose the *previous*
+    # artefact as well as failing to write a new one (Stage 17).
+    if not sealed.can_seal():
+        raise JobFailed(sealed.CannotSeal().code)
 
-    # The first moment the answer is known, and the last before the
-    # copies: sealing makes a second and `BytesIO` a third, so checking
-    # here is both the earliest honest refusal and the cheapest (Stage
-    # 48, risk R91). Until this, the only ceiling was on the sealed
-    # object and `put` enforced it at the very end — which the comment
-    # beside that ceiling had called "the worst of both" without anything
-    # preventing it.
-    if len(body) > storage.ARTEFACT_PLAINTEXT_BYTES:
-        log.info(
-            "export refused: %d byte(s) for account %s",
-            len(body),
-            job.owner_id,
-        )
-        raise JobFailed(
-            "account.export.too_large",
-            megabytes=storage.ARTEFACT_PLAINTEXT_BYTES // (1024 * 1024),
-        )
+    # --- the document, measured as it goes past ----------------------
+    #
+    # Stage 49, risk R91. `rendered` used to produce the whole thing as
+    # one bytes object, `seal` a second copy and `BytesIO` a third, so
+    # the size of a copy was bounded by a worker's memory and Stage 48
+    # had to refuse a large account rather than give it one. Now the
+    # document is rendered in fragments, sealed in frames and written a
+    # frame at a time — and the figures the row keeps are taken on the
+    # way through, because there is no longer a `body` to measure
+    # afterwards.
+    digest = hashlib.sha256()
+    counted = 0
+    ceiling = storage.ARTEFACT_PLAINTEXT_BYTES
 
-    # Sealed before anything is removed and before anything is written: a
-    # server with no keys should lose the *previous* artefact as well as
-    # failing to write a new one, and `CannotSeal` here means nothing has
-    # been touched yet.
-    try:
-        object_bytes, key_id = sealed.seal(body.decode("utf-8"))
-    except sealed.CannotSeal as unprotected:
-        # A code, like every other refusal: the edge words it, and
-        # `GET /account/export/` hands the sentence back when the attempts
-        # run out. Nothing has been written and nothing removed, so the
-        # artefact from yesterday — if there is one — is still there.
-        raise JobFailed(unprotected.code) from None
+    def fragments():
+        nonlocal counted
+        for fragment in export.rendered_fragments(document):
+            chunk = fragment.encode("utf-8")
+            counted += len(chunk)
+            if counted > ceiling:
+                # Stage 48's refusal, now raised the moment the document
+                # passes the line rather than after it is all built.
+                log.info("export refused: over %d byte(s)", ceiling)
+                raise JobFailed(
+                    "account.export.too_large",
+                    megabytes=ceiling // (1024 * 1024),
+                )
+            digest.update(chunk)
+            yield fragment
 
-    # The previous artefact for this account goes before the new one
-    # arrives: two copies of everything somebody owns is one more than the
-    # point of a short retention window allows.
+    # **The new copy is written before the old one is removed**, which is
+    # the reverse of Stages 13 to 48 and is forced by streaming.
+    #
+    # The ceiling used to be checked against a finished `body`, so a
+    # refusal happened before anything was touched. Now the document is
+    # measured *as it goes into the store*, so `account.export.too_large`
+    # is raised from inside the generator `put` is pulling — and with the
+    # old order the previous copy would already be gone by then. Stage
+    # 48's property (*a previous copy survives a refusal*) is worth more
+    # than the window this closes: two copies now overlap for the length
+    # of one write instead of never, where before a failed write cost the
+    # owner the copy they already had. `put` is atomic over a key and
+    # unlinks its staging file on any exception, so a refusal leaves the
+    # store exactly as it was.
     store = storage.provider()
-    for stale in AccountExport.objects.owned_by(owner):
-        try:
-            store.delete(stale.storage_key, owner_id=owner.pk)
-        except Exception:
-            log.exception("A previous export could not be removed")
-        stale.delete()
+    previous = list(AccountExport.objects.owned_by(owner))
 
     key = storage.new_key(owner.pk)
-    stored = store.put(
-        key,
-        io.BytesIO(object_bytes),
-        owner_id=owner.pk,
-        content_type=sealed.CONTENT_TYPE,
-    )
+    try:
+        stored = store.put(
+            key,
+            storage.Streamed(sealed.seal_frames(fragments())),
+            owner_id=owner.pk,
+            content_type=sealed.CONTENT_TYPE,
+        )
+    except sealed.CannotSeal as unprotected:
+        raise JobFailed(unprotected.code) from None
 
     # **The plaintext's** size and checksum, not the object's. `stored`
     # describes what the store holds, which is a third larger and which
@@ -165,12 +176,22 @@ def export_an_account(job) -> None:
     AccountExport.objects.create_for(
         owner,
         storage_key=stored.key,
-        byte_size=len(body),
-        checksum_sha256=hashlib.sha256(body).hexdigest(),
-        key_id=key_id,
+        byte_size=counted,
+        checksum_sha256=digest.hexdigest(),
+        key_id=fieldcrypt.current_key_id(),
     )
 
-    job.cost_units = len(body)
+    # Only now, with the new copy stored and its row written: two copies
+    # of everything somebody owns is one more than a short retention
+    # window allows, and this is the moment that stops being true.
+    for stale in previous:
+        try:
+            store.delete(stale.storage_key, owner_id=owner.pk)
+        except Exception:
+            log.exception("A previous export could not be removed")
+        stale.delete()
+
+    job.cost_units = counted
     job.save(update_fields=["cost_units"])
 
-    log.info("export wrote %d byte(s) for account %s", len(body), job.owner_id)
+    log.info("export wrote %d byte(s) for account %s", counted, job.owner_id)

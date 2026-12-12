@@ -439,6 +439,24 @@ def anon(ledger_path, monkeypatch):
     return APIClient()
 
 
+def downloaded(response) -> bytes:
+    """The body of [response], whether or not it streams.
+
+    Phase 2 Stage 49. `GET /account/export/{token}/` became a
+    `StreamingHttpResponse` when the artefact became framed — the
+    document is opened a frame at a time, so the view never holds it —
+    and Django's streaming response has no `content` attribute at all:
+    reading it raises `AttributeError`, which is the right design and a
+    trap for a test that was written against the other kind.
+
+    So tests ask for the bytes a client receives, and stop caring which
+    class carried them.
+    """
+    if hasattr(response, "streaming_content"):
+        return b"".join(response.streaming_content)
+    return response.content
+
+
 @pytest.fixture
 def settings_override():
     """`override_settings`, as a fixture.

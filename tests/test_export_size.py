@@ -17,6 +17,13 @@ Two of these are the fix. The rest are the relation between three
 numbers that live in two modules and had nothing holding them together:
 what a row costs, what a document may weigh, and what the object may
 weigh.
+
+Stage 49 kept every one of them and changed two of the numbers. The
+ceiling is no longer about a worker holding three copies — the artefact
+is framed, and nothing holds the document whole — so what bounds a copy
+now is `export.build`, which still materialises every row before any of
+them are rendered. `tests/test_export_frames.py` is that stage;
+this file is still the arithmetic.
 """
 
 from __future__ import annotations
@@ -117,6 +124,8 @@ def test_and_the_sentence_is_in_both_languages(account, monkeypatch):
 
     for tongue in ("en", "sw"):
         said = refusals.written("account.export.too_large", tongue, megabytes=64)
+        # The number in the sentence is whatever the ceiling is; 64 here
+        # is the formatting, not the limit.
         assert said, tongue
         assert "64" in said
 
@@ -194,12 +203,16 @@ def test_the_sealed_ceiling_holds_a_full_document():
 def test_the_ceiling_covers_the_number_of_records_it_claims(account):
     """The claim and the measurement, in one place (gate).
 
-    The old comment said 64 MB *"left room for an account with a decade
-    of records"*. Stage 48 measured a transaction at **574 bytes**, so a
-    decade at a thousand a month — 120,000 rows — is about 69 MB and does
-    **not** fit. The comment now states a measured number instead, and
-    this re-measures it on every run: the row format is allowed to change
-    and the claim is not allowed to stop being true.
+    Stage 48's comment said 64 MB *"left room for an account with a
+    decade of records"*. A transaction measured at **574 bytes**, so a
+    decade at a thousand a month — 120,000 rows — is about 69 MB and did
+    **not** fit. The comment states a measured number instead, and this
+    re-measures it on every run: the row format is allowed to change and
+    the claim is not allowed to stop being true.
+
+    Stage 49 raised the ceiling to 256 MB, because frames took memory
+    out of the reason — so the claim it is held to went up with it, to
+    the *few hundred thousand transactions* its comment now says.
     """
     from lifepilot_api import storage
 
@@ -220,10 +233,10 @@ def test_the_ceiling_covers_the_number_of_records_it_claims(account):
     covers = storage.ARTEFACT_PLAINTEXT_BYTES / per_row
 
     # What `ARTEFACT_PLAINTEXT_BYTES`'s comment says it holds.
-    assert covers >= 100_000, (
+    assert covers >= 400_000, (
         f"a transaction costs {per_row:.0f} bytes, so the {
             storage.ARTEFACT_PLAINTEXT_BYTES // (1024 * 1024)
         } MB "
         f"ceiling holds about {covers:.0f} of them — fewer than the "
-        "hundred thousand its comment claims"
+        "few hundred thousand its comment claims"
     )

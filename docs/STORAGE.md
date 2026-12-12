@@ -129,11 +129,37 @@ One content type on `ARTEFACT_BYTES` and one magic number, and between
 them the rule that **this service cannot write a readable artefact**.
 
 `application/vnd.lifepilot.sealed` is what the account export is stored
-as. The bytes are `LPSEAL1\n` followed by one `fieldcrypt` envelope, the
-key id is on the row that names the object, and `check_contents` refuses
-anything on that list which does not start with the magic number. That
-last part is what makes the rule structural rather than a convention: the
-store refuses the plaintext, so no caller can choose it.
+as. The bytes are `LPSEAL2\n` followed by a `fieldcrypt` envelope per
+**frame** — each one prefixed with its own four-byte big-endian length —
+the key id is on the row that names the object, and `check_contents`
+refuses anything on that list which does not start with a magic number
+it knows. That last part is what makes the rule structural rather than a
+convention: the store refuses the plaintext, so no caller can choose it.
+
+**Framed since Phase 2 Stage 49** (risk R91). The Stage 17 format was
+`LPSEAL1\n` and one envelope over the whole document, and one Fernet
+token needs its whole plaintext in memory — so an artefact could never
+be bigger than a worker could hold three copies of, which is why Stage
+48 had to *refuse* a large account its copy. Writing, storing, serving
+and opening are each one frame at a time now
+(`sealed.seal_frames`, `storage.Streamed`, `sealed.opened_stream`).
+
+Both formats open and only the second is written; `rotate_field_keys`
+upgrades an old object the next time it walks one. The version digit in
+`LPSEAL1` was put there in Stage 17 for exactly this.
+
+**There is one reader, and that is a rule rather than tidiness.**
+`sealed.opened_stream` is the only thing that decides what format an
+object is in. Before Stage 49 both `sealed.opened` and
+`rotation._reseal` stripped `len(SEALED_MAGIC)` bytes and decrypted the
+rest, and against a framed object that leaves the first frame's length
+prefix glued to the token — where `base64` **discards bytes outside its
+alphabet**, so the token survived or did not depending on whether a
+length happened to contain a letter, a digit, `-`, `_` or `=`. The
+fixtures' 2,198-byte document gave `00 00 0b cc` and opened; an
+eleven-byte one gave `00 00 00 78`, and `0x78` is `x`, so it raised.
+`tests/test_export_frames.py::test_every_length_prefix_opens` plays
+every prefix.
 
 Two consequences worth knowing before adding an artefact:
 
@@ -170,8 +196,8 @@ point of view and tells a caller nothing about what else might be at
 that key.
 - **There are two size limits, and both are enforced.** A Fernet token is
   about four thirds of what went in, so `ARTEFACT_PLAINTEXT_BYTES`
-  (64 MB) bounds the document and `ARTEFACT_BYTES` (96 MB) bounds the
-  object it seals into. Until Phase 2 Stage 48 only the second existed —
+  (256 MB since Stage 49, 64 MB before it) bounds the document and
+  `ARTEFACT_BYTES` (384 MB) bounds the object it seals into. Until Phase 2 Stage 48 only the second existed —
   and the comment beside it had described the consequence exactly:
   *"the export would otherwise build successfully and be refused on the
   way into the store, which is the worst of both."* Nothing enforced the
@@ -185,8 +211,9 @@ that key.
 
 Measured in Stage 48 by building real exports: **574 bytes** per
 transaction, **51,512** for a note at `notes.limits.MAX_BODY_CHARACTERS`,
-2,198 for an account with nothing in it. So 64 MB is about **110,000
-transactions** or **1,300 full-size notes**.
+2,198 for an account with nothing in it. So the 64 MB ceiling held about
+**110,000 transactions** or **1,300 full-size notes**, and the 256 MB one
+holds about **467,000** and **5,200**.
 
 The old comment said the ceiling *"left room for an account with a decade
 of records"*. A decade at a thousand transactions a month is 120,000 rows
@@ -198,8 +225,16 @@ Neither of the things that fill it is charged for. The quota counts bytes
 in the **store**; a note body and a transaction row live in the database,
 and `notes.limits` caps a note at 50,000 characters with no cap on how
 many. So this ceiling is the only thing bounding them, which is why
-**R91** — a copy that does not have to fit in one object — is the real
+**R91** — a copy that does not have to fit in one object — was the real
 answer rather than a larger number.
+
+**What the ceiling is for, after Stage 49.** It is no longer about
+memory: nothing holds the document whole. What bounds a copy now is
+`export.build`, which materialises every row as Python objects before any
+of them are rendered — so the number says *how much of somebody's account
+a worker can assemble*, and 256 MB of JSON is a few hundred thousand
+transactions. Going past that wants the document built incrementally too,
+which is **R92**.
 - **It has to be reachable by the key rotation** (Phase 2 Stage 38, risk
   **R82**). An artefact is sealed with a field key, so the key that
   sealed it has to be retirable — and for three stages the export's was
@@ -211,15 +246,29 @@ answer rather than a larger number.
 ### `put` is atomic over a key
 
 A requirement of the Protocol since Stage 38, rather than an accident of
-the one store that exists. The rotation re-seals an artefact **at its own
-key**, so that a write which fails leaves the object the old key sealed —
-something the old key still opens — rather than a row pointing at half a
-file. A reader sees the old bytes or the new ones and never part of both.
+the one store that exists: a reader sees the old bytes or the new ones
+and never part of both. `LocalFileStorage` has it because it writes to a
+`.part` name and moves it into place, and unlinks that name on **any**
+exception; an object store's PUT has it already.
 
-`LocalFileStorage` has this because it writes to a `.part` name and moves
-it into place; an object store's PUT has it already. A store that cannot
-promise it would have to re-seal to a new key and delete the old object,
-which trades a recoverable failure for an orphan nothing has a row for.
+The reason has changed since Stage 38, and the change is worth knowing.
+That stage re-sealed an artefact *at its own key* and relied on this. A
+framed object is re-sealed by reading and writing in one pass, and that
+cannot be done at one key: moving a staging file over a file the same
+process still has open is refused outright on Windows (measured in Stage
+49, not assumed). So `rotate_field_keys` now writes to a **new** key and
+moves the row —
+
+    put(new key) -> save(storage_key, key_id) -> delete(old key)
+
+— and what atomicity buys is still load-bearing, for the **export job**:
+the ceiling is checked as the document goes into the store, so
+`account.export.too_large` is raised from inside the generator `put` is
+pulling, and the staging file goes with it. Which is also why the job now
+writes the new copy *before* removing the old one. Stage 48's property —
+*a previous copy survives a refusal* — would otherwise have been lost to
+the streaming, and it is worth more than the few seconds in which two
+copies overlap.
 
 ---
 

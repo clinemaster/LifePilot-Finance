@@ -34,6 +34,8 @@ import pathlib
 from datetime import timedelta
 
 import pytest
+
+from conftest import downloaded
 from django.utils import timezone
 
 ACCOUNT = "/api/v1/account/"
@@ -339,7 +341,7 @@ def test_the_link_actually_serves_the_document(account):
     # Not `streaming_content`: the view reads the object, opens it and
     # answers with the plaintext, where `FileDownload` streams the bytes
     # as they are. Opening an envelope is not a streaming operation.
-    assert b"lifepilot_export" in served.content
+    assert b"lifepilot_export" in downloaded(served)
     assert served["Content-Type"] == "application/json"
     assert "attachment" in served["Content-Disposition"]
 

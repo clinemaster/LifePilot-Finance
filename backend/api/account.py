@@ -52,7 +52,7 @@ from __future__ import annotations
 
 import logging
 
-from django.http import HttpResponse
+from django.http import HttpResponse, StreamingHttpResponse
 from rest_framework import serializers
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
@@ -467,8 +467,7 @@ class AccountExportDownload(APIView):
             )
 
         try:
-            with storage.provider().open(key, owner_id=owner_id) as handle:
-                object_bytes = handle.read()
+            handle = storage.provider().open(key, owner_id=owner_id)
         except StorageRefused as missing:
             return detail(
                 request,
@@ -477,12 +476,23 @@ class AccountExportDownload(APIView):
                 **missing.params,
             )
 
+        # Opened a frame at a time since Stage 49 (risk R91), because the
+        # artefact is framed: reading it whole here would put the memory
+        # ceiling back at the one end of the journey still holding the
+        # document, and this one runs in a request worker.
+        pieces = sealed.opened_stream(handle, found.key_id)
+
+        # The first frame is opened **before the response begins**, which
+        # is what keeps the 409 possible: a key that is no longer
+        # configured must be a status code, and a status cannot be
+        # changed once bytes are on the wire.
         try:
-            body = sealed.opened(object_bytes, found.key_id)
+            first = next(pieces, b"")
         except sealed.CannotOpen as unreadable:
             # The key that sealed it is no longer configured. Asking again
             # produces one sealed with a key that is, which is what the
             # sentence tells them to do.
+            handle.close()
             return detail(request, unreadable.code, http.HTTP_409_CONFLICT)
 
         # Recorded **here**, where the bytes actually leave, rather than
@@ -492,7 +502,27 @@ class AccountExportDownload(APIView):
         # what its name says.
         trail.record(Event.EXPORT_DOWNLOADED, user_id=owner_id, request=request)
 
-        response = HttpResponse(body, content_type=sealed.PLAINTEXT_CONTENT_TYPE)
+        def document():
+            # A later frame that will not open cannot happen to an object
+            # written in one pass with one key, and if it ever does the
+            # exception is **not** swallowed: the response ends short and
+            # aborted rather than short and apparently complete, which
+            # with `Content-Length` below is a failure the client can see.
+            try:
+                yield first
+                yield from pieces
+            finally:
+                handle.close()
+
+        response = StreamingHttpResponse(
+            document(), content_type=sealed.PLAINTEXT_CONTENT_TYPE
+        )
+        # The row knows the **plaintext** size, which is exactly what is
+        # being streamed, so the length is still declared — a browser gets
+        # a progress bar, and a truncated download is detectable instead
+        # of looking like a smaller file. `tests/test_export_frames.py`
+        # holds the figure against the bytes.
+        response["Content-Length"] = str(found.byte_size)
         # A name somebody can find again on their own machine, built from
         # the date and from nothing inside the file. One export per
         # account per day, so the date is what distinguishes two of them.

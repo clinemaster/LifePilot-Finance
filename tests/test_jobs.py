@@ -1113,7 +1113,10 @@ CLASSIFIED = {
         "asking again cannot make the account smaller, so another "
         "attempt is a second read of every row for the same answer. A "
         "human retry stays allowed, which is what somebody would do once "
-        "the ceiling is raised or R91's per-year copy exists (Stage 48)",
+        "the ceiling is raised (Stage 48). Since Stage 49 it is raised "
+        "mid-stream, as the document goes into the store, and the "
+        "ceiling it passes is about what `export.build` can assemble "
+        "rather than about one envelope",
     ),
     # --- the server cannot do this at all, until somebody configures it --
     ("backend/wallet/ocr.py", "unavailable.code"): (
@@ -1140,7 +1143,16 @@ CLASSIFIED = {
     ),
     ("backend/lifepilot_api/export_job.py", "unprotected.code"): (
         "final",
-        "no field key, for the copy of everything (Stage 17)",
+        "no field key, for the copy of everything (Stage 17) — raised "
+        "from inside the framed writer, which is the keys being removed "
+        "between the check below and the last frame",
+    ),
+    ("backend/lifepilot_api/export_job.py", "sealed.CannotSeal("): (
+        "final",
+        "the same refusal asked **before** anything is written or "
+        "removed (Stage 49): the framed writer raises from inside a "
+        "generator the store is pulling, and Stage 17's rule is that a "
+        "server which cannot protect this keeps the copy it had",
     ),
     # --- a statement about this file or this row -------------------------
     ("backend/wallet/ocr.py", "refused.code"): (

@@ -200,6 +200,13 @@ python manage.py rotate_field_keys --check     # fail while any row is behind
 ```
 
 The step that **finishes** a key rotation, added in Phase 2 Stage 35.
+Since Stage 49 it re-seals an artefact **to a new key** and moves the row
+to it (`put` -> `save` -> `delete`), rather than writing at the object's
+own key: a framed artefact is re-sealed by reading and writing in one
+pass, and a staging file cannot be moved over a file the same process
+still has open — refused outright on Windows, measured rather than
+assumed. Every window that leaves is an orphaned object, never a row
+naming bytes that are not there.
 `fieldcrypt` has recorded which key wrote every ciphertext since Stage 2 and
 `LIFEPILOT_FIELD_KEYS` has taken several keys, newest first — but nothing
 re-encrypted the old rows, so adding a key was a thing an operator could start
@@ -479,6 +486,44 @@ computes a figure.
   it after a day — and the key lives here rather than on the job row for the reason that
   table holds no content.
 
+  **Framed since Stage 49** (risk R91), which is the thing to know before
+  touching the artefact's bytes. `LPSEAL2` is the magic number then one
+  `fieldcrypt` envelope per frame, each behind its own four-byte length, so
+  rendering, sealing, storing, serving and opening are each O(one frame) —
+  where Stage 17's `LPSEAL1` was one Fernet token over the whole document,
+  and one token needs its whole plaintext in memory. That is why Stage 48
+  could only *refuse* a large account its copy. Both formats open, only the
+  second is written, and `rotate_field_keys` upgrades an old object when it
+  walks one.
+
+  Three rules come out of it, and all three are held by
+  `tests/test_export_frames.py`:
+
+  - **There is one reader.** `sealed.opened_stream` is the only thing that
+    decides what format an object is in. The defect that taught this was
+    live and green: `opened` stripped `len(SEALED_MAGIC)` bytes and
+    decrypted the rest — as did `rotation._reseal`, which had its own copy
+    of the same two lines — and against a framed object that leaves the
+    first frame's length prefix glued to the token, where `base64`
+    **silently discards bytes outside its alphabet**. So it worked or
+    failed on whether a length happened to contain a letter, a digit, `-`,
+    `_` or `=`. The fixtures' 2,198-byte document gave `00 00 0b cc` and
+    opened perfectly; seventeen tests passed over a reader that was wrong
+    for most inputs. The gate plays every prefix.
+  - **A frame is a run of characters, never half of one**, which is why
+    `seal_frames` takes `str` fragments: a boundary chosen in bytes can
+    fall inside a UTF-8 character. The fragments come from
+    `json.JSONEncoder.iterencode`, and `export.rendered` is **kept** as a
+    plain `json.dumps` so the two can be held equal — a one-shot renderer
+    defined as the join of the fragments makes that test a tautology,
+    which it was until the gate was broken on purpose and did not fail.
+  - **The new copy is written before the old one is removed.** The ceiling
+    is checked as the document goes into the store, so
+    `account.export.too_large` is raised from inside the generator `put`
+    is pulling; with the old order the previous artefact would already be
+    gone. Stage 48's property — *a previous copy survives a refusal* — is
+    worth more than the seconds in which two copies overlap.
+
   **Two size ceilings, both enforced since Stage 48** (risk R91).
   `ARTEFACT_PLAINTEXT_BYTES` (64 MB) bounds the document and `ARTEFACT_BYTES`
   (96 MB) the object it seals into, because a Fernet token is about four thirds
@@ -495,7 +540,10 @@ computes a figure.
   which at a thousand a month is 120,000 and does not fit.
   `tests/test_export_size.py` holds the ratio between the two ceilings and
   **re-measures the coverage on every run**, so the claim cannot quietly stop
-  being true. Neither thing that fills it is charged for: the quota counts bytes
+  being true. Stage 49 raised them to **256 MB** and **384 MB**, because
+  frames took memory out of the reason: what bounds a copy now is
+  `export.build`, which still materialises every row before any of them are
+  rendered (R92). Neither thing that fills it is charged for: the quota counts bytes
   in the store, and a note body and a transaction row are in the database.
 
   **Sealed at rest since Stage 17** (risk R62), which is the thing to know before

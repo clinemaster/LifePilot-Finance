@@ -81,7 +81,6 @@ this*.
 
 from __future__ import annotations
 
-import io
 import logging
 from dataclasses import dataclass
 
@@ -316,8 +315,36 @@ def _reseal(artefact: Artefact, *, dry_run: bool) -> Rotated:
 
     The column walk reads a row and writes a row. This one has to read
     the **store**, which is where the three extra states come from and
-    where the care goes: nothing is written until the plaintext is in
-    hand, and nothing is removed at all.
+    where the care goes: nothing is written until the first frame has
+    been opened, and the old object is removed only once the row points
+    at the new one.
+
+    ## It streams, and that is why the key changes
+
+    Stage 38 wrote the new object **at its own key**, so that a failed
+    write left the bytes the old key sealed. Stage 49 made the artefact
+    framed, and a framed object is re-sealed by reading it and writing it
+    at the same time — which cannot be done at one key: `put` moves its
+    staging file into place, and a rename over a file this process still
+    has open is refused outright on Windows (measured, not assumed).
+
+    So the new object goes to a **new** key and the row is moved to it:
+
+        put(new key) -> save(storage_key, key_id) -> delete(old key)
+
+    Every window that leaves is harmless in the same direction as Stage
+    38's was. A crash before the save leaves an object nothing points at
+    — bytes, and the account's only artefact is deleted within a day
+    anyway; a crash after it leaves the old object orphaned the same way.
+    What never happens is a row naming bytes that are not there.
+
+    ## It also upgrades the format
+
+    An object in the Stage 17 format is re-sealed framed, because this is
+    the one walk that rewrites an artefact and there is no reason to
+    write the old shape again. `sealed.resealing` is what decides which
+    format it was, in one pass, because a store handle is not promised to
+    seek.
     """
     from . import sealed, storage
 
@@ -331,7 +358,47 @@ def _reseal(artefact: Artefact, *, dry_run: bool) -> Rotated:
 
         try:
             with store.open(key, owner_id=row.owner_id) as handle:
-                raw = handle.read()
+                try:
+                    found = sealed.resealing(handle, key_id)
+                except sealed.CannotOpen:
+                    # Rule 1, byte-for-byte: putting the old key back is
+                    # a recovery and overwriting the object is not.
+                    done.unreadable += 1
+                    continue
+
+                if found.current:
+                    done.current += 1
+
+                    # The bytes are right and the row's id is not, which
+                    # is what a crash between the two writes below
+                    # leaves behind. Harmless — an id is a hint — and
+                    # corrected here so the window closes on the next
+                    # run rather than staying for the life of the row.
+                    if key_id != current and not dry_run:
+                        setattr(row, artefact.key_id, current)
+                        row.save(update_fields=[artefact.key_id])
+                    continue
+
+                done.rotated += 1
+                if dry_run:
+                    continue
+
+                # Read and written in one pass, which is the whole point
+                # of the frames: neither the object nor the document is
+                # ever held whole, in a command an operator may run
+                # against a store full of them.
+                #
+                # `byte_size` and `checksum_sha256` describe the
+                # **plaintext**, which re-sealing does not change, so
+                # neither column is touched and the figure the owner
+                # checks their file against still matches.
+                fresh = storage.new_key(row.owner_id)
+                store.put(
+                    fresh,
+                    storage.Streamed(sealed.seal_frames(found.text)),
+                    owner_id=row.owner_id,
+                    content_type=sealed.CONTENT_TYPE,
+                )
         except storage.StorageRefused as refused:
             if refused.code != "storage.file.missing":
                 raise
@@ -348,66 +415,19 @@ def _reseal(artefact: Artefact, *, dry_run: bool) -> Rotated:
             log.warning("no object to re-seal for %s #%s", artefact.label, row.pk)
             continue
 
-        if sealed.is_sealed(raw):
-            cipher = raw[len(storage.SEALED_MAGIC) :]
-            try:
-                body = fieldcrypt.decrypt(cipher, key_id)
-            except Exception:
-                # Rule 1, byte-for-byte: putting the old key back is a
-                # recovery and overwriting the object is not.
-                done.unreadable += 1
-                continue
+        # The bytes before the row, and the row before the removal. Both
+        # other orders can leave a row naming an object that is not
+        # there, and this one cannot: it leaves bytes nothing names,
+        # which costs an artefact that a day's retention removes anyway.
+        setattr(row, artefact.storage_key, fresh)
+        setattr(row, artefact.key_id, current)
+        row.save(update_fields=[artefact.storage_key, artefact.key_id])
 
-            if fieldcrypt.written_by_current(cipher):
-                done.current += 1
-
-                # The bytes are right and the row's id is not, which is
-                # what a crash between the two writes below leaves
-                # behind. Harmless — an id is a hint — and corrected
-                # here so the window closes on the next run rather than
-                # staying for the life of the row.
-                if key_id != current and not dry_run:
-                    setattr(row, artefact.key_id, current)
-                    row.save(update_fields=[artefact.key_id])
-                continue
-        else:
-            # Written before Stage 17, when the artefact was readable
-            # JSON. `sealed.opened` tolerates it on the way out; this is
-            # the one walk that can retire it, and an artefact in the
-            # clear is the defect that stage exists to prevent.
-            body = raw.decode("utf-8")
-
-        done.rotated += 1
-        if dry_run:
-            continue
-
-        object_bytes, fresh_id = sealed.seal(body)
-
-        # **At its own key**, so the row never points at bytes that are
-        # not there: a write that fails leaves the object the old key
-        # sealed, which the old key still opens. The store's `put` is
-        # atomic over a key — stated in the Protocol, and
-        # `LocalFileStorage` writes to a staging name and moves it.
-        #
-        # `byte_size` and `checksum_sha256` describe the **plaintext**,
-        # which sealing does not change, so neither column is touched
-        # and the figure the owner checks their file against still
-        # matches.
-        store.put(
-            key,
-            io.BytesIO(object_bytes),
-            owner_id=row.owner_id,
-            content_type=sealed.CONTENT_TYPE,
-        )
-        # The bytes before the id, and not the other way round. Both
-        # orders leave a window, and only this one is harmless: an id is
-        # a hint `decrypt` tries first and not a requirement, so a crash
-        # here leaves a row naming the old key over bytes the new one
-        # sealed — which still opens, and which the branch above
-        # corrects on the next run. The other order would have the row
-        # claim a key that had sealed nothing, and that one stops
-        # opening the moment the old key is dropped.
-        setattr(row, artefact.key_id, fresh_id)
-        row.save(update_fields=[artefact.key_id])
+        try:
+            store.delete(key, owner_id=row.owner_id)
+        except Exception:
+            # Nothing the operator can act on and nothing that breaks:
+            # the row points at the new object either way.
+            log.exception("the old object could not be removed for %s", key)
 
     return done

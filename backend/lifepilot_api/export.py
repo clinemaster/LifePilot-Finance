@@ -405,12 +405,22 @@ def build(owner, *, conn, now: datetime, language: str = "en") -> dict:
 
 
 def rendered(document: dict) -> bytes:
-    """The document as the bytes that get stored.
+    """The document as one bytes object. **Not what the job writes.**
 
     Indented, because somebody will open it in a text editor and the
     difference between two megabytes and two and a half is not worth the
     file being unreadable. Sorted keys, so two exports of the same account
     differ only where the data does.
+
+    Kept exactly as it was when Stage 49 made the artefact framed, and
+    kept deliberately rather than redefined as `b"".join` over the
+    fragments: `tests/test_export_frames.py` holds the two against each
+    other, and a one-shot renderer *defined* as the join of the
+    fragments would make that test a tautology — which is what it was
+    for an hour, until the gate was broken on purpose and did not fail.
+
+    So this stays a plain `json.dumps` and every test that reads an
+    export still compares against it.
     """
     return json.dumps(
         document,
@@ -419,3 +429,32 @@ def rendered(document: dict) -> bytes:
         sort_keys=True,
         default=_plain,
     ).encode("utf-8")
+
+
+def rendered_fragments(document: dict):
+    """The same document, as the pieces `json` writes it in.
+
+    Phase 2 Stage 49, risk **R91**. `json.dumps` is
+    `"".join(JSONEncoder.iterencode(...))` — the encoder yields the
+    fragments and `dumps` concatenates them — so iterating gives
+    **byte-identical** output without ever holding the whole thing.
+    `tests/test_export_frames.py` asserts that equality against
+    `rendered` rather than trusting it, because "identical" is the only
+    thing that makes this safe to put under the artefact: every copy in
+    every store would otherwise be subtly not what the renderer every
+    other test compares against would have produced.
+
+    The fragments are `str` and not `bytes` on purpose: a frame boundary
+    chosen in bytes can fall inside a UTF-8 character, and
+    `sealed.seal_frames` encrypts text. See its docstring.
+
+    Keeping `rendered` as the one-shot version matters: every test that
+    reads an export compares against it, and the two must not be allowed
+    to drift.
+    """
+    return json.JSONEncoder(
+        ensure_ascii=False,
+        indent=2,
+        sort_keys=True,
+        default=_plain,
+    ).iterencode(document)

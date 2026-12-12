@@ -1480,8 +1480,21 @@ A copy that would be larger than one object can hold fails the job with
 records rather than about a file — the person did not choose a file and
 cannot make one smaller. It is a **final** failure: asking again will not
 change the size, so the attempts are not spent on it, and a human retry
-is still allowed for when the limit is raised. 64 MB is about 110,000
-transactions; `docs/STORAGE.md` has the measurement.
+is still allowed for when the limit is raised. The ceiling is 256 MB of
+document since Stage 49, about 467,000 transactions;
+`docs/STORAGE.md` has the measurement.
+
+**The download streams** (Stage 49). The artefact is sealed in frames, so
+`GET /account/export/{token}/` opens one at a time and the response is
+chunked — with `Content-Length` still declared, because the row knows the
+plaintext's size, so a client can tell a whole download from a truncated
+one. Nothing about the bytes a caller receives changed: it is the same
+JSON document, with the same checksum the row carries, and the same
+`export_downloaded` entry on the owner's trail.
+
+The first frame is opened **before** the response begins, which is what
+keeps `409 account.export.unreadable` possible: a status code cannot be
+changed once bytes are on the wire.
 
 ---
 

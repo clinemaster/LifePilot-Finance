@@ -40,6 +40,8 @@ from __future__ import annotations
 
 import pytest
 
+from conftest import downloaded
+
 JPEG = bytes.fromhex("ffd8ffe000104a46494600010100000100010000ffd9")
 
 
@@ -476,14 +478,24 @@ def test_the_export_is_re_sealed_onto_the_current_key(
 
     first, second = two_keys
     before = artefact_bytes()
+    was_at = artefact_row().storage_key
     assert artefact_row().key_id == "k1"
 
     rotate(settings_override, keys(("k2", second), ("k1", first)))
 
     after = artefact_bytes()
     assert after != before, "the object in the store was not re-written"
-    assert after.startswith(storage.SEALED_MAGIC), "it is still an envelope"
+    assert after.startswith(storage.SEALED_FRAMED_MAGIC), "it is not sealed"
     assert artefact_row().key_id == "k2"
+
+    # **At a new key since Stage 49**, because re-sealing now reads and
+    # writes in one pass and `put` cannot move its staging file over a
+    # file this process still has open. The row moved with the bytes, and
+    # the object it used to name is gone rather than left to sit in the
+    # store holding somebody's whole account under a retired key.
+    row = artefact_row()
+    assert row.storage_key != was_at
+    assert not storage.provider().exists(was_at, owner_id=row.owner_id)
 
 
 def test_and_then_the_export_still_downloads_with_the_old_key_gone(
@@ -511,9 +523,10 @@ def test_and_then_the_export_still_downloads_with_the_old_key_gone(
 
     # And the row's figures still describe the file, because they always
     # described the plaintext and sealing is not part of it.
-    assert hashlib.sha256(fetched.content).hexdigest() == row.checksum_sha256
-    assert len(fetched.content) == row.byte_size
-    assert json.loads(fetched.content)["lifepilot_export"]
+    body = downloaded(fetched)
+    assert hashlib.sha256(body).hexdigest() == row.checksum_sha256
+    assert len(body) == row.byte_size
+    assert json.loads(body)["lifepilot_export"]
 
 
 def test_without_the_rotation_dropping_the_key_loses_the_export(

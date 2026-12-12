@@ -36,6 +36,8 @@ import json
 
 import pytest
 
+from conftest import downloaded
+
 EXPORT = "/api/v1/account/export/"
 DOCUMENTS = "/api/v1/documents/"
 JPEG = b"\xff\xd8\xff\xe0" + b"0" * 64 + b"\xff\xd9"
@@ -139,8 +141,13 @@ def test_it_says_what_it_is_in_its_first_bytes(account):
 
     _, raw = artefact(account)
 
-    assert raw.startswith(storage.SEALED_MAGIC)
+    # The framed magic since Stage 49, and `is_sealed` is what every
+    # other caller asks: both formats answer it, and the reason the
+    # question is worth being able to ask from the bytes alone is that an
+    # artefact in the clear is then something somebody can **notice**.
+    assert raw.startswith(storage.SEALED_FRAMED_MAGIC)
     assert sealed.is_sealed(raw)
+    assert sealed.is_framed(raw)
 
 
 def test_the_row_keeps_the_key_and_the_plaintexts_figures(account):
@@ -347,16 +354,20 @@ def test_the_link_hands_over_the_document_itself(account):
     assert served.status_code == 200
     assert served["Content-Type"] == "application/json"
 
-    document = json.loads(served.content.decode("utf-8"))
+    body = downloaded(served)
+    document = json.loads(body.decode("utf-8"))
     assert document["lifepilot_export"]
     # Readable **here**, by the person it belongs to, which is the whole
     # point of an export and the reason it could not simply be left
     # sealed.
-    assert SECRET in served.content.decode("utf-8")
+    assert SECRET in body.decode("utf-8")
 
     # What the row promised is what arrived.
-    assert len(served.content) == row.byte_size
-    assert hashlib.sha256(served.content).hexdigest() == row.checksum_sha256
+    assert len(body) == row.byte_size
+    assert hashlib.sha256(body).hexdigest() == row.checksum_sha256
+    # And the figure is declared, so a client can tell a whole download
+    # from a truncated one (Stage 49).
+    assert served["Content-Length"] == str(row.byte_size)
 
 
 def test_the_name_it_saves_under_says_what_it_is(account):
@@ -609,4 +620,4 @@ def test_an_unsealed_artefact_still_opens(account):
     served = APIClient().get(url)
 
     assert served.status_code == 200
-    assert json.loads(served.content.decode("utf-8"))["lifepilot_export"]
+    assert json.loads(downloaded(served).decode("utf-8"))["lifepilot_export"]
