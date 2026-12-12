@@ -38,7 +38,7 @@ import logging
 
 from datetime import timedelta
 
-from django.db.models import F
+from django.db.models import F, Q
 from django.utils import timezone
 
 from lifepilot import refusals
@@ -62,10 +62,52 @@ log = logging.getLogger(__name__)
 #:
 #: The case this exists for is a process that died mid-job: the row says
 #: `running` and the thread that owned it is gone, so without this the work
-#: is never finished and never retried. Twenty minutes is longer than any
-#: handler should take and short enough that a user asking again the same
-#: afternoon is not told it is still going.
+#: is never finished and never retried.
+#:
+#: **This is a guess, and the comment here used to get it wrong.** It said
+#: *"twenty minutes is longer than any handler should take"* — and D72
+#: permits a **ninety-minute** recording, which a transcription provider is
+#: allowed to be slower than realtime about. So for the longest input this
+#: product accepts, the assumption was false, and a reclaim did not recover
+#: a dead worker: it started a **second, concurrent** run beside a live one.
+#:
+#: Phase 2 Stage 43 measured what that cost. The provider was called twice
+#: — the bill the transcription handler's own docstring calls the thing that
+#: matters most — the second run wrote the transcript, the first then hit
+#: `Transcript.recording`'s uniqueness constraint, and the job settled as
+#: `jobs.job.failed` and re-queued **while a perfectly good transcript
+#: existed**. The handlers' idempotency guards do not help: they check for
+#: the output before doing the work, which protects a *sequential* re-run
+#: after a restart and nothing about two workers at once.
+#:
+#: This is the default, for work whose length this server controls: OCR of
+#: one scan, a sweep, an export.
 STALE_AFTER_SECONDS = 20 * 60
+
+#: Per kind, where the length of the work is bounded by something a **user**
+#: chose rather than by anything here.
+#:
+#: Transcription is handed up to ninety minutes of audio (`storage.
+#: MAX_DURATION_MS`, decision D72) and a provider may be several times
+#: slower than realtime; drafting minutes reads the whole transcript. Both
+#: windows are deliberately generous, because the two ways of being wrong
+#: are not equally bad: too long and a genuinely dead job looks alive for
+#: hours, which a person can wait out or a retry fixes; too short and the
+#: product pays twice for the same minutes of audio and then reports a
+#: failure for work that succeeded.
+#:
+#: `tests/test_jobs.py` ties these to `MAX_DURATION_MS` so the two numbers
+#: cannot drift apart again in silence, which is how the twenty-minute
+#: assumption survived as long as it did.
+STALE_AFTER: dict[str, int] = {
+    Kind.TRANSCRIPTION: 6 * 60 * 60,
+    Kind.MINUTES: 2 * 60 * 60,
+}
+
+
+def stale_after(kind: str) -> int:
+    """How long [kind] may run before a worker gives up on it."""
+    return STALE_AFTER.get(kind, STALE_AFTER_SECONDS)
 
 #: The generic failure, for a handler that raised something that was not a
 #: `JobFailed`. A bug rather than a refusal, worded as the one thing that is
@@ -315,21 +357,48 @@ def retry(job: ProcessingJob, *, start: bool = True) -> ProcessingJob:
     return job
 
 
-def reclaim_stale(*, older_than: int = STALE_AFTER_SECONDS) -> int:
+def reclaim_stale(*, older_than: int | None = None) -> int:
     """Return long-`running` jobs to the queue. Returns how many.
 
-    The process that was running them is gone — it died, or it was
-    restarted — and nothing else will ever finish them. Across accounts,
-    because the worker is not acting for anybody in particular.
+    The assumption is that the process running them is gone — it died, or
+    it was restarted — and nothing else will ever finish them. Across
+    accounts, because the worker is not acting for anybody in particular.
+
+    **Each kind gets its own window** (Stage 43), because the assumption
+    is only as good as the window: a kind handed ninety minutes of
+    somebody's audio cannot be judged by a clock set for OCR of one page.
+    See `STALE_AFTER`.
+
+    [older_than] overrides every window with one number, for an operator
+    who knows their workers are gone and for the tests that drive this.
 
     The attempt it was on is already counted, so a job reclaimed often
     enough runs out of attempts and settles as `failed` rather than
     cycling forever.
     """
-    cutoff = timezone.now() - timedelta(seconds=older_than)
-    return ProcessingJob.across_accounts.filter(
-        state=State.RUNNING, started_at__lt=cutoff
-    ).update(state=State.QUEUED, started_at=None)
+    now = timezone.now()
+
+    if older_than is not None:
+        return ProcessingJob.across_accounts.filter(
+            state=State.RUNNING,
+            started_at__lt=now - timedelta(seconds=older_than),
+        ).update(state=State.QUEUED, started_at=None)
+
+    # One UPDATE over a per-kind condition, so two workers reclaiming at
+    # once is the same race the conditional update in `claim` already
+    # settles rather than a new one.
+    overdue = Q()
+    for kind in Kind.values:
+        overdue |= Q(
+            kind=kind,
+            started_at__lt=now - timedelta(seconds=stale_after(kind)),
+        )
+
+    return (
+        ProcessingJob.across_accounts.filter(state=State.RUNNING)
+        .filter(overdue)
+        .update(state=State.QUEUED, started_at=None)
+    )
 
 
 def next_queued() -> ProcessingJob | None:

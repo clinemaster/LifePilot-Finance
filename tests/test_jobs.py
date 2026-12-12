@@ -366,6 +366,148 @@ def test_a_stranded_job_is_returned_to_the_queue(owner, ran):
     assert job.attempts == 1
 
 
+def test_a_window_is_longer_than_the_longest_thing_that_kind_is_handed(owner):
+    """The gate (Phase 2 Stage 43, risk **R86**).
+
+    `STALE_AFTER_SECONDS` was twenty minutes, and the comment above it
+    said *"longer than any handler should take"*. D72 permits a
+    **ninety-minute** recording and a transcription provider may be
+    several times slower than realtime, so for the longest input this
+    product accepts the assumption was false — and a reclaim then did
+    not recover a dead worker, it started a second run beside a live
+    one.
+
+    The two numbers lived in different modules and nothing related them,
+    which is how twenty minutes survived D72 by twenty-seven stages.
+    This is that relation, so they cannot drift apart in silence again.
+    """
+    from jobs import queue
+    from jobs.models import Kind
+    from lifepilot_api import storage
+
+    ceiling = storage.MAX_DURATION_MS / 1000
+
+    # Slower than realtime is the ordinary case for a CPU transcription,
+    # so the window has to be a multiple of the audio rather than merely
+    # longer than it.
+    assert queue.stale_after(Kind.TRANSCRIPTION) >= 3 * ceiling, (
+        "a transcription may be handed "
+        f"{ceiling / 60:.0f} minutes of audio and is given only "
+        f"{queue.stale_after(Kind.TRANSCRIPTION) / 60:.0f} minutes to do it"
+    )
+
+    # Drafting reads the whole transcript, so it is bounded by the same
+    # ceiling even though it calls a different kind of provider.
+    assert queue.stale_after(Kind.MINUTES) >= ceiling
+
+    # And the kinds whose length this server controls keep the default,
+    # which is the point of there being a default.
+    for kind in (Kind.OCR, Kind.SWEEP, Kind.EXPORT):
+        assert queue.stale_after(kind) == queue.STALE_AFTER_SECONDS
+
+
+def test_every_classified_window_names_a_kind_that_exists():
+    """The half that rots: an entry for a kind that has been renamed."""
+    from jobs import queue
+    from jobs.models import Kind
+
+    for kind in queue.STALE_AFTER:
+        assert kind in Kind.values, kind
+
+
+def test_a_reclaim_does_not_start_a_second_run_beside_a_live_one(
+    owner, ran, monkeypatch
+):
+    """What the twenty-minute window actually cost, as the sequence.
+
+    Measured before the fix, with the worker still inside the provider
+    call when the clock passed the window: the provider was called
+    **twice**, the second run wrote the transcript, the first then hit
+    `Transcript.recording`'s uniqueness constraint, and the job settled
+    `jobs.job.failed` and re-queued **while a good transcript existed**.
+
+    The handlers' idempotency guards cannot help with this. They look
+    for the output before doing the work, which protects a *sequential*
+    re-run after a restart — what their docstrings claim — and says
+    nothing about two workers at once.
+    """
+    from datetime import timedelta
+
+    from django.utils import timezone
+
+    from jobs import queue
+    from jobs.models import Kind, ProcessingJob, State
+
+    job = queue.enqueue(owner=owner, kind=Kind.TRANSCRIPTION, start=False)
+    queue.claim(job.pk)
+
+    # Twenty-one minutes in: past the old window, and nowhere near a
+    # ninety-minute meeting's worth of work.
+    ProcessingJob.across_accounts.filter(pk=job.pk).update(
+        started_at=timezone.now() - timedelta(seconds=21 * 60)
+    )
+
+    assert queue.reclaim_stale() == 0, "a transcription is not stale at 21 minutes"
+
+    job.refresh_from_db()
+    assert job.state == State.RUNNING
+    assert job.attempts == 1, "and nothing spent a second attempt on it"
+
+
+def test_but_a_transcription_that_really_is_gone_is_reclaimed(owner, ran):
+    """The window is generous, not absent.
+
+    Six hours is the cost of not having a heartbeat: a dead
+    transcription looks alive until then. That is the trade this stage
+    chose deliberately, because a person can wait out a job that is
+    merely late and cannot un-pay a provider.
+    """
+    from datetime import timedelta
+
+    from django.utils import timezone
+
+    from jobs import queue
+    from jobs.models import Kind, ProcessingJob, State
+
+    job = queue.enqueue(owner=owner, kind=Kind.TRANSCRIPTION, start=False)
+    queue.claim(job.pk)
+    ProcessingJob.across_accounts.filter(pk=job.pk).update(
+        started_at=timezone.now() - timedelta(hours=7)
+    )
+
+    assert queue.reclaim_stale() == 1
+
+    job.refresh_from_db()
+    assert job.state == State.QUEUED
+
+
+def test_an_operator_can_override_every_window_with_one_number(owner, ran):
+    """`--reclaim-only` after a restart, when the operator knows.
+
+    The windows are a guess about whether anything is running. Somebody
+    who has just restarted the workers knows the answer, and this is how
+    they say so.
+    """
+    from datetime import timedelta
+
+    from django.utils import timezone
+
+    from jobs import queue
+    from jobs.models import Kind, ProcessingJob, State
+
+    job = queue.enqueue(owner=owner, kind=Kind.TRANSCRIPTION, start=False)
+    queue.claim(job.pk)
+    ProcessingJob.across_accounts.filter(pk=job.pk).update(
+        started_at=timezone.now() - timedelta(minutes=30)
+    )
+
+    assert queue.reclaim_stale() == 0
+    assert queue.reclaim_stale(older_than=60) == 1
+
+    job.refresh_from_db()
+    assert job.state == State.QUEUED
+
+
 def test_a_job_that_is_merely_slow_is_left_alone(owner, ran):
     from jobs import queue
     from jobs.models import Kind, State

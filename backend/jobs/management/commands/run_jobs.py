@@ -131,7 +131,9 @@ class Command(BaseCommand):
         """Finish the job in hand before exiting on Ctrl-C or a shutdown.
 
         Without this, a stopped worker leaves a `running` row that only
-        `reclaim_stale` will recover twenty minutes later. With it, the
+        `reclaim_stale` will recover it once that kind's window has
+        passed — twenty minutes for OCR, six hours for a transcription
+        (`queue.STALE_AFTER`). With it, the
         common case — a deployment restarting its worker — costs nothing.
         """
 

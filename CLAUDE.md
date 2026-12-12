@@ -94,6 +94,29 @@ what the tests use), `thread`, and `celery` once Q4 says where this deploys. The
 runner is the fast path and cannot survive a restart, which is what `--reclaim-only` is
 for on a frequent timer.
 
+**A reclaim window is per kind, and it is a guess** (Phase 2 Stage 43, risk R86).
+`reclaim_stale` returns a long-`running` job to the queue on the assumption that the
+process running it is gone — and for twenty-seven stages that assumption was one number,
+twenty minutes, under a comment saying it was *"longer than any handler should take"*.
+D72 permits a **ninety-minute** recording and a transcription provider may be several
+times slower than realtime, so for the longest input this product accepts the assumption
+was false. A reclaim then did not recover a dead worker: it started a **second,
+concurrent** run beside a live one. Measured in Stage 43 — the provider called **twice**
+(the bill the transcription handler's own docstring calls the thing that matters most),
+the second run writing the transcript, the first hitting `Transcript.recording`'s
+uniqueness constraint, and the job settling `jobs.job.failed` and re-queued **while a
+good transcript existed**.
+
+The handlers' idempotency guards do not help: they look for the output *before* doing the
+work, which protects a sequential re-run after a restart — what their docstrings claim —
+and says nothing about two workers at once. So `queue.STALE_AFTER` gives transcription
+six hours and minutes two, because the two ways of being wrong are not equal: too long
+and a dead job looks alive until the window passes, which a person can wait out; too
+short and the product pays twice and then reports a failure for work that succeeded.
+`tests/test_jobs.py` ties those windows to `storage.MAX_DURATION_MS` so the numbers
+cannot drift apart in silence again. What would end the guessing is a heartbeat, which
+is R86 and is not built.
+
 **Every kind has a handler**, which became true in Phase 2 Stage 13 and had not been
 before. *Which* `AppConfig.ready` registers each one says whose work it is. **OCR** by
 `wallet.apps`, because reading a document's text is the wallet's. **TRANSCRIPTION** and

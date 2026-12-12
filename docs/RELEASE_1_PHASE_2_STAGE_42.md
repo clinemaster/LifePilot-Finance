@@ -230,13 +230,18 @@ a registry in `lifepilot_api/` rather than a check at the edge.
 
 ## 10. Outstanding
 
-- `files/{token}/` still serves **any feature file of the owner's**, so a
-  token minted for a scan will fetch a recording's audio. One owner, so
-  not a leak, and Stage 36 settled that the audit entry is written when
-  the link is *issued* — but it means the five-minute capability is
-  wider than the object it was minted for. Narrowing it would mean
-  signing the row id alongside the key, which is a signature format
-  change and wants its own stage.
+- ~~`files/{token}/` serves any feature file of the owner's, so a token
+  minted for a scan will fetch a recording's audio.~~ **Wrong, and
+  corrected in Stage 43**: a token is a signature over *one key*, so it
+  names one object and cannot be pointed at another. What is generic is
+  the *endpoint*, not the capability. Stage 43 also checked the premise
+  underneath — that nothing signs a key a caller chose — because
+  `FileDownload` derives the owner **from the key** and then checks the
+  key against it, which is circular, leaving the signature as the only
+  authority. `ticket()` takes no key at all (it calls
+  `new_key(request.user.pk)` itself) and `url()` checks the key against
+  the **row's** owner, so there is no path by which a caller influences
+  what gets signed.
 - A soft-deleted document's scan still downloads for the remaining life
   of a link issued before the delete. Five minutes, by the same
   capability reasoning stated everywhere else.
