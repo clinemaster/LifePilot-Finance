@@ -1659,3 +1659,147 @@ class TestTheAppAgreesWithTheServer:
         assert "state.state != CaptureState.askingConsent" in recorder
         # And nothing schedules it.
         assert "Timer(" not in recorder.split("consentGiven")[0]
+
+
+# --- how long the work may take (Stage 45, R88) --------------------------
+#
+# Three numbers decide whether a recording this product accepts can
+# actually be transcribed, and they live in three modules:
+#
+#   storage.MAX_DURATION_MS      what the product accepts
+#   transcribe.timeout_for()     how long the work may take
+#   queue.stale_after(kind)      when the queue assumes the worker died
+#
+# They have to be **ordered**, and nothing related them. Stage 43 found
+# the second and third inconsistent; this is the first and second.
+
+
+def test_the_longest_recording_can_actually_be_transcribed():
+    """The defect, as arithmetic (gate).
+
+    `TIMEOUT_SECONDS` was a constant twenty minutes under a comment
+    admitting it *"assumes a machine with some acceleration"*. D72
+    permits 5400 seconds of audio and the budget was 1200 — **0.22x
+    realtime**. A transcriber must read the audio at least once, so 1.0x
+    is the floor for any implementation there could be: the longest
+    recording this product accepts could not be transcribed by anything,
+    on any machine, and the person who waited got
+    `meetings.transcription.timeout`.
+
+    This needs no benchmark, which is the point of writing it as a
+    ratio.
+    """
+    from lifepilot_api import storage
+    from meetings import transcribe
+
+    longest = storage.MAX_DURATION_MS / 1000
+    budget = transcribe.timeout_for(storage.MAX_DURATION_MS)
+
+    assert budget >= longest, (
+        f"{longest:.0f}s of audio is given {budget}s, which is "
+        f"{budget / longest:.2f}x realtime — below the floor for any "
+        "transcriber, since one has to read the audio once"
+    )
+    # And above the floor by the margin a CPU actually needs.
+    assert budget >= transcribe.REALTIME_FACTOR * longest
+
+
+def test_a_short_recording_still_fails_fast():
+    """What a proportional budget is *for*.
+
+    A constant generous enough for ninety minutes would give a
+    ten-second voice note four and a half hours to go wrong in. The
+    floor is the model's startup, not the audio's length.
+    """
+    from meetings import transcribe
+
+    assert transcribe.timeout_for(10_000) == transcribe.TIMEOUT_FLOOR_SECONDS
+    assert transcribe.timeout_for(10_000) < transcribe.timeout_for(90 * 60 * 1000)
+
+
+def test_a_file_that_cannot_be_measured_gets_the_ceilings_budget():
+    """Null is the ceiling, not the floor.
+
+    A container that does not say how long it is may still be ninety
+    minutes — the byte cap does not bound it, which is Stage 16's whole
+    finding. Being generous to a file nobody can measure costs a worker
+    that is already reclaimable; being stingy kills work that was going
+    to succeed.
+    """
+    from lifepilot_api import storage
+    from meetings import transcribe
+
+    assert transcribe.timeout_for(None) == transcribe.timeout_for(
+        storage.MAX_DURATION_MS
+    )
+    assert transcribe.timeout_for(0) == transcribe.timeout_for(
+        storage.MAX_DURATION_MS
+    )
+
+
+def test_a_handler_gives_up_before_the_queue_gives_up_on_it():
+    """The ordering nobody could see, because it spans three modules.
+
+    If the queue's window were the shorter of the two, a transcription
+    still inside its own budget would be reclaimed and run a second
+    time — which is Stage 43's defect arriving from the other
+    direction. So the handler's own timeout has to fire first, with room
+    to spare for the failure to be recorded.
+    """
+    from jobs import queue
+    from jobs.models import Kind
+    from lifepilot_api import storage
+    from meetings import transcribe
+
+    budget = transcribe.timeout_for(storage.MAX_DURATION_MS)
+    window = queue.stale_after(Kind.TRANSCRIPTION)
+
+    assert budget < window, (
+        f"a transcription may take {budget}s and the queue reclaims it "
+        f"after {window}s, so the queue would start a second run while "
+        "the first was still inside its own timeout"
+    )
+
+
+def test_the_provider_measures_the_file_it_is_about_to_read(monkeypatch, tmp_path):
+    """The wiring, which the arithmetic above would pass without.
+
+    `timeout_for` can be right and called by nobody. The provider is
+    holding the file, so it measures it rather than taking anybody's
+    word — the same reason Stage 16 reads `moov/mvhd` instead of
+    trusting the uploader.
+    """
+    import struct
+
+    from meetings import transcribe
+
+    def mp4(seconds: int) -> bytes:
+        body = bytes(4) + struct.pack(">II", 0, 0)
+        body += struct.pack(">II", 1000, seconds * 1000) + bytes(60)
+        mvhd = struct.pack(">I", 8 + len(body)) + b"mvhd" + body
+        moov = struct.pack(">I", 8 + len(mvhd)) + b"moov" + mvhd
+        return struct.pack(">I", 16) + b"ftyp" + b"M4A " + b"isom" + moov
+
+    asked: dict = {}
+
+    engine = transcribe.LocalWhisper()
+    monkeypatch.setattr(engine, "_binary", lambda: "whisper")
+
+    def record(binary, audio, workspace, language, *, timeout):
+        asked["timeout"] = timeout
+        raise transcribe.NothingSpoken("stop here; the budget is the subject")
+
+    monkeypatch.setattr(engine, "_run", record)
+
+    import io
+
+    import pytest as _pytest
+
+    with _pytest.raises(transcribe.NothingSpoken):
+        engine.listen(
+            io.BytesIO(mp4(40 * 60)), content_type="audio/mp4", language="sw"
+        )
+
+    assert asked["timeout"] == transcribe.timeout_for(40 * 60 * 1000), (
+        "the provider did not size its budget from the file it was given"
+    )

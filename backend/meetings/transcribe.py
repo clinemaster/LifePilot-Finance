@@ -87,6 +87,7 @@ from lifepilot import refusals
 from lifepilot_api import storage
 from lifepilot_api.storage import StorageRefused
 
+from . import audio as audio_file
 from . import encrypted, languages, limits, segments
 from .encrypted import FieldCryptUnavailable
 from .models import (
@@ -101,13 +102,53 @@ log = logging.getLogger(__name__)
 #: How long one recording may be transcribed for before the attempt is
 #: abandoned.
 #:
-#: Whisper on CPU runs slower than real time — a few times the audio's own
-#: length is ordinary — so this is generous where OCR's sixty seconds is
-#: not. Twenty minutes of wall clock for up to ninety minutes of audio
-#: assumes a machine with some acceleration; past it, something is wrong
-#: with the file or the machine, and a worker held forever is a queue that
-#: has stopped.
-TIMEOUT_SECONDS = 20 * 60
+#: How much wall clock one second of audio may have.
+#:
+#: Phase 2 Stage 45, risk **R88**. This was a constant — twenty minutes —
+#: under a comment that stated its own undoing: *"whisper on CPU runs
+#: slower than real time, a few times the audio's own length is
+#: ordinary"*, and then *"twenty minutes of wall clock for up to ninety
+#: minutes of audio assumes a machine with some acceleration"*.
+#:
+#: Those two sentences cannot both be lived with, and the arithmetic
+#: settles it without benchmarking anything: D72 permits **5400 seconds**
+#: of audio and the budget was **1200**, which is **0.22x realtime**. A
+#: transcriber has to read the audio at least once, so 1.0x is the floor
+#: for any implementation there could be. The longest recording this
+#: product accepts could not be transcribed by anything, on any machine,
+#: and the person who waited got `meetings.transcription.timeout`.
+#:
+#: A constant was always the wrong shape. The work is proportional to the
+#: input and the input ranges from ten seconds to ninety minutes, so the
+#: budget is proportional too: a short recording still fails fast, which
+#: is what a timeout is for.
+REALTIME_FACTOR = 3
+
+#: Enough for the model to load and the container to be demuxed, before
+#: any audio is looked at. The floor, so a ten-second voice note is not
+#: given thirty seconds and killed during startup.
+TIMEOUT_FLOOR_SECONDS = 5 * 60
+
+
+def timeout_for(duration_ms: int | None) -> int:
+    """How long [duration_ms] of audio may take, in seconds.
+
+    **None is the ceiling's budget, not the floor's.** A container that
+    does not say how long it is may still be ninety minutes — the byte
+    cap does not bound it, which is the whole of Stage 16's finding — so
+    an unmeasurable file gets the most this product would ever allow
+    rather than the least. Being generous to a file nobody can measure
+    costs a worker that is already reclaimable; being stingy kills work
+    that was going to succeed.
+    """
+    from lifepilot_api import storage
+
+    if not duration_ms or duration_ms <= 0:
+        duration_ms = storage.MAX_DURATION_MS
+
+    return max(
+        TIMEOUT_FLOOR_SECONDS, int(duration_ms / 1000 * REALTIME_FACTOR)
+    )
 
 #: What the audio is measured in for the cost column.
 #:
@@ -227,7 +268,20 @@ class LocalWhisper:
             with audio.open("wb") as out:
                 shutil.copyfileobj(handle, out, length=1024 * 1024)
 
-            payload = self._run(binary, audio, workspace, language)
+            # Measured from the bytes, with the reader Stage 16 built for
+            # exactly this reason: a duration read from the file is a
+            # figure, and one taken from the client is a claim. The
+            # provider is holding the file, so it needs nobody's word.
+            with audio.open("rb") as measuring:
+                length = audio_file.measure(measuring, content_type)
+
+            payload = self._run(
+                binary,
+                audio,
+                workspace,
+                language,
+                timeout=timeout_for(length),
+            )
 
         found = segments.from_whisper(payload)
         if not found.segments:
@@ -249,7 +303,15 @@ class LocalWhisper:
         )
         raise TranscriptionUnavailable()
 
-    def _run(self, binary: str, audio: Path, workspace: str, language: str | None):
+    def _run(
+        self,
+        binary: str,
+        audio: Path,
+        workspace: str,
+        language: str | None,
+        *,
+        timeout: int,
+    ):
         command = [
             binary,
             str(audio),
@@ -269,11 +331,11 @@ class LocalWhisper:
             finished = subprocess.run(  # noqa: S603 - a resolved absolute path
                 command,
                 capture_output=True,
-                timeout=TIMEOUT_SECONDS,
+                timeout=timeout,
                 check=False,
             )
         except subprocess.TimeoutExpired:
-            log.info("transcription timed out after %ds", TIMEOUT_SECONDS)
+            log.info("transcription timed out after %ds", timeout)
             raise TranscriptionUnavailable("meetings.transcription.timeout") from None
         except OSError:
             # The binary vanished between `which` and here, or cannot be

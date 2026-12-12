@@ -1082,6 +1082,28 @@ all followed. Read the code before trusting them:
   which is the most sensitive text this product holds. Which engine may read it,
   and what its terms allow, is R5, R13 and R49.
 
+  **A provider's budget is proportional to its input** (Stage 45, risk R88).
+  `transcribe.TIMEOUT_SECONDS` was a constant twenty minutes under a comment
+  admitting it *"assumes a machine with some acceleration"* — and D72 permits
+  **5400 seconds** of audio against a **1200**-second budget, which is **0.22x
+  realtime**. A transcriber has to read the audio at least once, so 1.0x is the
+  floor for any implementation there could be: the longest recording this product
+  accepts could not be transcribed by anything, on any machine, and the person
+  who waited got `meetings.transcription.timeout`. `transcribe.timeout_for` scales
+  with the audio instead, floored at the model's startup so a ten-second voice note
+  still fails fast, and the provider **measures the file it is holding** with Stage
+  16's reader rather than taking the uploader's word. A container that does not say
+  its length gets the *ceiling's* budget, not the floor's.
+
+  **Three numbers in three modules have to be ordered**, and nothing related them
+  until Stages 43–45: `storage.MAX_DURATION_MS` (what the product accepts) →
+  `transcribe.timeout_for()` (how long the work may take) → `queue.stale_after()`
+  (when the queue assumes the worker died). Stage 43 found the second and third
+  inconsistent; Stage 45 found the first and second. If the queue's window were the
+  shorter, a transcription still inside its own budget would be reclaimed and run
+  twice, which is Stage 43's defect arriving from the other direction — so
+  `tests/test_api_recordings.py` holds the whole ordering.
+
   Each seam also states what a provider **may not do**, and the two newest
   inherit the oldest's: *a provider may word figures it was given and may not
   introduce one* (the assistant) becomes *a provider may summarise segments it

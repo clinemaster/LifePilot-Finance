@@ -1031,3 +1031,36 @@ a button there would spend somebody's allowance on the same answer.
 - **Upload a recording made elsewhere.** `source: upload` exists on the
   model and the server accepts it; no screen offers it.
 - **Search transcripts.** Section 8, and the server does not either.
+
+---
+
+## How long a transcription may take (Phase 2 Stage 45)
+
+`transcribe.timeout_for(duration_ms)` is the budget a provider gets, and
+it is proportional to the audio: `REALTIME_FACTOR` (3) times the file's
+own length, floored at five minutes for the model to load.
+
+It was a constant — twenty minutes — and the comment above it said why
+that was fine and then why it was not, in consecutive sentences:
+*"whisper on CPU runs slower than real time, a few times the audio's own
+length is ordinary"*, and *"twenty minutes of wall clock for up to
+ninety minutes of audio assumes a machine with some acceleration"*. D72
+permits 5400 seconds of audio; the budget was 1200. **0.22x realtime**,
+which is below the floor for any transcriber, because one has to read
+the audio at least once. The longest recording this product accepts
+could not be transcribed on any machine.
+
+Three properties worth keeping:
+
+- **The provider measures the file it is holding.** Not the row, not the
+  client: `meetings/audio.py`'s reader, on the temporary file it has
+  just written for the subprocess. The same reason Stage 16 exists.
+- **An unmeasurable container gets the ceiling's budget.** It may still
+  be ninety minutes — the byte cap does not bound it — and being
+  generous to a file nobody can measure costs a worker that is already
+  reclaimable, where being stingy kills work that was going to succeed.
+- **The budget must fire before the queue gives up.**
+  `timeout_for(MAX_DURATION_MS)` is 4h30m and
+  `queue.stale_after(TRANSCRIPTION)` is 6h. If that ordering inverted, a
+  transcription still inside its own timeout would be reclaimed and run
+  a second time, which is the defect Stage 43 measured.
