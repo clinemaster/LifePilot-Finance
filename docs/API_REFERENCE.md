@@ -1475,6 +1475,16 @@ under the user's control, and it is an absence rather than a setting.
 
 ---
 
+A copy that would be larger than one object can hold fails the job with
+`account.export.too_large` (Phase 2 Stage 48), worded about the account's
+records rather than about a file — the person did not choose a file and
+cannot make one smaller. It is a **final** failure: asking again will not
+change the size, so the attempts are not spent on it, and a human retry
+is still allowed for when the limit is raised. 64 MB is about 110,000
+transactions; `docs/STORAGE.md` has the measurement.
+
+---
+
 ## `PUT /api/v1/files/upload/{token}/` · `GET /api/v1/files/{token}/`
 
 Bytes. **Neither takes a credential** — the signed token in the path *is* the

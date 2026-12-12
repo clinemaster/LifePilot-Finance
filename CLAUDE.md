@@ -479,6 +479,25 @@ computes a figure.
   it after a day — and the key lives here rather than on the job row for the reason that
   table holds no content.
 
+  **Two size ceilings, both enforced since Stage 48** (risk R91).
+  `ARTEFACT_PLAINTEXT_BYTES` (64 MB) bounds the document and `ARTEFACT_BYTES`
+  (96 MB) the object it seals into, because a Fernet token is about four thirds
+  of what went in. Only the second existed before, and the comment beside it had
+  named the consequence — *"the export would otherwise build successfully and be
+  refused on the way into the store, which is the worst of both"* — while nothing
+  enforced the first. So that is what happened: a large account read every row,
+  rendered the document, sealed it, and was refused by `put` at the very end.
+  `export_job` now checks the moment the document is rendered, which is the first
+  point the answer is known and the last before the second and third copies, and
+  fails with `account.export.too_large` worded about the account's records rather
+  than about a file. Measured: **574 bytes** a transaction, so 64 MB is about
+  **110,000** of them — where the old comment claimed "a decade of records",
+  which at a thousand a month is 120,000 and does not fit.
+  `tests/test_export_size.py` holds the ratio between the two ceilings and
+  **re-measures the coverage on every run**, so the claim cannot quietly stop
+  being true. Neither thing that fills it is charged for: the quota counts bytes
+  in the store, and a note body and a transaction row are in the database.
+
   **Sealed at rest since Stage 17** (risk R62), which is the thing to know before
   touching the export. For four stages the object in the store was readable JSON: a
   transcript that `fieldcrypt` protects in its column was plain text in the one file that

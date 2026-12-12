@@ -606,6 +606,18 @@ CATALOGUE: dict[str, dict[str, str]] = {
         ENGLISH: "That file reference is not valid.",
         SWAHILI: "Kirejeo hicho cha faili si sahihi.",
     },
+    "account.export.too_large": {
+        ENGLISH: (
+            "Your records are larger than one copy can hold "
+            "({megabytes} MB). Nothing has been lost — please ask again "
+            "once this is fixed."
+        ),
+        SWAHILI: (
+            "Kumbukumbu zako ni kubwa kuliko nakala moja inavyoweza "
+            "kuhifadhi (MB {megabytes}). Hakuna kilichopotea — tafadhali "
+            "omba tena baada ya hili kurekebishwa."
+        ),
+    },
     "storage.upload.closed": {
         ENGLISH: "This file has already been saved. Start a new upload.",
         SWAHILI: "Faili hili limehifadhiwa tayari. Anza upakiaji mpya.",

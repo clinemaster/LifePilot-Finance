@@ -233,15 +233,49 @@ def check_owner(key: str, owner_id: int) -> str:
 ARTEFACT_BYTES = {
     # Everything one account holds: JSON, sealed by `lifepilot_api.sealed`.
     #
-    # Ten thousand transactions with their descriptions is a few megabytes
-    # of JSON, and 64 MB left room for an account with a decade of records
-    # and a wallet full of OCR text. Sealing adds base64 — a Fernet token
-    # is about four thirds of what went in — so the ceiling on the stored
-    # object is 96 MB for the same 64 MB of account. The export would
-    # otherwise build successfully and be refused on the way into the
-    # store, which is the worst of both.
+    # Sealing adds base64 — a Fernet token is about four thirds of what
+    # went in — so this is the ceiling on the **stored object**, and
+    # `ARTEFACT_PLAINTEXT_BYTES` below is the one on the document that
+    # goes into it. The pair has to stay in that ratio, which
+    # `tests/test_export_size.py` holds.
     "application/vnd.lifepilot.sealed": 96 * 1024 * 1024,
 }
+
+#: What one account's copy may weigh **before** it is sealed.
+#:
+#: Phase 2 Stage 48, risk **R91**. The comment above used to reason about
+#: a 64 MB document fitting a 96 MB object and finish:
+#:
+#: > *"The export would otherwise build successfully and be refused on
+#: > the way into the store, which is the worst of both."*
+#:
+#: Which is exactly what happened, because **nothing enforced the 64 MB**.
+#: The sealed ceiling is checked by `put`, after the document has been
+#: built, rendered and sealed — three copies in a worker's memory — so a
+#: large account did the whole job and was then told its file was too
+#: big. `export_job` checks this one the moment the document is rendered,
+#: which is the first moment the answer is known and the last moment
+#: before the copies.
+#:
+#: ## What it actually covers, measured
+#:
+#: Stage 48 built real exports and weighed them: **574 bytes** per
+#: transaction, **51,512** for a note at `notes.limits.MAX_BODY_CHARACTERS`,
+#: 2,198 for an account with nothing in it. So 64 MB is about
+#: **110,000 transactions** or **1,300 full-size notes**.
+#:
+#: The old comment said the ceiling "left room for an account with a
+#: decade of records". A decade at a thousand transactions a month is
+#: 120,000 rows — **more than this holds**. The claim is replaced by the
+#: measurement, and the measurement is in a test so the two cannot drift
+#: apart again.
+#:
+#: Neither of the things that fill it is charged for: the quota counts
+#: bytes in the **store**, and a note body and a transaction row are in
+#: the database. So this ceiling is the only thing bounding them, and
+#: R91 is the real answer — a copy that does not have to fit in one
+#: object.
+ARTEFACT_PLAINTEXT_BYTES = 64 * 1024 * 1024
 
 #: How a sealed object announces itself, in the first bytes of the file.
 #:

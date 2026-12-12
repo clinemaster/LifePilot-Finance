@@ -168,10 +168,38 @@ by name, so an artefact added later is fenced out the day it exists. The
 refusal is `storage.file.missing`, which is true from that endpoint's
 point of view and tells a caller nothing about what else might be at
 that key.
-- **The size limit is on the object, not the document.** A Fernet token is
-  about four thirds of what went in, so a 64 MB document needs a 96 MB
-  ceiling. Getting that wrong means an export that builds and is then
-  refused on the way into the store.
+- **There are two size limits, and both are enforced.** A Fernet token is
+  about four thirds of what went in, so `ARTEFACT_PLAINTEXT_BYTES`
+  (64 MB) bounds the document and `ARTEFACT_BYTES` (96 MB) bounds the
+  object it seals into. Until Phase 2 Stage 48 only the second existed —
+  and the comment beside it had described the consequence exactly:
+  *"the export would otherwise build successfully and be refused on the
+  way into the store, which is the worst of both."* Nothing enforced the
+  first, so that is what happened. `export_job` checks the document the
+  moment it is rendered, which is the first point the answer is known and
+  the last before sealing makes a second copy and `BytesIO` a third.
+  `tests/test_export_size.py` holds the ratio between the two numbers, so
+  raising one without the other cannot bring the old failure back.
+
+### What one copy actually holds
+
+Measured in Stage 48 by building real exports: **574 bytes** per
+transaction, **51,512** for a note at `notes.limits.MAX_BODY_CHARACTERS`,
+2,198 for an account with nothing in it. So 64 MB is about **110,000
+transactions** or **1,300 full-size notes**.
+
+The old comment said the ceiling *"left room for an account with a decade
+of records"*. A decade at a thousand transactions a month is 120,000 rows
+— **more than it holds**. The claim has been replaced by the measurement,
+and `tests/test_export_size.py` re-measures it on every run: the row
+format may change, the claim may not quietly stop being true.
+
+Neither of the things that fill it is charged for. The quota counts bytes
+in the **store**; a note body and a transaction row live in the database,
+and `notes.limits` caps a note at 50,000 characters with no cap on how
+many. So this ceiling is the only thing bounding them, which is why
+**R91** — a copy that does not have to fit in one object — is the real
+answer rather than a larger number.
 - **It has to be reachable by the key rotation** (Phase 2 Stage 38, risk
   **R82**). An artefact is sealed with a field key, so the key that
   sealed it has to be retirable — and for three stages the export's was

@@ -1107,6 +1107,14 @@ def test_the_command_reports_a_failure_without_its_subject(owner, handles):
 #: ones are all the same shape: the `except Exception` around a provider
 #: call, where nothing knows what went wrong.
 CLASSIFIED = {
+    # --- the account is larger than one copy can hold -------------------
+    ("backend/lifepilot_api/export_job.py", '"account.export.too_large"'): (
+        "final",
+        "asking again cannot make the account smaller, so another "
+        "attempt is a second read of every row for the same answer. A "
+        "human retry stays allowed, which is what somebody would do once "
+        "the ceiling is raised or R91's per-year copy exists (Stage 48)",
+    ),
     # --- the server cannot do this at all, until somebody configures it --
     ("backend/wallet/ocr.py", "unavailable.code"): (
         "final",

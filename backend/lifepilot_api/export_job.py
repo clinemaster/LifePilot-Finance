@@ -108,6 +108,24 @@ def export_an_account(job) -> None:
 
     body = export.rendered(document)
 
+    # The first moment the answer is known, and the last before the
+    # copies: sealing makes a second and `BytesIO` a third, so checking
+    # here is both the earliest honest refusal and the cheapest (Stage
+    # 48, risk R91). Until this, the only ceiling was on the sealed
+    # object and `put` enforced it at the very end — which the comment
+    # beside that ceiling had called "the worst of both" without anything
+    # preventing it.
+    if len(body) > storage.ARTEFACT_PLAINTEXT_BYTES:
+        log.info(
+            "export refused: %d byte(s) for account %s",
+            len(body),
+            job.owner_id,
+        )
+        raise JobFailed(
+            "account.export.too_large",
+            megabytes=storage.ARTEFACT_PLAINTEXT_BYTES // (1024 * 1024),
+        )
+
     # Sealed before anything is removed and before anything is written: a
     # server with no keys should lose the *previous* artefact as well as
     # failing to write a new one, and `CannotSeal` here means nothing has
