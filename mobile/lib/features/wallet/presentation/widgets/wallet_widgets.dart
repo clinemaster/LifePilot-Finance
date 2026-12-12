@@ -386,6 +386,36 @@ class StorageMeter extends StatelessWidget {
 ///
 /// Decimal megabytes, matching `quota.py`'s own arithmetic, so the meter and
 /// the refusal describe the same 10 MB.
+/// What a scan's size line says — which is not always a size.
+///
+/// Phase 2 close-out, risk **R94**, found by running the app against a real
+/// server rather than by a test.
+///
+/// A `DocumentFile` row exists from the moment a ticket is issued, and its
+/// `byteSize` until the bytes arrive is **the number the client declared**
+/// when asking for the ticket. Both screens that list a scan rendered that
+/// number through `readableBytes` with no condition, so an upload that
+/// never happened read as a file you have — at a size nobody had measured,
+/// in the same type and position as the measured one beside it.
+///
+/// The server distinguishes them in three fields at once (`upload_state`,
+/// `is_stored`, an empty `checksum_sha256`); the app read none of them.
+///
+/// It is the shape risk **R50** settled for a recording's length:
+/// *`measured_duration_ms` is null when the container does not say, which
+/// is how a reader tells a figure from a claim.* A wallet owes its owner
+/// the same distinction.
+///
+/// Narrow in practice — a ticketed row lives only while an upload is in
+/// flight or after one was interrupted, and `retention`'s `orphan_uploads`
+/// sweep removes it within a day — and wrong in the direction that matters,
+/// because the thing being overstated is whether somebody still has their
+/// identity document.
+String scanWeight(AppStrings strings, DocumentFile file) =>
+    file.isStored
+        ? readableBytes(strings, file.byteSize)
+        : strings.walletScanNotUploaded;
+
 String readableBytes(AppStrings strings, int bytes) {
   if (bytes < 1024) return strings.walletBytes(bytes);
   if (bytes < 1024 * 1024) {

@@ -2966,6 +2966,10 @@
       }
     }
   },
+  "walletScanNotUploaded": "Not uploaded",
+  "@walletScanNotUploaded": {
+    "description": "Shown where a scan's size would go, when the bytes never arrived. The size on such a row is the one the client declared when it asked for the upload, not a measurement."
+  },
   "walletKindNida": "National ID (NIDA)",
   "@walletKindNida": {
     "description": "A document kind. Kept in step with wallet/kinds.py by tests/test_api_documents.py."
@@ -2988,6 +2992,34 @@
   },
   "walletKindAcademicCertificate": "Academic certificate",
   "@walletKindAcademicCertificate": {
+    "description": "A document kind. Kept in step with wallet/kinds.py by tests/test_api_documents.py."
+  },
+  "walletKindCertificatePrimary": "Primary school certificate (PSLE)",
+  "@walletKindCertificatePrimary": {
+    "description": "A document kind. Kept in step with wallet/kinds.py by tests/test_api_documents.py."
+  },
+  "walletKindCertificateSecondary": "Secondary certificate (CSEE, Form IV)",
+  "@walletKindCertificateSecondary": {
+    "description": "A document kind. Kept in step with wallet/kinds.py by tests/test_api_documents.py."
+  },
+  "walletKindCertificateAdvanced": "Advanced certificate (ACSEE, Form VI)",
+  "@walletKindCertificateAdvanced": {
+    "description": "A document kind. Kept in step with wallet/kinds.py by tests/test_api_documents.py."
+  },
+  "walletKindCertificateDiploma": "Diploma certificate",
+  "@walletKindCertificateDiploma": {
+    "description": "A document kind. Kept in step with wallet/kinds.py by tests/test_api_documents.py."
+  },
+  "walletKindCertificateDegree": "Degree certificate",
+  "@walletKindCertificateDegree": {
+    "description": "A document kind. Kept in step with wallet/kinds.py by tests/test_api_documents.py."
+  },
+  "walletKindCertificateMasters": "Masters degree certificate",
+  "@walletKindCertificateMasters": {
+    "description": "A document kind. Kept in step with wallet/kinds.py by tests/test_api_documents.py."
+  },
+  "walletKindCertificateDoctorate": "Doctorate certificate (PhD)",
+  "@walletKindCertificateDoctorate": {
     "description": "A document kind. Kept in step with wallet/kinds.py by tests/test_api_documents.py."
   },
   "walletKindProfessionalCertificate": "Professional certificate",

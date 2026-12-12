@@ -10,6 +10,7 @@ import 'package:lifepilot_finance/features/wallet/domain/document_file.dart';
 import 'package:lifepilot_finance/features/wallet/domain/document_kind_labels.dart';
 import 'package:lifepilot_finance/features/wallet/domain/document_picker.dart';
 import 'package:lifepilot_finance/features/wallet/domain/document_share.dart';
+import 'package:lifepilot_finance/features/wallet/presentation/widgets/wallet_widgets.dart';
 import 'package:lifepilot_finance/features/wallet/domain/expiry.dart';
 import 'package:lifepilot_finance/features/wallet/domain/queued_upload.dart';
 import 'package:lifepilot_finance/features/wallet/domain/wallet_repository.dart';
@@ -363,6 +364,42 @@ void main() {
       expect(all.last.id, DocumentKindLabels.other);
     });
   });
+
+  group('what a scan weighs', () {
+    test('a stored scan says its measured size', () {
+      final stored = DocumentFile(
+        id: 'f1',
+        contentType: 'image/jpeg',
+        byteSize: 4086,
+        uploadState: FileUploadState.stored,
+        ocrState: OcrState.none,
+      );
+
+      expect(scanWeight(en, stored), readableBytes(en, 4086));
+      expect(scanWeight(en, stored), contains('4'));
+    });
+
+    for (final state in [FileUploadState.ticketed, FileUploadState.orphaned])
+      test('a scan in $state says it is not uploaded, not a size', () {
+        // 4102 is what a client declared when it asked for the ticket, and
+        // the bytes never came. Showing it reads as a file that is there.
+        final waiting = DocumentFile(
+          id: 'f1',
+          contentType: 'image/jpeg',
+          byteSize: 4102,
+          uploadState: state,
+          ocrState: OcrState.none,
+        );
+
+        expect(scanWeight(en, waiting), en.walletScanNotUploaded);
+        expect(scanWeight(en, waiting), isNot(contains('4')));
+        // And in the other language, because a half-translated wallet is
+        // the state this project's l10n tests exist to prevent.
+        expect(scanWeight(sw, waiting), sw.walletScanNotUploaded);
+        expect(sw.walletScanNotUploaded, isNot(en.walletScanNotUploaded));
+      });
+  });
+
 }
 
 Document aDocument({

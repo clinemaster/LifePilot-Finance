@@ -252,7 +252,7 @@ class _Preview extends StatelessWidget {
             children: [
               Expanded(
                 child: Text(
-                  readableBytes(strings, file.byteSize),
+                  scanWeight(strings, file),
                   style: AppTypography.bodySmall.copyWith(
                     color: finance.textSecondary,
                   ),

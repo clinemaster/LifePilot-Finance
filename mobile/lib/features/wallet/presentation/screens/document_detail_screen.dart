@@ -551,7 +551,7 @@ class _FileRow extends ConsumerWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    readableBytes(strings, file.byteSize),
+                    scanWeight(strings, file),
                     style: AppTypography.bodySmall.copyWith(
                       color: finance.textPrimary,
                     ),

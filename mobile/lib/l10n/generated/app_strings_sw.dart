@@ -4560,6 +4560,9 @@ class AppStringsSw extends AppStrings {
   }
 
   @override
+  String get walletScanNotUploaded => 'Haijapakiwa';
+
+  @override
   String get walletKindNida => 'Kitambulisho cha Taifa (NIDA)';
 
   @override
@@ -4576,6 +4579,30 @@ class AppStringsSw extends AppStrings {
 
   @override
   String get walletKindAcademicCertificate => 'Cheti cha masomo';
+
+  @override
+  String get walletKindCertificatePrimary => 'Cheti cha elimu ya msingi (PSLE)';
+
+  @override
+  String get walletKindCertificateSecondary =>
+      'Cheti cha sekondari (CSEE, Kidato cha Nne)';
+
+  @override
+  String get walletKindCertificateAdvanced =>
+      'Cheti cha sekondari ya juu (ACSEE, Kidato cha Sita)';
+
+  @override
+  String get walletKindCertificateDiploma => 'Cheti cha stashahada';
+
+  @override
+  String get walletKindCertificateDegree => 'Cheti cha shahada';
+
+  @override
+  String get walletKindCertificateMasters => 'Cheti cha shahada ya uzamili';
+
+  @override
+  String get walletKindCertificateDoctorate =>
+      'Cheti cha shahada ya uzamivu (PhD)';
 
   @override
   String get walletKindProfessionalCertificate => 'Cheti cha taaluma';

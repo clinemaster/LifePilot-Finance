@@ -7511,6 +7511,12 @@ abstract class AppStrings {
   /// **'Until {when}'**
   String walletShareExpiresAt(String when);
 
+  /// Shown where a scan's size would go, when the bytes never arrived. The size on such a row is the one the client declared when it asked for the upload, not a measurement.
+  ///
+  /// In en, this message translates to:
+  /// **'Not uploaded'**
+  String get walletScanNotUploaded;
+
   /// A document kind. Kept in step with wallet/kinds.py by tests/test_api_documents.py.
   ///
   /// In en, this message translates to:
@@ -7546,6 +7552,48 @@ abstract class AppStrings {
   /// In en, this message translates to:
   /// **'Academic certificate'**
   String get walletKindAcademicCertificate;
+
+  /// A document kind. Kept in step with wallet/kinds.py by tests/test_api_documents.py.
+  ///
+  /// In en, this message translates to:
+  /// **'Primary school certificate (PSLE)'**
+  String get walletKindCertificatePrimary;
+
+  /// A document kind. Kept in step with wallet/kinds.py by tests/test_api_documents.py.
+  ///
+  /// In en, this message translates to:
+  /// **'Secondary certificate (CSEE, Form IV)'**
+  String get walletKindCertificateSecondary;
+
+  /// A document kind. Kept in step with wallet/kinds.py by tests/test_api_documents.py.
+  ///
+  /// In en, this message translates to:
+  /// **'Advanced certificate (ACSEE, Form VI)'**
+  String get walletKindCertificateAdvanced;
+
+  /// A document kind. Kept in step with wallet/kinds.py by tests/test_api_documents.py.
+  ///
+  /// In en, this message translates to:
+  /// **'Diploma certificate'**
+  String get walletKindCertificateDiploma;
+
+  /// A document kind. Kept in step with wallet/kinds.py by tests/test_api_documents.py.
+  ///
+  /// In en, this message translates to:
+  /// **'Degree certificate'**
+  String get walletKindCertificateDegree;
+
+  /// A document kind. Kept in step with wallet/kinds.py by tests/test_api_documents.py.
+  ///
+  /// In en, this message translates to:
+  /// **'Masters degree certificate'**
+  String get walletKindCertificateMasters;
+
+  /// A document kind. Kept in step with wallet/kinds.py by tests/test_api_documents.py.
+  ///
+  /// In en, this message translates to:
+  /// **'Doctorate certificate (PhD)'**
+  String get walletKindCertificateDoctorate;
 
   /// A document kind. Kept in step with wallet/kinds.py by tests/test_api_documents.py.
   ///

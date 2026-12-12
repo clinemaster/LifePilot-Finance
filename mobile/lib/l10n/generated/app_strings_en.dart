@@ -4561,6 +4561,9 @@ class AppStringsEn extends AppStrings {
   }
 
   @override
+  String get walletScanNotUploaded => 'Not uploaded';
+
+  @override
   String get walletKindNida => 'National ID (NIDA)';
 
   @override
@@ -4577,6 +4580,30 @@ class AppStringsEn extends AppStrings {
 
   @override
   String get walletKindAcademicCertificate => 'Academic certificate';
+
+  @override
+  String get walletKindCertificatePrimary =>
+      'Primary school certificate (PSLE)';
+
+  @override
+  String get walletKindCertificateSecondary =>
+      'Secondary certificate (CSEE, Form IV)';
+
+  @override
+  String get walletKindCertificateAdvanced =>
+      'Advanced certificate (ACSEE, Form VI)';
+
+  @override
+  String get walletKindCertificateDiploma => 'Diploma certificate';
+
+  @override
+  String get walletKindCertificateDegree => 'Degree certificate';
+
+  @override
+  String get walletKindCertificateMasters => 'Masters degree certificate';
+
+  @override
+  String get walletKindCertificateDoctorate => 'Doctorate certificate (PhD)';
 
   @override
   String get walletKindProfessionalCertificate => 'Professional certificate';
