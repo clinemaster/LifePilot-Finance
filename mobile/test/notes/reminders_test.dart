@@ -286,9 +286,110 @@ void main() {
       expect(h.phone.noteReminders.length, before);
     });
   });
+
+  brokenTrayTests();
 }
 
 /// One mutable bool behind the mock's `readsFail` callback.
 class _Reads {
   bool broken = false;
+}
+
+// --- a tray that throws (Stage 47, R89) ----------------------------------
+//
+// `reconcile` is called from `unawaited(reconcile())`, so a throw inside
+// it is an error with no listener: the caller has no future to attach to
+// and Stage 46 measured that nothing reliably reports one. Three
+// platform calls were unguarded, and the alarms they lay are the
+// reminders somebody asked for — so a throwing tray meant the reminders
+// silently never arrived.
+
+/// A phone whose tray answers by throwing.
+class _BrokenTray extends RecordingNotifier {
+  _BrokenTray({this.onStatus = true, this.onSchedule = false});
+
+  final bool onStatus;
+  final bool onSchedule;
+
+  @override
+  Future<NotifierStatus> status() async {
+    if (onStatus) throw StateError('no tray');
+    return const NotifierStatus(canNotify: true);
+  }
+
+  @override
+  Future<void> scheduleNoteReminders(List<NoteReminder> reminders) async {
+    if (onSchedule) throw StateError('the alarm could not be set');
+    return super.scheduleNoteReminders(reminders);
+  }
+}
+
+({ProviderContainer container, _BrokenTray phone}) brokenHarness({
+  required List<HeldNote> notes,
+  bool onStatus = true,
+  bool onSchedule = false,
+}) {
+  final repository = MockNotesRepository(
+    now: () => now,
+    strings: en,
+    delay: Duration.zero,
+    notes: notes,
+    folders: [],
+  );
+  final phone = _BrokenTray(onStatus: onStatus, onSchedule: onSchedule);
+
+  final container = ProviderContainer(
+    overrides: [
+      clockProvider.overrideWithValue(() => now),
+      keyValueStoreProvider.overrideWithValue(InMemoryKeyValueStore()),
+      notesRepositoryProvider.overrideWithValue(repository),
+      deviceNotifierProvider.overrideWithValue(phone),
+      noteRemindersWantedProvider.overrideWithValue(true),
+    ],
+  );
+  addTearDown(container.dispose);
+
+  return (container: container, phone: phone);
+}
+
+void brokenTrayTests() {
+  group('a tray that throws', () {
+    test('asking it does not throw at a caller that cannot catch', () async {
+      final h = brokenHarness(notes: [withAReminder(id: '1')]);
+      final scheduler = h.container.read(noteReminderSchedulerProvider.notifier);
+
+      // The assertion is that this returns at all.
+      final laid = await scheduler.reconcile();
+
+      expect(laid, 0, reason: 'nothing was laid, and it says so');
+      expect(h.phone.noteReminders, isEmpty);
+    });
+
+    test('and a scheduler that throws does not count alarms it never laid', () async {
+      final h = brokenHarness(
+        notes: [withAReminder(id: '1')],
+        onStatus: false,
+        onSchedule: true,
+      );
+      final scheduler = h.container.read(noteReminderSchedulerProvider.notifier);
+
+      final laid = await scheduler.reconcile();
+
+      expect(laid, 0, reason: 'the count must not claim what did not happen');
+      expect(
+        h.container.read(noteReminderSchedulerProvider),
+        0,
+        reason: 'and neither must the state',
+      );
+    });
+
+    test('a working tray still lays them', () async {
+      // The property the guards must not break.
+      final h = brokenHarness(notes: [withAReminder(id: '1')], onStatus: false);
+      final scheduler = h.container.read(noteReminderSchedulerProvider.notifier);
+
+      expect(await scheduler.reconcile(), 1);
+      expect(h.phone.noteReminders, isNotEmpty);
+    });
+  });
 }

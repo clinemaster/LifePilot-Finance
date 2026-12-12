@@ -9,6 +9,7 @@ import '../../data/upload_store.dart';
 import '../../domain/document_picker.dart';
 import '../../domain/queued_upload.dart';
 import 'wallet_providers.dart';
+import '../../../../core/platform/forget.dart';
 
 /// Scans on their way to the server, one at a time.
 ///
@@ -256,7 +257,10 @@ class UploadQueueController extends Notifier<List<QueuedUpload>> {
   /// the list on screen.
   void _put(List<QueuedUpload> uploads) {
     state = List.unmodifiable(uploads);
-    unawaited(_store.write(uploads));
+    // D123's promise lives here: a killed process comes back saying a
+    // scan was interrupted, which it can only do if this write
+    // happened. A silent failure loses that quietly, so it is logged.
+    forget(_store.write(uploads), what: 'recording the upload queue');
   }
 }
 

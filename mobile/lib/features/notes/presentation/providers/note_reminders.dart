@@ -87,7 +87,14 @@ class NoteReminderScheduler extends Notifier<int> {
     // it. Phase 2 Stage 8: one switch, one meaning — it governs both the
     // phone's alarm and the server's notice.
     if (!ref.read(noteRemindersWantedProvider)) {
-      await notifier.cancelNoteReminders();
+      try {
+        await notifier.cancelNoteReminders();
+      } on Object {
+        // Nothing to do and nobody to tell: this runs in the
+        // background, from `unawaited(reconcile())`. Leaving the alarms
+        // as they are is the safe half of the trade.
+        return state;
+      }
       state = 0;
       return 0;
     }
@@ -95,7 +102,17 @@ class NoteReminderScheduler extends Notifier<int> {
     // Nothing is asked of the platform unless it can actually notify.
     // `status` asks without prompting — a permission dialogue raised by a
     // background reconcile would be a dialogue nobody asked for.
-    final status = await notifier.status();
+    final NotifierStatus status;
+    try {
+      status = await notifier.status();
+    } on Object {
+      // The tray could not be asked. Stage 47: this method is called
+      // from `unawaited(reconcile())`, so a throw here had no listener
+      // at all — and the alarms it was about to lay are the reminders
+      // somebody asked for, which would then never arrive and never be
+      // mentioned.
+      return state;
+    }
     if (!status.canNotify) return 0;
 
     final List<Note> wanting;
@@ -129,7 +146,13 @@ class NoteReminderScheduler extends Notifier<int> {
           ),
     ];
 
-    await notifier.scheduleNoteReminders(reminders);
+    try {
+      await notifier.scheduleNoteReminders(reminders);
+    } on Object {
+      // The alarms were not laid, so the count must not say they were.
+      return state;
+    }
+
     state = reminders.length;
     return reminders.length;
   }

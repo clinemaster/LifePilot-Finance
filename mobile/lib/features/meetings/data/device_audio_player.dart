@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:just_audio/just_audio.dart' as plugin;
 
 import '../domain/audio_player.dart';
+import '../../../core/platform/forget.dart';
 
 /// The phone's own player, through the `just_audio` package.
 ///
@@ -97,7 +98,7 @@ class DeviceAudioPlayer implements AudioPlayer {
     // Deliberately not awaited: `play` on this plugin completes when
     // playback *finishes*, and a caller awaiting it would hang until the
     // meeting was over.
-    unawaited(_player.play());
+    forget(_player.play(), what: 'playing a recording');
   }
 
   @override

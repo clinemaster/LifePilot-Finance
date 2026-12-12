@@ -213,6 +213,13 @@ List<Literal> prose(String source) {
     }
     if (line.contains('package:') || line.contains('assets/')) continue;
 
+    // `forget(work, what: 'stopping dictation')` — the subject of a log
+    // line, not a sentence anybody reads (Stage 47). Skipped by context
+    // like `assert` and `throw` above, rather than listed in `_allowed`,
+    // because the question is *what kind of string is this* and not
+    // *is this particular wording excused*.
+    if (line.contains('what:')) continue;
+
     for (final text in _literals(_withoutInterpolations(line))) {
       if (text.isEmpty) continue;
       if (text.endsWith('.dart')) continue;

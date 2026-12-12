@@ -16,6 +16,7 @@ import '../../domain/voice_repository.dart';
 import '../../domain/voice_session.dart';
 import '../../../../core/l10n/locale_providers.dart';
 import '../../../../core/l10n/strings.dart';
+import '../../../../core/platform/forget.dart';
 
 /// Whether this build drives a real microphone.
 ///
@@ -93,7 +94,7 @@ class VoiceController extends Notifier<VoiceSession> {
       // Navigating away, or the provider being torn down, closes the
       // microphone and throws away what it heard. Nothing is kept and
       // nothing is read.
-      unawaited(speech.cancel());
+      forget(speech.cancel(), what: 'stopping dictation');
     });
 
     return const VoiceSession();
@@ -307,7 +308,7 @@ class VoiceController extends Notifier<VoiceSession> {
   /// one open behind a screen that has forgotten about it.
   void reset() {
     _stopTicker();
-    unawaited(_speech.cancel());
+    forget(_speech.cancel(), what: 'stopping dictation');
     state = VoiceSession(
       language: state.language,
       availability: state.availability,

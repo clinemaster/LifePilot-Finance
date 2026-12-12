@@ -20,6 +20,7 @@ import '../../domain/voice_language.dart';
 import '../../domain/voice_session.dart';
 import '../providers/voice_providers.dart';
 import '../widgets/voice_widgets.dart';
+import '../../../../core/platform/forget.dart';
 
 /// Leaves the voice screen.
 ///
@@ -80,7 +81,10 @@ class _VoiceEntryScreenState extends ConsumerState<VoiceEntryScreen> {
     // The service, not the controller: a provider's state must not be
     // written during disposal, and closing the microphone is the part
     // that actually matters.
-    unawaited(_speech?.cancel());
+    final speech = _speech;
+    if (speech != null) {
+      forget(speech.cancel(), what: 'stopping dictation');
+    }
     super.dispose();
   }
 

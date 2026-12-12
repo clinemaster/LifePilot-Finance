@@ -5,6 +5,7 @@ import '../../../../core/design_system/design_system.dart';
 import '../../../../core/l10n/strings.dart';
 import '../providers/playback.dart';
 import 'meeting_widgets.dart';
+import '../../../../core/platform/forget.dart';
 
 /// Listening to a recording: one button, one clock, one scrubber.
 ///
@@ -61,7 +62,18 @@ class PlayerBar extends ConsumerWidget {
     // and the controller's `open` is idempotent and silent — it fetches
     // nothing until somebody taps.
     if (state.recordingId != recordingId) {
-      Future.microtask(() => player.open(recordingId));
+      // `open` is synchronous, so the microtask is the only reason
+      // this is a discarded future at all — and it subscribes to a
+      // seam's stream, which is the part that could throw.
+      //
+      // The microtask is **kept**, not replaced by `Future.sync`: `open`
+      // sets provider state, and running it synchronously here runs it
+      // during `build`. Seven playback tests said so immediately, which
+      // is the deferral earning its place.
+      forget(
+        Future.microtask(() => player.open(recordingId)),
+        what: 'opening a recording for playback',
+      );
     }
 
     final head = state.head;

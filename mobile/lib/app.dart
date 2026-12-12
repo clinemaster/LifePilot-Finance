@@ -12,6 +12,7 @@ import 'core/l10n/strings.dart';
 import 'core/storage/key_value_store.dart';
 import 'core/router/app_router.dart';
 import 'features/notifications/presentation/providers/notification_providers.dart';
+import 'core/platform/forget.dart';
 
 /// Which theme the app renders in.
 ///
@@ -88,7 +89,10 @@ class _LifePilotAppState extends ConsumerState<LifePilotApp>
     // A notification tapped from the tray can be what launched the app,
     // and the platform will only say so if it is asked. The listener
     // above is what takes the answer somewhere.
-    unawaited(ref.read(deviceNotifierProvider).deliverLaunchTap());
+    forget(
+      ref.read(deviceNotifierProvider).deliverLaunchTap(),
+      what: 'asking the tray what launched the app',
+    );
     _checkForNotices();
     _openPendingNotice();
   }
