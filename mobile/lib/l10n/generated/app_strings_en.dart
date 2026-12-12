@@ -2653,6 +2653,25 @@ class AppStringsEn extends AppStrings {
       'The next question comes back as an error, so the retry path can be seen.';
 
   @override
+  String get settingsRecentFailures => 'Recent failures';
+
+  @override
+  String settingsRecentFailuresCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count noticed this session',
+      one: '1 noticed this session',
+      zero: 'Nothing has gone wrong',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get settingsRecentFailuresNone =>
+      'Nothing has gone wrong since the app started.';
+
+  @override
   String get settingsShowcase => 'Design system showcase';
 
   @override

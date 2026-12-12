@@ -1,6 +1,6 @@
-import 'package:flutter/foundation.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 
+import '../../../core/platform/diagnostics.dart';
 import '../../../core/storage/credential_store.dart';
 import '../../../core/l10n/date_labels.dart';
 import '../../../core/l10n/strings.dart';
@@ -73,7 +73,7 @@ class GoogleAuthRepository implements AuthRepository {
     } on GoogleSignInException catch (exception) {
       return _resultFor(exception);
     } on CredentialStoreFailure catch (failure) {
-      debugPrint('Sign-in abandoned: $failure');
+      noteFailure('keeping the credential after signing in', failure);
 
       // Google now considers this device signed in and this app cannot keep
       // the credential it was issued. Reporting success would leave the two
@@ -87,7 +87,7 @@ class GoogleAuthRepository implements AuthRepository {
     } on Object catch (error, stack) {
       // A platform exception, a missing plugin, anything unforeseen. The
       // user gets one sentence; the detail goes to the log.
-      debugPrint('Unexpected sign-in error: $error\n$stack');
+      noteFailure('signing in', error, stack);
       return AuthFailed(strings.authGenericFailure);
     }
   }
@@ -101,7 +101,7 @@ class GoogleAuthRepository implements AuthRepository {
       await vault.writeIdToken(session.idToken);
       return SessionRestore.refreshed;
     } on Object catch (error) {
-      debugPrint('Could not refresh the Google session: $error');
+      noteFailure('refreshing the session', error);
       return SessionRestore.unavailable;
     }
   }
@@ -120,7 +120,7 @@ class GoogleAuthRepository implements AuthRepository {
     try {
       await vault.clear();
     } on Object catch (error) {
-      debugPrint('Could not clear the stored credential: $error');
+      noteFailure('clearing the stored credential', error);
     }
   }
 
@@ -128,7 +128,7 @@ class GoogleAuthRepository implements AuthRepository {
     try {
       await client.signOut();
     } on Object catch (error) {
-      debugPrint('Provider sign-out failed: $error');
+      noteFailure('signing out with the provider', error);
     }
   }
 
@@ -139,7 +139,7 @@ class GoogleAuthRepository implements AuthRepository {
   /// a routine dependency bump into a compile error, and — worse — would
   /// invite handling a future code by guessing.
   AuthResult _resultFor(GoogleSignInException exception) {
-    debugPrint('Google sign-in: $exception');
+    noteFailure('signing in with Google', exception);
 
     // A phone with no Google account at all reaches us as `unknownError`
     // carrying "No credential available" — the platform has no code for it,

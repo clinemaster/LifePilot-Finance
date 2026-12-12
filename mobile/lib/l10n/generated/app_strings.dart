@@ -4538,6 +4538,24 @@ abstract class AppStrings {
   /// **'The next question comes back as an error, so the retry path can be seen.'**
   String get settingsFailAssistantSubtitle;
 
+  /// No description provided for @settingsRecentFailures.
+  ///
+  /// In en, this message translates to:
+  /// **'Recent failures'**
+  String get settingsRecentFailures;
+
+  /// No description provided for @settingsRecentFailuresCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =0{Nothing has gone wrong} =1{1 noticed this session} other{{count} noticed this session}}'**
+  String settingsRecentFailuresCount(int count);
+
+  /// No description provided for @settingsRecentFailuresNone.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing has gone wrong since the app started.'**
+  String get settingsRecentFailuresNone;
+
   /// No description provided for @settingsShowcase.
   ///
   /// In en, this message translates to:

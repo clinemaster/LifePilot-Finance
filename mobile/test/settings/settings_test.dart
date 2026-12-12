@@ -11,9 +11,53 @@ import 'package:lifepilot_finance/features/settings/presentation/providers/setti
 import 'package:lifepilot_finance/features/settings/presentation/widgets/accent_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'package:lifepilot_finance/core/platform/diagnostics.dart';
+
 import 'harness.dart';
 
 void main() {
+  group('what the app noticed about itself', () {
+    // Stage 50, risk R90. The record exists so that *"the reminders
+    // stopped arriving"* has an answer on the device, and a record
+    // nobody can reach would be the same mistake in a new place — so
+    // what is tested here is the reaching, not the recording.
+    setUp(failures.clear);
+    tearDown(failures.clear);
+
+    testWidgets('says how many, and shows them', (tester) async {
+      noteFailure('laying a reminder', _SomethingThrew());
+      await SettingsHarness.pump(tester);
+
+      final row = find.text('Recent failures');
+      await SettingsHarness.scrollTo(tester, row);
+      expect(find.text('1 noticed this session'), findsOneWidget);
+
+      await tester.tap(row);
+      await tester.pumpAndSettle();
+
+      // The label the call site wrote and the error's type, which is
+      // exactly what a release log is allowed to carry.
+      expect(find.textContaining('laying a reminder'), findsOneWidget);
+      expect(find.textContaining('_SomethingThrew'), findsOneWidget);
+    });
+
+    testWidgets('and says so when nothing has', (tester) async {
+      await SettingsHarness.pump(tester);
+
+      final row = find.text('Recent failures');
+      await SettingsHarness.scrollTo(tester, row);
+      expect(find.text('Nothing has gone wrong'), findsOneWidget);
+
+      await tester.tap(row);
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text('Nothing has gone wrong since the app started.'),
+        findsOneWidget,
+      );
+    });
+  });
+
   group('the hub', () {
     testWidgets('shows who is signed in and on which plan', (tester) async {
       await SettingsHarness.pump(tester);
@@ -760,4 +804,9 @@ void main() {
       );
     });
   });
+}
+
+class _SomethingThrew implements Exception {
+  @override
+  String toString() => 'PlatformException(unexpected, details, null)';
 }

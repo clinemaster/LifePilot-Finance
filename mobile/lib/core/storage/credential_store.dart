@@ -1,6 +1,7 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+
+import '../platform/diagnostics.dart';
 
 /// Somewhere to keep a secret.
 ///
@@ -94,7 +95,10 @@ class SecureCredentialStore implements CredentialStore {
     try {
       return await _storage.read(key: key);
     } on Object catch (error) {
-      debugPrint('CredentialStore: could not read $key ($error)');
+      // The key is not interpolated into the label: a label is a
+      // literal so that it can never carry data (Stage 50). There is one
+      // key today, and the error's type says which backend refused.
+      noteFailure('reading a stored credential', error);
       // Leave nothing undecryptable behind to fail again next launch.
       try {
         await _storage.delete(key: key);

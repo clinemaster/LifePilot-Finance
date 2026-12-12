@@ -1574,6 +1574,16 @@
   "settingsBreakReadsSubtitle": "Every list fails to load, so its error state can be looked at. Takes effect the next time a screen loads.",
   "settingsFailAssistant": "Make the assistant fail",
   "settingsFailAssistantSubtitle": "The next question comes back as an error, so the retry path can be seen.",
+  "settingsRecentFailures": "Recent failures",
+  "settingsRecentFailuresCount": "{count, plural, =0{Nothing has gone wrong} =1{1 noticed this session} other{{count} noticed this session}}",
+  "@settingsRecentFailuresCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "settingsRecentFailuresNone": "Nothing has gone wrong since the app started.",
   "settingsShowcase": "Design system showcase",
   "settingsAccount": "Account",
   "settingsSignOut": "Sign out",

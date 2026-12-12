@@ -739,6 +739,16 @@
   "settingsBreakReadsSubtitle": "Kila orodha hushindwa kupakia, ili hali yake ya hitilafu ionekane. Huanza kufanya kazi mara tu skrini inapopakia upya.",
   "settingsFailAssistant": "Fanya msaidizi ashindwe",
   "settingsFailAssistantSubtitle": "Swali lijalo litarudi kama hitilafu, ili njia ya kujaribu tena ionekane.",
+  "settingsRecentFailures": "Hitilafu za hivi karibuni",
+  "settingsRecentFailuresCount": "{count, plural, =0{Hakuna kilichoharibika} =1{1 imeonekana kipindi hiki} other{{count} zimeonekana kipindi hiki}}",
+  "@settingsRecentFailuresCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "settingsRecentFailuresNone": "Hakuna kilichoharibika tangu programu ianze.",
   "settingsShowcase": "Maonyesho ya mfumo wa muundo",
   "settingsAccount": "Akaunti",
   "settingsSignOut": "Toka",

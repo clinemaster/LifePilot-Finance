@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../app.dart';
 import '../../../core/config/app_info.dart';
+import '../../../core/platform/diagnostics.dart';
 import '../../../core/api/api_client.dart';
 import '../../../core/l10n/strings.dart';
 import '../../../core/l10n/app_language.dart';
@@ -391,6 +392,25 @@ class SettingsScreen extends ConsumerWidget {
                     onTap: () => _pickNoticesScenario(context, ref),
                   ),
                   const AppDivider(),
+                  // **What the app noticed about itself** (Stage 50, risk
+                  // R90). A forgotten failure used to go to `debugPrint`
+                  // and nowhere else, under a comment claiming that line
+                  // was compiled out of a release build — it is not, and
+                  // a line in a device log is a trace nobody holding the
+                  // phone can reach either way. The record is in memory
+                  // and holds exactly what the release log holds: a time,
+                  // the label the call site wrote, and the error's type.
+                  ValueListenableBuilder<List<NotedFailure>>(
+                    valueListenable: failures,
+                    builder: (context, noted, _) => SettingsRow(
+                      title: strings.settingsRecentFailures,
+                      subtitle: strings.settingsRecentFailuresCount(
+                        noted.length,
+                      ),
+                      onTap: () => _showRecentFailures(context),
+                    ),
+                  ),
+                  const AppDivider(),
                   SettingsRow(
                     title: strings.settingsShowcase,
                     onTap: () => context.go(Routes.showcase),
@@ -455,6 +475,24 @@ String _walletScenarioLabel(AppStrings strings, MockWalletScenario scenario) =>
 
 /// Offers the four, and keeps the seeded wallet while switching between
 /// them — see `MockWalletScenarioController.select`.
+/// What the app has noticed going wrong, newest first.
+///
+/// Diagnostic lines, deliberately untranslated: each names a call site
+/// and a class rather than addressing the reader. See
+/// `core/platform/diagnostics.dart`.
+Future<void> _showRecentFailures(BuildContext context) {
+  final strings = context.strings;
+  final noted = failures.value;
+
+  return AppDialog.info(
+    context,
+    title: strings.settingsRecentFailures,
+    message: noted.isEmpty
+        ? strings.settingsRecentFailuresNone
+        : noted.map((failure) => failure.line).join('\n'),
+  );
+}
+
 Future<void> _pickWalletScenario(BuildContext context, WidgetRef ref) async {
   final strings = context.strings;
   final chosen = await AppBottomSheet.show<MockWalletScenario>(

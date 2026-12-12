@@ -2649,6 +2649,25 @@ class AppStringsSw extends AppStrings {
       'Swali lijalo litarudi kama hitilafu, ili njia ya kujaribu tena ionekane.';
 
   @override
+  String get settingsRecentFailures => 'Hitilafu za hivi karibuni';
+
+  @override
+  String settingsRecentFailuresCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count zimeonekana kipindi hiki',
+      one: '1 imeonekana kipindi hiki',
+      zero: 'Hakuna kilichoharibika',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get settingsRecentFailuresNone =>
+      'Hakuna kilichoharibika tangu programu ianze.';
+
+  @override
   String get settingsShowcase => 'Maonyesho ya mfumo wa muundo';
 
   @override

@@ -887,6 +887,36 @@ an integer — plus the app's side, where no fixture may spell an amount as a do
 string. Before that, *integer minor units cross every boundary* was checked at the JSON
 boundary by two hand-written assertions in two files.
 
+**What the app says about its own failures is decided in one place**
+(Phase 2 Stage 50, risk R90), and the reason is a comment that was wrong about
+the toolchain. `forget` logged through `debugPrint` under the claim that it is
+*"compiled out of a release build"*. It is not: `debugPrint` is a top-level
+variable holding `debugPrintThrottled`, which calls `print`, and Flutter's own
+docstring says it *"logs to console even in release mode"* and that calls to it
+*"should be within a debug mode check or an assert"*. Nine sites in `lib/` were
+relying on the opposite, and eight of them interpolated an **error object this
+app did not write** — a `PlatformException` from the Google plugin, a keystore
+failure, one of them with the stack trace — on the paths that handle an **ID
+token**. Nothing provably printed a credential; nothing stopped it either, in
+the build where the line reaches a real device's log, against the directive's
+*protect sensitive information in logs*.
+
+`core/platform/diagnostics.dart` is now the only thing in `lib/` that prints.
+**The only text this app logs about a failure is text it wrote itself**: a
+release line is the call site's literal label plus the error's **type**, a debug
+line is everything, and `test/core/logging_test.dart` fails the build on a
+`print` anywhere else and on a label that is **assembled rather than written** —
+because the label is the only half a future call site controls, so a label that
+cannot be interpolated cannot carry data. That gate reports a label it cannot
+read rather than skipping it, which is how its own hole was found: the marker
+needed a trailing space and matched nothing at all when the label sat on its own
+line.
+
+The other half of R90 — *"the intent is recorded in the call; the event is not
+recorded anywhere"* — is `failures`, the last twenty in memory holding exactly
+what the release line holds, shown under Profile & settings → Review controls. In
+memory and never in `KeyValueStore`, for D123's reason.
+
 Anything the device owns rather than the server — the microphone, the camera, the
 notification tray — sits behind an **interface with a device implementation and a fake**
 (`SpeechService`, `DocumentPicker`, `DeviceNotifier`, `AudioRecorder`, `AudioPlayer`,

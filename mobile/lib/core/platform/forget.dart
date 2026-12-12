@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart';
+import 'diagnostics.dart';
 
 /// Start [work], never wait for it, and **notice if it fails**.
 ///
@@ -33,16 +33,23 @@ import 'package:flutter/foundation.dart';
 /// has a state to put it in. `forget` is for work whose failure nobody
 /// can act on at the moment it happens.
 ///
+/// ## What it said about itself, and what was true
+///
+/// This line used to be `debugPrint('$what did not work: $error')`, under
+/// a comment claiming `debugPrint` is *"compiled out of a release
+/// build"*. It is not — Flutter's own docstring says it logs in release
+/// too, and that calls to it belong inside a debug check. So the error
+/// object, written by whichever plugin threw it, was printed on a real
+/// device's log in every build. `noteFailure` is where that is decided
+/// now, once; see `diagnostics.dart`, risk **R90**.
+///
 /// `tests/core/discarded_futures_test.dart` fails the build on a
 /// discarded future that neither goes through here nor calls something
 /// that handles its own failure.
 void forget(Future<void> work, {required String what}) {
   unawaited(
     work.catchError((Object error, StackTrace stack) {
-      // `debugPrint` rather than `print`: it is rate-limited and
-      // compiled out of a release build, which is the right trade for a
-      // line nobody is waiting for.
-      debugPrint('$what did not work: $error');
+      noteFailure(what, error, stack);
     }),
   );
 }
