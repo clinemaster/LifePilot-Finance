@@ -16,6 +16,26 @@ from datetime import timedelta
 
 import pytest
 
+
+def stranded(job, *, ago):
+    """Make [job] look like one whose worker died [ago].
+
+    Both `started_at` and `heartbeat_at`, because since Phase 2 Stage 44
+    those answer different questions: when the work began, and when the
+    process last said it was still doing it. A row with a fresh beat is
+    a job in progress however old its start, which is the whole point of
+    the column — so a test that backdated only the start would be
+    describing a *slow* job and asserting that it gets taken away.
+    """
+    from jobs.models import ProcessingJob
+
+    from django.utils import timezone
+
+    when = timezone.now() - ago
+    ProcessingJob.across_accounts.filter(pk=job.pk).update(
+        started_at=when, heartbeat_at=when
+    )
+
 from django.utils import timezone
 
 
@@ -352,9 +372,10 @@ def test_a_stranded_job_is_returned_to_the_queue(owner, ran):
 
     job = queue.enqueue(owner=owner, kind=Kind.OCR, start=False)
     queue.claim(job.pk)
-    ProcessingJob.across_accounts.filter(pk=job.pk).update(
-        started_at=timezone.now() - timedelta(hours=2)
-    )
+    # Both columns, because since Stage 44 a stranded job is one
+    # whose **beat** stopped: `claim` records a first beat, so a row
+    # that merely started a while ago is a job still being worked on.
+    stranded(job, ago=timedelta(hours=2))
 
     assert queue.reclaim_stale() == 1
 
@@ -471,9 +492,7 @@ def test_but_a_transcription_that_really_is_gone_is_reclaimed(owner, ran):
 
     job = queue.enqueue(owner=owner, kind=Kind.TRANSCRIPTION, start=False)
     queue.claim(job.pk)
-    ProcessingJob.across_accounts.filter(pk=job.pk).update(
-        started_at=timezone.now() - timedelta(hours=7)
-    )
+    stranded(job, ago=timedelta(hours=7))
 
     assert queue.reclaim_stale() == 1
 
@@ -497,6 +516,8 @@ def test_an_operator_can_override_every_window_with_one_number(owner, ran):
 
     job = queue.enqueue(owner=owner, kind=Kind.TRANSCRIPTION, start=False)
     queue.claim(job.pk)
+    # Still beating, so not stale by either rule — and the operator
+    # overrides both, because they know the workers are gone.
     ProcessingJob.across_accounts.filter(pk=job.pk).update(
         started_at=timezone.now() - timedelta(minutes=30)
     )
@@ -506,6 +527,254 @@ def test_an_operator_can_override_every_window_with_one_number(owner, ran):
 
     job.refresh_from_db()
     assert job.state == State.QUEUED
+
+
+# --- the heartbeat (Stage 44, R86) ---------------------------------------
+
+
+def test_a_job_that_is_still_beating_is_never_stale(owner, ran):
+    """The half Stage 43 could only approximate.
+
+    A transcription may legitimately run for hours, and the only honest
+    way to know whether anything is still running it is to be told. A
+    row that is reporting is not stale however old its `started_at` —
+    which is why the window above can now be generous without that
+    generosity being the only protection.
+    """
+    from datetime import timedelta
+
+    from django.utils import timezone
+
+    from jobs import queue
+    from jobs.models import Kind, ProcessingJob, State
+
+    job = queue.enqueue(owner=owner, kind=Kind.TRANSCRIPTION, start=False)
+    queue.claim(job.pk)
+
+    # A full day in, and beating a second ago.
+    ProcessingJob.across_accounts.filter(pk=job.pk).update(
+        started_at=timezone.now() - timedelta(days=1),
+        heartbeat_at=timezone.now() - timedelta(seconds=1),
+    )
+
+    assert queue.reclaim_stale() == 0
+
+    job.refresh_from_db()
+    assert job.state == State.RUNNING
+
+
+def test_and_one_that_has_gone_quiet_is_stale_in_minutes(owner, ran):
+    """The half Stage 43 had to give up to be safe.
+
+    Six hours was the price of not knowing. Knowing costs two minutes of
+    silence, so a transcription whose worker died is retried the same
+    afternoon instead of the next.
+    """
+    from datetime import timedelta
+
+    from django.utils import timezone
+
+    from jobs import queue
+    from jobs.models import Kind, ProcessingJob, State
+
+    job = queue.enqueue(owner=owner, kind=Kind.TRANSCRIPTION, start=False)
+    queue.claim(job.pk)
+
+    # Started five minutes ago — nowhere near the six-hour window — and
+    # silent for three.
+    ProcessingJob.across_accounts.filter(pk=job.pk).update(
+        started_at=timezone.now() - timedelta(minutes=5),
+        heartbeat_at=timezone.now()
+        - timedelta(seconds=queue.SILENT_AFTER_SECONDS + 60),
+    )
+
+    assert queue.reclaim_stale() == 1
+
+    job.refresh_from_db()
+    assert job.state == State.QUEUED
+    assert job.heartbeat_at is None, "and it stops claiming to be alive"
+
+
+def test_a_row_with_no_beat_at_all_falls_back_to_the_window(owner, ran):
+    """Stage 43's rule, kept as the floor.
+
+    Null means one of three things and a reader must not guess between
+    them: not running, claimed by a worker from before the column
+    existed, or a runner with no spare thread. In all three the per-kind
+    window is the only evidence there is.
+    """
+    from datetime import timedelta
+
+    from django.utils import timezone
+
+    from jobs import queue
+    from jobs.models import Kind, ProcessingJob, State
+
+    job = queue.enqueue(owner=owner, kind=Kind.OCR, start=False)
+    queue.claim(job.pk)
+    ProcessingJob.across_accounts.filter(pk=job.pk).update(
+        started_at=timezone.now() - timedelta(hours=2), heartbeat_at=None
+    )
+
+    assert queue.reclaim_stale() == 1
+
+    job.refresh_from_db()
+    assert job.state == State.QUEUED
+
+
+def test_the_watchdog_actually_beats(owner, ran):
+    """The mechanism, not the arithmetic.
+
+    Everything above drives `heartbeat_at` by hand, which proves what
+    `reclaim_stale` does with the column and nothing about whether
+    anybody writes it. This runs the real watchdog, with an interval
+    short enough to fire during a handler that sleeps.
+    """
+    import time
+    from datetime import timedelta
+
+    from django.utils import timezone
+
+    from jobs import queue
+    from jobs.models import Kind, ProcessingJob
+
+    job = queue.enqueue(owner=owner, kind=Kind.OCR, start=False)
+    queue.claim(job.pk)
+
+    # Backdated, so any beat at all is visibly newer.
+    before = timezone.now() - timedelta(hours=1)
+    ProcessingJob.across_accounts.filter(pk=job.pk).update(heartbeat_at=before)
+
+    with queue.beating(job.pk, every=0.02):
+        time.sleep(0.3)
+
+    job.refresh_from_db()
+    assert job.heartbeat_at > before, "nothing beat"
+
+
+def test_a_handler_that_finishes_quickly_beats_not_at_all(owner, ran):
+    """Which is every job in this suite, and the reason it costs nothing.
+
+    The first beat is one interval in. A watchdog that wrote on entry
+    would put a row update in front of all 2,669 tests for no benefit —
+    a job that finishes in milliseconds was never going to be mistaken
+    for a dead one.
+    """
+    from datetime import timedelta
+
+    from django.utils import timezone
+
+    from jobs import queue
+    from jobs.models import Kind, ProcessingJob
+
+    job = queue.enqueue(owner=owner, kind=Kind.OCR, start=False)
+    queue.claim(job.pk)
+
+    before = timezone.now() - timedelta(hours=1)
+    ProcessingJob.across_accounts.filter(pk=job.pk).update(heartbeat_at=before)
+
+    with queue.beating(job.pk, every=30):
+        pass
+
+    job.refresh_from_db()
+    assert job.heartbeat_at == before, "a quick job wrote nothing"
+
+
+def test_execute_is_the_one_that_beats(owner, handles, monkeypatch):
+    """The wiring, which every test above would pass without.
+
+    `beating` can be correct and called by nobody. This drives a real
+    `execute` with a handler that takes long enough for one beat, which
+    is the only test here that would notice the watchdog being
+    unplugged from the one place it belongs.
+    """
+    import time
+    from datetime import timedelta
+
+    from django.utils import timezone
+
+    from jobs import queue
+    from jobs.models import Kind, ProcessingJob
+
+    monkeypatch.setattr(queue, "HEARTBEAT_SECONDS", 0.02)
+
+    before = timezone.now() - timedelta(hours=1)
+    seen: list = []
+
+    def slow(job):
+        # Backdate from inside the handler, so the claim's own beat
+        # cannot be mistaken for the watchdog's.
+        ProcessingJob.across_accounts.filter(pk=job.pk).update(
+            heartbeat_at=before
+        )
+        time.sleep(0.3)
+        seen.append(
+            ProcessingJob.across_accounts.values_list(
+                "heartbeat_at", flat=True
+            ).get(pk=job.pk)
+        )
+
+    handles(Kind.OCR, slow)
+    job = queue.enqueue(owner=owner, kind=Kind.OCR, start=False)
+
+    queue.execute(job.pk)
+
+    assert seen, "the handler did not run"
+    assert seen[0] > before, "execute did not beat while the handler worked"
+
+
+def test_a_beat_cannot_resurrect_a_settled_job(owner, ran):
+    """The same shape as `claim`, and for the same reason.
+
+    A watchdog's last beat can land after the handler returned and the
+    row settled. Conditional on `running`, so it writes nothing instead
+    of leaving a `succeeded` job looking like one in progress.
+    """
+    from jobs import queue
+    from jobs.models import Kind, ProcessingJob, State
+
+    job = queue.enqueue(owner=owner, kind=Kind.OCR, start=False)
+    queue.claim(job.pk)
+    ProcessingJob.across_accounts.filter(pk=job.pk).update(
+        state=State.SUCCEEDED, heartbeat_at=None
+    )
+
+    assert queue.touch(job.pk) is False
+
+    job.refresh_from_db()
+    assert job.heartbeat_at is None
+    assert job.state == State.SUCCEEDED
+
+
+def test_settling_stops_the_claim_to_be_alive(owner, ran):
+    """A `queued` row with a heartbeat would be reclaimed for ever."""
+    from jobs import queue
+    from jobs.models import Kind, State
+
+    job = queue.enqueue(owner=owner, kind=Kind.OCR, start=False)
+    done = queue.execute(job.pk)
+
+    assert done.state == State.SUCCEEDED
+    assert done.heartbeat_at is None
+
+    job.refresh_from_db()
+    assert job.heartbeat_at is None
+
+
+def test_silence_is_several_missed_beats_and_not_one(owner):
+    """A loaded server misses a beat. That is not a dead worker.
+
+    The number is a judgement rather than a measurement, so what is held
+    here is the relation: silence has to be worth more than one missed
+    beat, or an ordinary hiccup becomes a second concurrent run — which
+    is the whole of Stage 43.
+    """
+    from jobs import queue
+
+    assert queue.SILENT_AFTER_SECONDS >= 3 * queue.HEARTBEAT_SECONDS
+    # And shorter than the shortest per-kind window, or the fallback
+    # would always win and the column would be decoration.
+    assert queue.SILENT_AFTER_SECONDS < queue.STALE_AFTER_SECONDS
 
 
 def test_a_job_that_is_merely_slow_is_left_alone(owner, ran):
@@ -785,9 +1054,7 @@ def test_the_command_reclaims_before_it_runs(owner, ran):
 
     job = queue.enqueue(owner=owner, kind=Kind.OCR, start=False)
     queue.claim(job.pk)
-    ProcessingJob.across_accounts.filter(pk=job.pk).update(
-        started_at=timezone.now() - timedelta(hours=2)
-    )
+    stranded(job, ago=timedelta(hours=2))
 
     output = run_jobs()
 

@@ -153,6 +153,22 @@ class ProcessingJob(models.Model):
     started_at = models.DateTimeField(null=True, blank=True)
     finished_at = models.DateTimeField(null=True, blank=True)
 
+    #: When the process running this job last said it was still there.
+    #:
+    #: Phase 2 Stage 44, closing risk **R86**. Without it, a worker
+    #: deciding whether to reclaim a `running` job could only look at
+    #: `started_at` and **guess** — and Stage 43 measured what a wrong
+    #: guess costs: a second, concurrent run, a transcription provider
+    #: billed twice, and a failure recorded for work that succeeded.
+    #:
+    #: Null for three honest reasons, and a reader has to tell them
+    #: apart: the job is not running, or it was claimed by a worker from
+    #: before this column existed, or its runner cannot beat. In all
+    #: three `reclaim_stale` falls back to `started_at` and the per-kind
+    #: window, which is Stage 43's behaviour kept as the floor rather
+    #: than replaced.
+    heartbeat_at = models.DateTimeField(null=True, blank=True)
+
     #: A refusal code — `wallet.ocr.unreadable` — worded at the edge in the
     #: reader's language. Never a message, and never a stack trace.
     failure_code = models.CharField(max_length=80, blank=True)

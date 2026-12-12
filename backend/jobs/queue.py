@@ -35,9 +35,12 @@ nowhere in the row to put it.
 from __future__ import annotations
 
 import logging
+import threading
+from contextlib import contextmanager
 
 from datetime import timedelta
 
+from django.db import connection
 from django.db.models import F, Q
 from django.utils import timezone
 
@@ -108,6 +111,102 @@ STALE_AFTER: dict[str, int] = {
 def stale_after(kind: str) -> int:
     """How long [kind] may run before a worker gives up on it."""
     return STALE_AFTER.get(kind, STALE_AFTER_SECONDS)
+
+
+#: How often a running handler says it is still there, in seconds.
+#:
+#: Phase 2 Stage 44, closing risk **R86**. The windows above are an
+#: inference from elapsed time; this is a fact reported by the process
+#: doing the work, and it makes both halves of Stage 43's trade better at
+#: once: a job that is beating is **never** reclaimed however long it
+#: runs, and one that has gone quiet is reclaimed in a couple of minutes
+#: instead of six hours.
+#:
+#: Zero turns the watchdog off, which is what a runner with no spare
+#: thread would do. The fallback is then the per-kind window, so turning
+#: it off is a return to Stage 43 rather than to the defect.
+HEARTBEAT_SECONDS = 30
+
+#: How much silence means the process is gone.
+#:
+#: Four missed beats rather than one: a loaded server, a slow write and a
+#: clock that is not quite monotonic are all ordinary, and the cost of
+#: being hasty here is the whole of Stage 43.
+SILENT_AFTER_SECONDS = 4 * HEARTBEAT_SECONDS
+
+
+def touch(job_id: int) -> bool:
+    """Say that [job_id] is still being worked on. False if nobody cares.
+
+    Conditional on the row still being `running`, so a beat arriving
+    after the job settled cannot resurrect it — the same shape as
+    `claim`, and for the same reason.
+    """
+    return bool(
+        ProcessingJob.across_accounts.filter(
+            pk=job_id, state=State.RUNNING
+        ).update(heartbeat_at=timezone.now())
+    )
+
+
+@contextmanager
+def beating(job_id: int, *, every: int | None = None):
+    """Beat for [job_id] until the block ends.
+
+    ## Why a thread
+
+    A handler is one long synchronous call — a `whisper` subprocess, an
+    HTTP request to a drafting provider — and it has no natural place to
+    report progress from. That is the whole difficulty: the work that
+    most needs to say *"still here"* is the work least able to. So
+    something else has to say it, and the only something else available
+    inside one process is a thread.
+
+    ## What it is careful about
+
+    **The first beat is one interval in**, so a job that finishes in
+    milliseconds — which is every job in the test suite — writes nothing
+    at all. The watchdog costs a thread start and stop and no database
+    traffic.
+
+    **The thread closes its own connection.** Django connections are
+    per-thread; one left open would leak a connection per job, and on
+    SQLite would hold the file.
+
+    **A failed beat is logged and does not stop the job.** The handler is
+    doing the useful work; a watchdog that killed it over a transient
+    write error would be worse than no watchdog.
+    """
+    interval = HEARTBEAT_SECONDS if every is None else every
+    if interval <= 0:
+        yield
+        return
+
+    stop = threading.Event()
+
+    def pulse() -> None:
+        try:
+            while not stop.wait(interval):
+                try:
+                    if not touch(job_id):
+                        # Settled, cancelled or gone. Nothing to say.
+                        return
+                except Exception:
+                    log.exception("Job %s: a heartbeat could not be written", job_id)
+        finally:
+            connection.close()
+
+    watchdog = threading.Thread(
+        target=pulse, name=f"job-{job_id}-heartbeat", daemon=True
+    )
+    watchdog.start()
+    try:
+        yield
+    finally:
+        stop.set()
+        # Bounded, because a watchdog that would not stop must not be
+        # the reason a finished job is never recorded.
+        watchdog.join(timeout=max(interval, 1) * 2)
 
 #: The generic failure, for a handler that raised something that was not a
 #: `JobFailed`. A bug rather than a refusal, worded as the one thing that is
@@ -233,7 +332,15 @@ def claim(job_id: int) -> ProcessingJob | None:
     now = timezone.now()
     taken = ProcessingJob.across_accounts.filter(
         pk=job_id, state=State.QUEUED
-    ).update(state=State.RUNNING, started_at=now, attempts=F("attempts") + 1)
+    ).update(
+        state=State.RUNNING,
+        started_at=now,
+        # The claim is the first beat: a worker that dies before its
+        # watchdog has beaten once is still recognisably silent, rather
+        # than falling back to the long per-kind window.
+        heartbeat_at=now,
+        attempts=F("attempts") + 1,
+    )
 
     if not taken:
         return None
@@ -260,7 +367,11 @@ def execute(job_id: int) -> ProcessingJob | None:
         return _failed(job, "jobs.kind.unhandled")
 
     try:
-        handler(job)
+        # The watchdog says "still here" while the handler works, so a
+        # reclaim can act on silence instead of on elapsed time (Stage
+        # 44). It writes nothing for a job that finishes quickly.
+        with beating(job.pk):
+            handler(job)
     except JobFailed as failure:
         # `retry` is the class, not a judgement made here: `JobFailed` is
         # final and `JobInterrupted` is not. The queue does not know what
@@ -289,8 +400,11 @@ def execute(job_id: int) -> ProcessingJob | None:
 def _succeeded(job: ProcessingJob) -> ProcessingJob:
     job.state = State.SUCCEEDED
     job.finished_at = timezone.now()
+    job.heartbeat_at = None
     job.failure_code = ""
-    job.save(update_fields=["state", "finished_at", "failure_code"])
+    job.save(
+        update_fields=["state", "finished_at", "failure_code", "heartbeat_at"]
+    )
     return job
 
 
@@ -322,8 +436,17 @@ def _failed(
     job.failure_code = code
     job.finished_at = timezone.now() if finished else None
     job.started_at = job.started_at if finished else None
+    # Nothing is working on it now, whether it waits at `queued` or
+    # stops at `failed`.
+    job.heartbeat_at = None
     job.save(
-        update_fields=["state", "failure_code", "finished_at", "started_at"]
+        update_fields=[
+            "state",
+            "failure_code",
+            "finished_at",
+            "started_at",
+            "heartbeat_at",
+        ]
     )
     return job
 
@@ -350,7 +473,16 @@ def retry(job: ProcessingJob, *, start: bool = True) -> ProcessingJob:
     job.max_attempts = job.max_attempts + 1
     job.started_at = None
     job.finished_at = None
-    job.save(update_fields=["state", "max_attempts", "started_at", "finished_at"])
+    job.heartbeat_at = None
+    job.save(
+        update_fields=[
+            "state",
+            "max_attempts",
+            "started_at",
+            "finished_at",
+            "heartbeat_at",
+        ]
+    )
 
     if start:
         submit(job)
@@ -382,22 +514,37 @@ def reclaim_stale(*, older_than: int | None = None) -> int:
         return ProcessingJob.across_accounts.filter(
             state=State.RUNNING,
             started_at__lt=now - timedelta(seconds=older_than),
-        ).update(state=State.QUEUED, started_at=None)
+        ).update(state=State.QUEUED, started_at=None, heartbeat_at=None)
 
     # One UPDATE over a per-kind condition, so two workers reclaiming at
     # once is the same race the conditional update in `claim` already
     # settles rather than a new one.
+    #
+    # **Silence first, elapsed time second** (Stage 44). A job whose
+    # process is still reporting is not stale however long it has run,
+    # which is the half Stage 43 could only approximate; a job that has
+    # gone quiet is stale in a couple of minutes, which is the half
+    # Stage 43 had to give up to be safe. The per-kind window is the
+    # fallback for a row with no beat at all — claimed by an older
+    # worker, or by a runner that cannot beat.
+    silent = Q(
+        heartbeat_at__isnull=False,
+        heartbeat_at__lt=now - timedelta(seconds=SILENT_AFTER_SECONDS),
+    )
+
     overdue = Q()
     for kind in Kind.values:
         overdue |= Q(
             kind=kind,
+            heartbeat_at__isnull=True,
             started_at__lt=now - timedelta(seconds=stale_after(kind)),
         )
+    overdue |= silent
 
     return (
         ProcessingJob.across_accounts.filter(state=State.RUNNING)
         .filter(overdue)
-        .update(state=State.QUEUED, started_at=None)
+        .update(state=State.QUEUED, started_at=None, heartbeat_at=None)
     )
 
 

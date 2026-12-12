@@ -114,8 +114,30 @@ six hours and minutes two, because the two ways of being wrong are not equal: to
 and a dead job looks alive until the window passes, which a person can wait out; too
 short and the product pays twice and then reports a failure for work that succeeded.
 `tests/test_jobs.py` ties those windows to `storage.MAX_DURATION_MS` so the numbers
-cannot drift apart in silence again. What would end the guessing is a heartbeat, which
-is R86 and is not built.
+cannot drift apart in silence again.
+
+**And since Stage 44 the windows are the fallback rather than the rule** (R86 closed).
+`ProcessingJob.heartbeat_at` is a fact reported by the process doing the work instead of
+an inference from a clock: `queue.beating` runs a watchdog thread around the handler
+call, and `reclaim_stale` reads **silence first and elapsed time second**. Both halves of
+Stage 43's trade got better at once — a job that is beating is never reclaimed however
+long it runs, and one that has gone quiet is reclaimed after two minutes instead of six
+hours.
+
+Three things about it are load-bearing. **The first beat is one interval in**, so a job
+that finishes in milliseconds — every job in the suite — writes nothing, and the watchdog
+costs a thread start and no database traffic. **The watchdog closes its own connection**,
+because Django connections are per-thread and one left open would leak a connection per
+job and hold the SQLite file. And **`touch` is conditional on the row still being
+`running`**, the same shape as `claim`, so a last beat landing after the job settled
+writes nothing rather than leaving a finished job looking like one in progress.
+
+Null is the honest value in three different situations and a reader must not guess
+between them: the job is not running, it was claimed by a worker from before the column
+existed, or its runner has no spare thread. In all three `reclaim_stale` falls back to
+the per-kind window, so Stage 43's rule is the floor rather than something replaced —
+which is also why the migration needs no backfill. `queue.HEARTBEAT_SECONDS = 0` turns
+the watchdog off and is a return to Stage 43, not to the defect.
 
 **Every kind has a handler**, which became true in Phase 2 Stage 13 and had not been
 before. *Which* `AppConfig.ready` registers each one says whose work it is. **OCR** by
