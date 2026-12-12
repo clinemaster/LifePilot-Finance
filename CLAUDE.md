@@ -65,8 +65,14 @@ There is no linter or formatter configured. `pytest` is the gate, and since Phas
 step 7 `.github/workflows/ci.yml` enforces it: the suite on SQLite, the dialect-dependent
 tests on PostgreSQL, `flutter analyze` + `flutter test`, and a job that installs
 `pip install -e .` and drives the CLI to prove the core install still needs nothing. The
-*whole* suite on PostgreSQL takes ~36 minutes (every test touching Django's tables
-migrates a fresh schema), so it runs nightly and on demand, not per push.
+*whole* suite on PostgreSQL takes **22 minutes** (every test touching Django's tables
+migrates a fresh schema), so it runs nightly and on demand, not per push. That figure was
+"~36 minutes" until it was first observed, on run 17: a guess, replaced by a measurement.
+
+**Between the two engines, every test executes.** SQLite reports *2753 passed, 22 skipped*
+and PostgreSQL reports *2775 passed, 0 skipped* — the 22 are the dialect-dependent tests,
+so nothing in this suite is skipped everywhere. Worth knowing because a test skipped on
+both engines reads as covered and is not.
 
 ### Backend
 

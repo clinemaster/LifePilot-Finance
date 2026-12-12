@@ -110,9 +110,15 @@ deliberate commit with a local run first.
 
 Still unwatched, and the reason this section is not empty:
 
-1. **The PostgreSQL job** — the whole suite there takes ~36 minutes and
-   is meant to be nightly; the per-push job runs only the
-   dialect-dependent tests. The nightly has never been observed.
+1. ~~**The PostgreSQL job**~~ — **observed, and green.** Dispatched on
+   demand as run 17: *2775 passed in 22:22*, against a PostgreSQL 17
+   service container with `LIFEPILOT_TEST_DATABASE_URL` set, so the full
+   suite genuinely ran on the other engine rather than falling back to
+   SQLite. The documented "~36 minutes" was a guess and is now 22. And
+   the counts cross-check: SQLite gives 2753 passed with 22 skipped,
+   PostgreSQL gives 2775 passed with none, so **every test in this suite
+   has now actually executed** — nothing is skipped on both engines,
+   which is the state that would read as covered and not be.
 2. **Font-dependent golden tests** are excluded by tag, and that
    exclusion has now been exercised once, which is not the same as being
    understood.
