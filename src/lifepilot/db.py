@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import os
 import json
+from datetime import date as Date
 from datetime import datetime, timezone
 from collections.abc import Iterable, Iterator
 from contextlib import contextmanager
@@ -17,12 +18,13 @@ from pathlib import Path
 from . import budgets as plans
 from . import currencies
 from . import dialect
+from . import recurrence as repeats
 from . import savings as goals
 from .dialect import Connection
 from .filters import TransactionQuery
 from .models import Budget, Rule, Transaction
 
-SCHEMA_VERSION = 11
+SCHEMA_VERSION = 12
 
 DEFAULT_DB_PATH = Path("data") / "finance.db"
 
@@ -78,6 +80,7 @@ OWNED_TABLES = (
     "conversations",
     "notifications",
     "notification_settings",
+    "recurring_schedules",
 )
 
 #: Tables whose rows reach their owner through a parent row.
@@ -107,7 +110,11 @@ BEFORE_OWNERSHIP = ("budgets", "notification_prefs")
 #: from a table that was never backfilled carries that table's sentinel —
 #: but the migration test knows not to expect unowned rows here on an
 #: upgrade from v1.
-OWNED_SINCE_V10 = ("categorization_rules", "notification_settings")
+OWNED_SINCE_V10 = (
+    "categorization_rules",
+    "notification_settings",
+    "recurring_schedules",
+)
 
 #: Tables whose primary key is a generated `id`.
 #:
@@ -131,6 +138,7 @@ TABLES_WITH_ID = frozenset(
         "conversations",
         "conversation_messages",
         "notifications",
+        "recurring_schedules",
     }
 )
 
@@ -805,6 +813,74 @@ def _to_v11(conn: Connection) -> None:
         )
 
 
+def _to_v12(conn: Connection) -> None:
+    """Somewhere to keep a repeating income or expense.
+
+    Release 2 Phase A. One table, additive, with every column defaulted
+    (Rule 4). A recurring schedule is a financial record that produces
+    transactions, so it belongs to this runner and not to Django's: there
+    is no ORM model for it and there must not be one, for the same reason
+    there is none for a transaction or a budget.
+
+    ## What is not here
+
+    Nothing on `transactions`. Whether a generated row counts towards a
+    report is the owner's decision Q6 and arrives in v13, and until it does
+    this table can be filled in and read without changing the meaning of a
+    single existing figure. That split is the point of doing it in two
+    steps rather than one.
+
+    ## The cursor
+
+    `last_generated_date` is how far the schedule has been carried, and it
+    is nullable because "nothing yet" and "carried to the 31st" are
+    different facts that a reader must not have to guess between. Null
+    means the walk starts at the first occurrence; `recurrence.due` reads
+    it that way.
+
+    No backfill, because there are no rows to backfill — the table is new.
+
+    ## No uniqueness
+
+    Deliberate. Two rental properties paying the same amount on the same
+    day of the month are two schedules, not a duplicate, and a constraint
+    saying otherwise would refuse somebody's second flat. What must not
+    happen twice is an **occurrence**, and that is guarded where it belongs:
+    `recurrence.occurrence_key` through `transactions.fingerprint`.
+    """
+    conn.execute(
+        """CREATE TABLE IF NOT EXISTS recurring_schedules (
+               id                  INTEGER PRIMARY KEY AUTOINCREMENT,
+               user_id             INTEGER NOT NULL DEFAULT 0,
+               kind                TEXT    NOT NULL,
+               name                TEXT    NOT NULL,
+               category            TEXT    NOT NULL,
+               amount_minor        INTEGER NOT NULL,
+               currency            TEXT    NOT NULL,
+               frequency           TEXT    NOT NULL,
+               interval_days       INTEGER NOT NULL DEFAULT 0,
+               day_of_month        INTEGER NOT NULL DEFAULT 0,
+               day_of_week         INTEGER NOT NULL DEFAULT 0,
+               month_of_year       INTEGER NOT NULL DEFAULT 0,
+               start_date          TEXT    NOT NULL,
+               end_date            TEXT,
+               status              TEXT    NOT NULL DEFAULT 'active',
+               autoconfirm         INTEGER NOT NULL DEFAULT 0,
+               last_generated_date TEXT,
+               note                TEXT    NOT NULL DEFAULT '',
+               created_at          TEXT    NOT NULL DEFAULT '',
+               updated_at          TEXT    NOT NULL DEFAULT ''
+           )"""
+    )
+
+    # The generator's only query: the active schedules of one account. It
+    # runs on every app open, so it is the one read worth an index here.
+    conn.execute(
+        """CREATE INDEX IF NOT EXISTS idx_recurring_owner
+               ON recurring_schedules (user_id, status)"""
+    )
+
+
 MIGRATIONS = {
     2: _to_v2,
     3: _to_v3,
@@ -816,6 +892,7 @@ MIGRATIONS = {
     9: _to_v9,
     10: _to_v10,
     11: _to_v11,
+    12: _to_v12,
 }
 
 
@@ -2391,3 +2468,218 @@ def write_preferences(
                 stamp,
             ),
         )
+
+
+# --- recurring schedules --------------------------------------------------
+#
+# Release 2 Phase A. The rules are in `recurrence.py`, which imports no
+# database and no framework; this is the part that reads and writes rows.
+# A date is stored as ISO text and handed back as a `date`, the way
+# `models.Transaction` does it -- `recurrence` is date arithmetic from end
+# to end, and a module that parsed a string on every step would be paying
+# for the storage layer's convenience.
+
+
+def _schedule_from(row) -> repeats.Schedule:
+    return repeats.Schedule(
+        id=row["id"],
+        kind=row["kind"],
+        name=row["name"],
+        category=row["category"],
+        amount_minor=row["amount_minor"],
+        currency=row["currency"],
+        frequency=row["frequency"],
+        interval_days=row["interval_days"],
+        day_of_month=row["day_of_month"],
+        day_of_week=row["day_of_week"],
+        month_of_year=row["month_of_year"],
+        start_date=_as_date(row["start_date"]),
+        end_date=_as_optional_date(row["end_date"]),
+        status=row["status"],
+        autoconfirm=bool(row["autoconfirm"]),
+        last_generated_date=_as_optional_date(row["last_generated_date"]),
+        note=row["note"],
+        created_at=row["created_at"],
+        updated_at=row["updated_at"],
+    )
+
+
+def _as_date(value) -> Date:
+    return value if isinstance(value, Date) else Date.fromisoformat(str(value))
+
+
+def _as_optional_date(value) -> Date | None:
+    """A stored date, or None.
+
+    Both engines are handled: SQLite returns the TEXT it was given and
+    psycopg returns a `date` for a DATE column, so a reader that assumed
+    either one would work on one engine and raise on the other. The empty
+    string is treated as absent because that is what an older writer could
+    have left in a nullable TEXT column.
+    """
+    if value is None or value == "":
+        return None
+    return _as_date(value)
+
+
+def add_recurring_schedule(
+    conn: Connection,
+    schedule: repeats.Schedule,
+    *,
+    owner_id: int,
+    now: str | None = None,
+) -> int:
+    stamp = now or utc_now()
+    with conn:
+        cur = conn.execute(
+            """INSERT INTO recurring_schedules
+                   (user_id, kind, name, category, amount_minor, currency,
+                    frequency, interval_days, day_of_month, day_of_week,
+                    month_of_year, start_date, end_date, status, autoconfirm,
+                    last_generated_date, note, created_at, updated_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            (
+                _owner(owner_id),
+                schedule.kind,
+                schedule.name,
+                schedule.category,
+                schedule.amount_minor,
+                schedule.currency,
+                schedule.frequency,
+                schedule.interval_days,
+                schedule.day_of_month,
+                schedule.day_of_week,
+                schedule.month_of_year,
+                schedule.start_date.isoformat(),
+                schedule.end_date.isoformat() if schedule.end_date else None,
+                schedule.status,
+                int(schedule.autoconfirm),
+                schedule.last_generated_date.isoformat()
+                if schedule.last_generated_date
+                else None,
+                schedule.note,
+                stamp,
+                stamp,
+            ),
+        )
+    return cur.lastrowid
+
+
+def get_recurring_schedule(
+    conn: Connection, schedule_id: int, *, owner_id: int
+) -> repeats.Schedule | None:
+    row = conn.execute(
+        "SELECT * FROM recurring_schedules WHERE id = ? AND user_id = ?",
+        (schedule_id, _owner(owner_id)),
+    ).fetchone()
+    return _schedule_from(row) if row else None
+
+
+def list_recurring_schedules(
+    conn: Connection, *, owner_id: int, status: str | None = None
+) -> list[repeats.Schedule]:
+    """Every schedule this account has, newest name order.
+
+    Ordered by name rather than by next occurrence, because the next
+    occurrence is computed and not stored (`recurrence.next_after`) and a
+    column that held it would be stale the moment the clock moved. The
+    screen's ordering is `services`' business -- Rule 1 -- and this is the
+    stable order underneath it.
+    """
+    sql = "SELECT * FROM recurring_schedules WHERE user_id = ?"
+    args: list[object] = [_owner(owner_id)]
+    if status is not None:
+        sql += " AND status = ?"
+        args.append(status)
+    sql += " ORDER BY name, id"
+
+    return [_schedule_from(row) for row in conn.execute(sql, tuple(args))]
+
+
+def update_recurring_schedule(
+    conn: Connection,
+    schedule_id: int,
+    schedule: repeats.Schedule,
+    *,
+    owner_id: int,
+    now: str | None = None,
+) -> bool:
+    """Replace the mutable fields of one schedule. False if it is gone.
+
+    `created_at` and the cursor are not touched: a cursor moves only
+    through `carry_recurring_schedule`, which is monotonic, and letting an
+    edit set it would make "I corrected the amount" able to re-generate
+    three months of transactions.
+    """
+    stamp = now or utc_now()
+    with conn:
+        cur = conn.execute(
+            """UPDATE recurring_schedules
+                  SET kind = ?, name = ?, category = ?, amount_minor = ?,
+                      currency = ?, frequency = ?, interval_days = ?,
+                      day_of_month = ?, day_of_week = ?, month_of_year = ?,
+                      start_date = ?, end_date = ?, status = ?,
+                      autoconfirm = ?, note = ?, updated_at = ?
+                WHERE id = ? AND user_id = ?""",
+            (
+                schedule.kind,
+                schedule.name,
+                schedule.category,
+                schedule.amount_minor,
+                schedule.currency,
+                schedule.frequency,
+                schedule.interval_days,
+                schedule.day_of_month,
+                schedule.day_of_week,
+                schedule.month_of_year,
+                schedule.start_date.isoformat(),
+                schedule.end_date.isoformat() if schedule.end_date else None,
+                schedule.status,
+                int(schedule.autoconfirm),
+                schedule.note,
+                stamp,
+                schedule_id,
+                _owner(owner_id),
+            ),
+        )
+    return cur.rowcount > 0
+
+
+def carry_recurring_schedule(
+    conn: Connection,
+    schedule_id: int,
+    *,
+    carried: Date,
+    owner_id: int,
+    now: str | None = None,
+) -> bool:
+    """Move one schedule's cursor forward. False if it did not move.
+
+    **Conditional on the new value being later**, which is the same shape
+    as `jobs.queue.claim` and `touch`: the condition is in the `WHERE`
+    clause rather than in a read followed by a write, so two generators
+    running at once cannot leave the cursor behind where one of them found
+    it. A cursor that went backwards would re-offer occurrences that have
+    already been carried, and the only thing standing between that and a
+    duplicate transaction is the occurrence key -- which is a guard, not a
+    plan.
+
+    Returning False is therefore ordinary rather than an error: it means
+    somebody else already carried this schedule at least that far.
+    """
+    stamp = now or utc_now()
+    with conn:
+        cur = conn.execute(
+            """UPDATE recurring_schedules
+                  SET last_generated_date = ?, updated_at = ?
+                WHERE id = ? AND user_id = ?
+                  AND (last_generated_date IS NULL OR last_generated_date < ?)""",
+            (
+                carried.isoformat(),
+                stamp,
+                schedule_id,
+                _owner(owner_id),
+                carried.isoformat(),
+            ),
+        )
+    return cur.rowcount > 0

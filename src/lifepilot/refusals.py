@@ -315,6 +315,111 @@ CATALOGUE: dict[str, dict[str, str]] = {
         ENGLISH: "Unknown movement type: {kind}.",
         SWAHILI: "Aina hii ya muamala haijulikani: {kind}.",
     },
+    # -- repeating income and expenses ----------------------------------
+    #
+    # Release 2 Phase A. Four of these name no value on purpose: the value
+    # would be an id like "monthly", and an English id in the middle of a
+    # Kiswahili sentence is the thing this whole module exists to prevent.
+    # `budget.type.invalid` set that precedent -- list the ids in quotes,
+    # identically in both languages, and the sentence around them
+    # translates cleanly.
+    "recurring.kind.invalid": {
+        ENGLISH: "A repeating entry is either income or an expense.",
+        SWAHILI: "Kipengele kinachojirudia ni mapato au matumizi.",
+    },
+    "recurring.name.required": {
+        ENGLISH: "Give this repeating entry a name.",
+        SWAHILI: "Kipe kipengele hiki kinachojirudia jina.",
+    },
+    "recurring.name.too_long": {
+        ENGLISH: "A name can be up to {limit} characters.",
+        SWAHILI: "Jina linaweza kuwa na herufi {limit} kwa juu.",
+    },
+    "recurring.category.unknown": {
+        ENGLISH: "{category} is not a category this can be filed under.",
+        SWAHILI: "{category} si kundi ambalo hiki kinaweza kuwekwa.",
+    },
+    "recurring.amount.required": {
+        ENGLISH: "An expected amount is required.",
+        SWAHILI: "Kiasi kinachotarajiwa kinahitajika.",
+    },
+    "recurring.amount.not_positive": {
+        ENGLISH: "An expected amount has to be more than zero.",
+        SWAHILI: "Kiasi kinachotarajiwa kinapaswa kuzidi sifuri.",
+    },
+    "recurring.frequency.unknown": {
+        ENGLISH: (
+            'Repeat must be one of "daily", "weekly", "monthly", '
+            '"quarterly", "annually" or "custom".'
+        ),
+        SWAHILI: (
+            'Marudio ni lazima yawe "daily", "weekly", "monthly", '
+            '"quarterly", "annually" au "custom".'
+        ),
+    },
+    "recurring.status.unknown": {
+        ENGLISH: 'State must be "active", "paused" or "cancelled".',
+        SWAHILI: 'Hali ni lazima iwe "active", "paused" au "cancelled".',
+    },
+    "recurring.start.required": {
+        ENGLISH: "A start date is required.",
+        SWAHILI: "Tarehe ya kuanza inahitajika.",
+    },
+    "recurring.start.too_old": {
+        ENGLISH: "A start date can be at most {limit} days in the past.",
+        SWAHILI: "Tarehe ya kuanza inaweza kuwa nyuma kwa siku {limit} kwa juu.",
+    },
+    "recurring.window.backwards": {
+        ENGLISH: "The end date comes before the start date.",
+        SWAHILI: "Tarehe ya kumaliza inatangulia tarehe ya kuanza.",
+    },
+    "recurring.window.empty": {
+        ENGLISH: "Nothing would ever fall due between those two dates.",
+        SWAHILI: "Hakuna kitu ambacho kingewahi kufika kati ya tarehe hizo mbili.",
+    },
+    "recurring.interval.required": {
+        ENGLISH: "A custom repeat needs the number of days between occurrences.",
+        SWAHILI: "Marudio maalum yanahitaji idadi ya siku kati ya matukio.",
+    },
+    "recurring.interval.custom_only": {
+        ENGLISH: 'A gap in days belongs to a "custom" repeat and to no other.',
+        SWAHILI: 'Pengo la siku ni la marudio ya "custom" pekee.',
+    },
+    "recurring.interval.out_of_range": {
+        ENGLISH: "The gap can be from 1 to {limit} days.",
+        SWAHILI: "Pengo linaweza kuwa kutoka siku 1 hadi {limit}.",
+    },
+    "recurring.day_of_month.monthly_only": {
+        ENGLISH: (
+            "A day of the month applies to a monthly, quarterly or annual "
+            "repeat."
+        ),
+        SWAHILI: (
+            "Siku ya mwezi inahusu marudio ya kila mwezi, robo mwaka au "
+            "mwaka."
+        ),
+    },
+    "recurring.day_of_month.invalid": {
+        ENGLISH: "A day of the month is from 1 to 31.",
+        SWAHILI: "Siku ya mwezi ni kutoka 1 hadi 31.",
+    },
+    "recurring.day_of_week.weekly_only": {
+        ENGLISH: "A day of the week applies to a weekly repeat.",
+        SWAHILI: "Siku ya wiki inahusu marudio ya kila wiki.",
+    },
+    "recurring.day_of_week.invalid": {
+        ENGLISH: "A day of the week is from 1 (Monday) to 7 (Sunday).",
+        SWAHILI: "Siku ya wiki ni kutoka 1 (Jumatatu) hadi 7 (Jumapili).",
+    },
+    "recurring.month_of_year.annually_only": {
+        ENGLISH: "A month of the year applies to an annual repeat.",
+        SWAHILI: "Mwezi wa mwaka unahusu marudio ya kila mwaka.",
+    },
+    "recurring.month_of_year.invalid": {
+        ENGLISH: "A month of the year is from 1 to 12.",
+        SWAHILI: "Mwezi wa mwaka ni kutoka 1 hadi 12.",
+    },
+
     # -- periods and comparison -----------------------------------------
     "period.unknown": {
         ENGLISH: "Unknown period: {kind}.",

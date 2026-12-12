@@ -145,6 +145,14 @@ def _finance(conn, *, owner_id: int) -> dict:
             db.list_budget_plans(conn, owner_id=owner_id, include_inactive=True)
         ),
         "savings_goals": _records(goals),
+        # Release 2 Phase A. Cancelled ones too, unlike a dismissed notice
+        # below: a cancelled schedule is the only record of where its
+        # transactions came from, which is why cancelling does not delete
+        # it, and an export that left it out would hand somebody a ledger
+        # full of rows nothing explains.
+        "recurring_schedules": _records(
+            db.list_recurring_schedules(conn, owner_id=owner_id)
+        ),
         "goal_movements": [
             {
                 "goal_id": goal.id,

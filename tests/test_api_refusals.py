@@ -148,6 +148,11 @@ class TestEveryRaisedCodeExists:
         "InvalidQuestion",
         "InvalidPreference",
         "InvalidPeriod",
+        # Release 2 Phase A. `recurrence.validate` raises this and nothing
+        # else does; without it here, twenty-one codes would be checked by
+        # the dead-entry scan (which reads the source for the literal) and
+        # by nothing that asks whether the catalogue has them.
+        "InvalidSchedule",
         "BadRequest",
         "JobRefused",
         "ProviderUnavailable",

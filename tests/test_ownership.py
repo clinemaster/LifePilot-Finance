@@ -18,7 +18,7 @@ from datetime import date
 
 import pytest
 
-from lifepilot import db
+from lifepilot import db, recurrence
 from lifepilot.models import Budget, Rule, Transaction
 
 #: The account every record in these tests belongs to.
@@ -215,6 +215,19 @@ def a_whole_ledger(conn, owner: int) -> None:
         amount=50_000,
         currency="TZS",
         date="2026-11-06",
+        owner_id=owner,
+    )
+    db.add_recurring_schedule(
+        conn,
+        recurrence.validate(
+            kind="expense",
+            name="House rent",
+            category="housing",
+            amount_minor=400_000,
+            currency="TZS",
+            frequency=recurrence.MONTHLY,
+            start_date=date(2026, 1, 1),
+        ),
         owner_id=owner,
     )
     conversation_id = db.add_conversation(conn, title="Hello", owner_id=owner)
