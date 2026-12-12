@@ -646,6 +646,11 @@ void main() {
         seed: [],
       );
 
+      // Scrolled to first, because the form is a list and Save is at
+      // the end of it — a field added to the form moves the button
+      // down, and a test that taps without scrolling was only ever
+      // passing because the form happened to fit.
+      await WalletHarness.scrollTo(tester, find.text(en.walletSave));
       await tester.tap(find.text(en.walletSave));
       await tester.pumpAndSettle();
 
@@ -664,6 +669,11 @@ void main() {
 
       await tester.enterText(find.byType(TextField).first, 'My licence');
       await tester.pumpAndSettle();
+      // Scrolled to first, because the form is a list and Save is at
+      // the end of it — a field added to the form moves the button
+      // down, and a test that taps without scrolling was only ever
+      // passing because the form happened to fit.
+      await WalletHarness.scrollTo(tester, find.text(en.walletSave));
       await tester.tap(find.text(en.walletSave));
       await tester.pumpAndSettle();
 
@@ -704,6 +714,11 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text(en.walletNumberWillClear), findsOneWidget);
 
+      await WalletHarness.scrollTo(tester, find.text(en.walletSave));
+      // Scrolled to first, because the form is a list and Save is at
+      // the end of it — a field added to the form moves the button
+      // down, and a test that taps without scrolling was only ever
+      // passing because the form happened to fit.
       await WalletHarness.scrollTo(tester, find.text(en.walletSave));
       await tester.tap(find.text(en.walletSave));
       await tester.pumpAndSettle();

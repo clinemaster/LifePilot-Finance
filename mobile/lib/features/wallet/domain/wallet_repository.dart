@@ -39,6 +39,7 @@ class DocumentDraft {
     required this.kind,
     required this.title,
     this.documentNumber,
+    this.educationLevel = '',
     this.issuingAuthority = '',
     this.issuedOn,
     this.expiresOn,
@@ -54,6 +55,10 @@ class DocumentDraft {
   /// not have kept. The two are different intentions and a single empty
   /// string could not express both.
   final String? documentNumber;
+
+  /// A value from `wallet/levels.py`, or empty. Offered on every kind,
+  /// like [issuingAuthority] — see `education_levels.dart`.
+  final String educationLevel;
 
   final String issuingAuthority;
   final DateTime? issuedOn;

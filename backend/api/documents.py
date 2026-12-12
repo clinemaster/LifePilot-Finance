@@ -52,7 +52,7 @@ from lifepilot_api.fieldcrypt import FieldCryptUnavailable
 from lifepilot_api import fieldcrypt
 from lifepilot_api.storage import StorageRefused
 from lifepilot_api import quota
-from wallet import expiry, kinds, limits
+from wallet import expiry, kinds, levels, limits
 from wallet.models import Document, DocumentFile, OcrResult, OcrState, UploadState
 
 from . import language
@@ -116,6 +116,13 @@ def document_payload(
         ),
         "has_number": document.has_number,
         "number_revealed": reveal is not None,
+        # Both travel, like `kind` and `kind_label`: one to switch on and
+        # one to show. Empty when the owner did not say, which is almost
+        # every document.
+        "education_level": document.education_level,
+        "education_level_label": levels.label_for(
+            document.education_level, tongue
+        ),
         "issuing_authority": document.issuing_authority,
         "issued_on": document.issued_on.isoformat() if document.issued_on else None,
         "expires_on": document.expires_on.isoformat() if document.expires_on else None,
@@ -178,6 +185,9 @@ class DocumentWrite(Refusing):
     title = serializers.CharField(max_length=160, required=False, allow_blank=True)
     document_number = serializers.CharField(
         max_length=80, required=False, allow_blank=True
+    )
+    education_level = serializers.CharField(
+        max_length=24, required=False, allow_blank=True
     )
     issuing_authority = serializers.CharField(
         max_length=120, required=False, allow_blank=True
@@ -424,6 +434,18 @@ class DocumentList(APIView):
         if not kinds.is_valid(kind):
             return refusal(request, "kind", "wallet.document.kind.unknown", kind=kind)
 
+        # Blank is allowed and is what almost every document has: *they
+        # did not say* and *they said something this server does not
+        # know* are different answers, and only the second is a refusal.
+        level = (sent.get("education_level") or "").strip().lower()
+        if level and not levels.is_valid(level):
+            return refusal(
+                request,
+                "education_level",
+                "wallet.document.level.unknown",
+                level=level,
+            )
+
         issued_on = sent.get("issued_on")
         expires_on = sent.get("expires_on")
         if not expiry.issued_before_expiry(issued_on, expires_on):
@@ -457,6 +479,7 @@ class DocumentList(APIView):
         document = Document.objects.create_for(
             request.user,
             kind=kind,
+            education_level=level,
             title=title,
             document_number_cipher=cipher,
             document_number_last4=last4,
@@ -530,6 +553,20 @@ class DocumentDetail(APIView):
                 return refusal(request, "kind", "wallet.document.kind.unknown", kind=kind)
             document.kind = kind
             changed.append("kind")
+
+        if "education_level" in sent:
+            # Blank clears it, which is the only way back from a level
+            # chosen by mistake.
+            level = (sent["education_level"] or "").strip().lower()
+            if level and not levels.is_valid(level):
+                return refusal(
+                    request,
+                    "education_level",
+                    "wallet.document.level.unknown",
+                    level=level,
+                )
+            document.education_level = level
+            changed.append("education_level")
 
         if "title" in sent:
             title = (sent["title"] or "").strip()

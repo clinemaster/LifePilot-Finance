@@ -17,7 +17,7 @@ from pathlib import Path
 import pytest
 
 from lifepilot_api import quota
-from wallet import expiry, kinds, limits
+from wallet import expiry, kinds, levels, limits
 
 DOCUMENTS = "/api/v1/documents/"
 KINDS = "/api/v1/document-kinds/"
@@ -801,6 +801,10 @@ DART_KINDS = (
     Path(__file__).resolve().parent.parent
     / "mobile/lib/features/wallet/domain/document_kind_labels.dart"
 )
+DART_LEVELS = (
+    Path(__file__).resolve().parent.parent
+    / "mobile/lib/features/wallet/domain/education_levels.dart"
+)
 DART_EXPIRY = (
     Path(__file__).resolve().parent.parent
     / "mobile/lib/features/wallet/domain/expiry.dart"
@@ -895,6 +899,33 @@ class TestTheAppAgreesWithTheServer:
             key = f"walletKind{_camel(kind.id)[0].upper()}{_camel(kind.id)[1:]}"
             assert _arb_key(arb, key) == kind.label(language), key
 
+    def test_the_app_knows_every_level_this_server_serves(self):
+        """The same gate as the kinds', for the same reason.
+
+        There is no `GET /education-levels/`: the app's list **is** the
+        picker, and the document payload carries a label so a level a
+        newer server knows still reads as words. So nothing but this test
+        keeps the two sides from drifting — ids and order both, because
+        both lists are picker order and `levels.ALL` is ordered by
+        progression rather than alphabetically.
+        """
+        source = DART_LEVELS.read_text(encoding="utf-8")
+        listed = re.search(
+            r"static const List<String> ids = \[(.*?)\];", source, re.S
+        )
+        assert listed
+
+        dart = re.findall(r"'([\w_]+)'", listed.group(1))
+        assert dart == [level.id for level in levels.ALL]
+
+    @pytest.mark.parametrize("language", ["en", "sw"])
+    def test_every_level_is_worded_the_same_in_both_halves(self, language):
+        arb = WALLET_ARB_EN if language == "en" else WALLET_ARB_SW
+
+        for level in levels.ALL:
+            key = f"walletLevel{level.id[0].upper()}{level.id[1:]}"
+            assert _arb_key(arb, key) == level.label(language), key
+
     def test_the_apps_expiry_states_are_the_servers(self):
         source = DART_EXPIRY.read_text(encoding="utf-8")
 
@@ -961,3 +992,127 @@ class TestTheMockRecordsWhatTheServerRecords:
             if event in official and label != official[event]
         )
         assert wrong == [], wrong
+
+
+# --- the level of education (Phase 2 close-out) --------------------------
+#
+# A field rather than seven more kinds, which was the first attempt: a level
+# is a property of a document, not a kind of one, and sixteen entries in a
+# picker is what the kinds version cost. `backend/wallet/levels.py` has the
+# argument.
+
+
+def test_a_certificate_can_say_which_level_it_is(wallet):
+    made = wallet.post(
+        DOCUMENTS,
+        {
+            "kind": "academic_certificate",
+            "title": "BSc Computer Science",
+            "education_level": "bachelor",
+        },
+        format="json",
+    )
+    assert made.status_code == 201, made.json()
+
+    body = made.json()
+    assert body["education_level"] == "bachelor"
+    # Both travel, like `kind` and `kind_label`.
+    assert body["education_level_label"] == "Bachelor degree"
+
+
+def test_the_level_is_worded_in_the_language_asked_for(wallet):
+    made = wallet.post(
+        DOCUMENTS,
+        {"title": "Stashahada", "education_level": "diploma"},
+        format="json",
+    )
+    assert made.status_code == 201
+
+    swahili = wallet.get(
+        f"{DOCUMENTS}{made.json()['id']}/", HTTP_ACCEPT_LANGUAGE="sw"
+    ).json()
+    assert swahili["education_level_label"] == "Stashahada"
+
+
+def test_a_document_with_no_level_is_the_ordinary_case(wallet):
+    """Which is almost every document in a wallet.
+
+    Blank is not a refusal: *they did not say* and *they said something
+    this server does not know* are different answers.
+    """
+    made = wallet.post(DOCUMENTS, {"title": "Passport"}, format="json")
+    assert made.status_code == 201
+    assert made.json()["education_level"] == ""
+    assert made.json()["education_level_label"] == ""
+
+
+def test_a_level_this_server_does_not_know_is_refused_by_name(wallet):
+    refused = wallet.post(
+        DOCUMENTS,
+        {"title": "Certificate", "education_level": "postdoc"},
+        format="json",
+    )
+
+    assert refused.status_code == 400
+    # Keyed by the field, like the kind's refusal above: a form shows it
+    # under the input that was wrong rather than at the top of the page.
+    assert "postdoc" in refused.json()["education_level"][0]
+
+
+def test_the_refusal_is_in_both_languages(wallet):
+    from lifepilot import refusals
+
+    for tongue in ("en", "sw"):
+        said = refusals.written(
+            "wallet.document.level.unknown", tongue, level="postdoc"
+        )
+        assert said and "postdoc" in said
+
+    assert refusals.written(
+        "wallet.document.level.unknown", "en", level="x"
+    ) != refusals.written("wallet.document.level.unknown", "sw", level="x")
+
+
+def test_a_level_can_be_changed_and_cleared(wallet):
+    """Clearing is the only way back from one chosen by mistake."""
+    made = wallet.post(
+        DOCUMENTS,
+        {"title": "Certificate", "education_level": "masters"},
+        format="json",
+    )
+    document_id = made.json()["id"]
+
+    changed = wallet.patch(
+        f"{DOCUMENTS}{document_id}/",
+        {"education_level": "doctorate"},
+        format="json",
+    )
+    assert changed.json()["education_level"] == "doctorate"
+
+    cleared = wallet.patch(
+        f"{DOCUMENTS}{document_id}/", {"education_level": ""}, format="json"
+    )
+    assert cleared.status_code == 200
+    assert cleared.json()["education_level"] == ""
+
+
+def test_a_level_is_not_policed_against_the_kind(wallet):
+    """`issuing_authority`'s arrangement, and for the same reason.
+
+    A level is as plausible on a professional certificate as on an
+    academic one, and a server that refused one would be guessing at the
+    owner's filing. The app offers the field on every kind for the same
+    reason, so a refusal here would be a rule only one half knew.
+    """
+    made = wallet.post(
+        DOCUMENTS,
+        {
+            "kind": "professional_certificate",
+            "title": "CPA",
+            "education_level": "bachelor",
+        },
+        format="json",
+    )
+
+    assert made.status_code == 201
+    assert made.json()["education_level"] == "bachelor"

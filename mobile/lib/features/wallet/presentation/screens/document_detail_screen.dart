@@ -14,6 +14,7 @@ import '../../domain/document.dart';
 import '../../domain/document_event.dart';
 import '../../domain/document_file.dart';
 import '../../domain/document_kind_labels.dart';
+import '../../domain/education_levels.dart';
 import '../../domain/expiry.dart';
 import '../../domain/queued_upload.dart';
 import '../providers/upload_queue.dart';
@@ -348,6 +349,24 @@ class _Facts extends StatelessWidget {
               ),
             ),
 
+          if (document.educationLevel.isNotEmpty) ...[
+            const AppDivider(),
+            _Field(
+              label: strings.walletEducationLevel,
+              child: Text(
+                // The server's word wins when it sent one, which is how a
+                // level this build has never heard of still reads.
+                EducationLevels.of(
+                  strings,
+                  document.educationLevel,
+                  fallback: document.educationLevelLabel,
+                ),
+                style: AppTypography.bodyMedium.copyWith(
+                  color: finance.textPrimary,
+                ),
+              ),
+            ),
+          ],
           if (document.issuingAuthority.isNotEmpty) ...[
             const AppDivider(),
             _Field(

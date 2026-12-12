@@ -244,6 +244,7 @@ class MockWalletRepository implements WalletRepository {
       kind: draft.kind,
       title: draft.title.trim(),
       number: (draft.documentNumber ?? '').trim(),
+      educationLevel: draft.educationLevel.trim(),
       issuingAuthority: draft.issuingAuthority.trim(),
       issuedOn: draft.issuedOn,
       expiresOn: draft.expiresOn,
@@ -265,6 +266,7 @@ class MockWalletRepository implements WalletRepository {
     held
       ..kind = draft.kind
       ..title = draft.title.trim()
+      ..educationLevel = draft.educationLevel.trim()
       ..issuingAuthority = draft.issuingAuthority.trim()
       ..issuedOn = draft.issuedOn
       ..expiresOn = draft.expiresOn
@@ -588,6 +590,7 @@ class MockWalletRepository implements WalletRepository {
           : _masked(held.number),
       hasNumber: held.number.isNotEmpty,
       numberRevealed: revealed,
+      educationLevel: held.educationLevel,
       issuingAuthority: held.issuingAuthority,
       issuedOn: held.issuedOn,
       expiresOn: held.expiresOn,
@@ -905,6 +908,9 @@ class MockWalletRepository implements WalletRepository {
       HeldDocument(
         id: '4',
         kind: 'academic_certificate',
+        // One seeded document carries a level, so the detail row and the
+        // picker are both reachable in a build with no backend.
+        educationLevel: 'bachelor',
         title: 'BSc Computer Science',
         number: '',
         issuingAuthority: 'University of Dar es Salaam',
@@ -964,6 +970,7 @@ class HeldDocument {
     required this.kind,
     required this.title,
     this.number = '',
+    this.educationLevel = '',
     this.issuingAuthority = '',
     this.issuedOn,
     this.expiresOn,
@@ -983,6 +990,7 @@ class HeldDocument {
   String kind;
   String title;
   String number;
+  String educationLevel;
   String issuingAuthority;
   DateTime? issuedOn;
   DateTime? expiresOn;

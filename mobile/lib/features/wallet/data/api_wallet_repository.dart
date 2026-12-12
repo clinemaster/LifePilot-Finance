@@ -273,6 +273,7 @@ class ApiWalletRepository implements WalletRepository {
     // omits the key entirely rather than sending `null`, which the server
     // would read as the second intention.
     'document_number': ?draft.documentNumber,
+    'education_level': draft.educationLevel.trim(),
     'issuing_authority': draft.issuingAuthority.trim(),
     'issued_on': _date(draft.issuedOn),
     'expires_on': _date(draft.expiresOn),
@@ -289,6 +290,8 @@ class ApiWalletRepository implements WalletRepository {
     documentNumber: '${row['document_number'] ?? ''}',
     hasNumber: row['has_number'] == true,
     numberRevealed: row['number_revealed'] == true,
+    educationLevel: '${row['education_level'] ?? ''}',
+    educationLevelLabel: '${row['education_level_label'] ?? ''}',
     issuingAuthority: '${row['issuing_authority'] ?? ''}',
     issuedOn: _parseDate(row['issued_on']),
     expiresOn: _parseDate(row['expires_on']),

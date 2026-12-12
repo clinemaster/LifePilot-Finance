@@ -55,6 +55,8 @@ class Document {
     this.documentNumber = '',
     this.hasNumber = false,
     this.numberRevealed = false,
+    this.educationLevel = '',
+    this.educationLevelLabel = '',
     this.issuingAuthority = '',
     this.issuedOn,
     this.expiresOn,
@@ -81,6 +83,16 @@ class Document {
   final String documentNumber;
   final bool hasNumber;
   final bool numberRevealed;
+
+  /// A value from `wallet/levels.py`, or empty when the owner did not
+  /// say — which is almost every document. Offered on every kind, like
+  /// [issuingAuthority], because a level is as plausible on a
+  /// professional certificate as on an academic one.
+  final String educationLevel;
+
+  /// The server's word for [educationLevel], which wins over this
+  /// build's own when it sent one. Empty when there is no level.
+  final String educationLevelLabel;
 
   final String issuingAuthority;
   final DateTime? issuedOn;
@@ -130,6 +142,8 @@ class Document {
     documentNumber: documentNumber ?? this.documentNumber,
     hasNumber: hasNumber,
     numberRevealed: numberRevealed ?? this.numberRevealed,
+    educationLevel: educationLevel,
+    educationLevelLabel: educationLevelLabel,
     issuingAuthority: issuingAuthority,
     issuedOn: issuedOn,
     expiresOn: expiresOn,

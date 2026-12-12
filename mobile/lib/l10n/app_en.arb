@@ -2970,6 +2970,42 @@
   "@walletScanNotUploaded": {
     "description": "Shown where a scan's size would go, when the bytes never arrived. The size on such a row is the one the client declared when it asked for the upload, not a measurement."
   },
+  "walletEducationLevel": "Level of education",
+  "@walletEducationLevel": {
+    "description": "The form field and detail row for a certificate's level."
+  },
+  "walletEducationLevelNone": "Not stated",
+  "@walletEducationLevelNone": {
+    "description": "The picker entry that clears the level. Not a level itself."
+  },
+  "walletLevelPrimary": "Primary school (PSLE)",
+  "@walletLevelPrimary": {
+    "description": "A level of education. Kept in step with wallet/levels.py by tests/test_api_documents.py."
+  },
+  "walletLevelSecondary": "Secondary, Form IV (CSEE)",
+  "@walletLevelSecondary": {
+    "description": "A level of education. Kept in step with wallet/levels.py by tests/test_api_documents.py."
+  },
+  "walletLevelAdvanced": "Advanced, Form VI (ACSEE)",
+  "@walletLevelAdvanced": {
+    "description": "A level of education. Kept in step with wallet/levels.py by tests/test_api_documents.py."
+  },
+  "walletLevelDiploma": "Diploma",
+  "@walletLevelDiploma": {
+    "description": "A level of education. Kept in step with wallet/levels.py by tests/test_api_documents.py."
+  },
+  "walletLevelBachelor": "Bachelor degree",
+  "@walletLevelBachelor": {
+    "description": "A level of education. Kept in step with wallet/levels.py by tests/test_api_documents.py."
+  },
+  "walletLevelMasters": "Masters degree",
+  "@walletLevelMasters": {
+    "description": "A level of education. Kept in step with wallet/levels.py by tests/test_api_documents.py."
+  },
+  "walletLevelDoctorate": "Doctorate (PhD)",
+  "@walletLevelDoctorate": {
+    "description": "A level of education. Kept in step with wallet/levels.py by tests/test_api_documents.py."
+  },
   "walletKindNida": "National ID (NIDA)",
   "@walletKindNida": {
     "description": "A document kind. Kept in step with wallet/kinds.py by tests/test_api_documents.py."
@@ -2992,34 +3028,6 @@
   },
   "walletKindAcademicCertificate": "Academic certificate",
   "@walletKindAcademicCertificate": {
-    "description": "A document kind. Kept in step with wallet/kinds.py by tests/test_api_documents.py."
-  },
-  "walletKindCertificatePrimary": "Primary school certificate (PSLE)",
-  "@walletKindCertificatePrimary": {
-    "description": "A document kind. Kept in step with wallet/kinds.py by tests/test_api_documents.py."
-  },
-  "walletKindCertificateSecondary": "Secondary certificate (CSEE, Form IV)",
-  "@walletKindCertificateSecondary": {
-    "description": "A document kind. Kept in step with wallet/kinds.py by tests/test_api_documents.py."
-  },
-  "walletKindCertificateAdvanced": "Advanced certificate (ACSEE, Form VI)",
-  "@walletKindCertificateAdvanced": {
-    "description": "A document kind. Kept in step with wallet/kinds.py by tests/test_api_documents.py."
-  },
-  "walletKindCertificateDiploma": "Diploma certificate",
-  "@walletKindCertificateDiploma": {
-    "description": "A document kind. Kept in step with wallet/kinds.py by tests/test_api_documents.py."
-  },
-  "walletKindCertificateDegree": "Degree certificate",
-  "@walletKindCertificateDegree": {
-    "description": "A document kind. Kept in step with wallet/kinds.py by tests/test_api_documents.py."
-  },
-  "walletKindCertificateMasters": "Masters degree certificate",
-  "@walletKindCertificateMasters": {
-    "description": "A document kind. Kept in step with wallet/kinds.py by tests/test_api_documents.py."
-  },
-  "walletKindCertificateDoctorate": "Doctorate certificate (PhD)",
-  "@walletKindCertificateDoctorate": {
     "description": "A document kind. Kept in step with wallet/kinds.py by tests/test_api_documents.py."
   },
   "walletKindProfessionalCertificate": "Professional certificate",

@@ -781,6 +781,13 @@ CATALOGUE: dict[str, dict[str, str]] = {
         ENGLISH: "No such document.",
         SWAHILI: "Hati hiyo haipo.",
     },
+    # Phase 2 close-out. The same shape as the kind's refusal above and
+    # for the same reason: the set is closed, it ships with the app, and a
+    # client sending something outside it has a bug worth naming.
+    "wallet.document.level.unknown": {
+        ENGLISH: "This server does not know that level of education: {level}.",
+        SWAHILI: "Seva hii haitambui kiwango hicho cha elimu: {level}.",
+    },
     "wallet.document.kind.unknown": {
         ENGLISH: "That is not a kind of document LifePilot knows: {kind}.",
         SWAHILI: "Hiyo si aina ya hati ambayo LifePilot inaijua: {kind}.",

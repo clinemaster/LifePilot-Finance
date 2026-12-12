@@ -10,6 +10,7 @@ import 'package:lifepilot_finance/features/wallet/domain/document_file.dart';
 import 'package:lifepilot_finance/features/wallet/domain/document_kind_labels.dart';
 import 'package:lifepilot_finance/features/wallet/domain/document_picker.dart';
 import 'package:lifepilot_finance/features/wallet/domain/document_share.dart';
+import 'package:lifepilot_finance/features/wallet/domain/education_levels.dart';
 import 'package:lifepilot_finance/features/wallet/presentation/widgets/wallet_widgets.dart';
 import 'package:lifepilot_finance/features/wallet/domain/expiry.dart';
 import 'package:lifepilot_finance/features/wallet/domain/queued_upload.dart';
@@ -379,7 +380,7 @@ void main() {
       expect(scanWeight(en, stored), contains('4'));
     });
 
-    for (final state in [FileUploadState.ticketed, FileUploadState.orphaned])
+    for (final state in [FileUploadState.ticketed, FileUploadState.orphaned]) {
       test('a scan in $state says it is not uploaded, not a size', () {
         // 4102 is what a client declared when it asked for the ticket, and
         // the bytes never came. Showing it reads as a file that is there.
@@ -398,7 +399,10 @@ void main() {
         expect(scanWeight(sw, waiting), sw.walletScanNotUploaded);
         expect(sw.walletScanNotUploaded, isNot(en.walletScanNotUploaded));
       });
+    }
   });
+
+  _levels();
 
 }
 
@@ -457,3 +461,44 @@ QueuedUpload anUpload({UploadState state = UploadState.waiting}) => QueuedUpload
   bytes: Uint8List.fromList(const [1, 2, 3]),
   state: state,
 );
+
+// --- the level of education (close-out) ---------------------------------
+
+void _levels() {
+  group('a level of education', () {
+    test('is empty for almost every document, and says nothing then', () {
+      expect(EducationLevels.of(en, ''), '');
+      expect(EducationLevels.of(en, '   '), '');
+      expect(EducationLevels.unset, '');
+      expect(EducationLevels.ids, isNot(contains(EducationLevels.unset)));
+    });
+
+    test('is worded in the reader own language', () {
+      expect(EducationLevels.of(en, 'bachelor'), en.walletLevelBachelor);
+      expect(EducationLevels.of(sw, 'bachelor'), sw.walletLevelBachelor);
+      expect(sw.walletLevelBachelor, isNot(en.walletLevelBachelor));
+    });
+
+    test('prefers the server word, which is how a newer level reads', () {
+      // The set lives in `backend/wallet/levels.py` and the server is the
+      // authority on its own, so a level this build has never heard of
+      // still arrives as words rather than as an id.
+      expect(
+        EducationLevels.of(en, 'postdoc', fallback: 'Postdoctoral'),
+        'Postdoctoral',
+      );
+      expect(EducationLevels.known(en, 'postdoc'), isNull);
+      // And without one, the id is made readable rather than shown raw.
+      expect(EducationLevels.of(en, 'postdoc'), 'Postdoc');
+    });
+
+    test('climbs in order, because a shuffled list reads as a mistake', () {
+      expect(EducationLevels.ids.first, 'primary');
+      expect(EducationLevels.ids.last, 'doctorate');
+      expect(
+        EducationLevels.ids,
+        containsAllInOrder(['secondary', 'advanced', 'diploma', 'bachelor']),
+      );
+    });
+  });
+}

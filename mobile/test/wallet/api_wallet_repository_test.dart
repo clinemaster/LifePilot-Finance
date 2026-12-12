@@ -24,6 +24,8 @@ Map<String, Object?> wireDocument({
   'document_number': number,
   'has_number': hasNumber,
   'number_revealed': false,
+  'education_level': '',
+  'education_level_label': '',
   'issuing_authority': 'TRA',
   'issued_on': '2021-11-20',
   'expires_on': '2026-10-23',

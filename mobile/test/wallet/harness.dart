@@ -189,11 +189,27 @@ class WalletHarness {
   }
 
   /// Scrolls the list far enough to bring [finder] into view.
+  ///
+  /// **The list's own scrollable**, not `find.byType(Scrollable).last`,
+  /// which is whatever the widget tree happens to end with. A single-line
+  /// text field carries a scrollable of its own — 72 pixels tall, which
+  /// never scrolls anywhere — and the day a field was added to the
+  /// document form that is what `.last` began matching. The failure was
+  /// `Bad state: No element` in a test three screens away from the
+  /// change, which is a long way to walk back from a helper that had been
+  /// guessing all along.
   static Future<void> scrollTo(WidgetTester tester, Finder finder) async {
+    final list = find.descendant(
+      of: find.byType(ListView),
+      matching: find.byType(Scrollable),
+    );
+
     await tester.scrollUntilVisible(
       finder,
       240,
-      scrollable: find.byType(Scrollable).last,
+      scrollable: list.evaluate().isEmpty
+          ? find.byType(Scrollable).first
+          : list.first,
     );
     await tester.pumpAndSettle();
   }

@@ -7517,6 +7517,60 @@ abstract class AppStrings {
   /// **'Not uploaded'**
   String get walletScanNotUploaded;
 
+  /// The form field and detail row for a certificate's level.
+  ///
+  /// In en, this message translates to:
+  /// **'Level of education'**
+  String get walletEducationLevel;
+
+  /// The picker entry that clears the level. Not a level itself.
+  ///
+  /// In en, this message translates to:
+  /// **'Not stated'**
+  String get walletEducationLevelNone;
+
+  /// A level of education. Kept in step with wallet/levels.py by tests/test_api_documents.py.
+  ///
+  /// In en, this message translates to:
+  /// **'Primary school (PSLE)'**
+  String get walletLevelPrimary;
+
+  /// A level of education. Kept in step with wallet/levels.py by tests/test_api_documents.py.
+  ///
+  /// In en, this message translates to:
+  /// **'Secondary, Form IV (CSEE)'**
+  String get walletLevelSecondary;
+
+  /// A level of education. Kept in step with wallet/levels.py by tests/test_api_documents.py.
+  ///
+  /// In en, this message translates to:
+  /// **'Advanced, Form VI (ACSEE)'**
+  String get walletLevelAdvanced;
+
+  /// A level of education. Kept in step with wallet/levels.py by tests/test_api_documents.py.
+  ///
+  /// In en, this message translates to:
+  /// **'Diploma'**
+  String get walletLevelDiploma;
+
+  /// A level of education. Kept in step with wallet/levels.py by tests/test_api_documents.py.
+  ///
+  /// In en, this message translates to:
+  /// **'Bachelor degree'**
+  String get walletLevelBachelor;
+
+  /// A level of education. Kept in step with wallet/levels.py by tests/test_api_documents.py.
+  ///
+  /// In en, this message translates to:
+  /// **'Masters degree'**
+  String get walletLevelMasters;
+
+  /// A level of education. Kept in step with wallet/levels.py by tests/test_api_documents.py.
+  ///
+  /// In en, this message translates to:
+  /// **'Doctorate (PhD)'**
+  String get walletLevelDoctorate;
+
   /// A document kind. Kept in step with wallet/kinds.py by tests/test_api_documents.py.
   ///
   /// In en, this message translates to:
@@ -7552,48 +7606,6 @@ abstract class AppStrings {
   /// In en, this message translates to:
   /// **'Academic certificate'**
   String get walletKindAcademicCertificate;
-
-  /// A document kind. Kept in step with wallet/kinds.py by tests/test_api_documents.py.
-  ///
-  /// In en, this message translates to:
-  /// **'Primary school certificate (PSLE)'**
-  String get walletKindCertificatePrimary;
-
-  /// A document kind. Kept in step with wallet/kinds.py by tests/test_api_documents.py.
-  ///
-  /// In en, this message translates to:
-  /// **'Secondary certificate (CSEE, Form IV)'**
-  String get walletKindCertificateSecondary;
-
-  /// A document kind. Kept in step with wallet/kinds.py by tests/test_api_documents.py.
-  ///
-  /// In en, this message translates to:
-  /// **'Advanced certificate (ACSEE, Form VI)'**
-  String get walletKindCertificateAdvanced;
-
-  /// A document kind. Kept in step with wallet/kinds.py by tests/test_api_documents.py.
-  ///
-  /// In en, this message translates to:
-  /// **'Diploma certificate'**
-  String get walletKindCertificateDiploma;
-
-  /// A document kind. Kept in step with wallet/kinds.py by tests/test_api_documents.py.
-  ///
-  /// In en, this message translates to:
-  /// **'Degree certificate'**
-  String get walletKindCertificateDegree;
-
-  /// A document kind. Kept in step with wallet/kinds.py by tests/test_api_documents.py.
-  ///
-  /// In en, this message translates to:
-  /// **'Masters degree certificate'**
-  String get walletKindCertificateMasters;
-
-  /// A document kind. Kept in step with wallet/kinds.py by tests/test_api_documents.py.
-  ///
-  /// In en, this message translates to:
-  /// **'Doctorate certificate (PhD)'**
-  String get walletKindCertificateDoctorate;
 
   /// A document kind. Kept in step with wallet/kinds.py by tests/test_api_documents.py.
   ///

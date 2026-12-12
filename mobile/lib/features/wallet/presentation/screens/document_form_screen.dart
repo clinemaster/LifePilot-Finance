@@ -10,6 +10,7 @@ import '../../../../core/router/routes.dart';
 import '../../../../core/time/clock.dart';
 import '../../domain/document.dart';
 import '../../domain/document_kind_labels.dart';
+import '../../domain/education_levels.dart';
 import '../../domain/wallet_repository.dart';
 import '../providers/wallet_providers.dart';
 
@@ -62,6 +63,9 @@ class _DocumentFormScreenState extends ConsumerState<DocumentFormScreen> {
   final _notes = TextEditingController();
 
   String? _kind;
+
+  /// Empty means *not stated*, which is what almost every document is.
+  String _level = EducationLevels.unset;
   DateTime? _issuedOn;
   DateTime? _expiresOn;
   int? _remindDaysBefore;
@@ -143,6 +147,27 @@ class _DocumentFormScreenState extends ConsumerState<DocumentFormScreen> {
           value: _kind != null && ids.contains(_kind) ? _kind : ids.first,
           itemLabel: (id) => DocumentKindLabels.of(strings, id),
           onChanged: (id) => setState(() => _kind = id),
+        ),
+        const SizedBox(height: AppSpacing.lg),
+
+        // Offered on every kind rather than only on a certificate, which
+        // is `issuing_authority`'s arrangement and for the same reason: a
+        // level is as plausible on a professional certificate as on an
+        // academic one, and a form that hid the field until the kind was
+        // right would make the owner guess which kinds count.
+        //
+        // `Not stated` is the first entry and the default, so nothing is
+        // claimed by inattention — and it is not a level, which is why
+        // `EducationLevels.ids` does not contain it.
+        AppDropdown<String>(
+          label: strings.walletEducationLevel,
+          items: const [EducationLevels.unset, ...EducationLevels.ids],
+          value: _level,
+          itemLabel: (id) => id.isEmpty
+              ? strings.walletEducationLevelNone
+              : EducationLevels.of(strings, id),
+          onChanged: (id) =>
+              setState(() => _level = id ?? EducationLevels.unset),
         ),
         const SizedBox(height: AppSpacing.lg),
 
@@ -245,6 +270,7 @@ class _DocumentFormScreenState extends ConsumerState<DocumentFormScreen> {
     _authority.text = document.issuingAuthority;
     _notes.text = document.notes;
     _kind = document.kind;
+    _level = document.educationLevel;
     _issuedOn = document.issuedOn;
     _expiresOn = document.expiresOn;
     _remindDaysBefore = document.remindDaysBefore;
@@ -257,6 +283,7 @@ class _DocumentFormScreenState extends ConsumerState<DocumentFormScreen> {
 
     final draft = DocumentDraft(
       kind: _kind ?? DocumentKindLabels.other,
+      educationLevel: _level,
       title: _title.text,
       // Three intentions, two of which look alike in a text field: typed
       // means "store this", the clear button means "remove what is

@@ -127,6 +127,20 @@ class Document(models.Model):
     document_number_last4 = models.CharField(max_length=4, blank=True)
     document_number_key_id = models.CharField(max_length=16, blank=True)
 
+    #: A value from `wallet.levels`, or blank. The level of education a
+    #: certificate was awarded at.
+    #:
+    #: Optional and **not policed against `kind`**, which is the same
+    #: arrangement `issuing_authority` has: a level is as plausible on a
+    #: professional certificate as on an academic one, and a server that
+    #: refused one would be guessing at the owner's filing. Blank is the
+    #: ordinary state of almost every document here.
+    #:
+    #: Not a `choices` list, for `kind`'s reason: the labels live in
+    #: `levels.py` in two languages, and the API validates against
+    #: `levels.is_valid`.
+    education_level = models.CharField(max_length=24, blank=True, default="")
+
     issuing_authority = models.CharField(max_length=120, blank=True)
     issued_on = models.DateField(null=True, blank=True)
 
