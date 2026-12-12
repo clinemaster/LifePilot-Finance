@@ -62,7 +62,22 @@ class _DocumentFormScreenState extends ConsumerState<DocumentFormScreen> {
   final _authority = TextEditingController();
   final _notes = TextEditingController();
 
-  String? _kind;
+  /// **Initialised to the kind that is actually saved**, so the picker
+  /// cannot show one thing and file another.
+  ///
+  /// It was nullable, and the two halves disagreed about what null meant:
+  /// the dropdown displayed `ids.first` — *National ID (NIDA)*, since the
+  /// list is ordered by how often a wallet holds one — and `_save` sent
+  /// `_kind ?? other`. So a document filed without touching the picker
+  /// was shown as a national ID and stored as *Other document*. Found by
+  /// filling the form against a real server and reading back what it
+  /// stored.
+  ///
+  /// `other` is the right default rather than the first entry, and the
+  /// server says why: *somebody photographing a letter from their
+  /// employer should not have to classify it before the scan is safe, and
+  /// a kind is one tap to correct afterwards* (`kinds.DEFAULT`).
+  String _kind = DocumentKindLabels.other;
 
   /// Empty means *not stated*, which is what almost every document is.
   String _level = EducationLevels.unset;
@@ -144,9 +159,10 @@ class _DocumentFormScreenState extends ConsumerState<DocumentFormScreen> {
         AppDropdown<String>(
           label: strings.walletKindLabel,
           items: ids,
-          value: _kind != null && ids.contains(_kind) ? _kind : ids.first,
+          value: ids.contains(_kind) ? _kind : DocumentKindLabels.other,
           itemLabel: (id) => DocumentKindLabels.of(strings, id),
-          onChanged: (id) => setState(() => _kind = id),
+          onChanged: (id) =>
+              setState(() => _kind = id ?? DocumentKindLabels.other),
         ),
         const SizedBox(height: AppSpacing.lg),
 
@@ -282,7 +298,7 @@ class _DocumentFormScreenState extends ConsumerState<DocumentFormScreen> {
     final typed = _number.text.trim();
 
     final draft = DocumentDraft(
-      kind: _kind ?? DocumentKindLabels.other,
+      kind: _kind,
       educationLevel: _level,
       title: _title.text,
       // Three intentions, two of which look alike in a text field: typed

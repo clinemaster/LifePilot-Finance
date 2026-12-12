@@ -4,6 +4,7 @@ import 'package:lifepilot_finance/core/router/routes.dart';
 import 'package:lifepilot_finance/features/wallet/data/fake_document_picker.dart';
 import 'package:lifepilot_finance/features/wallet/data/mock_wallet_repository.dart';
 import 'package:lifepilot_finance/features/wallet/domain/document_file.dart';
+import 'package:lifepilot_finance/features/wallet/domain/document_kind_labels.dart';
 import 'package:lifepilot_finance/features/wallet/domain/document_picker.dart';
 import 'package:lifepilot_finance/features/wallet/domain/document_share.dart';
 import 'package:lifepilot_finance/features/wallet/domain/queued_upload.dart';
@@ -656,6 +657,34 @@ void main() {
 
       expect(find.text(en.walletTitleRequired), findsOneWidget);
       expect(harness.wallet.all, isEmpty);
+    });
+
+    testWidgets('files the kind it was showing, untouched', (tester) async {
+      // Found against a real server: the picker displayed `ids.first` —
+      // National ID (NIDA), because the list is ordered by how often a
+      // wallet holds one — and the save sent `other`. A document filed
+      // without touching the picker was shown as a national ID and
+      // stored as Other document.
+      final harness = await WalletHarness.pump(
+        tester,
+        route: Routes.documentNew,
+        seed: [],
+      );
+
+      await tester.enterText(find.byType(TextField).first, 'A letter');
+      await tester.pumpAndSettle();
+
+      // Whatever the dropdown is showing is what must be filed.
+      expect(
+        find.text(DocumentKindLabels.of(en, DocumentKindLabels.other)),
+        findsWidgets,
+      );
+
+      await WalletHarness.scrollTo(tester, find.text(en.walletSave));
+      await tester.tap(find.text(en.walletSave));
+      await tester.pumpAndSettle();
+
+      expect(harness.wallet.all.single.kind, DocumentKindLabels.other);
     });
 
     testWidgets('files a document and goes straight on to a scan', (
