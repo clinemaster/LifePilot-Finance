@@ -192,6 +192,27 @@ LIFEPILOT_API_TOKEN = os.environ.get("LIFEPILOT_API_TOKEN", "")
 # There is deliberately no "s3" yet. A name this server accepted and then
 # failed on would break somebody's upload; an unknown name fails at the
 # first call instead.
+#: The bucket `s3` writes to. No default: a guessed bucket name is a
+#: server storing somebody's documents somewhere nobody chose.
+LIFEPILOT_S3_BUCKET = os.environ.get("LIFEPILOT_S3_BUCKET", "").strip()
+
+#: The region it lives in. Part of Q4, and a data-protection question as
+#: much as a latency one.
+LIFEPILOT_S3_REGION = os.environ.get("LIFEPILOT_S3_REGION", "").strip()
+
+#: For an S3-compatible store that is not AWS. Empty means AWS.
+LIFEPILOT_S3_ENDPOINT = os.environ.get("LIFEPILOT_S3_ENDPOINT", "").strip()
+
+#: Where the `celery` runner sends work. No default, deliberately: a
+#: guessed `localhost` broker makes a misconfigured server look healthy
+#: while every job waits in a queue nobody drains.
+LIFEPILOT_CELERY_BROKER = os.environ.get("LIFEPILOT_CELERY_BROKER", "").strip()
+
+#: So two deployments against one broker do not drink each other's work.
+LIFEPILOT_CELERY_QUEUE = os.environ.get(
+    "LIFEPILOT_CELERY_QUEUE", "lifepilot"
+).strip()
+
 LIFEPILOT_STORAGE_PROVIDER = os.environ.get(
     "LIFEPILOT_STORAGE_PROVIDER", "local"
 ).strip().lower()

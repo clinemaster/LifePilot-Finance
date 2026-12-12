@@ -272,6 +272,48 @@ copies overlap.
 
 ---
 
+## The `s3` provider
+
+Written in the Phase 2 close-out, thirteen stages after the Protocol
+described it. Q4 decides the bucket and the region you configure; it never
+decided how this works, which is why it could be written first.
+
+**What it buys.** `url()` returns a presigned link, so fetching a 10 MB
+scan goes from the bucket to the phone and this server is not in the
+transfer. That is the rule at the top of this document, and `local` could
+only approximate it by streaming through a view — which the same document
+names as the thing not to do in production.
+
+**What it deliberately does not change.** Uploading still goes through
+`PUT /api/v1/files/upload/{token}/` on both providers. A presigned PUT
+would be faster and would let a client write bytes this server never
+inspects, and `put` is the only place a file is validated **by its actual
+content** rather than its declared type — which the directive asks for in
+those words. Moving that check to the confirm step is what a
+direct-to-bucket upload needs first.
+
+**How the checks survive streaming.** `_Checked` wraps the incoming
+stream and boto3 pulls through it, so the first chunk is validated against
+the declared type, the running total is checked against the cap, and the
+digest and byte count come out of the same pass. A refusal raises
+mid-transfer and `upload_fileobj` aborts the multipart upload, which is
+what keeps `put` atomic over a key.
+
+**One thing the fake taught.** `forget_everything_for` re-lists the prefix
+after each batch rather than carrying a continuation token through its own
+deletions. S3's token encodes the last key returned, so paging while
+deleting would be safe *there* — but a store whose cursor is an offset
+skips what you removed, and a strict fake proved it by losing two objects
+of five. One extra request per thousand, correct under any cursor.
+
+**What is not verified.** No test has spoken to an object store. The fake
+in `tests/test_s3_storage.py` implements the eight calls from the shapes
+boto3 documents, which holds this provider's logic and cannot hold that
+AWS agrees. One manual upload-and-fetch against a real bucket is what
+closes that.
+
+---
+
 ## The store can be asked what it holds
 
 `holdings(owner_id)` was added to the Protocol in Phase 2 Stage 53 (risk

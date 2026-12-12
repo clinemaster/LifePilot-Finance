@@ -86,6 +86,11 @@ the server refuses to start or refuses every request without them.
 | `LIFEPILOT_DRAFT_RATE` | no | Note autosaves per caller per minute. Defaults to `120/min`. Its own scope because a per-view ceiling **replaces** the floor rather than stacking with it — without it, ten minutes of typing would spend a third of the account's whole allowance on drafts. |
 | `LIFEPILOT_FIELD_KEYS` | for document numbers, OCR text **and transcripts** | The keys a document number is encrypted with, newest first: `k2:<key>,k1:<key>`. The first encrypts; the rest only decrypt, which is what makes rotation a configuration change — finished with `python manage.py rotate_field_keys`, and checked with `--check` before the old key is dropped (Stage 35 for every encrypted column; Stage 38 for the sealed account export, which the first version walked past — risk R82). Generate one with `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"`. **Unset means a document number cannot be stored, a document cannot be read, and — since Stage 15 — a recording cannot be transcribed**: each says so rather than keeping plaintext. See `docs/WALLET.md`. |
 | `LIFEPILOT_STORAGE_QUOTA_BYTES` | no | What one account may store. Defaults to 100 MB. A cost ceiling, not a product tier. |
+| `LIFEPILOT_S3_BUCKET` | **for `s3`** | The bucket objects go in. No default: a guessed bucket name is a server storing somebody's documents somewhere nobody chose. |
+| `LIFEPILOT_S3_REGION` | for `s3` | Where that bucket lives. Part of Q4, and a data-protection question as much as a latency one. |
+| `LIFEPILOT_S3_ENDPOINT` | no | For an S3-compatible store that is not AWS. Empty means AWS. |
+| `LIFEPILOT_CELERY_BROKER` | **for `celery`** | A Redis or AMQP URL. No default, deliberately: a guessed `localhost` makes a misconfigured server look healthy while every job waits in a queue nobody drains. |
+| `LIFEPILOT_CELERY_QUEUE` | no | Queue name, default `lifepilot`, so two deployments against one broker do not drink each other's work. |
 | `LIFEPILOT_RETAIN_ORPHAN_HOURS` | no | How long an abandoned upload is kept, found by its row. Default 24. |
 | `LIFEPILOT_RETAIN_ORPHAN_OBJECT_HOURS` | no | How long a stored object **no row names** is kept — a crash between `put` and the row that would have named it. Default 24. Zero keeps them for ever, like every window here. |
 | `LIFEPILOT_RETAIN_DELETED_DAYS` | no | How long a soft-deleted document, note, folder, recording or set of minutes is kept. Default 30. |
@@ -316,3 +321,47 @@ written out in both languages, and the tests fail if the two lists drift.
 | `Invalid HTTP_HOST header` | Add the address to `LIFEPILOT_ALLOWED_HOSTS`. |
 | The app shows "Could not reach LifePilot" on the emulator | The base URL is `localhost` rather than `10.0.2.2`, or the server is bound to `127.0.0.1` rather than `0.0.0.0`. |
 | Amounts a hundred times too large after upgrading an old database | The legacy rows were stamped with the wrong currency. See *Currencies* above. |
+
+---
+
+## Running with `s3` and `celery`
+
+Both arrived in the Phase 2 close-out and both are **extras**, because the
+core install stays dependency-free:
+
+```bash
+pip install -e ".[api,s3,celery]"       # or just the ones you need
+```
+
+Credentials are not read by this project. `boto3` resolves them itself
+from the environment, an instance role or a profile — one fewer place a
+key can be printed.
+
+```bash
+export LIFEPILOT_STORAGE_PROVIDER=s3
+export LIFEPILOT_S3_BUCKET=lifepilot-documents
+export LIFEPILOT_S3_REGION=af-south-1
+
+export LIFEPILOT_JOB_RUNNER=celery
+export LIFEPILOT_CELERY_BROKER=redis://127.0.0.1:6379/0
+
+celery -A lifepilot_api.celery_app worker --loglevel=info
+```
+
+**Keep `run_jobs --reclaim-only` on a timer anyway.** A broker redelivers
+a message its worker never acknowledged; it cannot know about a job whose
+worker was killed between claiming the row and finishing it, which is
+exactly the row `reclaim_stale` finds — and it is the same command that
+stops a job whose handler is alive and getting nowhere.
+
+**The bucket must be private.** Nothing in this project makes an object
+public, and `url()` hands out a presigned link with a five-minute life; a
+bucket with public read would make every one of those links redundant and
+every key guessable-forever. Block public access at the bucket level.
+
+Two things worth setting on the bucket that this code deliberately does
+not do for you, because they are deployment policy and not application
+behaviour: **server-side encryption** (the artefacts are already sealed by
+`fieldcrypt`, and a scan is not), and a **lifecycle rule to abort
+incomplete multipart uploads** after a day — the object-store equivalent
+of the `.part` wreckage the local provider cleans up itself.

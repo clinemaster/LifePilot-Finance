@@ -898,23 +898,42 @@ def test_the_default_runner_is_inline(ledger_path):
 
 def test_an_unknown_runner_fails_loudly(ledger_path, settings_override):
     """Rather than falling back. A server running somebody's work somewhere
-    other than where it was told to is worse than one that says it cannot."""
+    other than where it was told to is worse than one that says it cannot.
+
+    The example was `celery` until the Phase 2 close-out wrote it. A name
+    nobody will ever implement is the better example anyway: this test is
+    about the **unknown** case, and using a name that was merely unbuilt
+    meant it stopped testing that the day it was built.
+    """
     from jobs.runner import RunnerUnavailable, runner
 
-    with settings_override(LIFEPILOT_JOB_RUNNER="celery"):
+    with settings_override(LIFEPILOT_JOB_RUNNER="telepathy"):
         with pytest.raises(RunnerUnavailable) as refused:
             runner()
 
     assert refused.value.code == "jobs.runner.unconfigured"
 
 
-def test_celery_is_absent_rather_than_stubbed(ledger_path):
-    """The same decision as `s3` in the storage seam: a name this server
-    accepted and then could not honour would lose somebody's work."""
-    from jobs.runner import PROVIDERS
+def test_every_runner_in_the_map_works_or_refuses_with_a_code(ledger_path):
+    """What `celery` being absent used to stand for.
 
-    assert "celery" not in PROVIDERS
-    assert sorted(PROVIDERS) == ["inline", "thread"]
+    This asserted `"celery" not in PROVIDERS`, because *a name this server
+    accepted and then could not honour would lose somebody's work*. It is
+    written now, so the principle moves: a configured runner either runs
+    the work or raises `RunnerUnavailable` — which `queue.submit` catches,
+    leaving the row at `queued` for a worker started later.
+
+    `celery` with no broker is the case that proves it, and it is the
+    state a half-configured deployment is in.
+    """
+    from jobs.runner import PROVIDERS, RunnerUnavailable
+
+    assert sorted(PROVIDERS) == ["celery", "inline", "thread"]
+
+    with pytest.raises(RunnerUnavailable) as refused:
+        PROVIDERS["celery"]().submit(1)
+
+    assert refused.value.code == "jobs.runner.unconfigured"
 
 
 def test_a_runner_that_cannot_be_built_does_not_lose_the_job(

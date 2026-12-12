@@ -18,10 +18,25 @@ nothing, needs no account, and lets the whole upload-and-fetch flow be
 built and reviewed before anybody provisions a bucket — the same reason the
 `rules` extractor is the default rather than a placeholder.
 
-`s3` is **not implemented here.** The Protocol says what it will have to
-do; Q4 (hosting and region) has to be answered before it can be, and
-`RELEASE_1_PHASE_1_REVIEW.md` §11.9 explains why that question has a
+`s3` arrived in the Phase 2 close-out. It needs `pip install -e ".[s3]"`
+and three settings — bucket, region, and an optional endpoint for an
+S3-compatible store that is not AWS — and it imports `boto3` **lazily**,
+so a core install still installs nothing and a `local` deployment never
+loads it. Q4 (hosting and region) decides what you configure; it does not
+decide how this works, which is why the code could be written before the
+answer. `RELEASE_1_PHASE_1_REVIEW.md` §11.9 is why that question has a
 data-protection half as well as a latency one.
+
+**What `s3` changes, and the one thing it does not.** `url()` becomes a
+presigned link to the object store, so fetching a 10 MB scan no longer
+passes through a worker at all — that is the rule this module exists to
+enforce, and `local` could only approximate it. Uploading still goes
+through `PUT /api/v1/files/upload/{token}/` on **both** providers, and
+that is deliberate: a presigned PUT would let a client write bytes this
+server never inspects, and `put` is where a file is validated by its
+actual content rather than its declared type. Moving that validation to
+the confirm step is what a direct-to-bucket upload needs first; the
+reason is recorded here rather than in a commit nobody will find.
 
 ## Three rules this module exists to enforce
 
@@ -924,11 +939,331 @@ class LocalFileStorage:
 
 #: Every store this server knows how to use.
 #:
-#: `s3` is absent rather than stubbed. A name in this map that raised on
-#: first use would be a server that accepted its configuration and then
-#: failed on somebody's upload; absent, it fails at startup instead.
+class S3Storage:
+    """An object store, or anything that speaks its API.
+
+    Added in the Phase 2 close-out, thirteen stages after the Protocol
+    described it. What it is **for** is the rule in this module's
+    docstring: `url()` hands out a presigned link, so the bytes of
+    somebody's scan go from the bucket to their phone without passing
+    through a worker.
+
+    ## What it refuses to do
+
+    Nothing is guessed. A missing bucket is `storage.unconfigured` at the
+    first call, not a default bucket name and not a silent fall back to
+    the local disk — a server quietly storing somebody's documents
+    somewhere other than where it was told to is the failure this seam
+    exists to prevent.
+
+    Credentials are **never read by this module**. `boto3` resolves them
+    itself from the environment, an instance role, or a profile; that is
+    one fewer place a key can be printed, and nothing here logs anyway.
+
+    ## Streaming, and why the checks still happen
+
+    `put` wraps the incoming stream in `_Checked`, which hashes, counts
+    and enforces the type and size cap **as boto3 pulls from it**. So the
+    file is validated by its first bytes, the quota is enforced before
+    the whole thing lands, and nothing is held whole in memory. A refusal
+    raises mid-transfer and `upload_fileobj` aborts the multipart upload,
+    which is what keeps `put` atomic over a key: a reader sees the old
+    object or the new one, never half of either.
+    """
+
+    name = "s3"
+
+    #: What an object store is asked for at a time when listing.
+    PAGE = 1000
+
+    def __init__(self, bucket: str | None = None) -> None:
+        self.bucket = (
+            bucket or getattr(settings, "LIFEPILOT_S3_BUCKET", "") or ""
+        ).strip()
+        if not self.bucket:
+            raise StorageRefused("storage.unconfigured")
+
+        self.region = (
+            getattr(settings, "LIFEPILOT_S3_REGION", "") or ""
+        ).strip()
+        #: For an S3-compatible store that is not AWS, which is a real
+        #: option for a region AWS does not serve well. Empty means AWS.
+        self.endpoint = (
+            getattr(settings, "LIFEPILOT_S3_ENDPOINT", "") or ""
+        ).strip()
+
+    # --- the client -------------------------------------------------
+
+    def client(self):
+        """A boto3 S3 client, built on first use.
+
+        Imported here and not at module scope, for the reason
+        `lifepilot.dialect` imports psycopg lazily: a `local` deployment,
+        the CLI, and every test that does not touch this class must not
+        need the dependency installed.
+        """
+        try:
+            import boto3
+        except ModuleNotFoundError as missing:
+            # The same shape as OCR with no Tesseract: say it is not
+            # available rather than pretend.
+            raise StorageRefused("storage.unconfigured") from missing
+
+        options = {}
+        if self.region:
+            options["region_name"] = self.region
+        if self.endpoint:
+            options["endpoint_url"] = self.endpoint
+        return boto3.client("s3", **options)
+
+    @staticmethod
+    def _missing(error: Exception) -> bool:
+        """Whether [error] means *there is no such object*.
+
+        Matched on the response code rather than the exception class, so
+        this works against `botocore`'s generated errors without
+        importing them — and against a compatible store whose client
+        raises its own.
+        """
+        response = getattr(error, "response", None) or {}
+        code = str((response.get("Error") or {}).get("Code", ""))
+        status = (response.get("ResponseMetadata") or {}).get(
+            "HTTPStatusCode"
+        )
+        return code in {"404", "NoSuchKey", "NotFound"} or status == 404
+
+    # --- the Protocol -----------------------------------------------
+
+    def ticket(
+        self, *, owner_id: int, content_type: str, byte_size: int
+    ) -> UploadTicket:
+        """The same two-step as `local`, and the module docstring says why.
+
+        A presigned PUT would be the faster shape and is not safe yet:
+        `put` is the only place a file is checked against its actual
+        content, and a client writing straight to the bucket skips it.
+        """
+        kind = declared_type(content_type)
+        check_size(kind, byte_size)
+        key = new_key(owner_id)
+        return UploadTicket(
+            key=key,
+            url=f"/api/v1/files/upload/{sign_key(key)}/",
+            method="PUT",
+            content_type=kind,
+            max_bytes=MAX_BYTES[kind],
+            expires_at=_expiry(DEFAULT_TTL),
+        )
+
+    def put(
+        self, key: str, stream: BinaryIO, *, owner_id: int, content_type: str
+    ) -> Stored:
+        kind = declared_type(content_type, allowed=limits())
+        check_owner(key, owner_id)
+
+        checked = _Checked(stream, kind=kind, limit=limits()[kind])
+        self.client().upload_fileobj(
+            checked,
+            self.bucket,
+            key,
+            ExtraArgs={"ContentType": kind},
+        )
+
+        if checked.written == 0:
+            # An empty object is refused after the fact here rather than
+            # before, because the length is only known once the stream is
+            # exhausted. Removed, so the key names nothing.
+            self.client().delete_object(Bucket=self.bucket, Key=key)
+            raise StorageRefused("storage.file.empty")
+
+        return Stored(
+            key=key,
+            byte_size=checked.written,
+            content_type=kind,
+            checksum_sha256=checked.digest.hexdigest(),
+        )
+
+    def open(self, key: str, *, owner_id: int) -> BinaryIO:
+        check_owner(key, owner_id)
+        try:
+            return self.client().get_object(Bucket=self.bucket, Key=key)[
+                "Body"
+            ]
+        except Exception as error:
+            if self._missing(error):
+                raise StorageRefused("storage.file.missing") from None
+            raise
+
+    def url(self, key: str, *, owner_id: int, ttl: int = DEFAULT_TTL) -> str:
+        """A presigned link straight to the object.
+
+        The whole reason this provider exists. `local` has to serve the
+        bytes through a view, which `docs/STORAGE.md` names as the thing
+        not to do in production; here the link goes to the store and this
+        server is not in the transfer at all.
+        """
+        check_owner(key, owner_id)
+        return self.client().generate_presigned_url(
+            "get_object",
+            Params={"Bucket": self.bucket, "Key": key},
+            ExpiresIn=int(ttl),
+        )
+
+    def delete(self, key: str, *, owner_id: int) -> bool:
+        """Remove one object. False if it was not there.
+
+        Two calls, because `delete_object` on an absent key succeeds — and
+        the Protocol promises to say whether there was one. The retention
+        sweep counts what it removed, and a count that included keys that
+        were already gone would overstate what a run did.
+        """
+        check_owner(key, owner_id)
+        if not self.exists(key, owner_id=owner_id):
+            return False
+        self.client().delete_object(Bucket=self.bucket, Key=key)
+        return True
+
+    def exists(self, key: str, *, owner_id: int) -> bool:
+        check_owner(key, owner_id)
+        try:
+            self.client().head_object(Bucket=self.bucket, Key=key)
+        except Exception as error:
+            if self._missing(error):
+                return False
+            raise
+        return True
+
+    def forget_everything_for(self, owner_id: int) -> int:
+        """Delete the account's whole prefix. Returns objects removed.
+
+        In batches, because `delete_objects` takes a thousand at a time
+        and an account with ten thousand scans is ten requests rather
+        than ten thousand.
+
+        **It re-lists from the start after each batch** rather than
+        carrying a continuation token through the deletions. S3's token is
+        documented as encoding the last key returned, so paging while
+        deleting what you have already seen would be safe there — and
+        that is an implementation detail of one store, which this provider
+        is not the only possible target of. Listing again is one extra
+        request per batch and is correct under any cursor; a fake with an
+        offset cursor skipped two of five objects when this carried the
+        token, which is how the question came up.
+        """
+        client = self.client()
+        prefix = f"{int(owner_id)}/"
+        removed = 0
+
+        while True:
+            answer = client.list_objects_v2(
+                Bucket=self.bucket, Prefix=prefix, MaxKeys=self.PAGE
+            )
+            batch = [
+                {"Key": one["Key"]}
+                for one in (answer.get("Contents", []) or [])
+            ]
+            if not batch:
+                return removed
+
+            client.delete_objects(
+                Bucket=self.bucket, Delete={"Objects": batch, "Quiet": True}
+            )
+            removed += len(batch)
+
+    def holdings(self, owner_id: int) -> Iterator[Held]:
+        """Every object under the account's prefix. See the Protocol.
+
+        An object store answers this from metadata, which is what the
+        Stage 53 sweep wants: no object is read to find out how old it is.
+        There is no staging artefact to skip — a multipart upload that
+        never completed is not an object, and S3 expires those by
+        lifecycle rule rather than leaving a `.part` behind.
+        """
+        client = self.client()
+        for page in self._pages(client, f"{int(owner_id)}/"):
+            for one in page:
+                yield Held(
+                    key=one["Key"],
+                    byte_size=int(one.get("Size", 0)),
+                    written_at=one["LastModified"],
+                )
+
+    def _pages(self, client, prefix: str):
+        """Every page of keys under [prefix], as lists of raw entries."""
+        token = ""
+        while True:
+            options = {
+                "Bucket": self.bucket,
+                "Prefix": prefix,
+                "MaxKeys": self.PAGE,
+            }
+            if token:
+                options["ContinuationToken"] = token
+
+            answer = client.list_objects_v2(**options)
+            yield answer.get("Contents", []) or []
+
+            token = answer.get("NextContinuationToken", "") or ""
+            if not answer.get("IsTruncated") or not token:
+                return
+
+
+class _Checked:
+    """The incoming stream, validated as the store pulls it through.
+
+    `put` cannot check a file it has not read and must not hold one it
+    has. So the checks live here, in `read`, where the bytes pass:
+
+    - the **first** chunk is checked against the declared type, because
+      `check_contents` only ever needed the first sixteen bytes;
+    - the running total is checked against the cap, so a client that
+      declared one megabyte and sends nine is refused during the ninth
+      rather than charged for one;
+    - the digest and the count are the figures the row keeps.
+
+    A refusal raised from here propagates out of `upload_fileobj`, which
+    aborts the multipart upload it had begun.
+    """
+
+    def __init__(self, stream: BinaryIO, *, kind: str, limit: int) -> None:
+        self._stream = stream
+        self._kind = kind
+        self._limit = limit
+        self.written = 0
+        self.digest = hashlib.sha256()
+        self._looked = False
+
+    def read(self, size: int = -1) -> bytes:
+        chunk = self._stream.read(size)
+        if not chunk:
+            return b""
+
+        if not self._looked:
+            check_contents(chunk[:16], self._kind)
+            self._looked = True
+
+        self.written += len(chunk)
+        if self.written > self._limit:
+            raise StorageRefused(
+                "storage.file.too_large",
+                megabytes=self._limit // (1024 * 1024),
+            )
+
+        self.digest.update(chunk)
+        return chunk
+
+
+#: Every store this server knows how to use.
+#:
+#: `s3` was absent rather than stubbed until the Phase 2 close-out, for a
+#: reason that still holds for whatever is added next: a name in this map
+#: that raised on first use would be a server that accepted its
+#: configuration and then failed on somebody's upload. It is present now
+#: because it works — and it still refuses at the first call if the bucket
+#: is not configured, rather than guessing one.
 PROVIDERS: dict[str, type] = {
     LocalFileStorage.name: LocalFileStorage,
+    S3Storage.name: S3Storage,
 }
 
 

@@ -47,7 +47,7 @@ to them.
 | **R65** — a full Flutter run can lose a test file to a dying isolate | Never reproduced. Stage 51 removed the one candidate explanation it had: the framework attributes a late error to the test that started it, so a late failure does not surface as an unrelated test failing. With no instance there is nothing to fix and nothing to hold |
 | **R71** — what a platform player buffers is outside the app's reach | D174 (*a meeting's audio is not written to this device*) can only be enforced over code this app owns. Controlling the platform's media stack is a plugin-level concern this seam deliberately does not reach into. Named rather than implied by silence: **the app writes no file, and the player may** |
 | **R92** — `export.build` materialises every row before rendering | A **limit**, not a defect: measured at 574 bytes a transaction, the 256 MB ceiling is about 467,000 of them. Going past it means building the document incrementally, which changes `export.build`'s signature and every test that reads a document — work with no user behind it today |
-| the orphan sweep lists every account's prefix per run | Free on a local store, and a paid API call per thousand objects on S3. Worth knowing before that provider is written (Q4), not worth pre-optimising |
+| the orphan sweep lists every account's prefix per run | Free on a local store, and one `list_objects_v2` per thousand objects on S3 — which is now written, so this is a real cost rather than a future one. A nightly sweep over an account with ten thousand objects is ten requests; not worth pre-optimising, worth knowing |
 | `quota` counts rows, so an orphan inside its window is uncharged | At worst the figure is a day out of date, in the owner's favour |
 
 **One thing that was open and is now fixed**, in this close-out: a killed
@@ -128,7 +128,32 @@ cd mobile  && flutter run --dart-define=API_BASE_URL=http://10.0.2.2:8000 \
 The `run-mobile-app` skill handles the emulator and `adb`, which need
 non-obvious treatment on this machine.
 
-### No cloud provider exists in any of the six seams
+### Neither `s3` nor `celery` has met the real thing
+
+Both were written after this file was first drafted, and both are tested
+against **fakes**: `tests/test_s3_storage.py` implements the eight boto3
+calls `S3Storage` makes from the shapes the SDK documents, and
+`tests/test_celery_runner.py` stands in for a broker. That holds each
+provider's own logic — the owner check, the size cap enforced while the
+bytes stream, a 404 becoming `storage.file.missing`, `on_commit` rather
+than a bare `delay` — and it cannot hold that AWS or Redis agree.
+
+What closes it is small and manual, once Q4 is answered:
+
+```bash
+pip install -e ".[api,s3,celery]"
+export LIFEPILOT_STORAGE_PROVIDER=s3 LIFEPILOT_S3_BUCKET=… LIFEPILOT_S3_REGION=…
+# upload one scan through the app, then fetch it by its link
+export LIFEPILOT_JOB_RUNNER=celery LIFEPILOT_CELERY_BROKER=redis://…
+celery -A lifepilot_api.celery_app worker --loglevel=info
+# ask for OCR on that scan and watch the worker take it
+```
+
+One scan up, one link fetched, one job run by a worker in another
+process. That is the whole verification, and nothing else in this project
+can do it for you.
+
+### No cloud provider exists in any of the six **model** seams
 
 OCR and transcription need a **system binary** (Tesseract, a
 `whisper`-compatible CLI) and say `…unavailable` rather than pretending.
@@ -171,7 +196,11 @@ without them the server refuses to start or refuses every request.
    sign-in and a real upload.
 5. **Measure a transcription provider** on real Kiswahili audio (R5/R16)
    before committing to one.
+6. **One scan and one job through `s3` and `celery`**, by hand, per the
+   section above. Both are written and neither has met a real bucket or a
+   real broker.
 6. The four one-line disclosure fixes (R41, R66, R7, R68).
 
-Items 1, 2 and 4 are things only you can do on this machine. Items 3 and
-5 are decisions. Item 6 is an afternoon, whenever you want it.
+Items 1, 2, 4 and 6 are things only you can do, on a machine with the
+credentials. Items 3 and 5 are decisions. The four one-line disclosure
+fixes are an afternoon, whenever you want them.

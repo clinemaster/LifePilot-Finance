@@ -90,9 +90,27 @@ python manage.py run_jobs --reclaim-only  # just return jobs a restart stranded
 ```
 
 The worker. `LIFEPILOT_JOB_RUNNER` decides where work runs — `inline` (the default, and
-what the tests use), `thread`, and `celery` once Q4 says where this deploys. The `thread`
-runner is the fast path and cannot survive a restart, which is what `--reclaim-only` is
-for on a frequent timer.
+what the tests use), `thread`, and **`celery`**, which arrived in the Phase 2 close-out.
+The `thread` runner is the fast path and cannot survive a restart, which is what
+`--reclaim-only` is for on a frequent timer — and it is worth keeping on that timer under
+`celery` too: a broker redelivers a message its worker never acknowledged, and it cannot
+know about a job whose worker was killed between claiming the row and finishing it.
+
+`celery` needs `pip install -e ".[celery]"` and `LIFEPILOT_CELERY_BROKER`, which has **no
+default** for the reason `LIFEPILOT_SECRET_KEY` has none: a guessed `localhost` broker
+makes a misconfigured production server look healthy while every job waits in a queue
+nobody drains. `lifepilot_api/celery_app.py` holds the app and **one task**, which is a
+single line calling `queue.execute` — because `queue.py` already decides which job may
+run, how many attempts it has had and what its failure means in the reader's language, and
+a second place that knew any of that would be a second copy of the contract. So every
+property the queue holds is unchanged: `claim` makes a redelivered message a no-op on the
+second worker, `beating` keeps a long transcription from being reclaimed, and
+`end_unending` stops one that is alive and getting nowhere.
+
+`CeleryRunner.submit` goes through `transaction.on_commit` rather than a bare `delay`. A
+worker that takes the message before the row is visible finds nothing and does nothing, so
+the job then waits for a timer. `ATOMIC_REQUESTS` is off today, which makes that a no-op
+now and correct the day somebody wraps a view in `atomic`.
 
 **A reclaim window is per kind, and it is a guess** (Phase 2 Stage 43, risk R86).
 `reclaim_stale` returns a long-`running` job to the queue on the assumption that the
@@ -1324,9 +1342,18 @@ all followed. Read the code before trusting them:
   could leave unrecorded**. `files/` now serves a key only if a ticketed table claims
   it, asked of `uploads.TICKETED` rather than of `AccountExport` by name so an
   artefact added later is fenced out the day it exists.
-- **Storage is a seam with two providers declared and one written**
-  (`docs/STORAGE.md`); documents have been uploading through it since Phase 2
-  Stage 2. Three rules it exists to enforce: bytes never go in the database (a
+- **Storage is a seam with two providers, and since the Phase 2 close-out both are
+  written** (`docs/STORAGE.md`); documents have been uploading through it since Phase 2
+  Stage 2. `s3` needs `pip install -e ".[s3]"` plus a bucket and a region, imports `boto3`
+  **lazily** so a `local` deployment never loads it, and refuses at the first call rather
+  than guessing a bucket name. What it buys is the rule below: `url()` is a presigned link,
+  so fetching a scan does not pass through a worker at all. What it deliberately does not
+  change is the **upload** path — a presigned PUT would let a client write bytes this
+  server never inspects, and `put` is the only place a file is validated by its actual
+  content. `_Checked` is how that validation survives streaming: boto3 pulls through it, so
+  the type is checked on the first chunk and the size cap during the transfer rather than
+  after it. No test has spoken to a real object store, which
+  `docs/RELEASE_1_PHASE_2_CLOSE_OUT.md` lists among the things nobody has watched run. Three rules it exists to enforce: bytes never go in the database (a
   row holds metadata and a key), fetching is a signed expiring URL rather than
   a view streaming through a WSGI worker, and the store is private. Keys are generated server-side as `"{owner}/{random}"`,
   never supplied by a caller, so no client string ever reaches the filesystem. `s3` is

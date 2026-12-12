@@ -67,12 +67,35 @@ def test_an_unknown_provider_fails_loudly(module, settings_override):
     assert refused.value.code == "storage.unconfigured"
 
 
-def test_s3_is_absent_rather_than_stubbed(module):
-    """A name that raised on first use would break somebody's upload.
+def test_every_name_in_the_map_works_or_refuses_with_a_code(module):
+    """What `s3` being absent used to stand for.
 
-    Absent, the server refuses the configuration instead.
+    Until the Phase 2 close-out this test asserted `"s3" not in
+    PROVIDERS`, because *a name that raised on first use would break
+    somebody's upload*. `s3` is written now, so the assertion that
+    carried the principle has to carry it differently: a configured name
+    either builds a working store or refuses with a **code** the edge can
+    word — never a traceback, and never a silent fall back to the local
+    disk.
+
+    `s3` with no bucket is the case that proves it, because that is the
+    state a half-configured deployment is actually in.
     """
-    assert "s3" not in module.PROVIDERS
+    assert sorted(module.PROVIDERS) == ["local", "s3"]
+
+    with pytest.raises(module.StorageRefused) as refused:
+        module.PROVIDERS["s3"](bucket="")
+
+    assert refused.value.code == "storage.unconfigured"
+
+
+def test_an_unknown_store_still_fails_loudly(module, settings_override):
+    """The other half, and the one that must never relax."""
+    with settings_override(LIFEPILOT_STORAGE_PROVIDER="dropbox"):
+        with pytest.raises(module.StorageRefused) as refused:
+            module.provider()
+
+    assert refused.value.code == "storage.unconfigured"
 
 
 def test_an_unset_root_is_a_refusal_not_a_guess(module, settings_override):

@@ -16,11 +16,19 @@ in use is `LIFEPILOT_JOB_RUNNER`, and nothing above this module knows.
 |---|---|---|
 | `inline` | Runs the job inside the request that asked for it | **Tests.** Deterministic, nothing to start, no sleep-and-poll |
 | `thread` | A background thread, plus `manage.py run_jobs` | **Development and the home server.** No broker, no new service, works on SQLite and PostgreSQL |
-| `celery` | Celery over Redis | **Production, once Q4 is answered.** Absent from the map until then |
+| `celery` | Celery over Redis or AMQP | **Production.** Added in the Phase 2 close-out |
 
-`celery` is **absent rather than stubbed**, for the reason `s3` is absent from
-the storage map: a name this server accepted and then failed on would break
-somebody's upload, while an unknown name fails at the first call instead.
+`celery` was **absent rather than stubbed** for fifty-three stages, for the
+reason `s3` was absent from the storage map: a name this server accepted and
+then failed on would break somebody's work, while an unknown name fails at
+the first call instead. It is present now because it works — and it still
+refuses, loudly and with a code, when the dependency is not installed or
+`LIFEPILOT_CELERY_BROKER` is not set. A guessed `localhost` broker would make
+a misconfigured production server look like it was working while every job
+sat in a queue nobody drains.
+
+Q4 decides which broker you point it at. It does not decide how this works,
+which is why the code could be written before the answer.
 
 ## What the seam is worth
 
@@ -147,10 +155,57 @@ class ThreadRunner:
             connections.close_all()
 
 
+class CeleryRunner:
+    """Hands the job id to a broker, for a worker somewhere else to take.
+
+    Added in the Phase 2 close-out. The only runner that survives the
+    process, which is the whole reason it exists: `thread` is the fast
+    path and dies with the server, and `manage.py run_jobs` is what
+    notices afterwards.
+
+    ## It submits after the transaction commits
+
+    `transaction.on_commit` rather than a bare `delay`, and the reason is
+    a race the other two runners mostly get away with: a worker that picks
+    the message up before the row is visible finds nothing and does
+    nothing, and the job then sits at `queued` until a timer notices.
+    `ATOMIC_REQUESTS` is off today, so every write is already committed
+    when this is called and the callback runs immediately — which makes
+    this a no-op now and correct the day somebody wraps a view in
+    `atomic`.
+
+    ## What it does not do
+
+    It holds no retry policy, no result backend and no idea what a job
+    *is*. `queue.py` owns all of that, and `celery_app.run_job` is one
+    line for the same reason.
+    """
+
+    name = "celery"
+
+    def submit(self, job_id: int) -> object:
+        from django.db import transaction
+
+        from lifepilot_api import celery_app
+
+        if celery_app.app is None:
+            # Either the dependency is missing or the broker is not
+            # configured, and the difference does not change what the
+            # caller can do. `queue.submit` logs this and leaves the row
+            # at `queued`, so the work is not lost — a worker started
+            # later finds it.
+            raise RunnerUnavailable()
+
+        task = celery_app.app.tasks["lifepilot.run_job"]
+        transaction.on_commit(lambda: task.delay(int(job_id)))
+        return task
+
+
 #: Every runner this server knows how to use.
 PROVIDERS: dict[str, type] = {
     InlineRunner.name: InlineRunner,
     ThreadRunner.name: ThreadRunner,
+    CeleryRunner.name: CeleryRunner,
 }
 
 

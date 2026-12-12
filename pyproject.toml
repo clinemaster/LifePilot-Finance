@@ -11,6 +11,10 @@ requires-python = ">=3.11"
 dependencies = []
 
 [project.optional-dependencies]
+# `s3` and `celery` are extras for the same reason `postgres` is: the core
+# install stays dependency-free, and a `local` deployment must never need
+# boto3 on disk. Both are imported lazily at the call site, so an install
+# without them runs every test that does not reach that provider.
 # The CLI and the web dashboard stay dependency-free: `pip install -e .`
 # is still all the setup they need, and that property is worth keeping.
 # The REST API is an extra, so a core install never imports Django.
@@ -20,6 +24,12 @@ dependencies = []
 # engine may import a driver, never a web framework). `lifepilot.dialect`
 # imports psycopg lazily and only on the PostgreSQL path, so a core install
 # with no driver still runs the CLI, the dashboard and the SQLite tests.
+s3 = [
+    "boto3>=1.34",
+]
+celery = [
+    "celery>=5.3",
+]
 dev = [
     "pytest>=8.0",
     "django>=5.0",
