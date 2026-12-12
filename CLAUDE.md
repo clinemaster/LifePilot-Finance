@@ -385,13 +385,49 @@ that boots `LifePilotApp` does not take them, when a seam is missing from the li
 `Local*` class — so the seventh is covered the day it is written), or when anything
 overrides a seam twice.
 
-It is structural because **it cannot be dynamic**: a platform channel answers *after
-the test body ends*, and an error that lands then is reported by nothing, so a test
-whose platform call failed a moment after it finished is indistinguishable from one
-that passed. That is the half of R83 still open — the cause this suite had is gone,
-the blindness is not. The rule itself was already written down, in
-`RecordingNotifier`'s own docstring: *"A widget test has no notification tray and must
-never ask for one."*
+It is structural because a source gate cannot be fooled by timing, and because the
+rule was already written down in `RecordingNotifier`'s own docstring: *"A widget test
+has no notification tray and must never ask for one."*
+
+**And since Stage 51 the timing half is closed too** (R83's second half), with a
+correction to how Stage 39 described it. That stage said *"a platform channel answers
+after the test body ends, and an error that lands then is reported by nothing"*.
+Measured, every clause of that is wrong: `package:test` gives each test its own error
+zone, the zone **outlives the body**, and a late error is attributed to the test that
+started it — printing *"This test failed after it had already completed"* and
+re-marking a test the reporter had already shown as passed. A three-test file was
+probed with a mock channel throwing 50ms late, a timer and a microtask, and all three
+failed the run.
+
+What is blind is **the end of a file**. When the test that starts the work is the last
+one, nothing afterwards keeps the isolate busy: the run finishes and the error arrives
+into a process that has stopped caring. A one-test file with a fifty-millisecond
+failure said *All tests passed*. That is the end of each of 120 files, and it is where
+a sweep tends to live, because sweeps are long and get written last — Stage 39's tray
+was exactly that, and the only reason that stage caught it was a `pump(1s)` added for
+an unrelated reason.
+
+So the framework was never missing a mechanism; it was missing **time**.
+`mobile/test/flutter_test_config.dart` — the one hook Flutter gives a package, wrapping
+`main()` for every test file — registers the file's last `tearDownAll` and waits 150ms
+in it. Nothing else: an earlier version installed a `runZonedGuarded` trap of its own,
+and the probe proved that list can never fill, because a test's zone is a child of it
+and claims the error first. **A trap that cannot fire is worse than no trap**, so it
+was deleted.
+
+The cost is 150ms per *file* — about eighteen seconds on a nine-minute run — and the
+limit is honest and written down: a failure parked behind a timer longer than that
+still passes, and waiting three seconds a file would cost six minutes to catch a shape
+nothing in this app has.
+
+`test/core/late_errors_test.dart` holds it, and it is the one test in this suite that
+**runs a subprocess**, because the property is *a file whose last test fails late does
+not report success* and a test demonstrating that from inside would be that failure.
+`test/core/late_error_probe.dart` is a file that passes and then fails on purpose,
+named without `_test` so the suite never runs it. Twenty seconds, and worth it: what
+was wrong with the first config was in its **wiring** — it drained microtasks, where
+the error it existed for is fifty milliseconds away on the clock — and a unit test of
+the logic passed over exactly that.
 
 To actually launch it on an emulator here, use the `run-mobile-app` skill — the emulator
 and `adb` on this machine need non-obvious handling and will otherwise waste ~10 minutes.
