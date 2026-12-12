@@ -1,0 +1,216 @@
+import 'dart:io';
+
+import 'package:material_ui/material_ui.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:lifepilot_finance/core/l10n/strings.dart';
+import 'package:lifepilot_finance/core/router/routes.dart';
+import 'package:lifepilot_finance/features/wallet/domain/document_kind_labels.dart';
+
+import '../budgets/harness.dart';
+import '../savings/harness.dart';
+import '../transactions/harness.dart';
+import '../wallet/harness.dart';
+
+/// **A form files what it was showing, or it files nothing.**
+///
+/// Phase 2 Stage 54.
+///
+/// ## Where this came from
+///
+/// Running the app against a real server, twice in one afternoon, turned
+/// up two defects that three thousand tests had not. One of them is this
+/// class: the wallet's kind picker **displayed** `ids.first` — *National
+/// ID (NIDA)*, because the list is ordered by how often a wallet holds
+/// one — and **saved** `_kind ?? other`. Both defaults were defensible
+/// alone, nothing compared them, and a document filed without touching
+/// the picker was shown as a national ID and stored as *Other document*.
+///
+/// It was invisible to the suite because every test that touched that
+/// form set the kind explicitly. The defect lived in the one path no test
+/// took: leaving a control alone.
+///
+/// ## The property
+///
+/// Leave every control alone, press save, and exactly one of two things
+/// must be true:
+///
+/// - **it files what was on screen** — the stored record agrees with the
+///   labels the form was showing; or
+/// - **it files nothing** — the form refuses and says what is missing.
+///
+/// What must never happen is the third thing: a value the person never
+/// chose, stored quietly, different from the one they were looking at.
+///
+/// The two halves are the same rule. A form may decide for somebody, and
+/// it may refuse to decide, and either is honest — substituting a
+/// *different* decision is not.
+///
+/// ## Why one test per form rather than one generic sweep
+///
+/// Because "what was on screen" is different in each: a document's kind
+/// is a dropdown label, a transaction's type is a segmented control, a
+/// budget's kind is a selector. A generic reader of all three would be a
+/// parser, and this project's experience with source-reading gates is
+/// that a parser written by eye gets written several times (Stage 47,
+/// Stage 50). So the sweep is explicit, and the **coverage gate** at the
+/// bottom is what keeps the set complete — the same arrangement as
+/// `sweep_coverage_test.dart`.
+void main() {
+  final en = lookupAppStrings(const Locale('en'));
+
+  group('a form files what it shows, or files nothing', () {
+    testWidgets('the document form files the kind it is showing', (
+      tester,
+    ) async {
+      // The defect this file exists for. `other` is both what the picker
+      // shows and what is saved, and the two now read one field.
+      final harness = await WalletHarness.pump(
+        tester,
+        route: Routes.documentNew,
+        seed: [],
+      );
+
+      await tester.enterText(find.byType(TextField).first, 'A letter');
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text(DocumentKindLabels.of(en, DocumentKindLabels.other)),
+        findsWidgets,
+        reason: 'the picker is showing something else',
+      );
+
+      await WalletHarness.scrollTo(tester, find.text(en.walletSave));
+      await tester.tap(find.text(en.walletSave));
+      await tester.pumpAndSettle();
+
+      expect(harness.wallet.all.single.kind, DocumentKindLabels.other);
+    });
+
+    testWidgets('and the level it is showing, which is none', (tester) async {
+      // `Not stated` is a label, not a level. Filing a document while it
+      // is on screen must store the empty string rather than the first
+      // real level in the list.
+      final harness = await WalletHarness.pump(
+        tester,
+        route: Routes.documentNew,
+        seed: [],
+      );
+
+      await tester.enterText(find.byType(TextField).first, 'A letter');
+      await tester.pumpAndSettle();
+      expect(find.text(en.walletEducationLevelNone), findsWidgets);
+
+      await WalletHarness.scrollTo(tester, find.text(en.walletSave));
+      await tester.tap(find.text(en.walletSave));
+      await tester.pumpAndSettle();
+
+      expect(harness.wallet.all.single.educationLevel, '');
+    });
+
+    testWidgets('the transaction form files nothing it was not given', (
+      tester,
+    ) async {
+      // This one refuses rather than deciding, which is the other half of
+      // the rule: an amount and a category are the person's to give, and
+      // a form that guessed either would be filing a number nobody said.
+      final harness = await TransactionsHarness.pump(
+        tester,
+        route: Routes.transactionNew,
+        seed: [],
+      );
+      final before = harness.repository.all.length;
+
+      await tester.tap(find.text(en.txnSaveNew));
+      await tester.pumpAndSettle();
+
+      expect(
+        harness.repository.all.length,
+        before,
+        reason: 'an untouched form stored a transaction',
+      );
+    });
+
+    testWidgets('the budget form files nothing it was not given', (
+      tester,
+    ) async {
+      final harness = await BudgetsHarness.pump(
+        tester,
+        route: Routes.budgetNew,
+      );
+      final before = harness.budgets.all.length;
+
+      await tester.tap(find.text(en.budgetCreate));
+      await tester.pumpAndSettle();
+
+      expect(harness.budgets.all.length, before);
+    });
+
+    testWidgets('the goal form files nothing it was not given', (tester) async {
+      final harness = await SavingsHarness.pump(
+        tester,
+        route: Routes.goalNew,
+      );
+      final before = harness.savings.allGoals.length;
+
+      await tester.tap(find.text(en.goalCreate));
+      await tester.pumpAndSettle();
+
+      expect(harness.savings.allGoals.length, before);
+    });
+  });
+
+  // --- the gate ----------------------------------------------------------
+
+  /// Forms this sweep does not open, each with a reason rather than a
+  /// shrug.
+  const exempt = <String, String>{
+    'noteNew':
+        'the notepad has no picker and no required field: a new note is '
+        'an empty body somebody types into, and `draft_store.dart` keeps '
+        'what they typed. There is no default to disagree with.',
+  };
+
+  test('every form in the router is swept here, or says why not', () {
+    final source = File('lib/core/router/routes.dart').readAsStringSync();
+    final forms = [
+      for (final match in RegExp(
+        r'static const String (\w+New)\b',
+      ).allMatches(source))
+        match.group(1)!,
+    ];
+
+    expect(forms, isNotEmpty, reason: 'the router has no form routes');
+
+    final swept = File(
+      'test/core/form_defaults_test.dart',
+    ).readAsStringSync();
+
+    final missing = [
+      for (final form in forms)
+        if (!exempt.containsKey(form) &&
+            !RegExp('Routes\\.$form\\b').hasMatch(swept))
+          form,
+    ];
+
+    expect(
+      missing,
+      isEmpty,
+      reason:
+          'a form nothing opens untouched is a form that can file a value '
+          'nobody chose — add it above, or name it in `exempt` with a '
+          'reason',
+    );
+  });
+
+  test('and every exemption still names a form', () {
+    final source = File('lib/core/router/routes.dart').readAsStringSync();
+
+    for (final form in exempt.keys) {
+      expect(
+        source,
+        contains('String $form'),
+        reason: '$form no longer exists',
+      );
+    }
+  });
+}
