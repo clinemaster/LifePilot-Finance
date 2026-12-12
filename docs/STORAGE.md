@@ -272,6 +272,26 @@ copies overlap.
 
 ---
 
+## The store can be asked what it holds
+
+`holdings(owner_id)` was added to the Protocol in Phase 2 Stage 53 (risk
+**R93**), and the gap it filled is worth stating plainly: for thirteen
+stages this seam could put, open, sign, delete and forget-everything, and
+could not be **asked what it contained**. Every reader started from a
+database row, so an object with no row was unreachable by anything except
+account deletion.
+
+It yields `Held(key, byte_size, written_at)`, an iterator because a bucket
+is not a list that fits in a worker, and `written_at` is the field that
+makes the one caller possible: the only safe way to tell an orphan from a
+write that is a millisecond from its row is how old it is. The key it
+yields is one `delete` accepts.
+
+`lifepilot_api/retention.py`'s `orphan_objects` sweep is the only caller,
+and `docs/RETENTION.md` has the three properties that make it safe.
+
+---
+
 ## Links
 
 `django.core.signing.TimestampSigner`, salted `lifepilot.storage`. Constant-time comparison, an

@@ -296,6 +296,24 @@ zero means *keep*, not *delete now***; and **nothing triggers it automatically**
 same reason nothing triggers OCR automatically. Bytes go before rows, always — a row is
 the only record of its storage key.
 
+**One of the eight sweeps deletes by *not* finding something** (Stage 53, risk R93), and
+it is the one to be careful near. Every other starts from a row that says *delete me*;
+`orphan_objects` starts from the **store** and removes what no row names. Before it, an
+object whose row was never written — a crash between `store.put` and the `create`, in the
+export job or the key rotation — was reachable by nothing: `quota` reported **0 bytes**
+because it sums rows, every window reported **0** because each starts from one, and the
+storage Protocol could not be *asked* what it held. So somebody's identity document could
+sit in a private store, uncounted and unfindable, for the life of the account.
+
+`storage.holdings(owner_id)` is the new Protocol method and `uploads.named_keys()` is the
+set the sweep spares — built from `TICKETED` and `NEVER_TICKETED` rather than a list of
+its own, because a table missing from it would have its files deleted a day after they
+arrived. Stage 41's gate fails the build on a `storage_key` column neither registry names;
+Stage 53's puts a row in every registered table and fails if its key is not in the set.
+Between them: every column registered, every registered table read. The window is not
+optional either — `put` returns before its row is written, so an object younger than the
+cutoff is never an orphan.
+
 Only for a ledger that predates migration v9, which defaulted `user_id` to
 `db.UNASSIGNED_OWNER`. The migration states the question; the command answers it, because
 only Django's side knows which address is the owner. It may **only** touch rows belonging

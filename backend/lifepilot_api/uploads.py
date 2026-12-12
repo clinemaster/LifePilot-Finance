@@ -168,6 +168,50 @@ NEVER_TICKETED: tuple[Artefact, ...] = (
 )
 
 
+def named_keys() -> set[str]:
+    """Every storage key any table in this product names.
+
+    Phase 2 Stage 53, risk **R93**. The complement of this set is the
+    bytes nothing admits to, which is what `retention` sweeps — so this
+    function being **complete** is the whole safety property of that
+    sweep, and the consequence of a missing entry is somebody's scans
+    being deleted a day after they were stored.
+
+    Two things make it complete, and both already existed:
+
+    - it is built from `TICKETED` and `NEVER_TICKETED` rather than from a
+      list of its own, so there is one registry and not two;
+    - `tests/test_uploads.py` reads the models and fails the build on a
+      `storage_key` column neither registry accounts for, which is what
+      stops a third feature storing bytes this cannot see.
+
+    `tests/test_retention.py` holds the other direction: a row in every
+    registered table, and none of their keys may be swept.
+
+    **Across accounts and across soft deletion.** `across_accounts` is a
+    plain manager, so a deleted-but-not-yet-purged recording still names
+    its key here — which is exactly right: the row is the reason those
+    bytes are kept, and `_soft_deleted` is what removes both in the
+    proper order.
+    """
+    from django.apps import apps
+
+    found: set[str] = set()
+
+    for entry in (*TICKETED, *NEVER_TICKETED):
+        model = apps.get_model(entry.app, entry.model)
+        manager = (
+            getattr(model, "across_accounts", None) or model._default_manager
+        )
+        found.update(
+            key
+            for key in manager.values_list(entry.storage_key, flat=True)
+            if key
+        )
+
+    return found
+
+
 def is_an_artefact(key: str) -> bool:
     """Whether [key] names something this service wrote for itself.
 

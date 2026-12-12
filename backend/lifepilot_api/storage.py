@@ -68,6 +68,7 @@ import hmac
 import os
 import secrets
 import shutil
+from collections.abc import Iterator
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -611,6 +612,40 @@ class StorageProvider(Protocol):
         one directory; on an object store it is a prefix.
         """
 
+    def holdings(self, owner_id: int) -> Iterator[Held]:
+        """Every object this store holds for one account.
+
+        Phase 2 Stage 53, closing risk **R93**. For thirteen stages the
+        Protocol could put, open, sign, delete and forget-everything —
+        and could not be **asked what it holds**. So bytes with no row
+        naming them were unreachable by anything except account
+        deletion: not counted by `quota`, which sums rows; not removed by
+        `retention`, whose every sweep starts from a row; and not
+        findable by hand, because nothing could enumerate a prefix.
+
+        `retention` is the one caller. On a local store this walks a
+        directory; on an object store it is a prefix listing, which is
+        why the return is an iterator — a bucket is not a list that fits
+        in a worker.
+        """
+
+
+@dataclass(frozen=True)
+class Held:
+    """One object a store is holding, as the store sees it.
+
+    Deliberately not a `Stored`: that one describes something just
+    written and carries the content type the caller declared. This is
+    what can be known about an object **found** in a store — a key, a
+    size, and when it was last written — and `written_at` is the whole
+    reason the type exists, because the only safe way to tell an orphan
+    from a write that is one millisecond from its row is how old it is.
+    """
+
+    key: str
+    byte_size: int
+    written_at: datetime
+
 
 class Streamed:
     """A read-only file over an iterator of byte strings.
@@ -786,6 +821,35 @@ class LocalFileStorage:
 
     def exists(self, key: str, *, owner_id: int) -> bool:
         return self._path(key, owner_id=owner_id).is_file()
+
+    def holdings(self, owner_id: int) -> Iterator[Held]:
+        """Walk this owner's directory. See the Protocol.
+
+        Staging files are **not** objects and are left out: `put` writes
+        to `<name>.part` and moves it into place, so one of those is
+        either a write in flight or the wreckage of a killed one, and no
+        key can name it. A reader that saw them would report a live
+        upload as an orphan.
+        """
+        folder = (self.root / str(int(owner_id))).resolve()
+        if self.root not in folder.parents:
+            raise StorageRefused("storage.key.malformed")
+        if not folder.is_dir():
+            return
+
+        for path in sorted(folder.rglob("*")):
+            if not path.is_file() or path.name.endswith(".part"):
+                continue
+            facts = path.stat()
+            yield Held(
+                # Rebuilt the way `_path` takes one apart, so a key this
+                # yields is a key `delete` accepts.
+                key=f"{int(owner_id)}/{path.relative_to(folder).as_posix()}",
+                byte_size=facts.st_size,
+                written_at=datetime.fromtimestamp(
+                    facts.st_mtime, tz=timezone.utc
+                ),
+            )
 
     def forget_everything_for(self, owner_id: int) -> int:
         """Remove an account's whole directory. Returns files removed.

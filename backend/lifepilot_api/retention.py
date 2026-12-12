@@ -125,9 +125,21 @@ def windows() -> list[Window]:
             setting="LIFEPILOT_RETAIN_ORPHAN_HOURS",
             hours=_hours("LIFEPILOT_RETAIN_ORPHAN_HOURS", 24),
             why=(
-                "A ticket issued and never used. The bytes may be there "
-                "with no row that admits to them, which is the one kind of "
-                "stored file nothing else can ever find."
+                "A ticket issued and never used, swept by its **row**. "
+                "Bytes with no row at all are `orphan_objects` below — "
+                "this text claimed them until Stage 53, when it turned "
+                "out that nothing was looking."
+            ),
+        ),
+        Window(
+            kind="orphan_objects",
+            setting="LIFEPILOT_RETAIN_ORPHAN_OBJECT_HOURS",
+            hours=_hours("LIFEPILOT_RETAIN_ORPHAN_OBJECT_HOURS", 24),
+            why=(
+                "Bytes in the store that no row names at all. The window "
+                "above sweeps a ticket nobody used, which is a **row**; "
+                "this is the case where there is no row to start from, so "
+                "nothing could find it and nothing counted it."
             ),
         ),
         Window(
@@ -286,6 +298,94 @@ def _orphan_uploads(cutoff: datetime, *, dry_run: bool) -> Swept:
         one.delete()
 
     return Swept(kind="orphan_uploads", rows=rows, files=files)
+
+
+def _orphan_objects(cutoff: datetime, *, dry_run: bool) -> Swept:
+    """Bytes in the store that no row names.
+
+    Phase 2 Stage 53, closing risk **R93**.
+
+    ## What was wrong
+
+    Every other sweep in this file starts from a **row** and removes its
+    bytes with it. So an object whose row was never written — a crash
+    between `store.put` and the `create`, in the export job (Stage 13) or
+    the key rotation (Stage 49) — was reachable by nothing. Measured in
+    Stage 53 with 4,102 bytes of a scan: `quota` reported **0 bytes**
+    because it sums rows, every window in this policy reported **0**
+    because each starts from one, and the Protocol could not even be
+    *asked* what the store held.
+
+    Only account deletion ever removed them, through
+    `forget_everything_for`, which deletes a prefix without consulting
+    any row. So the bytes of somebody's identity document could sit in a
+    private store, uncounted and unfindable, for the life of the account.
+
+    ## Why this is the most dangerous function in the file
+
+    It is the only sweep that decides what to delete by **not** finding
+    something. Every other one reads a row that says *delete me*; this
+    one deletes what no row mentions, so a registry with a table missing
+    from it does not fail — it removes that table's files a day after
+    they are stored. `uploads.named_keys` is where that completeness
+    lives, and two gates hold it: one that fails the build on a
+    `storage_key` column neither registry names (Stage 41), and one that
+    puts a row in every registered table and asserts this sweep takes
+    none of them.
+
+    ## And the window is not optional
+
+    An object younger than the cutoff is never an orphan, however
+    unnamed: `put` returns before its row is written, so there is always
+    a moment in which a perfectly good upload has no row. A day is the
+    same window as the ticket sweep's and for the same reason — a killed
+    process gets a day to come back and finish.
+    """
+    from django.contrib.auth import get_user_model
+    from lifepilot_api import storage, uploads
+
+    store = storage.provider()
+    named = uploads.named_keys()
+
+    files = freed = 0
+
+    # Per account, because that is how a store is laid out — one prefix
+    # each — and because a listing of everything is not something an
+    # object store promises to hand over in one piece.
+    for owner_id in get_user_model().objects.values_list("pk", flat=True):
+        try:
+            held = list(store.holdings(owner_id))
+        except Exception:
+            # A store that cannot be listed must not stop the sweep, for
+            # the same reason one that cannot delete does not: the next
+            # run tries again, and bytes kept are the safe outcome.
+            log.exception("The store could not be listed for one account")
+            continue
+
+        for one in held:
+            if one.written_at >= cutoff or one.key in named:
+                continue
+
+            files += 1
+            freed += one.byte_size
+            if dry_run:
+                continue
+
+            # Through the same helper as every other sweep, so a store
+            # that refuses is logged rather than fatal.
+            _forget(one.key, owner_id)
+
+    if files:
+        log.warning(
+            "retention: %s object(s) nothing names, %s byte(s)%s",
+            files,
+            freed,
+            " (dry run)" if dry_run else "",
+        )
+
+    # `rows` stays zero and that is the finding in one number: there were
+    # never any rows here to count.
+    return Swept(kind="orphan_objects", rows=0, files=files)
 
 
 def _soft_deleted(cutoff: datetime, *, dry_run: bool) -> Swept:
@@ -556,6 +656,7 @@ def _accounts(cutoff: datetime, *, dry_run: bool) -> Swept:
 
 _SWEEPS = {
     "orphan_uploads": _orphan_uploads,
+    "orphan_objects": _orphan_objects,
     "soft_deleted": _soft_deleted,
     "expired_shares": _expired_shares,
     "finished_jobs": _finished_jobs,
@@ -620,5 +721,9 @@ def overdue(*, now: datetime | None = None) -> list[Swept]:
         for one in sweep(
             now=now, dry_run=True, grace_hours=CHECK_GRACE_HOURS
         )
-        if not one.disabled and one.rows
+        # `files` as well as `rows` since Stage 53: `orphan_objects` is
+        # the one sweep with nothing to count rows of, and a check that
+        # read only rows would report a clean policy over a store full of
+        # bytes nothing names.
+        if not one.disabled and (one.rows or one.files)
     ]

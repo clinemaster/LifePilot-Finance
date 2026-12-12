@@ -784,3 +784,283 @@ def test_a_live_meeting_with_minutes_is_left_alone(api, store, owner_email):
 
     assert Recording.across_accounts.count() == 1
     assert MinutesItem.objects.count() == 1
+# --- bytes nothing names (Phase 2 Stage 53, risk R93) --------------------
+#
+# The fixture here is `account` and **not** `store`: this file already has
+# a `store` fixture that yields the storage module, and a second one of
+# that name quietly replaced it for five existing tests, which then failed
+# with *'APIClient' object has no attribute 'provider'*. A fixture name is
+# as much a piece of shared namespace as a function name.
+
+
+@pytest.fixture
+def account(api, store):
+    """A signed-in account over the local store this file already sets up.
+
+    The row arrives on first sign-in, so there has to be a request before
+    there is an account to own anything.
+    """
+    assert api.get("/api/v1/account/").status_code == 200
+    return api
+
+
+def owner_row():
+    from django.contrib.auth import get_user_model
+
+    return get_user_model().objects.first()
+
+
+JPEG = b"\xff\xd8\xff\xe0" + b"0" * 4096 + b"\xff\xd9"
+
+
+def put_bytes(owner, *, age_hours=0):
+    """Store an object nothing names. Returns its key."""
+    import io
+    import os
+    import time
+
+    from lifepilot_api import storage
+
+    key = storage.new_key(owner.pk)
+    provider = storage.provider()
+    provider.put(
+        key, io.BytesIO(JPEG), owner_id=owner.pk, content_type="image/jpeg"
+    )
+
+    if age_hours:
+        # The store reads the file's own timestamp, so this is how an
+        # object is made old — the same trick as backdating a row.
+        path = provider._path(key, owner_id=owner.pk)
+        when = time.time() - age_hours * 3600
+        os.utime(path, (when, when))
+
+    return key
+
+
+def kept(owner):
+    from lifepilot_api import storage
+
+    return {one.key for one in storage.provider().holdings(owner.pk)}
+
+
+def swept_by_kind(**options):
+    from lifepilot_api import retention
+
+    return {one.kind: one for one in retention.sweep(**options)}
+
+
+def test_the_store_can_be_asked_what_it_holds(account):
+    """The Protocol could not, for thirteen stages.
+
+    Which is why nothing could find an object with no row: not `quota`,
+    which sums rows, and not any sweep in this policy, every one of which
+    starts from one.
+    """
+    from lifepilot_api import storage
+
+    owner = owner_row()
+    key = put_bytes(owner)
+
+    held = list(storage.provider().holdings(owner.pk))
+    assert [one.key for one in held] == [key]
+    assert held[0].byte_size == len(JPEG)
+
+    # And a key it yields is one `delete` accepts, which is the property
+    # that makes the sweep below possible at all.
+    assert storage.provider().delete(held[0].key, owner_id=owner.pk)
+
+
+def test_bytes_nothing_names_are_swept_once_they_are_old(account):
+    """The defect, as the measurement that found it.
+
+    4,102 bytes of a scan, written by a `put` whose row never arrived —
+    a crash in the export job or the key rotation looks exactly like
+    this. Before Stage 53 `quota` said 0 bytes, every window said 0 rows,
+    and only account deletion would ever have removed it.
+    """
+    from lifepilot_api import quota
+
+    owner = owner_row()
+    key = put_bytes(owner, age_hours=30)
+
+    assert quota.used_by(owner) == 0, "the measurement this stage began with"
+
+    swept = swept_by_kind()
+    assert swept["orphan_objects"].files == 1
+    assert swept["orphan_objects"].rows == 0, "there were never any rows"
+    assert key not in kept(owner)
+
+
+def test_a_young_object_is_never_an_orphan(account):
+    """`put` returns before its row is written.
+
+    So there is always a moment in which a perfectly good upload has no
+    row, and the window is the only thing that tells it apart from an
+    abandoned one. This is the assertion that keeps a live upload alive.
+    """
+    owner = owner_row()
+    key = put_bytes(owner)
+
+    assert swept_by_kind()["orphan_objects"].files == 0
+    assert key in kept(owner)
+
+
+def test_an_object_a_row_names_is_never_swept(account):
+    """The safety property, and why this sweep is the dangerous one.
+
+    Every other sweep here reads a row that says *delete me*. This one
+    deletes what no row mentions, so being wrong about what is named does
+    not fail — it removes somebody's files a day after they arrive.
+    """
+    from accounts.models import AccountExport
+
+    owner = owner_row()
+    named = put_bytes(owner, age_hours=30)
+    unnamed = put_bytes(owner, age_hours=30)
+
+    AccountExport.objects.create_for(
+        owner,
+        storage_key=named,
+        byte_size=len(JPEG),
+        checksum_sha256="0" * 64,
+        key_id="k1",
+    )
+
+    assert swept_by_kind()["orphan_objects"].files == 1
+
+    still = kept(owner)
+    assert named in still, "a key a row names was deleted"
+    assert unnamed not in still
+
+
+def test_every_registered_table_is_read_by_named_keys(account):
+    """The gate, and the one that matters most in this stage.
+
+    `named_keys` is the set the sweep spares. A table missing from it
+    would have its files deleted a day after they were stored — so this
+    puts a row in **every** registered table and fails if that row's key
+    is not in the set. With Stage 41's gate, which fails the build on a
+    `storage_key` column neither registry names, the pair is complete:
+    every column is registered, and every registered table is read.
+    """
+    from accounts.models import AccountExport
+    from lifepilot_api import uploads
+    from meetings.models import Recording
+    from wallet.models import Document, DocumentFile
+
+    owner = owner_row()
+    keys = {}
+
+    document = Document.objects.create_for(owner, kind="nida", title="NIDA")
+    keys["wallet.DocumentFile"] = DocumentFile.objects.create(
+        document=document,
+        storage_key="probe/document-file",
+        content_type="image/jpeg",
+    ).storage_key
+
+    keys["meetings.Recording"] = Recording.objects.create_for(
+        owner,
+        storage_key="probe/recording",
+        consent_acknowledged_at=timezone.now(),
+    ).storage_key
+
+    keys["accounts.AccountExport"] = AccountExport.objects.create_for(
+        owner, storage_key="probe/export"
+    ).storage_key
+
+    registered = {
+        entry.label for entry in (*uploads.TICKETED, *uploads.NEVER_TICKETED)
+    }
+    assert registered == set(keys), (
+        "a registered table has no row in this test, so the set it "
+        f"contributes to `named_keys` is unchecked: {registered ^ set(keys)}"
+    )
+
+    found = uploads.named_keys()
+    for label, key in keys.items():
+        assert key in found, f"{label} is registered and not read"
+
+
+def test_a_soft_deleted_rows_bytes_are_not_an_orphan(account):
+    """Because the row is the reason those bytes are still there.
+
+    A recording somebody deleted keeps its key until `soft_deleted`
+    removes both, in that order. If this sweep took the bytes first, the
+    other one would find a row whose object is gone — and the owner,
+    inside the month they have to change their mind, could not get it
+    back.
+    """
+    from django.utils import timezone as tz
+    from meetings.models import Recording
+
+    owner = owner_row()
+    key = put_bytes(owner, age_hours=40)
+
+    Recording.objects.create_for(
+        owner,
+        title="Deleted but not purged",
+        storage_key=key,
+        consent_acknowledged_at=tz.now(),
+        deleted_at=tz.now(),
+    )
+
+    assert swept_by_kind()["orphan_objects"].files == 0
+    assert key in kept(owner)
+
+
+def test_a_dry_run_removes_nothing_and_still_reports(account):
+    """W2's rule, for the newest and least reversible sweep."""
+    owner = owner_row()
+    key = put_bytes(owner, age_hours=30)
+
+    assert swept_by_kind(dry_run=True)["orphan_objects"].files == 1
+    assert key in kept(owner)
+
+
+def test_the_deployment_check_sees_them(account):
+    """`--check` reads `overdue`, which read only `rows`.
+
+    This sweep has none, so a policy that was never run would have
+    reported clean over a store full of bytes nothing names.
+    """
+    from lifepilot_api import retention
+
+    owner = owner_row()
+    put_bytes(owner, age_hours=30 + retention.CHECK_GRACE_HOURS)
+
+    assert "orphan_objects" in [one.kind for one in retention.overdue()]
+
+
+def test_a_window_of_zero_keeps_them(account, monkeypatch):
+    """A window of zero means *keep*, not *delete now* — W2, again."""
+    owner = owner_row()
+    key = put_bytes(owner, age_hours=30)
+
+    monkeypatch.setenv("LIFEPILOT_RETAIN_ORPHAN_OBJECT_HOURS", "0")
+
+    assert swept_by_kind()["orphan_objects"].disabled
+    assert key in kept(owner)
+
+
+def test_a_staging_file_is_not_an_object(account):
+    """`put` writes `<name>.part` and moves it into place.
+
+    One of those is a write in flight or the wreckage of a killed one. No
+    key names it, `delete` cannot remove it, and a sweep that reported it
+    would be describing a live upload as an orphan.
+    """
+    import os
+    import time
+
+    from lifepilot_api import storage
+
+    owner = owner_row()
+    folder = storage.provider().root / str(owner.pk)
+    folder.mkdir(parents=True, exist_ok=True)
+    staging = folder / "abcdef.part"
+    staging.write_bytes(b"half a file")
+    when = time.time() - 40 * 3600
+    os.utime(staging, (when, when))
+
+    assert swept_by_kind()["orphan_objects"].files == 0
+    assert staging.exists(), "the sweep removed a write in progress"
