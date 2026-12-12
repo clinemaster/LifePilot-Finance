@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lifepilot_finance/core/design_system/design_system.dart';
 import 'package:lifepilot_finance/core/l10n/strings.dart';
 import 'package:lifepilot_finance/core/router/routes.dart';
 import 'package:lifepilot_finance/features/wallet/data/fake_document_picker.dart';
@@ -25,6 +26,61 @@ void main() {
       // by what needs doing rather than alphabetically.
       expect(find.text('Driving licence'), findsWidgets);
       expect(find.text('Expired 47 days ago'), findsOneWidget);
+    });
+
+    testWidgets('says when a document has a note, and roughly what', (
+      tester,
+    ) async {
+      // The note was reachable and invisible: a field on the form and a
+      // row on the detail screen, with nothing in the list to say a
+      // document had one — so a reminder written on a certificate could
+      // only be found by opening every document until it turned up.
+      await WalletHarness.pump(
+        tester,
+        seed: [
+          document(
+            id: '1',
+            title: 'Form IV certificate',
+            notes: 'Collect the transcript in January.',
+          ),
+        ],
+      );
+
+      expect(find.text('Collect the transcript in January.'), findsOneWidget);
+    });
+
+    testWidgets('and adds nothing to a document without one', (tester) async {
+      // A wallet of plain IDs keeps the row it had. The preview is for
+      // documents that have a note, not a blank line on every row.
+      await WalletHarness.pump(
+        tester,
+        seed: [document(id: '1', title: 'NIDA card')],
+      );
+
+      expect(find.byIcon(AppIcons.note), findsNothing);
+    });
+
+    testWidgets('collapses a note that was written over several lines', (
+      tester,
+    ) async {
+      // A note is a text area, and the first line of one is often blank —
+      // `maxLines: 1` alone would show an empty row for a note that
+      // plainly has words in it.
+      await WalletHarness.pump(
+        tester,
+        seed: [
+          document(
+            id: '1',
+            title: 'BSc',
+            notes: '\n\n  Original at home.\n  Copy in the folder.  ',
+          ),
+        ],
+      );
+
+      expect(
+        find.text('Original at home. Copy in the folder.'),
+        findsOneWidget,
+      );
     });
 
     testWidgets('a failure says so and offers another go', (tester) async {

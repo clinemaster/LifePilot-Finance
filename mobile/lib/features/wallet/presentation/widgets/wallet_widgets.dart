@@ -93,6 +93,11 @@ class DocumentCard extends StatelessWidget {
     final finance = context.finance;
     final strings = context.strings;
 
+    // Collapsed to one line before it is measured: a note is a text area
+    // and the first line of one is often blank, so `maxLines: 1` alone
+    // would show an empty row for a note that plainly has words in it.
+    final noted = document.notes.replaceAll(RegExp(r'\s+'), ' ').trim();
+
     return AppCard(
       onTap: onTap,
       child: Row(
@@ -137,6 +142,42 @@ class DocumentCard extends StatelessWidget {
                     color: finance.textSecondary,
                   ),
                 ),
+                // **What the owner wrote**, when they wrote anything.
+                //
+                // The note was reachable and invisible: a field on the form
+                // and a row on the detail screen, with nothing in the list
+                // to say a document had one. So *collect the transcript in
+                // January* could only be found by opening every document
+                // until it turned up.
+                //
+                // Only for documents that have one, so a wallet of plain
+                // IDs keeps the two-line row it had, and one line only —
+                // this is a hint that there is a note and roughly what it
+                // says, not the note.
+                if (noted.isNotEmpty) ...[
+                  const SizedBox(height: AppSpacing.xxs),
+                  Row(
+                    children: [
+                      Icon(
+                        AppIcons.note,
+                        size: AppIconSize.sm,
+                        color: finance.textTertiary,
+                      ),
+                      const SizedBox(width: AppSpacing.xs),
+                      Expanded(
+                        child: Text(
+                          noted,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppTypography.caption.copyWith(
+                            color: finance.textTertiary,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+
                 if (document.expiryState != ExpiryState.unknown) ...[
                   const SizedBox(height: AppSpacing.sm),
                   ExpiryBadge(document: document),
