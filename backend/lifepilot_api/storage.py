@@ -68,6 +68,7 @@ import hmac
 import os
 import secrets
 import shutil
+import time
 from collections.abc import Iterator
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
@@ -760,6 +761,7 @@ class LocalFileStorage:
         # that fails half way leaves nothing a reader could mistake for a
         # whole file.
         staging = destination.with_name(destination.name + ".part")
+        self._discard_wreckage(destination.parent)
         try:
             with open(staging, "wb") as out:
                 os.chmod(staging, self.FILE_MODE)
@@ -821,6 +823,59 @@ class LocalFileStorage:
 
     def exists(self, key: str, *, owner_id: int) -> bool:
         return self._path(key, owner_id=owner_id).is_file()
+
+    #: How long a staging file has to be abandoned before it is wreckage.
+    #:
+    #: An hour, which is far longer than any `put` can legitimately take —
+    #: the slow part of an upload is the request arriving, and this writes
+    #: local bytes at local speed — and short enough that the leak is
+    #: measured in one file rather than one per crash for ever.
+    WRECKAGE_AFTER_SECONDS = 60 * 60
+
+    def _discard_wreckage(self, folder: Path) -> int:
+        """Remove `.part` files a killed `put` left behind here.
+
+        Phase 2 close-out. `put` unlinks its staging file on **any**
+        exception, so the only way one survives is the process being
+        killed between the two — and then nothing can ever remove it: no
+        key names it, so `delete` cannot be asked for it, and Stage 53's
+        orphan sweep deliberately does not report one, because a staging
+        file is as likely to be a write in flight as a dead one.
+
+        So it is cleaned where the knowledge is: by the next `put` into
+        the same directory, which is the only code that knows what the
+        suffix means and is already about to write there. No policy, no
+        setting, no new sweep — and nothing to run on a timer.
+
+        Age is the whole safety of it. A `.part` younger than
+        [WRECKAGE_AFTER_SECONDS] may belong to a write happening right
+        now, possibly in another worker, and must not be touched.
+        """
+        removed = 0
+        cutoff = time.time() - self.WRECKAGE_AFTER_SECONDS
+
+        try:
+            candidates = list(folder.glob("*.part"))
+        except OSError:
+            return 0
+
+        for path in candidates:
+            try:
+                if path.stat().st_mtime >= cutoff:
+                    continue
+                path.unlink()
+            except OSError:
+                # Another worker got there first, or the file is locked.
+                # Either way this is housekeeping and must never be the
+                # reason an upload fails.
+                continue
+            removed += 1
+
+        # Not logged, and that is this module's existing posture rather
+        # than an oversight: nothing in `storage.py` logs, because the
+        # thing it would have to name is a key, and a key names somebody's
+        # file. The count is returned for a caller that wants it.
+        return removed
 
     def holdings(self, owner_id: int) -> Iterator[Held]:
         """Walk this owner's directory. See the Protocol.

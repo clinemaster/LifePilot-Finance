@@ -1064,3 +1064,39 @@ def test_a_staging_file_is_not_an_object(account):
 
     assert swept_by_kind()["orphan_objects"].files == 0
     assert staging.exists(), "the sweep removed a write in progress"
+
+
+def test_a_killed_write_leaves_nothing_behind_for_ever(account):
+    """Phase 2 close-out: the last leak in the store.
+
+    `put` unlinks its staging file on any exception, so the only way one
+    survives is the process being killed between the two. Then nothing
+    could ever remove it: no key names it, so `delete` cannot be asked,
+    and Stage 53's sweep deliberately does not report one because a
+    `.part` is as likely to be a write in flight as a dead one.
+
+    So the next `put` into the same directory discards it — the only code
+    that knows what the suffix means, already about to write there.
+    """
+    import os
+    import time
+
+    from lifepilot_api import storage
+
+    owner = owner_row()
+    folder = storage.provider().root / str(owner.pk)
+    folder.mkdir(parents=True, exist_ok=True)
+
+    dead = folder / "killed-write.part"
+    dead.write_bytes(b"half a scan")
+    when = time.time() - 2 * 3600
+    os.utime(dead, (when, when))
+
+    # And one that may be a write happening right now, in another worker.
+    live = folder / "in-flight.part"
+    live.write_bytes(b"half a scan")
+
+    put_bytes(owner)
+
+    assert not dead.exists(), "the wreckage was left behind"
+    assert live.exists(), "a write in flight was deleted"
