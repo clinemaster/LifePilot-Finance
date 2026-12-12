@@ -166,27 +166,6 @@ class _DocumentFormScreenState extends ConsumerState<DocumentFormScreen> {
         ),
         const SizedBox(height: AppSpacing.lg),
 
-        // Offered on every kind rather than only on a certificate, which
-        // is `issuing_authority`'s arrangement and for the same reason: a
-        // level is as plausible on a professional certificate as on an
-        // academic one, and a form that hid the field until the kind was
-        // right would make the owner guess which kinds count.
-        //
-        // `Not stated` is the first entry and the default, so nothing is
-        // claimed by inattention — and it is not a level, which is why
-        // `EducationLevels.ids` does not contain it.
-        AppDropdown<String>(
-          label: strings.walletEducationLevel,
-          items: const [EducationLevels.unset, ...EducationLevels.ids],
-          value: _level,
-          itemLabel: (id) => id.isEmpty
-              ? strings.walletEducationLevelNone
-              : EducationLevels.of(strings, id),
-          onChanged: (id) =>
-              setState(() => _level = id ?? EducationLevels.unset),
-        ),
-        const SizedBox(height: AppSpacing.lg),
-
         AppTextField(
           label: strings.walletTitleLabel,
           hint: strings.walletTitleHint,
@@ -225,6 +204,34 @@ class _DocumentFormScreenState extends ConsumerState<DocumentFormScreen> {
         AppTextField(
           label: strings.walletAuthorityLabel,
           controller: _authority,
+        ),
+        const SizedBox(height: AppSpacing.lg),
+
+        // **Below the name and the number**, with the other optional
+        // descriptions, rather than second in the form. It was second
+        // when it was written and that put a field most documents never
+        // use above the one field that is required, pushing `Name it`
+        // down for everybody filing a passport.
+        //
+        // Offered on every kind rather than only on a certificate, which
+        // is `issuing_authority`'s arrangement — the field directly above
+        // — and for the same reason: a level is as plausible on a
+        // professional certificate as on an academic one, and a form that
+        // hid the field until the kind was right would make the owner
+        // guess which kinds count.
+        //
+        // `Not stated` is the first entry and the default, so nothing is
+        // claimed by inattention — and it is not a level, which is why
+        // `EducationLevels.ids` does not contain it.
+        AppDropdown<String>(
+          label: strings.walletEducationLevel,
+          items: const [EducationLevels.unset, ...EducationLevels.ids],
+          value: _level,
+          itemLabel: (id) => id.isEmpty
+              ? strings.walletEducationLevelNone
+              : EducationLevels.of(strings, id),
+          onChanged: (id) =>
+              setState(() => _level = id ?? EducationLevels.unset),
         ),
         const SizedBox(height: AppSpacing.lg),
 
