@@ -280,7 +280,8 @@ void main() {
 
       await tester.tap(find.text('Income'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Gift'));
+      // Any income category the form shows; this test is about the sign.
+      await tester.tap(find.text('Salary'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Save changes'));
       await tester.pumpAndSettle();
@@ -290,6 +291,45 @@ void main() {
       );
       expect(edited.type, TransactionType.income);
       expect(edited.amount.minorUnits, 12000, reason: 'sign follows the type');
+    });
+
+    testWidgets('a category past the first group is reached through More', (
+      tester,
+    ) async {
+      // The form shows the first group for the chosen side and *More*
+      // opens the rest (Release 2 Phase E): twenty-one tiles is seven
+      // rows on a phone and pushed the save button off the screen.
+      //
+      // So a less common category costs two taps, and this is the only
+      // test that takes that path -- every other one here picks
+      // something the form already shows, which is how it would have
+      // shipped untested.
+      final harness = await TransactionsHarness.pump(tester);
+      await openEditor(tester);
+
+      await tester.tap(find.text('Income'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Gift'),
+        findsNothing,
+        reason: 'it is not in the first group, so it is behind More',
+      );
+
+      await tester.tap(find.text('More'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Gift'));
+      await tester.pumpAndSettle();
+
+      // The sheet closes and the choice is on the form.
+      expect(find.text('All categories'), findsNothing);
+
+      await tester.tap(find.text('Save changes'));
+      await tester.pumpAndSettle();
+
+      final edited = harness.repository.all.firstWhere(
+        (t) => t.description == 'Lunch at Chef Amin',
+      );
+      expect(edited.categoryId, 'gift');
     });
   });
 

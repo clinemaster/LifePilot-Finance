@@ -19,6 +19,10 @@ ARB_EN = (
 ARB_SW = (
     Path(__file__).resolve().parent.parent / "mobile/lib/l10n/app_sw.arb"
 )
+DART_ICONS = (
+    Path(__file__).resolve().parent.parent
+    / "mobile/lib/core/design_system/tokens/app_icons.dart"
+)
 
 
 class TestCategoryEndpoint:
@@ -102,6 +106,48 @@ class TestTheAppAgrees:
             key = "category" + category.id[0].upper() + category.id[1:]
             assert english.get(key), f"{category.id} has no English label"
             assert swahili.get(key), f"{category.id} has no Kiswahili label"
+
+    def test_every_category_has_an_icon(self):
+        """The one of the seven places that fails silently.
+
+        `AppIcons.forCategory` falls back to the generic icon rather than
+        raising, which is right at runtime -- a row from a newer server
+        still has to render -- and means a category added without an icon
+        looks deliberate on a grid of labelled icons. Release 2 Phase E
+        added twenty-one at once, with a generator that was run twice.
+
+        Two *offered* categories sharing an icon is the same defect from
+        the other side, because the picker's affordance is that the
+        picture tells them apart. Retired ones are excluded: no picker
+        shows them, and `bills` deliberately keeps the icon `utilities`
+        now has so a stored row still looks like what it is.
+        """
+        dart = DART_ICONS.read_text(encoding="utf-8")
+
+        # The first map only. The document-kind map below it has keys of
+        # its own, two of which (`insurance`, `other`) are also category
+        # ids -- so a pattern reaching both would compare the wrong one.
+        block = re.search(r"byCategory = \{(.*?)\n  \};", dart, re.S)
+        assert block, "could not read the icon map"
+
+        mapped = dict(
+            re.findall(r"^\s+'([a-z_]+)': (\w+),", block.group(1), re.M)
+        )
+
+        missing = sorted(c.id for c in categories.ALL if c.id not in mapped)
+        assert not missing, f"no icon for {missing}"
+
+        shared: dict[str, list[str]] = {}
+        for kind in ("expense", "income"):
+            for category in categories.offered(kind):
+                shared.setdefault(mapped[category.id], []).append(category.id)
+
+        doubled = {
+            icon: sorted(set(ids))
+            for icon, ids in shared.items()
+            if len(set(ids)) > 1
+        }
+        assert not doubled, f"one icon for several offered: {doubled}"
 
     def test_the_category_names_match_word_for_word(self):
         """Both sides name a category, so both names have to be the same.

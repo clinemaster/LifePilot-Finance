@@ -9,7 +9,12 @@ import 'transaction.dart';
 /// what it means. "Bills" rather than "utilities and recurring
 /// liabilities"; "Food" rather than "groceries and dining".
 class TransactionCategory {
-  const TransactionCategory({required this.id, required this.type});
+  const TransactionCategory({
+    required this.id,
+    required this.type,
+    this.group = 'other',
+    this.retired = false,
+  });
 
   /// Lowercase key. Doubles as the icon lookup for `AppIcons.forCategory`
   /// and as the translation key for [label].
@@ -19,6 +24,13 @@ class TransactionCategory {
   /// filtered by the type the user picked, so nobody is offered "Salary"
   /// for an expense.
   final TransactionType type;
+
+  /// Which part of the list it belongs to. The server's grouping, so both
+  /// sides order a twenty-item list the same way.
+  final String group;
+
+  /// Still resolved, no longer offered. See `categories.Category.retired`.
+  final bool retired;
 
   @override
   bool operator ==(Object other) =>
@@ -44,29 +56,222 @@ abstract final class TransactionCategories {
   const TransactionCategories._();
 
   static const List<TransactionCategory> expense = [
-    TransactionCategory(id: 'food', type: TransactionType.expense),
-    TransactionCategory(id: 'transport', type: TransactionType.expense),
-    TransactionCategory(id: 'shopping', type: TransactionType.expense),
-    TransactionCategory(id: 'housing', type: TransactionType.expense),
-    TransactionCategory(id: 'bills', type: TransactionType.expense),
-    TransactionCategory(id: 'health', type: TransactionType.expense),
-    TransactionCategory(id: 'education', type: TransactionType.expense),
-    TransactionCategory(id: 'entertainment', type: TransactionType.expense),
-    TransactionCategory(id: 'other', type: TransactionType.expense),
+    TransactionCategory(
+      id: 'food',
+      type: TransactionType.expense,
+      group: 'everyday',
+    ),
+    TransactionCategory(
+      id: 'transport',
+      type: TransactionType.expense,
+      group: 'everyday',
+    ),
+    TransactionCategory(
+      id: 'clothing',
+      type: TransactionType.expense,
+      group: 'everyday',
+    ),
+    TransactionCategory(
+      id: 'entertainment',
+      type: TransactionType.expense,
+      group: 'everyday',
+    ),
+    TransactionCategory(
+      id: 'subscriptions',
+      type: TransactionType.expense,
+      group: 'everyday',
+    ),
+    TransactionCategory(
+      id: 'travel',
+      type: TransactionType.expense,
+      group: 'everyday',
+    ),
+    TransactionCategory(
+      id: 'housing',
+      type: TransactionType.expense,
+      group: 'home',
+    ),
+    TransactionCategory(
+      id: 'utilities',
+      type: TransactionType.expense,
+      group: 'home',
+    ),
+    TransactionCategory(
+      id: 'internet',
+      type: TransactionType.expense,
+      group: 'home',
+    ),
+    TransactionCategory(
+      id: 'household',
+      type: TransactionType.expense,
+      group: 'home',
+    ),
+    TransactionCategory(
+      id: 'education',
+      type: TransactionType.expense,
+      group: 'people',
+    ),
+    TransactionCategory(
+      id: 'health',
+      type: TransactionType.expense,
+      group: 'people',
+    ),
+    TransactionCategory(
+      id: 'family',
+      type: TransactionType.expense,
+      group: 'people',
+    ),
+    TransactionCategory(
+      id: 'religious',
+      type: TransactionType.expense,
+      group: 'people',
+    ),
+    TransactionCategory(
+      id: 'loans',
+      type: TransactionType.expense,
+      group: 'obligations',
+    ),
+    TransactionCategory(
+      id: 'insurance',
+      type: TransactionType.expense,
+      group: 'obligations',
+    ),
+    TransactionCategory(
+      id: 'taxes',
+      type: TransactionType.expense,
+      group: 'obligations',
+    ),
+    TransactionCategory(
+      id: 'trade',
+      type: TransactionType.expense,
+      group: 'obligations',
+    ),
+    TransactionCategory(
+      id: 'savings',
+      type: TransactionType.expense,
+      group: 'obligations',
+    ),
+    TransactionCategory(
+      id: 'shopping',
+      type: TransactionType.expense,
+      group: 'everyday',
+    ),
+    TransactionCategory(
+      id: 'bills',
+      type: TransactionType.expense,
+      group: 'other',
+      retired: true,
+    ),
+    TransactionCategory(
+      id: 'other',
+      type: TransactionType.expense,
+      group: 'other',
+    ),
   ];
 
   static const List<TransactionCategory> income = [
-    TransactionCategory(id: 'salary', type: TransactionType.income),
-    TransactionCategory(id: 'business', type: TransactionType.income),
-    TransactionCategory(id: 'freelance', type: TransactionType.income),
-    TransactionCategory(id: 'investment', type: TransactionType.income),
-    TransactionCategory(id: 'gift', type: TransactionType.income),
-    TransactionCategory(id: 'other', type: TransactionType.income),
+    TransactionCategory(
+      id: 'salary',
+      type: TransactionType.income,
+      group: 'earned',
+    ),
+    TransactionCategory(
+      id: 'business',
+      type: TransactionType.income,
+      group: 'earned',
+    ),
+    TransactionCategory(
+      id: 'freelance',
+      type: TransactionType.income,
+      group: 'earned',
+    ),
+    TransactionCategory(
+      id: 'commission',
+      type: TransactionType.income,
+      group: 'earned',
+    ),
+    TransactionCategory(
+      id: 'rental',
+      type: TransactionType.income,
+      group: 'assets',
+    ),
+    TransactionCategory(
+      id: 'agriculture',
+      type: TransactionType.income,
+      group: 'assets',
+    ),
+    TransactionCategory(
+      id: 'investment',
+      type: TransactionType.income,
+      group: 'assets',
+    ),
+    TransactionCategory(
+      id: 'dividends',
+      type: TransactionType.income,
+      group: 'assets',
+    ),
+    TransactionCategory(
+      id: 'pension',
+      type: TransactionType.income,
+      group: 'support',
+    ),
+    TransactionCategory(
+      id: 'allowance',
+      type: TransactionType.income,
+      group: 'support',
+    ),
+    TransactionCategory(
+      id: 'gift',
+      type: TransactionType.income,
+      group: 'support',
+    ),
+    TransactionCategory(
+      id: 'refund',
+      type: TransactionType.income,
+      group: 'support',
+    ),
+    TransactionCategory(
+      id: 'other',
+      type: TransactionType.income,
+      group: 'other',
+    ),
   ];
 
-  /// The categories valid for [type].
+  /// The groups, in the order a picker shows them.
+  static const List<String> groups = [
+    'everyday',
+    'home',
+    'people',
+    'obligations',
+    'earned',
+    'assets',
+    'support',
+    'other',
+  ];
+
+  /// Every category valid for [type], retired ones included.
+  ///
+  /// Validation and lookup read this, so a row already filed under a
+  /// retired category stays editable. Anything a person picks from reads
+  /// [offeredFor] instead.
   static List<TransactionCategory> forType(TransactionType type) =>
       type.isIncome ? income : expense;
+
+  /// The categories a person may pick, in group order.
+  static List<TransactionCategory> offeredFor(TransactionType type) {
+    final ordered = [
+      for (final group in groups)
+        for (final one in forType(type))
+          if (one.group == group && !one.retired) one,
+    ];
+    // Anything whose group is not in the list still has to appear, or a
+    // group added server-side would silently drop its categories.
+    return [
+      ...ordered,
+      for (final one in forType(type))
+        if (!one.retired && !groups.contains(one.group)) one,
+    ];
+  }
 
   /// Everything, for the filter sheet — which filters across both sides.
   static List<TransactionCategory> get all => [...expense, ...income];

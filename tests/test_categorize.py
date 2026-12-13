@@ -1,6 +1,6 @@
 from datetime import date
 
-from lifepilot import categorize, db
+from lifepilot import categories, categorize, db
 from lifepilot.models import UNCATEGORIZED, Rule, Transaction
 
 #: The account every record in these tests belongs to.
@@ -67,7 +67,7 @@ def test_apply_rules_fills_uncategorized(conn):
     assert categorize.apply_rules(conn, owner_id=OWNER) == 1
     categories = {tx.description: tx.category for tx in db.list_transactions(conn,
                                                                              owner_id=OWNER)}
-    assert categories["LUKU TOKEN 4417"] == "bills"
+    assert categories["LUKU TOKEN 4417"] == "utilities"
     assert categories["Mystery"] == UNCATEGORIZED
 
 
@@ -127,9 +127,13 @@ class TestTheStarterRulesFitTheCountry:
         rules = db.list_rules(conn, owner_id=OWNER)
 
         for description, expected in (
-            ("LUKU TOKEN 1234567", "bills"),
-            ("Malipo ya DAWASA", "bills"),
-            ("VODACOM BUNDLE", "bills"),
+            # Release 2 Phase E re-pointed the twenty patterns that
+            # used to say `bills`, because that category is retired
+            # and a seeded rule pointing at it would file an import
+            # under something no picker offers.
+            ("LUKU TOKEN 1234567", "utilities"),
+            ("Malipo ya DAWASA", "utilities"),
+            ("VODACOM BUNDLE", "internet"),
             ("NHIF contribution", "health"),
             ("Mama Lishe lunch", "food"),
             ("Daladala to Posta", "transport"),
@@ -171,9 +175,9 @@ class TestTheStarterRulesFitTheCountry:
             ("Duka la vyakula", "food"),
             ("Duka la nguo", "shopping"),
             ("Azam Marine ferry", "transport"),
-            ("AZAM TV monthly", "bills"),
+            ("AZAM TV monthly", "internet"),
             ("Bima ya afya", "health"),
-            ("Bima ya gari", "bills"),
+            ("Bima ya gari", "insurance"),
         ):
             assert categorize.categorize(description, rules) == expected, description
 
@@ -184,3 +188,39 @@ class TestTheStarterRulesFitTheCountry:
         assert categorize.categorize("Something nobody wrote a rule for", rules) == (
             UNCATEGORIZED
         )
+
+
+def test_no_seeded_rule_files_into_a_category_nobody_can_pick():
+    """A seeded rule pointing at a retired category is an invisible mess.
+
+    This is the defect Release 2 Phase E shipped and then fixed, and it
+    was found by probing rather than by a test -- which is why this exists
+    now. Retiring `bills` left the twenty keyword patterns that fed it
+    pointing at it, so every new account's first CSV import filed its
+    electricity and its airtime under a category no picker offers:
+    correct in the database, unreachable in the app, and silent.
+
+    Appending replacement rules could not have fixed it either, because
+    `match_rule` breaks ties on insertion order and the originals come
+    first. They had to move in place.
+
+    `transfers` is the one deliberate exception and not an oversight:
+    transfers are excluded from every report by design, so that category
+    exists to be matched and never to be chosen.
+    """
+    offered = {c.id for c in categories.offered("expense")}
+    offered |= {c.id for c in categories.offered("income")}
+    offered.add("transfers")
+
+    stray = sorted(
+        {
+            category
+            for _pattern, category in categorize.DEFAULT_RULES
+            if category not in offered
+        }
+    )
+
+    assert not stray, (
+        f"seeded rules file into {stray}, which no picker offers -- "
+        "re-point them in place; appending cannot win on precedence"
+    )

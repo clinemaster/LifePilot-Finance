@@ -288,6 +288,12 @@ void main() {
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField).first, '75000');
     await tester.pumpAndSettle();
+    // `Health` is not in the first group, so it is behind *More*
+    // (Release 2 Phase E). Keeping it rather than picking something on
+    // the form keeps this test's own choice -- no seeded budget uses it
+    // -- and puts the sheet on a persistence path.
+    await tester.tap(find.text('More'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Health'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Create budget'));

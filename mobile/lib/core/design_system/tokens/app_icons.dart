@@ -187,6 +187,21 @@ abstract final class AppIcons {
     'transfers': transfer,
     'uncategorized': other,
     'other': other,
+    // Release 2 Phase E.
+    'clothing': clothing,
+    'internet': internet,
+    'household': household,
+    'religious': religious,
+    'loans': loan,
+    'taxes': taxes,
+    'trade': trade,
+    'commission': commission,
+    'rental': rental,
+    'agriculture': agriculture,
+    'dividends': dividends,
+    'pension': pension,
+    'allowance': allowance,
+    'refund': refund,
   };
 
   /// The icon for a category name, falling back to [other].
@@ -238,6 +253,32 @@ abstract final class AppIcons {
   static const IconData record = Icons.fiber_manual_record_rounded;
 
   static const IconData stop = Icons.stop_rounded;
+  // ---------------------------------------------- the expanded taxonomy
+  //
+  // Release 2 Phase E. Declared as named constants and then mapped,
+  // like every other category icon here — a raw `Icons.` in the map
+  // would be the first one, and the next person would copy it.
+  //
+  // Several ids the expanded taxonomy introduced already had an icon:
+  // `subscriptions`, `travel`, `insurance`, `family` and `utilities`
+  // were named for the old nine-category list and mean the same
+  // thing here, so they are reused rather than redeclared.
+
+  static const IconData clothing = Icons.checkroom_rounded;
+  static const IconData internet = Icons.wifi_rounded;
+  static const IconData household = Icons.handyman_rounded;
+  static const IconData religious = Icons.volunteer_activism_rounded;
+  static const IconData loans = Icons.account_balance_rounded;
+  static const IconData taxes = Icons.gavel_rounded;
+  static const IconData trade = Icons.storefront_rounded;
+  static const IconData commission = Icons.emoji_events_rounded;
+  static const IconData rental = Icons.home_work_rounded;
+  static const IconData agriculture = Icons.agriculture_rounded;
+  static const IconData dividends = Icons.percent_rounded;
+  static const IconData pension = Icons.elderly_rounded;
+  static const IconData allowance = Icons.redeem_rounded;
+  static const IconData refund = Icons.undo_rounded;
+
   // ------------------------------------------------- repeating money
   //
   // Added for Release 2. A screen needing an icon the system lacks adds it

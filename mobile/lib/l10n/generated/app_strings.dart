@@ -1988,6 +1988,132 @@ abstract class AppStrings {
   /// **'Food'**
   String get categoryFood;
 
+  /// No description provided for @categoryMore.
+  ///
+  /// In en, this message translates to:
+  /// **'More'**
+  String get categoryMore;
+
+  /// No description provided for @categoryAllTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'All categories'**
+  String get categoryAllTitle;
+
+  /// No description provided for @categoryClothing.
+  ///
+  /// In en, this message translates to:
+  /// **'Clothing'**
+  String get categoryClothing;
+
+  /// No description provided for @categorySubscriptions.
+  ///
+  /// In en, this message translates to:
+  /// **'Subscriptions'**
+  String get categorySubscriptions;
+
+  /// No description provided for @categoryTravel.
+  ///
+  /// In en, this message translates to:
+  /// **'Travel'**
+  String get categoryTravel;
+
+  /// No description provided for @categoryUtilities.
+  ///
+  /// In en, this message translates to:
+  /// **'Power and water'**
+  String get categoryUtilities;
+
+  /// No description provided for @categoryInternet.
+  ///
+  /// In en, this message translates to:
+  /// **'Internet'**
+  String get categoryInternet;
+
+  /// No description provided for @categoryHousehold.
+  ///
+  /// In en, this message translates to:
+  /// **'Repairs'**
+  String get categoryHousehold;
+
+  /// No description provided for @categoryFamily.
+  ///
+  /// In en, this message translates to:
+  /// **'Family'**
+  String get categoryFamily;
+
+  /// No description provided for @categoryReligious.
+  ///
+  /// In en, this message translates to:
+  /// **'Giving'**
+  String get categoryReligious;
+
+  /// No description provided for @categoryLoans.
+  ///
+  /// In en, this message translates to:
+  /// **'Loans'**
+  String get categoryLoans;
+
+  /// No description provided for @categoryInsurance.
+  ///
+  /// In en, this message translates to:
+  /// **'Insurance'**
+  String get categoryInsurance;
+
+  /// No description provided for @categoryTaxes.
+  ///
+  /// In en, this message translates to:
+  /// **'Taxes'**
+  String get categoryTaxes;
+
+  /// No description provided for @categoryTrade.
+  ///
+  /// In en, this message translates to:
+  /// **'Business costs'**
+  String get categoryTrade;
+
+  /// No description provided for @categoryCommission.
+  ///
+  /// In en, this message translates to:
+  /// **'Commission'**
+  String get categoryCommission;
+
+  /// No description provided for @categoryRental.
+  ///
+  /// In en, this message translates to:
+  /// **'Rent received'**
+  String get categoryRental;
+
+  /// No description provided for @categoryAgriculture.
+  ///
+  /// In en, this message translates to:
+  /// **'Farming'**
+  String get categoryAgriculture;
+
+  /// No description provided for @categoryDividends.
+  ///
+  /// In en, this message translates to:
+  /// **'Dividends'**
+  String get categoryDividends;
+
+  /// No description provided for @categoryPension.
+  ///
+  /// In en, this message translates to:
+  /// **'Pension'**
+  String get categoryPension;
+
+  /// No description provided for @categoryAllowance.
+  ///
+  /// In en, this message translates to:
+  /// **'Allowance'**
+  String get categoryAllowance;
+
+  /// No description provided for @categoryRefund.
+  ///
+  /// In en, this message translates to:
+  /// **'Refund'**
+  String get categoryRefund;
+
   /// No description provided for @categoryTransport.
   ///
   /// In en, this message translates to:

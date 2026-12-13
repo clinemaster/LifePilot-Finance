@@ -1363,6 +1363,29 @@ These are engine behaviours clients depend on; several are invisible from a JSON
   `set-category` corrections survive.
 - Setting money aside is not spending it: a savings contribution never becomes a
   transaction and cannot move a report or a budget bar.
+- **A category is either *offered* or merely *resolved*** (Release 2 Phase E,
+  decision D387). `categories.for_kind` returns everything and
+  `categories.offered` filters; `TransactionCategories.forType` and
+  `offeredFor` are the same pair in the app. **Validation reads the
+  unfiltered list** — an id is stored on `transactions.category` and
+  `budget_plans.category`, so a row filed under `bills` years ago has to
+  stay editable, and reports, budgets and the activity list all still name
+  it. A **picker** reads the filtered one, *plus whatever the record it is
+  editing already carries*: a form that cannot display the category a row
+  holds re-files that row the moment somebody saves. An id is never
+  renamed and never split (D386); retiring one means **re-pointing the
+  seeded keyword rules that fed it, in place**, because `match_rule`
+  breaks ties on insertion order and appending cannot win.
+- **A form's category picker shows one group, not the list** (D391). There
+  are twenty-one expense categories and the tiles are 92 logical pixels
+  wide, so three fit a phone: all of them is seven rows against three, and
+  a `ListView` builds lazily, so a field pushed past the viewport is
+  *absent from the widget tree* rather than merely off screen. The form
+  shows the first group for the chosen side plus a **More** sheet. The
+  group is read from the list rather than named — `everyday` exists only
+  for expenses, and hard-coding it emptied the income picker. Note there
+  are **two** pickers: `transactions/.../category_picker.dart` and a
+  private one in `budget_form_screen.dart`.
 
 ## Docs: proposals vs. what shipped
 

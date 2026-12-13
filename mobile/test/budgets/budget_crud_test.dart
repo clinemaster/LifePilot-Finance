@@ -117,7 +117,9 @@ void main() {
       await openNewBudget(tester);
 
       await enter(tester, amountField, '60000');
-      await tapText(tester, 'Bills');
+      // Any expense category; `Bills` was retired in Release 2 Phase E
+      // and no picker offers it.
+      await tapText(tester, 'Food');
       await tapText(tester, 'Create budget');
 
       expect(find.text('Budget created'), findsOneWidget);
@@ -279,6 +281,33 @@ void main() {
       expect(find.text('250000'), findsOneWidget);
       expect(find.text('Groceries'), findsOneWidget);
       expect(find.text('Save changes'), findsOneWidget);
+    });
+
+    testWidgets('a budget under a retired category still shows it', (
+      tester,
+    ) async {
+      // D387: `retired` separates **offered** from **resolved**. `bills`
+      // is out of every picker from Release 2 Phase E, and a budget
+      // filed under it before that has to open showing `Bills` -- a form
+      // that opens with nothing selected would re-file it on save, which
+      // is exactly what the first version of this picker did.
+      await BudgetsHarness.pump(
+        tester,
+        plans: [plan(amount: 90000, categoryId: 'bills', categoryLabel: 'Bills')],
+        seed: const [],
+      );
+      await openEditor(tester, 'Bills');
+
+      expect(
+        find.text('Bills'),
+        findsWidgets,
+        reason: 'retired, so resolved and not offered',
+      );
+      expect(
+        find.text('Choose a category'),
+        findsNothing,
+        reason: 'something is selected',
+      );
     });
 
     testWidgets('a new limit is stored and the bars move', (tester) async {

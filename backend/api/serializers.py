@@ -398,10 +398,27 @@ class CategorySerializer(serializers.Serializer):
     id = serializers.CharField()
     label = serializers.CharField()
     type = serializers.CharField()
+    group = serializers.CharField()
+    retired = serializers.BooleanField()
 
     @staticmethod
     def represent(category) -> dict:
-        return {"id": category.id, "label": category.label, "type": category.kind}
+        return {
+            "id": category.id,
+            "label": category.label,
+            "type": category.kind,
+            # Release 2 Phase E, both additive.
+            #
+            # `group` is where a twenty-item list gets its order from, and
+            # it is the server's so both sides order it the same way.
+            #
+            # `retired` is why the list still has twenty-two expense
+            # categories while a picker offers twenty: a category stops
+            # being offered long before it stops being readable, because
+            # its id is stored on every row that was ever filed under it.
+            "group": category.group,
+            "retired": category.retired,
+        }
 
 
 def validated(form_class, request, *, partial: bool = False):

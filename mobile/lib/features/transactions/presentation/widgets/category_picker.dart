@@ -7,10 +7,31 @@ import '../../domain/transaction_category.dart';
 
 /// Pick a category by tapping its icon.
 ///
-/// A grid of labelled icons rather than a dropdown. The list is short
-/// enough to show whole, which means one tap instead of open-scroll-tap,
-/// and the icons are the same ones the list rows use — so choosing here
-/// teaches the user to read the list later.
+/// A grid of labelled icons rather than a dropdown, because the icons are
+/// the same ones the list rows use — so choosing here teaches the user to
+/// read the list later.
+///
+/// ## It shows the everyday ones, and one tap reaches the rest
+///
+/// This file used to say *"the list is short enough to show whole, which
+/// means one tap instead of open-scroll-tap"*, and warned that *"twenty
+/// categories look thorough and get used as five, because a person
+/// standing at a till will not scroll"*. Release 2 Phase E brought
+/// twenty-one, which made that warning the thing to answer.
+///
+/// Measured: the tiles are 92 logical pixels wide, so three fit a row on a
+/// 393-pixel phone. Nine was three rows; twenty-one is seven, about four
+/// hundred pixels more — enough to push the save button off the form.
+/// Group headings were tried first and made it worse.
+///
+/// So the form shows the **everyday** group, plus whatever is currently
+/// selected if it is not in that group, plus *More* — which opens the full
+/// list in a sheet, where scrolling is what a sheet is for. The height is
+/// what it was, the common case is still one tap, and the next category
+/// anybody adds costs no height at all.
+///
+/// Retired categories are not offered. `offeredFor` filters them, and
+/// `forType` does not — a row already filed under one stays editable.
 class CategoryPicker extends StatelessWidget {
   const CategoryPicker({
     required this.type,
@@ -28,7 +49,27 @@ class CategoryPicker extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final finance = context.finance;
-    final categories = TransactionCategories.forType(type);
+    final everything = TransactionCategories.offeredFor(type);
+
+    // The **first group** for this side of the ledger, plus whatever this
+    // record already carries, in the order the server gave.
+    //
+    // The first group, not a named one: `everyday` exists only for
+    // expenses, and hard-coding it left the income picker showing nothing
+    // but the More tile. The server decides what comes first on each side.
+    //
+    // And the walk is over `forType`, the **unfiltered** list, because of
+    // the second condition. D387 says `retired` separates offered from
+    // resolved: a transaction filed under `bills` years ago still has to
+    // show `Bills` while it is being edited, or the form opens with
+    // nothing selected and a save silently re-files it. Offered is the
+    // first clause; resolved is the second.
+    final first = everything.isEmpty ? '' : everything.first.group;
+    final shown = [
+      for (final one in TransactionCategories.forType(type))
+        if ((one.group == first && !one.retired) || one.id == selectedId) one,
+    ];
+    final shownIds = {for (final one in shown) one.id};
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -46,15 +87,30 @@ class CategoryPicker extends StatelessWidget {
           ],
         ),
         const SizedBox(height: AppSpacing.md),
+        // One flat Wrap, in group order — and the headings this once had
+        // are gone on purpose. They cost eight rows of heading and spacing,
+        // which pushed the save button on every form that carries a picker
+        // below the fold and broke thirteen tests that had encoded the
+        // form fitting. That was the tests being right: a form is not
+        // better for being three screens long.
+        //
+        // What section 6 asks for — *categories organized logically* — is
+        // carried by the **order** instead. `offeredFor` returns them in
+        // group order, so everyday spending is the first row and nobody
+        // scrolls to reach the five they actually use.
         Wrap(
           spacing: AppSpacing.sm,
           runSpacing: AppSpacing.sm,
           children: [
-            for (final category in categories)
+            for (final category in shown)
               _CategoryTile(
                 category: category,
                 isSelected: category.id == selectedId,
                 onTap: () => onSelected(category),
+              ),
+            if (everything.any((one) => !shownIds.contains(one.id)))
+              _MoreTile(
+                onTap: () => _showAll(context, everything),
               ),
           ],
         ),
@@ -66,6 +122,76 @@ class CategoryPicker extends StatelessWidget {
           ),
         ],
       ],
+    );
+  }
+
+  /// The whole list, in a sheet.
+  ///
+  /// Ungrouped and in group order, which is the same compromise the form
+  /// makes: the order carries the organisation and no headings are spent
+  /// on it. A sheet scrolls by design, so length costs nothing here.
+  void _showAll(BuildContext context, List<TransactionCategory> all) {
+    AppBottomSheet.show(
+      context,
+      title: context.strings.categoryAllTitle,
+      child: Wrap(
+        spacing: AppSpacing.sm,
+        runSpacing: AppSpacing.sm,
+        children: [
+          for (final category in all)
+            _CategoryTile(
+              category: category,
+              isSelected: category.id == selectedId,
+              onTap: () {
+                Navigator.of(context).pop();
+                onSelected(category);
+              },
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The tile that opens the rest.
+class _MoreTile extends StatelessWidget {
+  const _MoreTile({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final finance = context.finance;
+
+    return Semantics(
+      button: true,
+      label: context.strings.categoryMore,
+      excludeSemantics: true,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        child: SizedBox(
+          width: 92,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
+            child: Column(
+              children: [
+                Icon(AppIcons.more, color: finance.textSecondary),
+                const SizedBox(height: AppSpacing.xs),
+                Text(
+                  context.strings.categoryMore,
+                  style: AppTypography.caption.copyWith(
+                    color: finance.textSecondary,
+                  ),
+                  textAlign: TextAlign.center,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

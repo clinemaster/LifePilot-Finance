@@ -1176,6 +1176,69 @@ class AppStringsSw extends AppStrings {
   String get categoryFood => 'Chakula';
 
   @override
+  String get categoryMore => 'Zaidi';
+
+  @override
+  String get categoryAllTitle => 'Makundi yote';
+
+  @override
+  String get categoryClothing => 'Mavazi';
+
+  @override
+  String get categorySubscriptions => 'Usajili';
+
+  @override
+  String get categoryTravel => 'Safari';
+
+  @override
+  String get categoryUtilities => 'Umeme na maji';
+
+  @override
+  String get categoryInternet => 'Intaneti';
+
+  @override
+  String get categoryHousehold => 'Matengenezo';
+
+  @override
+  String get categoryFamily => 'Familia';
+
+  @override
+  String get categoryReligious => 'Michango';
+
+  @override
+  String get categoryLoans => 'Mikopo';
+
+  @override
+  String get categoryInsurance => 'Bima';
+
+  @override
+  String get categoryTaxes => 'Kodi ya serikali';
+
+  @override
+  String get categoryTrade => 'Gharama za biashara';
+
+  @override
+  String get categoryCommission => 'Kamisheni';
+
+  @override
+  String get categoryRental => 'Kodi ya pango';
+
+  @override
+  String get categoryAgriculture => 'Kilimo';
+
+  @override
+  String get categoryDividends => 'Gawio';
+
+  @override
+  String get categoryPension => 'Pensheni';
+
+  @override
+  String get categoryAllowance => 'Posho';
+
+  @override
+  String get categoryRefund => 'Marejesho';
+
+  @override
   String get categoryTransport => 'Usafiri';
 
   @override

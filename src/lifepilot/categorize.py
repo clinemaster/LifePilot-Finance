@@ -71,32 +71,32 @@ DEFAULT_RULES: tuple[tuple[str, str], ...] = (
     # --- bills: power, water, airtime, television ------------------------
     # LUKU is the prepaid electricity token, and is what the payment is
     # called rather than the utility.
-    ("luku", "bills"),
-    ("tanesco", "bills"),
-    ("umeme", "bills"),
-    ("dawasa", "bills"),
-    ("maji", "bills"),
+    ("luku", "utilities"),
+    ("tanesco", "utilities"),
+    ("umeme", "utilities"),
+    ("dawasa", "utilities"),
+    ("maji", "utilities"),
     # Health cover before cover in general, so NHIF does not land in
     # bills along with the car insurance.
     ("bima ya afya", "health"),
     ("nhif", "health"),
-    ("bima", "bills"),
-    ("insurance", "bills"),
+    ("bima", "insurance"),
+    ("insurance", "insurance"),
     # "azam tv" before "azam", which is also a bus line and a flour.
-    ("azam tv", "bills"),
-    ("startimes", "bills"),
-    ("dstv", "bills"),
-    ("zuku", "bills"),
-    ("vodacom", "bills"),
-    ("tigo", "bills"),
-    ("airtel", "bills"),
-    ("halotel", "bills"),
-    ("ttcl", "bills"),
-    ("vocha", "bills"),
-    ("airtime", "bills"),
-    ("bando", "bills"),
-    ("bundle", "bills"),
-    ("internet", "bills"),
+    ("azam tv", "internet"),
+    ("startimes", "internet"),
+    ("dstv", "internet"),
+    ("zuku", "internet"),
+    ("vodacom", "internet"),
+    ("tigo", "internet"),
+    ("airtel", "internet"),
+    ("halotel", "internet"),
+    ("ttcl", "internet"),
+    ("vocha", "internet"),
+    ("airtime", "internet"),
+    ("bando", "internet"),
+    ("bundle", "internet"),
+    ("internet", "internet"),
 
     # --- eating ----------------------------------------------------------
     # "duka la vyakula" before the bare "duka" further down.
@@ -197,6 +197,85 @@ DEFAULT_RULES: tuple[tuple[str, str], ...] = (
     ("transfer", "transfers"),
     ("atm", "transfers"),
     ("withdraw", "transfers"),
+    # --- Release 2 Phase E: words for the categories added with the
+    # --- expanded taxonomy (risk R99).
+    #
+    # The twenty patterns that used to say `bills` are not repeated
+    # here: they were **re-pointed in place** above, to utilities,
+    # internet and insurance. Appending them would have changed
+    # nothing, because insertion order breaks ties and the originals
+    # come first — which is how probing found that `LUKU token` was
+    # still being filed under a category nothing offers.
+    # Power and water. "luku" and "tanesco" were already routed to the old
+    # `bills`; they move here because this is what they are.
+    ("dawasco", "utilities"),
+    ("water", "utilities"),
+    ("electricity", "utilities"),
+    # Airtime, bundles and television.
+    ("muda wa maongezi", "internet"),
+    # Things people subscribe to rather than buy once.
+    ("subscription", "subscriptions"),
+    ("usajili", "subscriptions"),
+    # Clothes and personal care.
+    ("viatu", "clothing"),
+    ("saluni", "clothing"),
+    ("kinyozi", "clothing"),
+    ("barber", "clothing"),
+    ("salon", "clothing"),
+    # Keeping a home standing.
+    ("fundi", "household"),
+    ("ukarabati", "household"),
+    ("repair", "household"),
+    ("matengenezo", "household"),
+    # Borrowing, and paying it back.
+    ("mkopo", "loans"),
+    ("marejesho ya mkopo", "loans"),
+    ("loan", "loans"),
+    ("deni", "loans"),
+    # Cover.
+    # The state. "kodi" alone is already routed to housing above, where
+    # the comment explains that on its own the word is tax as often as it
+    # is rent -- so these are the unambiguous spellings only.
+    ("tra", "taxes"),
+    ("ushuru", "taxes"),
+    ("leseni", "taxes"),
+    ("tax", "taxes"),
+    # Giving.
+    ("sadaka", "religious"),
+    ("zaka", "religious"),
+    ("michango", "religious"),
+    ("tithe", "religious"),
+    ("offering", "religious"),
+    # People who depend on somebody.
+    ("matunzo", "family"),
+    ("mahari", "family"),
+    # Being somewhere else.
+    ("hotel", "travel"),
+    ("safari", "travel"),
+    ("ndege", "travel"),
+    ("flight", "travel"),
+    # Money set aside. A contribution to a savings goal is not a
+    # transaction (see `CLAUDE.md`), so this is for the statement line that
+    # says money left the account for an account the product does not know.
+    ("akiba", "savings"),
+    ("fixed deposit", "savings"),
+    # --- money coming in, the new ones ----------------------------------
+    ("pango la nyumba", "rental"),
+    ("rental income", "rental"),
+    ("mavuno", "agriculture"),
+    ("mazao", "agriculture"),
+    ("kilimo", "agriculture"),
+    ("harvest", "agriculture"),
+    ("kamisheni", "commission"),
+    ("commission", "commission"),
+    ("bonasi", "commission"),
+    ("bonus", "commission"),
+    ("pensheni", "pension"),
+    ("pension", "pension"),
+    ("nssf", "pension"),
+    ("psssf", "pension"),
+    ("posho", "allowance"),
+    ("allowance", "allowance"),
 )
 
 

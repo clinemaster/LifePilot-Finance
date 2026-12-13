@@ -469,7 +469,28 @@ class _CategoryPicker extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final finance = context.finance;
-    final categories = TransactionCategories.forType(TransactionType.expense);
+    // `offeredFor`, not `forType`: the unfiltered list includes retired
+    // categories, which validation needs and a picker must never show.
+    // This screen was the one picker still offering `bills`.
+    final everything = TransactionCategories.offeredFor(
+      TransactionType.expense,
+    );
+
+    // The first group, plus whatever this budget already carries, and
+    // *More* for the rest. Twenty-one chips is six rows on a phone, which
+    // put the save button past the bottom of the form.
+    //
+    // The walk is over the unfiltered list for the second clause's sake:
+    // a budget filed under `bills` before Release 2 Phase E retired it
+    // has to show `Bills` while it is open (D387 -- retired means no
+    // longer offered, never no longer resolved). Editing one otherwise
+    // opens with nothing selected.
+    final first = everything.isEmpty ? '' : everything.first.group;
+    final shown = [
+      for (final one in TransactionCategories.forType(TransactionType.expense))
+        if ((one.group == first && !one.retired) || one.id == selectedId) one,
+    ];
+    final shownIds = {for (final one in shown) one.id};
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -491,12 +512,14 @@ class _CategoryPicker extends StatelessWidget {
           spacing: AppSpacing.sm,
           runSpacing: AppSpacing.sm,
           children: [
-            for (final category in categories)
+            for (final category in shown)
               _CategoryChip(
                 category: category,
                 isSelected: category.id == selectedId,
                 onTap: () => onSelected(category),
               ),
+            if (everything.any((one) => !shownIds.contains(one.id)))
+              _MoreChip(onTap: () => _showAll(context, everything)),
           ],
         ),
         if (error != null) ...[
@@ -507,6 +530,85 @@ class _CategoryPicker extends StatelessWidget {
           ),
         ],
       ],
+    );
+  }
+
+  /// The whole list, in a sheet.
+  ///
+  /// In group order and without headings, the same compromise the grid
+  /// makes: the order carries the organisation. A sheet scrolls by
+  /// design, so length costs nothing here.
+  void _showAll(BuildContext context, List<TransactionCategory> all) {
+    AppBottomSheet.show(
+      context,
+      title: context.strings.categoryAllTitle,
+      child: Wrap(
+        spacing: AppSpacing.sm,
+        runSpacing: AppSpacing.sm,
+        children: [
+          for (final category in all)
+            _CategoryChip(
+              category: category,
+              isSelected: category.id == selectedId,
+              onTap: () {
+                Navigator.of(context).pop();
+                onSelected(category);
+              },
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The chip that opens the rest.
+class _MoreChip extends StatelessWidget {
+  const _MoreChip({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final finance = context.finance;
+
+    return Semantics(
+      button: true,
+      label: context.strings.categoryMore,
+      excludeSemantics: true,
+      child: Material(
+        color: finance.surfaceMuted,
+        borderRadius: const BorderRadius.all(Radius.circular(AppRadius.pill)),
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: const BorderRadius.all(Radius.circular(AppRadius.pill)),
+          child: Container(
+            constraints: const BoxConstraints(
+              minHeight: AppSpacing.minTouchTarget,
+            ),
+            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
+            child: Center(
+              widthFactor: 1,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    AppIcons.more,
+                    size: AppIconSize.sm,
+                    color: finance.textSecondary,
+                  ),
+                  const SizedBox(width: AppSpacing.sm),
+                  Text(
+                    context.strings.categoryMore,
+                    style: AppTypography.labelSmall.copyWith(
+                      color: finance.textSecondary,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

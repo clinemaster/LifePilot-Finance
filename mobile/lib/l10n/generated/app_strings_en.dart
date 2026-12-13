@@ -1181,6 +1181,69 @@ class AppStringsEn extends AppStrings {
   String get categoryFood => 'Food';
 
   @override
+  String get categoryMore => 'More';
+
+  @override
+  String get categoryAllTitle => 'All categories';
+
+  @override
+  String get categoryClothing => 'Clothing';
+
+  @override
+  String get categorySubscriptions => 'Subscriptions';
+
+  @override
+  String get categoryTravel => 'Travel';
+
+  @override
+  String get categoryUtilities => 'Power and water';
+
+  @override
+  String get categoryInternet => 'Internet';
+
+  @override
+  String get categoryHousehold => 'Repairs';
+
+  @override
+  String get categoryFamily => 'Family';
+
+  @override
+  String get categoryReligious => 'Giving';
+
+  @override
+  String get categoryLoans => 'Loans';
+
+  @override
+  String get categoryInsurance => 'Insurance';
+
+  @override
+  String get categoryTaxes => 'Taxes';
+
+  @override
+  String get categoryTrade => 'Business costs';
+
+  @override
+  String get categoryCommission => 'Commission';
+
+  @override
+  String get categoryRental => 'Rent received';
+
+  @override
+  String get categoryAgriculture => 'Farming';
+
+  @override
+  String get categoryDividends => 'Dividends';
+
+  @override
+  String get categoryPension => 'Pension';
+
+  @override
+  String get categoryAllowance => 'Allowance';
+
+  @override
+  String get categoryRefund => 'Refund';
+
+  @override
   String get categoryTransport => 'Transport';
 
   @override

@@ -266,6 +266,13 @@ class CategoryList(APIView):
     thing that cannot be redeployed: a category added here appears in a
     filter sheet without a store release, and a client built against an
     older list still works because the ids it knows are still present.
+
+    **Retired categories are sent too**, which is the point of the flag
+    rather than of leaving them out. A client has to be able to render a
+    row that was filed under one, and an older client that ignores the
+    flag keeps the behaviour it was built with. Omitting them would make a
+    stored `bills` expense unnameable on any client that trusted this
+    list.
     """
 
     def get(self, request):
