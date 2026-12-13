@@ -90,6 +90,14 @@ abstract final class EventLabels {
         'export_downloaded' => strings.eventExportDownloaded,
         'deletion_requested' => strings.eventDeletionRequested,
         'deletion_cancelled' => strings.eventDeletionCancelled,
+        // Release 2 Phase C. Six events about repeating money: three for
+        // the schedule itself, three for what it does to the ledger.
+        'recurring_created' => strings.eventRecurringCreated,
+        'recurring_updated' => strings.eventRecurringUpdated,
+        'recurring_cancelled' => strings.eventRecurringCancelled,
+        'recurring_generated' => strings.eventRecurringGenerated,
+        'transaction_confirmed' => strings.eventTransactionConfirmed,
+        'transaction_unconfirmed' => strings.eventTransactionUnconfirmed,
         _ => null,
       };
 }

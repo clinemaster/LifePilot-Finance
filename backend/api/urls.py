@@ -22,6 +22,7 @@ from . import (
     minutes_views,
     notes_views,
     recordings,
+    recurring,
     shares,
     notifications,
     savings,
@@ -161,6 +162,40 @@ urlpatterns = [
         "transactions/<int:pk>/",
         views.TransactionDetail.as_view(),
         name="transaction-detail",
+    ),
+    # Saying that money actually moved. Release 2 Phase B/C; beside the
+    # transaction routes rather than the recurring ones, because the thing
+    # being confirmed is a transaction and a hand-entered one can be put
+    # back to unconfirmed too.
+    path(
+        "transactions/<int:pk>/confirm/",
+        recurring.TransactionConfirm.as_view(),
+        name="transaction-confirm",
+    ),
+    # Repeating income and expenses, Release 2 Phase C. `generate/` is
+    # declared **before** `<int:pk>/` for the reason the router test holds
+    # on the app side: a literal segment that could be read as an id has
+    # to be matched first.
+    path("recurring/", recurring.RecurringList.as_view(), name="recurring"),
+    path(
+        "recurring/generate/",
+        recurring.RecurringGenerate.as_view(),
+        name="recurring-generate",
+    ),
+    path(
+        "recurring/<int:pk>/",
+        recurring.RecurringDetail.as_view(),
+        name="recurring-detail",
+    ),
+    path(
+        "recurring/<int:pk>/pause/",
+        recurring.RecurringPause.as_view(),
+        name="recurring-pause",
+    ),
+    path(
+        "recurring/<int:pk>/resume/",
+        recurring.RecurringResume.as_view(),
+        name="recurring-resume",
     ),
     path("categories/", views.CategoryList.as_view(), name="categories"),
     path("currencies/", views.CurrencyList.as_view(), name="currencies"),

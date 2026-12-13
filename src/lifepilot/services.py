@@ -17,11 +17,11 @@ from __future__ import annotations
 
 import hashlib
 import uuid
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date as Date
 
 from . import budgets, categories, currencies, db, money, notifications
-from . import periods, refusals, reports, savings
+from . import periods, recurrence, refusals, reports, savings
 from .filters import CurrencyTotals, TransactionQuery
 from . import models
 from .models import Transaction, parse_date
@@ -1393,6 +1393,386 @@ def savings_summary(conn, *, currency: str | None = None, owner_id: int) -> dict
             savings.COMPLETED: board.completed_count,
         },
     }
+
+
+# --- repeating income and expenses ----------------------------------------
+#
+# Release 2 Phase C. `recurrence.py` decides *when* and writes nothing;
+# this is where a date becomes a transaction. The split is deliberate and
+# is the same one `sweeps.py` keeps: the module holding the arithmetic is
+# provable as a table of cases, and the module holding the writes is the
+# only one that needs a database.
+
+
+@dataclass(frozen=True, slots=True)
+class ScheduleView:
+    """A schedule, with the one figure a screen needs that is not stored.
+
+    `next_occurrence` is computed on every read rather than kept in a
+    column, because a stored next date is wrong the moment the clock
+    passes it — the same reason `budgets.BudgetPlan` holds no `spent` and
+    `recurrence.Schedule` holds no projection. Rule 1 puts the computing
+    here rather than in Dart.
+    """
+
+    schedule: recurrence.Schedule
+    next_occurrence: Date | None
+
+    @property
+    def id(self) -> int | None:
+        return self.schedule.id
+
+
+@dataclass(frozen=True, slots=True)
+class Generated:
+    """What one schedule's catch-up produced."""
+
+    schedule_id: int
+    name: str
+    kind: str
+
+    #: The rows **newly written** by this run. An occurrence that was
+    #: already there is absent, because it is not news: that is the
+    #: occurrence key doing its job, not something to report.
+    transactions: tuple[Transaction, ...] = ()
+
+    #: Whether the cap stopped this short of what was owed.
+    more: bool = False
+
+    #: How far the cursor was moved. None when nothing was owed.
+    carried_to: Date | None = None
+
+    def __len__(self) -> int:
+        return len(self.transactions)
+
+
+@dataclass(frozen=True, slots=True)
+class Generation:
+    """What one whole catch-up produced, across every active schedule."""
+
+    results: tuple[Generated, ...] = ()
+
+    @property
+    def count(self) -> int:
+        return sum(len(one) for one in self.results)
+
+    @property
+    def more(self) -> bool:
+        """Whether any schedule is still owed occurrences.
+
+        Reported rather than swallowed: a remainder nobody is told about
+        is a silently incomplete ledger (risk R100).
+        """
+        return any(one.more for one in self.results)
+
+    def __bool__(self) -> bool:
+        return self.count > 0
+
+
+def create_schedule(
+    conn,
+    *,
+    kind: str,
+    name: str,
+    category: str | None,
+    amount_minor: int | None,
+    frequency: str,
+    start_date: Date | str,
+    currency: str | None = None,
+    interval_days: int | None = None,
+    day_of_month: int | None = None,
+    day_of_week: int | None = None,
+    month_of_year: int | None = None,
+    end_date: Date | str | None = None,
+    autoconfirm: bool = False,
+    note: str = "",
+    today: Date | None = None,
+    owner_id: int,
+) -> recurrence.Schedule:
+    """Record one repeating income or expense.
+
+    Validated as a whole by `recurrence.validate`, which refuses naming the
+    field — so a form can put the sentence beside the control that produced
+    it. Nothing is generated here: a schedule created today for the 25th
+    produces its first transaction when a catch-up runs on or after the
+    25th, and never retroactively unless its start date says so.
+    """
+    schedule = recurrence.validate(
+        kind=kind,
+        name=name,
+        category=category,
+        amount_minor=amount_minor,
+        currency=currency,
+        frequency=frequency,
+        start_date=_valid_date(start_date),
+        interval_days=interval_days,
+        day_of_month=day_of_month,
+        day_of_week=day_of_week,
+        month_of_year=month_of_year,
+        end_date=_valid_date(end_date) if end_date else None,
+        autoconfirm=autoconfirm,
+        note=note,
+        today=today,
+    )
+
+    new_id = db.add_recurring_schedule(conn, schedule, owner_id=owner_id)
+    stored = db.get_recurring_schedule(conn, new_id, owner_id=owner_id)
+    assert stored is not None  # just inserted, same connection
+    return stored
+
+
+def replace_schedule(
+    conn,
+    schedule_id: int,
+    *,
+    owner_id: int,
+    today: Date | None = None,
+    **changes,
+) -> recurrence.Schedule | None:
+    """Apply a partial edit. Returns the stored schedule, or None if gone.
+
+    Every field left out means "leave it as it is", and the result is
+    validated **as a whole** — the fields interact, so changing the
+    frequency without clearing the interval would leave a monthly schedule
+    carrying a custom gap, which `recurrence.validate` refuses by name
+    rather than silently dropping.
+
+    The **cursor is not editable**, and that is the point of this function
+    rather than a general update: letting an edit move it would make "I
+    corrected the amount" able to re-generate three months of
+    transactions. `db.update_recurring_schedule` does not write that
+    column at all.
+    """
+    current = db.get_recurring_schedule(conn, schedule_id, owner_id=owner_id)
+    if current is None:
+        return None
+
+    fields = {
+        "kind": current.kind,
+        "name": current.name,
+        "category": current.category,
+        "amount_minor": current.amount_minor,
+        "currency": current.currency,
+        "frequency": current.frequency,
+        "interval_days": current.interval_days,
+        "day_of_month": current.day_of_month,
+        "day_of_week": current.day_of_week,
+        "month_of_year": current.month_of_year,
+        "start_date": current.start_date,
+        "end_date": current.end_date,
+        "status": current.status,
+        "autoconfirm": current.autoconfirm,
+        "note": current.note,
+    }
+    for field_name, value in changes.items():
+        if value is None and field_name not in ("end_date",):
+            continue
+        fields[field_name] = value
+
+    for name in ("start_date", "end_date"):
+        if fields[name] is not None and not isinstance(fields[name], Date):
+            fields[name] = _valid_date(fields[name])
+
+    # `today` is deliberately *not* passed on. The backdate check is about
+    # a schedule somebody is creating now; applying it to an edit would
+    # make a schedule that has been running for two years un-editable the
+    # day it crossed the limit, which is a trap rather than a guard.
+    edited = recurrence.validate(**fields)
+
+    db.update_recurring_schedule(conn, schedule_id, edited, owner_id=owner_id)
+    return db.get_recurring_schedule(conn, schedule_id, owner_id=owner_id)
+
+
+def set_schedule_status(
+    conn, schedule_id: int, *, status: str, today: Date, owner_id: int
+) -> recurrence.Schedule | None:
+    """Pause, resume or cancel one schedule. None if it is gone.
+
+    ## Resuming is not just a status change
+
+    `recurrence.resumed` moves the cursor to the day before `today`, so
+    the occurrences that fell due while the schedule was paused produce
+    nothing. Without that, resuming would deliver the rent nobody paid in
+    January and pausing would mean nothing at all — which is why this is
+    one verb with the arithmetic inside it rather than a bare write that
+    every caller would have to remember to pair with a cursor move.
+
+    ## Cancelling is terminal and is not a deletion
+
+    The directive requires that transactions already generated survive a
+    schedule being cancelled, and a row that is gone cannot explain where
+    its transactions came from. A cancelled schedule is refused a resume
+    by name: it is over, and starting again is a new schedule with a start
+    date somebody chose on purpose.
+    """
+    if status not in recurrence.STATUSES:
+        raise recurrence.InvalidSchedule("status", "recurring.status.unknown")
+
+    current = db.get_recurring_schedule(conn, schedule_id, owner_id=owner_id)
+    if current is None:
+        return None
+    if current.is_cancelled and status != recurrence.CANCELLED:
+        raise recurrence.InvalidSchedule("status", "recurring.schedule.cancelled")
+
+    if status == recurrence.ACTIVE and not current.is_active:
+        resumed = recurrence.resumed(current, today=today)
+        db.update_recurring_schedule(conn, schedule_id, resumed, owner_id=owner_id)
+        if resumed.last_generated_date is not None:
+            db.carry_recurring_schedule(
+                conn,
+                schedule_id,
+                carried=resumed.last_generated_date,
+                owner_id=owner_id,
+            )
+    else:
+        db.update_recurring_schedule(
+            conn,
+            schedule_id,
+            replace(current, status=status),
+            owner_id=owner_id,
+        )
+
+    return db.get_recurring_schedule(conn, schedule_id, owner_id=owner_id)
+
+
+def list_schedules(
+    conn, *, today: Date, owner_id: int, status: str | None = None
+) -> list[ScheduleView]:
+    """Every schedule this account has, next occurrence first.
+
+    Ordered by when something will next happen, because that is the
+    question a list of repeating payments is asked. A schedule with
+    nothing ahead of it — cancelled, or past its end date — sorts last
+    rather than being hidden: the directive asks that a cancelled schedule
+    still be visible, and it is the only record of where its transactions
+    came from.
+    """
+    stored = db.list_recurring_schedules(conn, owner_id=owner_id, status=status)
+    views = [
+        ScheduleView(
+            schedule=one,
+            next_occurrence=recurrence.next_after(one, today=today),
+        )
+        for one in stored
+    ]
+    return sorted(
+        views,
+        key=lambda view: (
+            view.next_occurrence is None,
+            view.next_occurrence or today,
+            view.schedule.name,
+        ),
+    )
+
+
+def generate_due(
+    conn,
+    *,
+    today: Date,
+    owner_id: int,
+    limit: int = recurrence.MAX_CATCH_UP,
+) -> Generation:
+    """Write the transactions every active schedule owes, up to [today].
+
+    Release 2 Phase C, and the thing every other part of this feature
+    exists to make safe.
+
+    ## Idempotent, and not by hoping
+
+    Each occurrence is written with
+    `recurrence.occurrence_key(schedule, date, owner)` as its idempotency
+    key, which `create_transaction` stores in the fingerprint column. So a
+    second run over the same window writes nothing and returns the rows
+    the first run created — **and the user may still have edited them**,
+    because `db.update_transaction` deliberately never recomputes that
+    column. Both halves of the directive's duplicate rule hold without a
+    second mechanism.
+
+    ## The cursor moves behind completed work, never in front of it
+
+    Every occurrence is written first and the cursor is carried once, at
+    the end. There is no transaction around the batch — `add_transaction`
+    commits per row — so a process killed half way through leaves the
+    cursor where it was and the next run re-offers the whole window, where
+    the rows already written are no-ops. Carrying as it went would be
+    fewer wasted writes and a worse failure: the cursor would be ahead of
+    an occurrence that was never stored, and nothing would ever go back
+    for it.
+
+    `carry_recurring_schedule` is conditional on the new date being later,
+    so two generators at once cannot leave the cursor behind where one of
+    them found it.
+
+    ## What stops a three-year catch-up
+
+    `limit` bounds one schedule in one run, so a schedule configured with
+    a start date three years back cannot create eleven hundred
+    transactions inside one request and move every figure in the product
+    at once. `Generation.more` says a remainder is owed, and a caller that
+    swallows it is the risk R100 names.
+
+    ## Failures are not caught
+
+    A refusal from `create_transaction` means a stored schedule cannot
+    produce a transaction — a category that is no longer a category, an
+    amount that is no longer valid — and that is a statement about the
+    data, not a transient fault. It propagates, the handler turns it into
+    `JobFailed`, and the job ends `failed` with a code the owner can read.
+    Catching it per schedule would turn a broken schedule into one that
+    silently never fires, which is the failure nobody notices.
+    """
+    produced: list[Generated] = []
+
+    for schedule in db.list_recurring_schedules(
+        conn, owner_id=owner_id, status=recurrence.ACTIVE
+    ):
+        owed = recurrence.due(schedule, today=today, limit=limit)
+        if not owed:
+            continue
+
+        written: list[Transaction] = []
+        for when in owed.occurrences:
+            stored, created = create_transaction(
+                conn,
+                kind=schedule.kind,
+                amount_minor=schedule.amount_minor,
+                date=when,
+                currency=schedule.currency,
+                category=schedule.category,
+                description=schedule.name,
+                notes=schedule.note,
+                # The owner's decision Q6, answer C, arriving at the one
+                # place it decides anything: a schedule the owner called
+                # reliable writes a record of money that moved, and every
+                # other one writes a forecast somebody has to confirm.
+                status=(
+                    models.CONFIRMED if schedule.autoconfirm else models.SCHEDULED
+                ),
+                schedule_id=schedule.id,
+                idempotency_key=recurrence.occurrence_key(
+                    schedule_id=schedule.id, when=when, owner_id=owner_id
+                ),
+                owner_id=owner_id,
+            )
+            if created:
+                written.append(stored)
+
+        db.carry_recurring_schedule(
+            conn, schedule.id, carried=owed.occurrences[-1], owner_id=owner_id
+        )
+
+        produced.append(
+            Generated(
+                schedule_id=schedule.id,
+                name=schedule.name,
+                kind=schedule.kind,
+                transactions=tuple(written),
+                more=owed.more,
+                carried_to=owed.occurrences[-1],
+            )
+        )
+
+    return Generation(tuple(produced))
 
 
 # --- notifications --------------------------------------------------------

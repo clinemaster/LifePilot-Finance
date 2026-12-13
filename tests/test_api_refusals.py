@@ -802,3 +802,59 @@ class TestRegionalHeaders:
         )
 
         assert response.json()["detail"] == expected
+
+
+class TestEveryRefusalReachesTheEdge:
+    """A refusal the handler does not know about answers 500.
+
+    Release 2 Phase C found this the expensive way: `InvalidSchedule` was
+    written, catalogued in both languages, raised from twenty-one places
+    and checked by every test above — and `POST /recurring/` answered
+    **500** to a bad interval, because `errors.FIELD_ERRORS` names each
+    subclass by hand and nothing held that list against the engine.
+
+    The failure mode is worse than the one R42 was about. An English
+    sentence to a Kiswahili client is a translation gap; a 500 is a bug
+    report, a logged traceback, and a client that cannot tell "your input
+    was wrong" from "the server is broken".
+    """
+
+    def test_every_field_refusal_is_known_to_the_handler(self):
+        import importlib
+
+        from lifepilot import refusals
+
+        # Imported for their side effect: a subclass that nothing has
+        # imported is not in `__subclasses__()`, and these are the modules
+        # that define them.
+        for name in (
+            "assistant", "budgets", "notifications", "periods",
+            "recurrence", "savings", "services", "voice",
+        ):
+            importlib.import_module(f"lifepilot.{name}")
+
+        from api import errors
+
+        defined = {
+            subclass
+            for subclass in refusals.Refused.__subclasses__()
+            # Raised for things that are not about one field, so it has
+            # no `field` for the handler to key a response on.
+            if subclass.__module__.startswith("lifepilot")
+        }
+        missing = sorted(
+            subclass.__name__
+            for subclass in defined
+            if subclass not in errors.FIELD_ERRORS
+        )
+
+        assert missing == [], (
+            f"{missing} would answer 500 rather than a field-keyed 400 — "
+            "add them to `api.errors.FIELD_ERRORS`"
+        )
+
+    def test_there_are_subclasses_to_check(self):
+        """Guards the walk from silently finding nothing."""
+        from lifepilot import refusals
+
+        assert len(refusals.Refused.__subclasses__()) >= 7

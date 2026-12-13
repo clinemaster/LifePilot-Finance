@@ -39,6 +39,7 @@ from rest_framework.views import exception_handler as drf_exception_handler
 from lifepilot import refusals
 from lifepilot.budgets import InvalidBudget
 from lifepilot.periods import InvalidPeriod
+from lifepilot.recurrence import InvalidSchedule
 from lifepilot.savings import InvalidGoal
 from lifepilot.assistant import InvalidQuestion
 from lifepilot.notifications import InvalidPreference
@@ -52,6 +53,16 @@ from . import language
 #: Each is raised deep in the engine, where there is no HTTP, and each
 #: means the same thing at the edge: the request was understood and will
 #: not be carried out, for a reason the user can act on.
+#: Every engine refusal that names a field, listed so the handler can
+#: turn it into a field-keyed 400 in the reader's language.
+#:
+#: Named one by one rather than caught as `refusals.Refused`, because the
+#: base class is also raised for things that are not about a field. The
+#: cost of that is a gap nobody notices: a new subclass that is missing
+#: here does not answer in English -- it answers **500**, which is how
+#: Phase C found `InvalidSchedule` absent. So
+#: `tests/test_api_refusals.py` walks `Refused.__subclasses__()` and
+#: fails the build on one this tuple does not name.
 FIELD_ERRORS = (
     InvalidTransaction,
     InvalidBudget,
@@ -60,6 +71,7 @@ FIELD_ERRORS = (
     InvalidQuestion,
     InvalidPreference,
     InvalidPeriod,
+    InvalidSchedule,
 )
 
 #: What DRF calls its own refusals, and what this project calls them.

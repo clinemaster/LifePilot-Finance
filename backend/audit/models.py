@@ -196,6 +196,25 @@ class Event(models.TextChoices):
     #: the account was never actually deleted.
     DELETION_CANCELLED = "deletion_cancelled", "Account deletion cancelled"
 
+    # Release 2 Phase C. The directive asks for auditability of
+    # *generated and modified* transactions, which is the last two; the
+    # first three are the record of the schedule itself that section 3
+    # asks be maintained.
+    #
+    # Pausing and resuming are `RECURRING_UPDATED`: both are edits to a
+    # status field, and this table has no free-text column to say which
+    # way -- deliberately, because a `details` field is where somebody
+    # eventually puts an amount.
+    RECURRING_CREATED = "recurring_created", "Repeating entry created"
+    RECURRING_UPDATED = "recurring_updated", "Repeating entry changed"
+    RECURRING_CANCELLED = "recurring_cancelled", "Repeating entry cancelled"
+    RECURRING_GENERATED = "recurring_generated", "Scheduled entries recorded"
+    TRANSACTION_CONFIRMED = "transaction_confirmed", "Transaction confirmed"
+    TRANSACTION_UNCONFIRMED = (
+        "transaction_unconfirmed",
+        "Transaction marked unconfirmed",
+    )
+
 
 class AuditEntry(models.Model):
     """One thing that happened, recorded once and never changed."""

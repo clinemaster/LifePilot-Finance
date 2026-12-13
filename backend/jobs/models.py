@@ -78,6 +78,19 @@ class Kind(models.TextChoices):
     #: Scheduled housekeeping: orphaned uploads, expiries, purges.
     SWEEP = "sweep", "Scheduled housekeeping"
 
+    #: Writing the transactions a repeating schedule owes (Release 2
+    #: Phase C).
+    #:
+    #: Its own kind rather than more work inside `SWEEP`, which
+    #: `sweep_job.py` argues against on the grounds that adding a kind
+    #: costs a migration. It is worth the migration here because the two
+    #: are not the same risk: a sweep writes **notices** and this writes
+    #: **money rows**. Separating them means a failure to generate does
+    #: not also stop somebody being told their licence is expiring, the
+    #: owner can retry one without the other, and the job list says which
+    #: of the two went wrong.
+    RECURRENCE = "recurrence", "Record scheduled income and expenses"
+
 
 class State(models.TextChoices):
     """Where a job is.

@@ -29,7 +29,7 @@ from __future__ import annotations
 from rest_framework import serializers
 from rest_framework.exceptions import ErrorDetail
 
-from lifepilot import categories, currencies, refusals, services
+from lifepilot import categories, currencies, refusals, services, recurrence
 
 
 class Refusing(serializers.Serializer):
@@ -177,6 +177,8 @@ class TransactionSerializer(serializers.Serializer):
     date = serializers.CharField(read_only=True)
     created_at = serializers.CharField(read_only=True)
     updated_at = serializers.CharField(read_only=True)
+    status = serializers.CharField(read_only=True)
+    schedule_id = serializers.IntegerField(read_only=True, allow_null=True)
 
     @staticmethod
     def represent(tx) -> dict:
@@ -210,6 +212,20 @@ class TransactionSerializer(serializers.Serializer):
             # and display something true rather than an empty string.
             "created_at": tx.created_at or tx.date.isoformat(),
             "updated_at": tx.updated_at or tx.created_at or tx.date.isoformat(),
+            # Release 2 Phase B/C, both additive. `status` says whether
+            # this is a record of money that moved or a forecast somebody
+            # has to confirm, and `schedule_id` is what makes the
+            # directive's "identify recurring transactions separately
+            # from manually entered transactions" an id rather than a
+            # guess.
+            #
+            # Null rather than zero for a hand-entered row: the sentinel
+            # is the engine's business (`models.MANUAL`, which is what
+            # keeps the column NOT NULL with a default), and a client
+            # reading `schedule_id: 0` would have to be told what zero
+            # means.
+            "status": tx.status,
+            "schedule_id": tx.schedule_id or None,
         }
 
 
@@ -297,6 +313,85 @@ class TransactionPatchSerializer(TransactionWriteSerializer):
 
     def validate(self, attrs: dict) -> dict:
         return attrs
+
+
+class RecurringWriteSerializer(Refusing):
+    """What a client may send when setting up a repeating entry.
+
+    Release 2 Phase C. The field-level checks here are the shapes a form
+    can judge on its own -- a choice, a length, a date. Everything that
+    needs the fields **together** is left to `recurrence.validate`, which
+    is the one place that knows an interval belongs to a custom repeat and
+    a weekday to a weekly one, and which the CLI reaches too.
+
+    That split is deliberate rather than lazy: a rule enforced here and in
+    the engine would be two copies, and the engine's is the one that
+    cannot be bypassed.
+    """
+
+    type = serializers.ChoiceField(choices=[categories.INCOME, categories.EXPENSE])
+    name = serializers.CharField(max_length=recurrence.MAX_NAME)
+    category = serializers.CharField(max_length=64)
+    amount_minor = serializers.IntegerField()
+    frequency = serializers.ChoiceField(choices=list(recurrence.FREQUENCIES))
+    start_date = serializers.DateField()
+
+    currency = serializers.CharField(max_length=3, required=False, allow_blank=True)
+    interval_days = serializers.IntegerField(required=False, allow_null=True)
+    day_of_month = serializers.IntegerField(required=False, allow_null=True)
+    day_of_week = serializers.IntegerField(required=False, allow_null=True)
+    month_of_year = serializers.IntegerField(required=False, allow_null=True)
+    end_date = serializers.DateField(required=False, allow_null=True)
+    autoconfirm = serializers.BooleanField(required=False, default=False)
+    note = serializers.CharField(
+        max_length=2000, required=False, allow_blank=True, default=""
+    )
+
+    def validate_amount_minor(self, value: int) -> int:
+        # The side of the ledger comes from `type`, as it does for a
+        # transaction, so a signed amount is read as the magnitude it
+        # describes rather than refused.
+        magnitude = abs(value)
+        if magnitude == 0:
+            raise serializers.ValidationError(
+                self.refuse("recurring.amount.not_positive")
+            )
+        return magnitude
+
+    def validate_currency(self, value: str) -> str:
+        if not value:
+            return ""
+        if not currencies.is_supported(value):
+            raise serializers.ValidationError(
+                self.refuse("currency.unsupported", code=value)
+            )
+        return currencies.normalize(value)
+
+
+class RecurringPatchSerializer(RecurringWriteSerializer):
+    """A partial edit: every field optional, nothing assumed.
+
+    The fields interact, so the combined check happens in
+    `services.replace_schedule`, which has the stored row to compare
+    against -- the same reasoning as `TransactionPatchSerializer`.
+
+    `status` is **not** here. Pausing, resuming and cancelling go through
+    their own endpoints, because resuming is not a field write: it moves
+    the schedule's cursor so the paused window produces nothing, and an
+    edit that could set the status would be an edit that could silently
+    deliver three months of rent.
+    """
+
+    type = serializers.ChoiceField(
+        choices=[categories.INCOME, categories.EXPENSE], required=False
+    )
+    name = serializers.CharField(max_length=recurrence.MAX_NAME, required=False)
+    category = serializers.CharField(max_length=64, required=False)
+    amount_minor = serializers.IntegerField(required=False)
+    frequency = serializers.ChoiceField(
+        choices=list(recurrence.FREQUENCIES), required=False
+    )
+    start_date = serializers.DateField(required=False)
 
 
 class CategorySerializer(serializers.Serializer):

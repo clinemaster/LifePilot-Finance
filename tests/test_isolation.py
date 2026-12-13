@@ -669,6 +669,10 @@ READ_ENDPOINTS = [
     "/api/v1/note-tags/",
     # Phase 2 Stage 9.
     "/api/v1/recordings/",
+    # Release 2 Phase C. It returns records, so it is swept rather
+    # than exempted: a schedule carries an amount, a category and a
+    # name somebody chose.
+    "/api/v1/recurring/",
     "/api/v1/reports/summary/?month=2026-11",
     "/api/v1/dashboard/summary/?today=2026-11-29",
     "/api/v1/budgets/summary/?year=2026&month=11",
@@ -982,6 +986,12 @@ DETAIL_ENDPOINTS = {
     "documents/<int:pk>/shares/<int:share_id>/",
     # Phase 2 Stage 6. Each of these is driven as two accounts by the
     # notepad tests at the end of this file.
+    # Release 2 Phase C. Each is driven as two accounts by the
+    # recurrence tests at the end of this file.
+    "recurring/<int:pk>/",
+    "recurring/<int:pk>/pause/",
+    "recurring/<int:pk>/resume/",
+    "transactions/<int:pk>/confirm/",
     "folders/<int:pk>/",
     "notes/<int:pk>/",
     "notes/<int:pk>/activity/",
@@ -1075,6 +1085,14 @@ NOT_ACCOUNT_SCOPED = {
     "reports/years/": "derived, scoped in the engine",
     "jobs/": "covered by the jobs sweep below",
     "recordings/": "covered by the sweep",
+    # Release 2 Phase C. It writes transactions and returns the ids of
+    # the ones it wrote, never a record it did not create: every write
+    # goes through `services.generate_due`, which takes the owner as a
+    # required argument (Rule 5), and the schedules it reads come from
+    # `list_recurring_schedules(owner_id=...)`.
+    # `tests/test_api_recurring.py::test_generation_never_crosses_an_account`
+    # drives it as two accounts and asserts the other one gets nothing.
+    "recurring/generate/": "writes only the caller's own rows",
 }
 
 

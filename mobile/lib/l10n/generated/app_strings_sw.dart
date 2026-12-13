@@ -4829,6 +4829,25 @@ class AppStringsSw extends AppStrings {
   String get eventDeletionCancelled => 'Ufutaji wa akaunti umesitishwa';
 
   @override
+  String get eventRecurringCreated => 'Uliweka kipengele kinachojirudia';
+
+  @override
+  String get eventRecurringUpdated => 'Ulibadilisha kipengele kinachojirudia';
+
+  @override
+  String get eventRecurringCancelled => 'Ulisitisha kipengele kinachojirudia';
+
+  @override
+  String get eventRecurringGenerated => 'Vipengele vilivyopangwa vilirekodiwa';
+
+  @override
+  String get eventTransactionConfirmed => 'Ulithibitisha muamala';
+
+  @override
+  String get eventTransactionUnconfirmed =>
+      'Uliweka muamala kama haujathibitishwa';
+
+  @override
   String get activityTitle => 'Matukio ya karibuni';
 
   @override

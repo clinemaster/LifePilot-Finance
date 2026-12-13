@@ -211,9 +211,20 @@ the watchdog off and is a return to Stage 43, not to the defect.
 before. *Which* `AppConfig.ready` registers each one says whose work it is. **OCR** by
 `wallet.apps`, because reading a document's text is the wallet's. **TRANSCRIPTION** and
 **MINUTES** by `meetings.apps`, because listening to a meeting and summarising it are the
-recorder's. **SWEEP** and **EXPORT** by `jobs.apps`, because looking for expiring documents
-in one pass, and copying out everything an account holds, belong to no feature — both read
-across all of them. Never by the view that queues the job: the worker is the process that
+recorder's. **SWEEP**, **EXPORT** and **RECURRENCE** by `jobs.apps`, because looking for
+expiring documents in one pass, copying out everything an account holds, and writing what a
+repeating schedule owes belong to no feature — all three read
+across all of them.
+
+**RECURRENCE is its own kind rather than more work inside SWEEP** (Release 2 Phase C,
+decision D368), which is a reversal of the argument `sweep_job.py` makes against adding
+kinds — *"adding a `Kind` would have needed a Django migration to widen the choices"*. It is
+worth the migration because the two are not the same risk: a sweep writes **notices** and
+this writes **money rows**. Separating them means a failure to generate does not also stop
+somebody being told their licence is expiring, the owner can retry one without the other,
+and the job list says which of the two went wrong. It takes no `STALE_AFTER` entry, because
+the work is bounded at sixty occurrences per schedule and the default twenty minutes is
+ample — the honest answer rather than a number copied from a neighbour. Never by the view that queues the job: the worker is the process that
 has to run it, and a worker never imports a view.
 
 `tests/test_jobs.py` still holds *a kind with no handler is refused*, by unregistering one
@@ -236,6 +247,33 @@ work was in progress. A human retry is still allowed and is the point: somebody 
 Tesseract, configures a key, and taps again (`may_be_retried` is true for a failed job).
 `tests/test_jobs.py::test_every_job_failure_is_classified` reads the handlers and fails on
 a raise site nobody has classified, so the question is answered by whoever writes it.
+
+```bash
+python manage.py generate_recurring             # queue generation per account with something owed
+python manage.py generate_recurring --dry-run   # report what is owed, write nothing
+python manage.py generate_recurring --run       # hand the work to the runner now
+```
+
+Release 2 Phase C. Writes the transactions every active schedule owes, and
+meant for a timer in the same way `sweep_reminders` is — except that the
+stakes of *not* running it are higher. A notice nobody receives is a
+licence somebody forgets to renew; a **transaction** nobody generates is a
+ledger that is quietly incomplete, with reports too low and budgets
+looking healthier than they are.
+
+Nothing breaks without it. `POST /api/v1/recurring/generate/` does the
+same work every time the app opens, and the catch-up walks from each
+schedule's cursor to today, so whatever runs first recovers everything
+missed. What is lost is **timeliness** (risk R97), which is what **Q4**
+being unanswered actually costs.
+
+**There is deliberately no `--today`.** It was written and removed: the
+handler has no request to take an anchor date from and reads
+`timezone.localdate()` itself, so the flag could not reach the work it
+queued — it reported *three occurrences owed* and then wrote **eleven**. A
+dry run that measures a different day from the real run is worse than no
+flag. Nothing is lost, because generation is a catch-up: running it today
+writes everything owed up to today.
 
 ```bash
 python manage.py sweep_reminders             # queue a sweep per account with something due
@@ -810,6 +848,67 @@ computes a figure.
   extracted item points at one*. Nothing may add an item by hand, for the
   same reason. See `docs/MEETINGS.md`.
 
+### Repeating income and expenses are engine tables, not ORM ones
+
+Release 2. A recurring schedule **is a financial record that produces
+transactions** — it holds no bytes, needs no custody, and computes figures
+— so unlike `wallet`, `notes` and `meetings`, which are Django apps
+because D67's test is byte custody, it lives in the engine behind the
+engine's own migration runner. `recurring_schedules` is schema **v12** and
+there is no ORM model for it. Three things fall out for nothing: the CLI
+gets schedules without a line of extra work, `tests/test_isolation.py`
+covers the new functions by walking the engine with `inspect`, and Rule 3
+is not strained.
+
+`src/lifepilot/recurrence.py` holds the arithmetic and imports no
+database, no framework and no clock, so every rule in it is tested as a
+**table of cases** the way `wallet/expiry.py` is. Two of those rules are
+load-bearing:
+
+- **An occurrence is derived from the anchor, never from the one before
+  it.** Step from the previous date and a monthly schedule on the 31st
+  goes 31 Jan, 28 Feb, 28 Mar — and the error is permanent: it has
+  silently become a 28th-of-the-month schedule.
+- **A date that does not exist is clamped into its month, never spilled
+  out of it.** The 31st of February is the 28th, not the 3rd of March. This
+  is the dangerous one because nothing raises: the transaction is simply
+  filed against the next month's budget, and a month is the unit every
+  budget in this product is keyed by. It also makes `day_of_month = 31`
+  exactly "the last day of the month", with no second flag for it.
+
+**`transactions.status` decides what counts** (schema v13, the owner's
+decision **Q6**, answer C). The directive asks for two things that pull
+against each other: a generated entry is *"not proof that money has
+actually been received or paid"* and generated entries *"should contribute
+to the relevant income summaries and reports"*. So the engine answers the
+two questions separately — **`reports.py` counts `confirmed` only** through
+`_COUNTED`, spelled at all ten of its statements, and **`db.py`'s readers
+count everything**, because a scheduled row the owner cannot see is one
+they can never confirm or correct. Transfers set the precedent: a
+transaction that exists and does not count is not a new idea here, only a
+new reason. The column defaults to `confirmed`, which is what makes v13
+additive in **meaning** as well as in schema.
+
+**Duplicate prevention needed no new mechanism**, and the reason is worth
+knowing before touching either half. `services.create_transaction` already
+took an `idempotency_key` and `db.update_transaction` already refused to
+recompute the fingerprint — *"it identifies where a row came from … and
+that does not change because someone corrected a typo"* — so
+`recurrence.occurrence_key` gives both halves of a requirement that fights
+itself under a content hash: an occurrence cannot be generated twice **and**
+the user may still edit what was generated.
+
+**The cursor and the key are not the same safeguard**, and a test that
+cannot tell them apart will pass when one of them is deleted.
+`last_generated_date` stops the *ordinary* second run — nothing is even
+offered — and the occurrence key stops the one that matters: a process
+killed between the last write and the carry, which leaves rows in the
+ledger and a schedule that still believes it owes them. Phase C found this
+by removing the key and watching every idempotency test pass;
+`tests/test_api_recurring.py::crashed_before_carrying` builds that state
+with raw SQL, because `carry_recurring_schedule` is monotonic by design and
+a cursor cannot be rewound through it.
+
 **Four modules read across every app**, and they all live in `backend/lifepilot_api/`
 for the same reason: each reads several features, none is HTTP, and Rule 3 keeps the engine
 unable to see Django at all. `sweeps.py` (Stage 8) writes notices for expiring documents
@@ -1173,6 +1272,16 @@ has no translation files of its own.
 (`backend/api/errors.py` for HTTP, `phrases.py` for CLI/web). Do not let an interface word a
 rule itself — that is a second copy of the rule.
 
+**A refusal the handler does not know about answers 500.** `api.errors.FIELD_ERRORS`
+names each engine refusal **by hand** so the handler can turn it into a field-keyed 400 in
+the reader's language, and for one phase `InvalidSchedule` was missing from it — so
+`POST /recurring/` answered **500** to a bad interval after twenty-one codes had been
+written, catalogued in both languages, raised from twenty-one places and checked by every
+existing refusal test. That failure is worse than the one R42 was about: an English sentence
+to a Kiswahili client is a translation gap, and a 500 is a bug report. `tests/test_api_
+refusals.py::TestEveryRefusalReachesTheEdge` now walks `Refused.__subclasses__()` and fails
+the build on one this tuple does not name.
+
 **A view reads a request body through `api.serializers.validated` and no other way**
 (Phase 2 Stage 20, risk R42). Two things have to be true for a field refusal to come back
 in the language that asked for it, and that function is the only place both are:
@@ -1210,7 +1319,7 @@ activity endpoints send `event` (the stable value) and `label` — and `label` i
 wallet's activity list showed `label` anyway, under a comment claiming the sentence
 *"arrives from the server already written in the reader's language"*. It never did, so a
 Kiswahili reader read an English history of their own documents from Stage 4 to Stage 31
-(risk R78). `mobile/lib/core/l10n/event_labels.dart` writes all thirty-four, this build's
+(risk R78). `mobile/lib/core/l10n/event_labels.dart` writes all forty, this build's
 word always wins, and the server's label is the fallback for an event a **newer** server
 records. `tests/test_audit.py::TestTheWords` fails the build if the server gains an event
 the app has no sentence for, and `tests/test_api_documents.py` fails it if a mock records

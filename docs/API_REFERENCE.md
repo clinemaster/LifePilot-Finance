@@ -165,9 +165,24 @@ data problem.
   "account": "default",
   "date": "2026-11-20",
   "created_at": "2026-11-20T09:14:02+00:00",
-  "updated_at": "2026-11-20T09:14:02+00:00"
+  "updated_at": "2026-11-20T09:14:02+00:00",
+  "status": "confirmed",
+  "schedule_id": null
 }
 ```
+
+`status` is `confirmed` or `scheduled` (Release 2 Phase B). `confirmed`
+means this records money that moved, and is what every figure in every
+report is computed from. `scheduled` means a repeating schedule wrote it
+and nobody has said the money arrived yet: it is in the ledger, it is
+**not** in any total, and `POST /transactions/{id}/confirm/` is how it
+becomes one. Every row written before Phase B, and every row a person
+types, is `confirmed`.
+
+`schedule_id` is the repeating schedule that wrote this, or `null` for a
+row somebody entered by hand. It is what makes *identify recurring
+transactions separately from manually entered transactions* an id rather
+than a guess.
 
 `amount_minor` is **signed** on the way out: negative is money out. A client
 colours and prefixes from the sign and should not have to pair two fields to
@@ -700,6 +715,184 @@ progress on what is left when it is the opposite.
 
 `other_currencies` names goals held in another currency and never adds
 them in. Nothing is converted.
+
+---
+
+## Repeating income and expenses
+
+Five endpoints, plus one on a transaction. The recurrence rules (which
+dates a schedule owes, how a month-end is handled, what pausing means)
+are in `src/lifepilot/recurrence.py` and
+`docs/RELEASE_2_PHASE_A_AND_B.md`; this is the wire format.
+
+| Method | Path |
+|---|---|
+| GET, POST | `/api/v1/recurring/` |
+| GET, PATCH, DELETE | `/api/v1/recurring/{id}/` |
+| POST | `/api/v1/recurring/{id}/pause/` |
+| POST | `/api/v1/recurring/{id}/resume/` |
+| POST | `/api/v1/recurring/generate/` |
+| POST | `/api/v1/transactions/{id}/confirm/` |
+
+`today`, the device's date, is read from the **body** on every POST here
+and from the query string on a GET. It matters more than anywhere else in
+this API: a report drawn against the wrong day is a figure somebody can
+re-read tomorrow, and a *generation* run against the wrong day writes a
+transaction into the wrong month, which is the unit every budget is keyed
+by.
+
+### The schedule object
+
+```json
+{
+  "id": 3,
+  "type": "expense",
+  "name": "House rent",
+  "category": "housing",
+  "category_label": "Housing",
+  "amount_minor": 400000,
+  "currency": "TZS",
+  "currency_digits": 0,
+  "frequency": "monthly",
+  "interval_days": 0,
+  "day_of_month": 0,
+  "day_of_week": 0,
+  "month_of_year": 0,
+  "start_date": "2026-01-31",
+  "end_date": null,
+  "status": "active",
+  "autoconfirm": false,
+  "next_occurrence": "2026-04-30",
+  "last_generated_date": "2026-03-31",
+  "transaction_count": 3,
+  "note": "",
+  "created_at": "2026-01-02T08:00:00+00:00",
+  "updated_at": "2026-01-02T08:00:00+00:00"
+}
+```
+
+`frequency` is one of `daily`, `weekly`, `monthly`, `quarterly`,
+`annually`, `custom`. `interval_days` belongs to `custom` and to nothing
+else; `day_of_week` (1 is Monday) to `weekly`; `day_of_month` and
+`month_of_year` to the month-stepped ones. Sending one where it does not
+belong is refused by name rather than dropped, because a caller sending
+*monthly, every 10 days* has misunderstood something and the schedule they
+would get is not the one they meant. Zero means *take it from
+`start_date`*.
+
+`day_of_month: 31` is exactly **the last day of the month**: a date that
+does not exist is clamped into its month and never spilled out of it, so
+the 31st of February is the 28th and not the 3rd of March. There is no
+separate "last day" flag and there does not need to be one.
+
+`status` is `active`, `paused` or `cancelled`. `amount_minor` is an
+unsigned magnitude here, unlike on a transaction, because `type` carries
+the direction.
+
+`autoconfirm` says whether this schedule's entries are already a record of
+money that moved. A salary that lands on the 25th every month is not a
+forecast, and asking somebody to confirm it monthly is a chore they would
+switch off; variable rental income genuinely is a forecast. On means the
+rows it writes are `confirmed` and count immediately; off means they are
+`scheduled` and wait.
+
+`next_occurrence` is **computed on every read**, never stored, because a
+stored next date is wrong the moment the clock passes it. It is `null`
+only when there can never be another one (cancelled, or past `end_date`),
+and it is still a date while **paused**, because *paused, would next be
+the 30th* is what somebody needs in order to decide whether to resume it.
+
+`last_generated_date` is how far the schedule has been carried. It moves
+only behind completed work and never backwards, and an edit cannot move
+it: *I corrected the amount* must not be able to re-generate three months
+of transactions.
+
+### `POST /api/v1/recurring/`
+
+Takes `type`, `name`, `category`, `amount_minor`, `frequency`,
+`start_date`, and optionally `currency`, `interval_days`, `day_of_month`,
+`day_of_week`, `month_of_year`, `end_date`, `autoconfirm`, `note`.
+Returns `201` and the schedule.
+
+**Creating one generates nothing.** A schedule is a plan; the first
+transaction appears when a catch-up runs on or after the first occurrence.
+
+### `DELETE /api/v1/recurring/{id}/`
+
+Cancels it, and **deletes nothing**: the response is `200` with the
+cancelled schedule rather than `204`. Transactions a schedule has already
+written survive it being cancelled, and a row that was gone could not
+explain where they came from. A cancelled schedule cannot be resumed;
+starting again is a new schedule with a start date somebody chose on
+purpose.
+
+### `POST /api/v1/recurring/{id}/resume/`
+
+Not a field write. It moves the schedule's cursor to the day before
+`today`, so the occurrences that fell due while it was paused produce
+nothing. Without that, resuming in June would deliver the rent nobody paid
+in March, April and May, and pausing would have meant nothing at all.
+
+### `POST /api/v1/recurring/generate/`
+
+The catch-up, and the only thing in this product that writes a transaction
+nobody typed. Call it when the app opens.
+
+```json
+{
+  "results": [
+    {
+      "schedule_id": 3,
+      "name": "House rent",
+      "type": "expense",
+      "created_count": 3,
+      "transaction_ids": [71, 72, 73],
+      "carried_to": "2026-03-31",
+      "more": false
+    }
+  ],
+  "created_count": 3,
+  "more": false,
+  "today": "2026-03-31"
+}
+```
+
+**Idempotent.** Every occurrence is written under a key naming the
+schedule and the date, so calling this on every launch writes nothing
+twice, and the user may still edit what it wrote because the key records
+*where a row came from* rather than what it says.
+
+**Bounded.** At most 60 occurrences per schedule per call, so a schedule
+configured with a start date three years back cannot write eleven hundred
+transactions inside one request. `more: true` says a remainder is owed and
+the next call will take it; a client that ignores `more` leaves the ledger
+quietly incomplete.
+
+`created_count` counts rows **newly written**. A second call over the same
+window answers `0`, which is success rather than a problem.
+
+### `POST /api/v1/transactions/{id}/confirm/`
+
+Says that money actually moved. The body may carry `confirmed: false` to
+put a transaction back: the directive asks that users be able to update
+their status *accordingly*, which is two directions, and a confirmation
+somebody made by mistake has to be undoable. Idempotent, and it returns
+the transaction.
+
+### Scheduling
+
+There is **no timer in this project**. `POST /recurring/generate/` as the
+app opens is the real trigger, `manage.py generate_recurring` is for a
+timer if one is ever provisioned, and `Kind.RECURRENCE` runs a long
+catch-up in the worker. Generation is deliberately **not** attached to the
+read of a report: a GET that writes is a trap.
+
+Recovery after downtime needs none of them. The cursor is in the database,
+the walk is from the cursor to today, and every write is idempotent, so
+whatever runs first recovers everything missed. What is lost without a
+timer is **timeliness**: somebody who does not open the app for two months
+has no generated transactions for those two months, and sees them all
+arrive when they do.
 
 ---
 

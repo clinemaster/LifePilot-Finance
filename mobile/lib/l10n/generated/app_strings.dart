@@ -8021,6 +8021,42 @@ abstract class AppStrings {
   /// **'Account deletion cancelled'**
   String get eventDeletionCancelled;
 
+  /// No description provided for @eventRecurringCreated.
+  ///
+  /// In en, this message translates to:
+  /// **'You set up a repeating entry'**
+  String get eventRecurringCreated;
+
+  /// No description provided for @eventRecurringUpdated.
+  ///
+  /// In en, this message translates to:
+  /// **'You changed a repeating entry'**
+  String get eventRecurringUpdated;
+
+  /// No description provided for @eventRecurringCancelled.
+  ///
+  /// In en, this message translates to:
+  /// **'You cancelled a repeating entry'**
+  String get eventRecurringCancelled;
+
+  /// No description provided for @eventRecurringGenerated.
+  ///
+  /// In en, this message translates to:
+  /// **'Scheduled entries were recorded'**
+  String get eventRecurringGenerated;
+
+  /// No description provided for @eventTransactionConfirmed.
+  ///
+  /// In en, this message translates to:
+  /// **'You confirmed a transaction'**
+  String get eventTransactionConfirmed;
+
+  /// No description provided for @eventTransactionUnconfirmed.
+  ///
+  /// In en, this message translates to:
+  /// **'You marked a transaction unconfirmed'**
+  String get eventTransactionUnconfirmed;
+
   /// No description provided for @activityTitle.
   ///
   /// In en, this message translates to:

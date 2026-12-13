@@ -4829,6 +4829,25 @@ class AppStringsEn extends AppStrings {
   String get eventDeletionCancelled => 'Account deletion cancelled';
 
   @override
+  String get eventRecurringCreated => 'You set up a repeating entry';
+
+  @override
+  String get eventRecurringUpdated => 'You changed a repeating entry';
+
+  @override
+  String get eventRecurringCancelled => 'You cancelled a repeating entry';
+
+  @override
+  String get eventRecurringGenerated => 'Scheduled entries were recorded';
+
+  @override
+  String get eventTransactionConfirmed => 'You confirmed a transaction';
+
+  @override
+  String get eventTransactionUnconfirmed =>
+      'You marked a transaction unconfirmed';
+
+  @override
   String get activityTitle => 'Recent activity';
 
   @override

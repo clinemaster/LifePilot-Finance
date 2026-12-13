@@ -381,6 +381,16 @@ CATALOGUE: dict[str, dict[str, str]] = {
         ENGLISH: "Nothing would ever fall due between those two dates.",
         SWAHILI: "Hakuna kitu ambacho kingewahi kufika kati ya tarehe hizo mbili.",
     },
+    "recurring.schedule.cancelled": {
+        ENGLISH: (
+            "This repeating entry was cancelled. Create a new one to start "
+            "it again."
+        ),
+        SWAHILI: (
+            "Kipengele hiki kinachojirudia kilisitishwa. Tengeneza kipya ili "
+            "kuanza tena."
+        ),
+    },
     "recurring.interval.required": {
         ENGLISH: "A custom repeat needs the number of days between occurrences.",
         SWAHILI: "Marudio maalum yanahitaji idadi ya siku kati ya matukio.",

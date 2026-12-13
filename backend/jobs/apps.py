@@ -25,7 +25,16 @@ class JobsConfig(AppConfig):
         the audit trail. It owns no feature either, so it is registered
         here beside the sweep.
 
-        Neither imports a feature at module scope, so this costs the app
-        registry nothing while it is still being built.
+        Release 2 Phase C adds the third: `Kind.RECURRENCE`, which writes
+        the transactions a repeating schedule owes. It reads the ledger
+        and the schedules and belongs to no feature either, so it is
+        registered here beside the other two.
+
+        None of them imports a feature at module scope, so this costs the
+        app registry nothing while it is still being built.
         """
-        from lifepilot_api import export_job, sweep_job  # noqa: F401
+        from lifepilot_api import (  # noqa: F401
+            export_job,
+            recurrence_job,
+            sweep_job,
+        )
