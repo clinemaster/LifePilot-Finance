@@ -75,6 +75,14 @@ abstract final class Routes {
   /// and a keyboard.
   static const String recurring = '/recurring';
 
+  /// The categories this account invented.
+  ///
+  /// Over the shell rather than a branch root (Release 2 Phase E2):
+  /// somebody comes here to add a category or remove one and then returns
+  /// to the form they were filling in, which is an errand and not a
+  /// destination.
+  static const String categories = '/categories';
+
   /// Everything asked before. Full screen over the shell: a list of
   /// conversations wants the width to say what each one was about.
   static const String assistantHistory = '/assistant/history';

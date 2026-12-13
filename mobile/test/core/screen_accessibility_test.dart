@@ -82,6 +82,7 @@ void main() {
     'goals': Routes.goals,
     'a new goal': Routes.goalNew,
     // Release 2 Phase D.
+    'my categories': Routes.categories,
     'repeating money': Routes.recurring,
     'a new repeating entry': Routes.recurringNew,
     // Both take an id, so they take one the mock seeds.

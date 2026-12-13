@@ -797,6 +797,28 @@
   "categoryFood": "Food",
   "categoryMore": "More",
   "categoryAllTitle": "All categories",
+  "categoriesTitle": "My categories",
+  "categoriesAdd": "Add a category",
+  "categoriesRemove": "Remove",
+  "categoriesName": "Name",
+  "categoriesNameHint": "Shule, Mradi, Kilimo",
+  "categoriesWhy": "Your own categories appear in every picker, beside the ones LifePilot ships.",
+  "categoriesEmptyTitle": "No categories of your own",
+  "categoriesEmptyBody": "LifePilot ships thirty-five. Add your own for anything they do not cover.",
+  "categoriesMoveTitle": "Move these records",
+  "categoriesRemoved": "{label} removed",
+  "@categoriesRemoved": {
+    "placeholders": {
+      "label": {"type": "String"}
+    }
+  },
+  "categoriesRefiled": "{count, plural, =1{1 record moved, and {label} removed} other{{count} records moved, and {label} removed}}",
+  "@categoriesRefiled": {
+    "placeholders": {
+      "count": {"type": "int"},
+      "label": {"type": "String"}
+    }
+  },
   "categoryClothing": "Clothing",
   "categorySubscriptions": "Subscriptions",
   "categoryTravel": "Travel",

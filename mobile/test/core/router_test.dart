@@ -83,6 +83,9 @@ void main() {
     'transactionEditPattern': overShell,
     'budgetNew': overShell,
     'budgetEditPattern': overShell,
+    // Release 2 Phase E2. An errand: somebody adds or removes a category
+    // and goes back to the form they were filling in.
+    'categories': overShell,
     'recurringNew': overShell,
     'recurringDetailPattern': overShell,
     'recurringEditPattern': overShell,

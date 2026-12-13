@@ -1187,6 +1187,51 @@ class AppStringsEn extends AppStrings {
   String get categoryAllTitle => 'All categories';
 
   @override
+  String get categoriesTitle => 'My categories';
+
+  @override
+  String get categoriesAdd => 'Add a category';
+
+  @override
+  String get categoriesRemove => 'Remove';
+
+  @override
+  String get categoriesName => 'Name';
+
+  @override
+  String get categoriesNameHint => 'Shule, Mradi, Kilimo';
+
+  @override
+  String get categoriesWhy =>
+      'Your own categories appear in every picker, beside the ones LifePilot ships.';
+
+  @override
+  String get categoriesEmptyTitle => 'No categories of your own';
+
+  @override
+  String get categoriesEmptyBody =>
+      'LifePilot ships thirty-five. Add your own for anything they do not cover.';
+
+  @override
+  String get categoriesMoveTitle => 'Move these records';
+
+  @override
+  String categoriesRemoved(String label) {
+    return '$label removed';
+  }
+
+  @override
+  String categoriesRefiled(int count, String label) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count records moved, and $label removed',
+      one: '1 record moved, and $label removed',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String get categoryClothing => 'Clothing';
 
   @override

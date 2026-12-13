@@ -1,9 +1,11 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/l10n/strings.dart';
 import '../../../../core/design_system/design_system.dart';
 import '../../domain/transaction.dart';
 import '../../domain/transaction_category.dart';
+import '../providers/category_providers.dart';
 
 /// Pick a category by tapping its icon.
 ///
@@ -32,7 +34,7 @@ import '../../domain/transaction_category.dart';
 ///
 /// Retired categories are not offered. `offeredFor` filters them, and
 /// `forType` does not — a row already filed under one stays editable.
-class CategoryPicker extends StatelessWidget {
+class CategoryPicker extends ConsumerWidget {
   const CategoryPicker({
     required this.type,
     required this.selectedId,
@@ -47,9 +49,14 @@ class CategoryPicker extends StatelessWidget {
   final String? error;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final finance = context.finance;
-    final everything = TransactionCategories.offeredFor(type);
+    // The account's own come from a provider (Release 2 Phase E2) and are
+    // empty on the first frame, which is why they arrive this way rather
+    // than as a parameter: a picker that rebuilds when they land is
+    // better than three screens each remembering to pass them down.
+    final mine = ref.watch(customCategoriesProvider);
+    final everything = ref.watch(offeredCategoriesProvider(type));
 
     // The **first group** for this side of the ledger, plus whatever this
     // record already carries, in the order the server gave.
@@ -66,7 +73,7 @@ class CategoryPicker extends StatelessWidget {
     // first clause; resolved is the second.
     final first = everything.isEmpty ? '' : everything.first.group;
     final shown = [
-      for (final one in TransactionCategories.forType(type))
+      for (final one in TransactionCategories.forType(type, custom: mine))
         if ((one.group == first && !one.retired) || one.id == selectedId) one,
     ];
     final shownIds = {for (final one in shown) one.id};

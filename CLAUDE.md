@@ -1401,6 +1401,17 @@ These are engine behaviours clients depend on; several are invisible from a JSON
   renamed and never split (D386); retiring one means **re-pointing the
   seeded keyword rules that fed it, in place**, because `match_rule`
   breaks ties on insertion order and appending cannot win.
+- **An account's own categories reach a picker through a provider**
+  (Release 2 Phase E2b, D399). Five call sites need them — the two
+  pickers, the schedule form, the filter sheet and the form's type switch
+  — and `offeredCategoriesProvider(type)` / `customCategoriesProvider` are
+  how they get them, because the list is empty on the first frame and
+  arrives on the next. `accountCategoriesProvider` **answers an empty
+  list when the read fails** (D400): the shipped list is compiled in, so a
+  picker degrades to thirty-five categories rather than to an error, and
+  the screen that *manages* them keeps the error state because that is
+  the screen the read is for. The managing screen is `/categories`, an
+  errand over the shell.
 - **A form's category picker shows one group, not the list** (D391). There
   are twenty-one expense categories and the tiles are 92 logical pixels
   wide, so three fit a phone: all of them is seven rows against three, and

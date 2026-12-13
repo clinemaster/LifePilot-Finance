@@ -1182,6 +1182,51 @@ class AppStringsSw extends AppStrings {
   String get categoryAllTitle => 'Makundi yote';
 
   @override
+  String get categoriesTitle => 'Makundi yangu';
+
+  @override
+  String get categoriesAdd => 'Ongeza kundi';
+
+  @override
+  String get categoriesRemove => 'Ondoa';
+
+  @override
+  String get categoriesName => 'Jina';
+
+  @override
+  String get categoriesNameHint => 'Shule, Mradi, Kilimo';
+
+  @override
+  String get categoriesWhy =>
+      'Makundi yako yanaonekana kwenye kila chaguo, pamoja na yale LifePilot inaleta.';
+
+  @override
+  String get categoriesEmptyTitle => 'Hakuna makundi yako';
+
+  @override
+  String get categoriesEmptyBody =>
+      'LifePilot inaleta thelathini na tano. Ongeza yako kwa kitu ambacho hayajakihusisha.';
+
+  @override
+  String get categoriesMoveTitle => 'Hamisha kumbukumbu hizi';
+
+  @override
+  String categoriesRemoved(String label) {
+    return '$label limeondolewa';
+  }
+
+  @override
+  String categoriesRefiled(int count, String label) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Kumbukumbu $count zimehamishwa, na $label limeondolewa',
+      one: 'Kumbukumbu 1 imehamishwa, na $label limeondolewa',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String get categoryClothing => 'Mavazi';
 
   @override

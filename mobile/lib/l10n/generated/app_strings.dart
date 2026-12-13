@@ -2000,6 +2000,72 @@ abstract class AppStrings {
   /// **'All categories'**
   String get categoryAllTitle;
 
+  /// No description provided for @categoriesTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'My categories'**
+  String get categoriesTitle;
+
+  /// No description provided for @categoriesAdd.
+  ///
+  /// In en, this message translates to:
+  /// **'Add a category'**
+  String get categoriesAdd;
+
+  /// No description provided for @categoriesRemove.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove'**
+  String get categoriesRemove;
+
+  /// No description provided for @categoriesName.
+  ///
+  /// In en, this message translates to:
+  /// **'Name'**
+  String get categoriesName;
+
+  /// No description provided for @categoriesNameHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Shule, Mradi, Kilimo'**
+  String get categoriesNameHint;
+
+  /// No description provided for @categoriesWhy.
+  ///
+  /// In en, this message translates to:
+  /// **'Your own categories appear in every picker, beside the ones LifePilot ships.'**
+  String get categoriesWhy;
+
+  /// No description provided for @categoriesEmptyTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'No categories of your own'**
+  String get categoriesEmptyTitle;
+
+  /// No description provided for @categoriesEmptyBody.
+  ///
+  /// In en, this message translates to:
+  /// **'LifePilot ships thirty-five. Add your own for anything they do not cover.'**
+  String get categoriesEmptyBody;
+
+  /// No description provided for @categoriesMoveTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Move these records'**
+  String get categoriesMoveTitle;
+
+  /// No description provided for @categoriesRemoved.
+  ///
+  /// In en, this message translates to:
+  /// **'{label} removed'**
+  String categoriesRemoved(String label);
+
+  /// No description provided for @categoriesRefiled.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 record moved, and {label} removed} other{{count} records moved, and {label} removed}}'**
+  String categoriesRefiled(int count, String label);
+
   /// No description provided for @categoryClothing.
   ///
   /// In en, this message translates to:

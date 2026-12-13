@@ -9,6 +9,7 @@ import '../../../../core/design_system/design_system.dart';
 import '../../../../core/router/routes.dart';
 import '../../../transactions/domain/transaction.dart';
 import '../../../transactions/domain/transaction_category.dart';
+import '../../../transactions/presentation/providers/category_providers.dart';
 import '../../domain/budget.dart';
 import '../../domain/budget_validator.dart';
 import '../providers/budget_providers.dart';
@@ -455,7 +456,7 @@ class _KindHalf extends StatelessWidget {
 }
 
 /// Expense categories only — income cannot be budgeted.
-class _CategoryPicker extends StatelessWidget {
+class _CategoryPicker extends ConsumerWidget {
   const _CategoryPicker({
     required this.selectedId,
     required this.onSelected,
@@ -467,13 +468,15 @@ class _CategoryPicker extends StatelessWidget {
   final String? error;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final finance = context.finance;
+    final mine = ref.watch(customCategoriesProvider);
     // `offeredFor`, not `forType`: the unfiltered list includes retired
     // categories, which validation needs and a picker must never show.
     // This screen was the one picker still offering `bills`.
     final everything = TransactionCategories.offeredFor(
       TransactionType.expense,
+      custom: mine,
     );
 
     // The first group, plus whatever this budget already carries, and
@@ -487,7 +490,10 @@ class _CategoryPicker extends StatelessWidget {
     // opens with nothing selected.
     final first = everything.isEmpty ? '' : everything.first.group;
     final shown = [
-      for (final one in TransactionCategories.forType(TransactionType.expense))
+      for (final one in TransactionCategories.forType(
+        TransactionType.expense,
+        custom: mine,
+      ))
         if ((one.group == first && !one.retired) || one.id == selectedId) one,
     ];
     final shownIds = {for (final one in shown) one.id};

@@ -8,6 +8,7 @@ import '../../../../core/l10n/strings.dart';
 import '../../../../core/l10n/date_labels.dart';
 import '../../domain/transaction.dart';
 import '../../domain/transaction_category.dart';
+import '../providers/category_providers.dart';
 import '../../domain/transaction_filter.dart';
 import '../providers/transaction_providers.dart';
 
@@ -88,7 +89,10 @@ class TransactionFilterSheet extends ConsumerWidget {
                   children: [
                     // Deduplicated by id: "Other" exists on both sides of the
                     // ledger, and two identical chips would be a puzzle.
-                    for (final id in _categoryIds(filter.type))
+                    for (final id in _categoryIds(
+                      filter.type,
+                      custom: ref.watch(customCategoriesProvider),
+                    ))
                       _Chip(
                         label: _labelFor(context, id),
                         icon: AppIcons.forCategory(id),
@@ -154,10 +158,17 @@ class TransactionFilterSheet extends ConsumerWidget {
   }
 
   /// Category ids offered, narrowed to the chosen type when there is one.
-  static List<String> _categoryIds(TransactionType? type) {
+  static List<String> _categoryIds(
+    TransactionType? type, {
+    List<TransactionCategory> custom = const [],
+  }) {
+    // Release 2 Phase E2. A filter that cannot name the account's own
+    // categories is a filter that cannot find the transactions filed
+    // under them -- and this sheet filters across **both** sides when no
+    // type is chosen, which is why `allWith` exists.
     final source = type == null
-        ? TransactionCategories.all
-        : TransactionCategories.forType(type);
+        ? TransactionCategories.allWith(custom)
+        : TransactionCategories.forType(type, custom: custom);
 
     final seen = <String>{};
     return [

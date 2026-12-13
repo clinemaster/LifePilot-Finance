@@ -56,6 +56,7 @@ import '../../features/settings/presentation/settings_screen.dart';
 import '../../features/transactions/domain/transaction.dart';
 import '../../features/transactions/presentation/screens/transaction_edit_screen.dart';
 import '../../features/transactions/presentation/screens/transaction_form_screen.dart';
+import '../../features/transactions/presentation/screens/categories_screen.dart';
 import '../../features/transactions/presentation/screens/transactions_screen.dart';
 import '../../features/shell/presentation/main_shell.dart';
 import '../../showcase/design_system_showcase.dart';
@@ -291,6 +292,13 @@ final routerProvider = Provider<GoRouter>((ref) {
         builder: (context, state) =>
             TransactionEditScreen(id: state.pathParameters['id']!),
       ),
+      // Release 2 Phase E2. Over the shell: an errand, reached from the
+      // finance hub and from a picker, and returned from.
+      GoRoute(
+        path: Routes.categories,
+        builder: (context, state) => const CategoriesScreen(),
+      ),
+
       // Release 2 Phase D. `/recurring/new` and `/recurring/:id/edit`
       // before `/recurring/:id`, or the last would match both and open a
       // detail screen for a schedule called "new".

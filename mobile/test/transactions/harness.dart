@@ -16,8 +16,10 @@ import 'package:lifepilot_finance/features/onboarding/presentation/providers/aut
 import 'package:lifepilot_finance/features/onboarding/presentation/providers/onboarding_providers.dart';
 import 'package:lifepilot_finance/features/reports/data/mock_report_repository.dart';
 import 'package:lifepilot_finance/features/reports/presentation/providers/report_providers.dart';
+import 'package:lifepilot_finance/features/transactions/data/mock_category_repository.dart';
 import 'package:lifepilot_finance/features/transactions/data/mock_transaction_repository.dart';
 import 'package:lifepilot_finance/features/transactions/domain/transaction.dart';
+import 'package:lifepilot_finance/features/transactions/presentation/providers/category_providers.dart';
 import 'package:lifepilot_finance/features/transactions/presentation/providers/transaction_providers.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -61,6 +63,12 @@ class TransactionsHarness {
     // form and the typed form in Kiswahili.
     String route = Routes.transactions,
     Locale? locale,
+    /// Release 2 Phase E2. `none` by default, which is what a new account
+    /// has: every picker is already full from the shipped list, and a
+    /// harness that seeded a category of its own would make every
+    /// existing assertion about a picker wrong for a reason that has
+    /// nothing to do with the test.
+    CategoryScenario categories = CategoryScenario.none,
   }) async {
     tester.view
       ..physicalSize = size
@@ -96,6 +104,11 @@ class TransactionsHarness {
       delay: Duration.zero,
     );
 
+    final ownCategories = MockCategoryRepository(
+      scenario: categories,
+      readsFail: () => brokenReads,
+    );
+
     final container = ProviderContainer(
       overrides: [
         // A test never reaches a device (R83).
@@ -111,6 +124,7 @@ class TransactionsHarness {
         ),
         authControllerProvider.overrideWith(_SignedInAuthController.new),
         transactionRepositoryProvider.overrideWithValue(repository),
+        categoryRepositoryProvider.overrideWithValue(ownCategories),
         reportRepositoryProvider.overrideWithValue(reports),
         budgetRepositoryProvider.overrideWithValue(budgets),
         savingsRepositoryProvider.overrideWithValue(savings),

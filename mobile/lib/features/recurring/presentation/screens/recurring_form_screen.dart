@@ -9,7 +9,7 @@ import '../../../../core/l10n/strings.dart';
 import '../../../../core/router/routes.dart';
 import '../../../../core/time/clock.dart';
 import '../../../transactions/domain/transaction.dart';
-import '../../../transactions/domain/transaction_category.dart';
+import '../../../transactions/presentation/providers/category_providers.dart';
 import '../../domain/recurring_schedule.dart';
 import '../providers/recurring_providers.dart';
 
@@ -101,7 +101,10 @@ class _RecurringFormScreenState extends ConsumerState<RecurringFormScreen> {
   Widget build(BuildContext context) {
     final strings = context.strings;
     final busy = ref.watch(recurringControllerProvider) == ScheduleAction.saving;
-    final categories = TransactionCategories.forType(_type);
+    // Shipped plus the account's own, and `offeredFor` rather than
+    // `forType` because this is a picker: a retired category stays
+    // resolvable and stops being offered.
+    final categories = ref.watch(offeredCategoriesProvider(_type));
 
     return Scaffold(
       appBar: AppTopBar(

@@ -316,6 +316,28 @@
   "categoryFood": "Chakula",
   "categoryMore": "Zaidi",
   "categoryAllTitle": "Makundi yote",
+  "categoriesTitle": "Makundi yangu",
+  "categoriesAdd": "Ongeza kundi",
+  "categoriesRemove": "Ondoa",
+  "categoriesName": "Jina",
+  "categoriesNameHint": "Shule, Mradi, Kilimo",
+  "categoriesWhy": "Makundi yako yanaonekana kwenye kila chaguo, pamoja na yale LifePilot inaleta.",
+  "categoriesEmptyTitle": "Hakuna makundi yako",
+  "categoriesEmptyBody": "LifePilot inaleta thelathini na tano. Ongeza yako kwa kitu ambacho hayajakihusisha.",
+  "categoriesMoveTitle": "Hamisha kumbukumbu hizi",
+  "categoriesRemoved": "{label} limeondolewa",
+  "@categoriesRemoved": {
+    "placeholders": {
+      "label": {"type": "String"}
+    }
+  },
+  "categoriesRefiled": "{count, plural, =1{Kumbukumbu 1 imehamishwa, na {label} limeondolewa} other{Kumbukumbu {count} zimehamishwa, na {label} limeondolewa}}",
+  "@categoriesRefiled": {
+    "placeholders": {
+      "count": {"type": "int"},
+      "label": {"type": "String"}
+    }
+  },
   "categoryClothing": "Mavazi",
   "categorySubscriptions": "Usajili",
   "categoryTravel": "Safari",

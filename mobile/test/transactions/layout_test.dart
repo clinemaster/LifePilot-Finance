@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lifepilot_finance/features/transactions/data/mock_category_repository.dart';
 import 'package:lifepilot_finance/core/router/routes.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -29,6 +30,11 @@ void main() {
     'the edit form': Routes.transactionEdit(transaction),
     'a new expense': Routes.transactionNewOfType('expense'),
     'a new income': Routes.transactionNewOfType('income'),
+    // Release 2 Phase E2. Swept with two of the account's own seeded, so
+    // the rows, the side headings and the delete control are all on
+    // screen -- an empty-state sweep would pass without drawing any of
+    // the things that can overflow.
+    'my categories': Routes.categories,
   };
 
   for (final (name, size) in sizes.entries.map((e) => (e.key, e.value))) {
@@ -45,6 +51,7 @@ void main() {
               tester,
               route: entry.value,
               size: size,
+              categories: CategoryScenario.seeded,
             );
 
             expect(tester.takeException(), isNull, reason: entry.key);
@@ -66,6 +73,7 @@ void main() {
             route: entry.value,
             size: size,
             locale: const Locale('sw'),
+            categories: CategoryScenario.seeded,
           );
 
           expect(

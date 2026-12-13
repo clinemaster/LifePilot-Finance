@@ -239,12 +239,21 @@ class ApiClient {
 
   /// A `DELETE` whose answer is a payload rather than an empty 204.
   ///
-  /// One caller: `DELETE /account/`, which asks to be deleted and comes
-  /// back with the account and the date its grace window closes. Every
-  /// other delete in this product answers 204, which is why the method
-  /// above throws the body away.
-  Future<Map<String, dynamic>> deleteJson(String path) => _send(
-    () async => _client.delete(_url(path), headers: await _headers()),
+  /// Two callers. `DELETE /account/` asks to be deleted and comes back
+  /// with the account and the date its grace window closes; `DELETE
+  /// /categories/custom/{id}/` comes back with how many records it moved
+  /// and where. Every other delete in this product answers 204, which is
+  /// why the method above throws the body away.
+  ///
+  /// [query] exists for the second of those: the destination a re-file
+  /// moves records to. A DELETE may legally carry a body and this client
+  /// does not send one, so the parameter goes on the URL — which the
+  /// server reads from either place.
+  Future<Map<String, dynamic>> deleteJson(
+    String path, {
+    Map<String, String?>? query,
+  }) => _send(
+    () async => _client.delete(_url(path, query), headers: await _headers()),
   );
 
   /// Fetches a response that is **not JSON**, as text.

@@ -12,6 +12,7 @@ import '../../../../core/l10n/strings.dart';
 import '../../../../core/api/failure_message.dart';
 import '../../domain/transaction.dart';
 import '../../domain/transaction_category.dart';
+import '../providers/category_providers.dart';
 import '../../domain/transaction_draft.dart';
 import '../../domain/transaction_validator.dart';
 import '../providers/transaction_providers.dart';
@@ -112,8 +113,13 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
   void _onTypeChanged(TransactionType type) {
     setState(() {
       _type = type;
+      // The account's own count here too (Release 2 Phase E2): somebody
+      // who has `Shule` on the expense side and switches to Income must
+      // lose it, and somebody with `Mradi` on both must keep it.
       final id = _categoryId;
-      if (id != null && TransactionCategories.find(id, type) == null) {
+      final mine = ref.read(customCategoriesProvider);
+      if (id != null &&
+          TransactionCategories.find(id, type, custom: mine) == null) {
         _categoryId = null;
       }
     });

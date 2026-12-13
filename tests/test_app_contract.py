@@ -69,13 +69,33 @@ import pytest
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 
+def _fixture_files() -> tuple[str, ...]:
+    """Where the app keeps its idea of the wire, **discovered**.
+
+    This was a hand-written list of four paths until Release 2 Phase E2b,
+    and a fixture in a fifth file was invisible to every test below --
+    including the one whose whole job is to fail on a fixture nothing
+    compares. The hole is the shape `mock_coverage_test.dart` already
+    warns about: *"three of twelve counted twelve, and the thirteenth was
+    not in the denominator"*.
+
+    Any file under `mobile/test/` that declares a `wire…` fixture counts,
+    so the next repository test is covered the day it is written. The
+    assertion below is what keeps the discovery honest -- a glob that
+    matched nothing would make every gate here pass by finding no work.
+    """
+    found = sorted(
+        path.relative_to(ROOT).as_posix()
+        for path in (ROOT / "mobile/test").rglob("*.dart")
+        if "Map<String, Object?> wire" in path.read_text(encoding="utf-8")
+    )
+
+    assert len(found) >= 4, f"the fixture walk found almost nothing: {found}"
+    return tuple(found)
+
+
 #: Where the app keeps its idea of the wire.
-FIXTURE_FILES = (
-    "mobile/test/api/fake_backend.dart",
-    "mobile/test/wallet/api_wallet_repository_test.dart",
-    "mobile/test/notes/api_notes_repository_test.dart",
-    "mobile/test/meetings/api_meetings_repository_test.dart",
-)
+FIXTURE_FILES = _fixture_files()
 
 #: Fields whose **keys vary by row**, so a fixture's version of them
 #: cannot be compared against whichever row the payload happens to hold.
@@ -575,6 +595,14 @@ def records(api, tmp_path, settings_override):
     ):
         made: dict[str, dict] = {}
 
+        custom_category = api.post(
+            "/api/v1/categories/custom/",
+            {"type": "expense", "label": "Shule"},
+            format="json",
+        )
+        assert custom_category.status_code == 201, custom_category.json()
+        made["custom_category"] = custom_category.json()
+
         document = api.post(
             "/api/v1/documents/",
             {
@@ -943,6 +971,11 @@ COMPARED = {
     "wireNote": lambda r: r["note"],
     "wireFolder": lambda r: r["folder"],
     "wireTransaction": lambda r: r["transaction"],
+    # Release 2 Phase E2. One of the account's own categories, which is
+    # the only payload in the product carrying two ids for one thing --
+    # the row, which the delete addresses, and the category id, which
+    # every other endpoint speaks.
+    "wireCustomCategory": lambda r: r["custom_category"],
     "wireBudget": lambda r: r["budget"],
     "wireGoal": lambda r: r["goal"],
     "wireRecording": lambda r: r["recording"],

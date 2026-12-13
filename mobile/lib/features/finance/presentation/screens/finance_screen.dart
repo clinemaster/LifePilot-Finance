@@ -108,6 +108,14 @@ class FinanceScreen extends ConsumerWidget {
             const SizedBox(height: AppSpacing.md),
 
             HubRow(
+              icon: AppIcons.other,
+              title: strings.categoriesTitle,
+              why: strings.categoriesWhy,
+              onTap: () => context.push(Routes.categories),
+            ),
+            const SizedBox(height: AppSpacing.md),
+
+            HubRow(
               icon: AppIcons.insights,
               title: strings.navReports,
               why: strings.financeReportsWhy,

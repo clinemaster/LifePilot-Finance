@@ -23,6 +23,14 @@ DART_ICONS = (
     Path(__file__).resolve().parent.parent
     / "mobile/lib/core/design_system/tokens/app_icons.dart"
 )
+DART_CUSTOM = (
+    Path(__file__).resolve().parent.parent
+    / "mobile/lib/features/transactions/data/mock_category_repository.dart"
+)
+DART_CATEGORY_MODEL = (
+    Path(__file__).resolve().parent.parent
+    / "mobile/lib/features/transactions/domain/transaction_category.dart"
+)
 
 
 class TestCategoryEndpoint:
@@ -258,3 +266,76 @@ class TestTheSentinelIsNamedToo:
 
         assert english[key] == names["en"]
         assert swahili[key] == names["sw"]
+
+
+class TestTheMockAgreesAboutCustomCategories:
+    """Release 2 Phase E2.
+
+    `MockCategoryRepository` plays the server's refusals so the screens
+    are reviewable with no backend, which means it reproduces four of the
+    server's rules. A mock that disagreed would accept names the server
+    refuses, and every review of the add sheet would be a review of
+    behaviour that does not ship.
+
+    The sentences are **not** compared. Those come from `refusals.py` in
+    the reader's language, and a mock inventing Kiswahili would be
+    inventing a translation — so what is held equal is the *rules*.
+    """
+
+    def test_the_prefix_and_the_group_match(self):
+        dart = DART_CATEGORY_MODEL.read_text(encoding="utf-8")
+
+        prefix = re.search(r"customPrefix = '([^']+)'", dart)
+        group = re.search(r"customGroup = '([^']+)'", dart)
+
+        assert prefix, "could not read the custom prefix"
+        assert group, "could not read the custom group"
+        assert prefix.group(1) == categories.CUSTOM_PREFIX
+        assert group.group(1) == categories.CUSTOM_GROUP
+
+    def test_both_ceilings_match(self):
+        dart = DART_CUSTOM.read_text(encoding="utf-8")
+
+        label = re.search(r"maxCustomLabel = (\d+)", dart)
+        per_side = re.search(r"maxCustomPerSide = (\d+)", dart)
+
+        assert label, "could not read the label ceiling"
+        assert per_side, "could not read the per-side ceiling"
+        assert int(label.group(1)) == categories.MAX_LABEL
+        assert int(per_side.group(1)) == categories.MAX_CUSTOM
+
+    def test_the_slug_agrees_on_every_shape_that_matters(self):
+        """Run the Dart rule against the Python one, as data.
+
+        The Dart is two `replaceAll`s with the same two patterns, so
+        rather than parse it this applies the same transformation and
+        compares the answers — which is what the mock's own docstring
+        promises: *"a mock that slugged differently would accept names the
+        server refuses"*.
+        """
+        dart = DART_CUSTOM.read_text(encoding="utf-8")
+
+        # The two patterns, read out of the mock so a change to either
+        # fails here rather than drifting.
+        assert "RegExp('[^a-z0-9]+')" in dart, "the slug's keep-set moved"
+        assert r"RegExp(r'^-+|-+$')" in dart, "the slug's trim moved"
+
+        for label in (
+            "Shule",
+            "Shule ya Juma",
+            "  Shule  ",
+            "Mama's shop",
+            "Boda 2024",
+            "!!!",
+            "--x--",
+            "A  B",
+        ):
+            expected = categories.slug_for(label)
+            # The same two steps the Dart does, in the same order.
+            import re as _re
+
+            lowered = label.strip().lower()
+            stepped = _re.sub("[^a-z0-9]+", "-", lowered)
+            stepped = _re.sub(r"^-+|-+$", "", stepped)
+
+            assert stepped == expected, (label, stepped, expected)
