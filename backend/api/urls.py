@@ -14,6 +14,7 @@ from django.urls import path
 from . import (
     account,
     analytics,
+    categories as categories_api,
     assistant_views,
     budgets,
     documents,
@@ -198,6 +199,20 @@ urlpatterns = [
         name="recurring-resume",
     ),
     path("categories/", views.CategoryList.as_view(), name="categories"),
+    # Release 2 Phase E2. Before the bare `categories/` entry would be
+    # wrong and after it is fine -- these are distinct literal paths, not
+    # a prefix match -- but they are kept adjacent so the two halves of
+    # one catalogue read as one thing.
+    path(
+        "categories/custom/",
+        categories_api.CustomCategoryList.as_view(),
+        name="custom-categories",
+    ),
+    path(
+        "categories/custom/<int:pk>/",
+        categories_api.CustomCategoryDetail.as_view(),
+        name="custom-category",
+    ),
     path("currencies/", views.CurrencyList.as_view(), name="currencies"),
     path(
         "dashboard/summary/",

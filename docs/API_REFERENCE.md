@@ -250,15 +250,72 @@ silently filing income under "Groceries".
 ## `GET /api/v1/categories/`
 
 ```json
-{"results": [{"id": "food", "label": "Food", "type": "expense"}, ...]}
+{"results": [
+  {"id": "food", "label": "Food", "type": "expense",
+   "group": "everyday", "retired": false, "custom": false},
+  {"id": "custom:shule", "label": "Shule", "type": "expense",
+   "group": "mine", "retired": false, "custom": true}
+]}
 ```
 
-System-defined, shipped with the application, the same list the app has.
-Served anyway because the app is the thing that cannot be redeployed: a
-category added here appears in a filter sheet without a store release.
+The shipped list first, then **this account's own** (Release 2 Phase E2).
+The shipped half is the same list the app has, served anyway because the
+app is the thing that cannot be redeployed: a category added there appears
+in a filter sheet without a store release.
 
 `"other"` appears twice, once per side. The id alone does not identify a
 category, so every lookup is scoped by the transaction's type.
+
+`group` is the order a picker should show them in, and `mine` is last.
+`retired` means *resolved but no longer offered* — keep rendering a row
+filed under one, never put it in a picker. `custom` is derived from the
+`custom:` prefix on the id, and is a convenience rather than a second
+fact.
+
+## `GET /api/v1/categories/custom/` · `POST /api/v1/categories/custom/`
+
+```json
+{"results": [
+  {"id": 4, "category": "custom:shule", "label": "Shule", "type": "expense"}
+]}
+```
+
+`POST {"type": "expense", "label": "Shule"}` answers `201` with one of
+those rows.
+
+**Two ids on one object.** `id` is the row, which is what the delete below
+addresses; `category` is what lands in `transactions.category` and is what
+every other endpoint speaks. The label is **not translated** — a user's
+own word has no translation — and these categories have no icon of their
+own, so a client falls back to the one it uses for an id it does not know.
+
+Refusals, all keyed on `label`: `category.custom.unreadable` (a name with
+no letters or digits in it — the id is derived from the name, so there has
+to be one), `category.custom.too_long`, `category.custom.duplicate` (the
+account, or the shipped list, already has that name on that side), and
+`category.custom.limit`.
+
+## `DELETE /api/v1/categories/custom/{id}/`
+
+```json
+{"deleted": "custom:shule", "label": "Shule",
+ "moved": {"transactions": 3, "budget_plans": 1}, "moved_total": 4}
+```
+
+**Two requests when anything points at it.** The first answers `400` with
+`category.custom.in_use`, whose sentence carries the count. The second
+sends `{"refile_to": "education"}` — in the body or as `?refile_to=` — and
+moves every row before deleting the category.
+
+Refusing is not `RESTRICT` and not a silent reassignment to `other`:
+either would be the product deciding what happens to somebody's records.
+Four tables are counted and moved — transactions, budget plans, recurring
+schedules and keyword rules — and the schedule is the one that matters
+most, because an active one left pointing at a deleted category would go
+on writing transactions into something no picker offers.
+
+`404` when the account has no such category. A category nothing points at
+needs no `refile_to`.
 
 ## `GET /api/v1/currencies/`
 

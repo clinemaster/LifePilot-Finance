@@ -230,6 +230,9 @@ def a_whole_ledger(conn, owner: int) -> None:
         ),
         owner_id=owner,
     )
+    db.add_custom_category(
+        conn, owner_id=owner, kind="expense", slug="shule", label="Shule"
+    )
     conversation_id = db.add_conversation(conn, title="Hello", owner_id=owner)
     db.add_message(
         conn,

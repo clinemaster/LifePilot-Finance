@@ -98,6 +98,7 @@ abstract final class EventLabels {
         'recurring_generated' => strings.eventRecurringGenerated,
         'transaction_confirmed' => strings.eventTransactionConfirmed,
         'transaction_unconfirmed' => strings.eventTransactionUnconfirmed,
+        'category_refiled' => strings.eventCategoryRefiled,
         _ => null,
       };
 }

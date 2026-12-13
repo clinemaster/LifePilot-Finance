@@ -271,24 +271,21 @@ class TransactionWriteSerializer(Refusing):
             )
         return currencies.normalize(value)
 
-    def validate(self, attrs: dict) -> dict:
-        # Cross-field, because a category is only valid relative to a side
-        # of the ledger: "salary" is not an expense, and "other" is both.
-        kind = attrs["type"]
-        if not categories.is_valid(attrs.get("category"), kind):
-            raise serializers.ValidationError(
-                {
-                    "category": [
-                        self.refuse(
-                            "transaction.category.not_income"
-                            if kind == categories.INCOME
-                            else "transaction.category.not_expense",
-                            category=attrs.get("category"),
-                        )
-                    ]
-                }
-            )
-        return attrs
+    # There is deliberately no cross-field `validate` here any more.
+    #
+    # It used to check the category against the side of the ledger, which
+    # was right until Release 2 Phase E2: an account may now have
+    # categories of its own, and whether `custom:shule` is a real category
+    # depends on **whose** ledger this is. A serializer cannot answer that
+    # without reading the database, and the sibling below has said so since
+    # it was written — *"validating it here would mean reading the database
+    # from a serializer"*.
+    #
+    # So the one authority is `services._valid_category`, which has the
+    # owner and therefore the list. It raises `InvalidTransaction` with the
+    # same field and the same code, and `errors.FIELD_ERRORS` turns it into
+    # the same field-keyed 400 in the same language — which is why removing
+    # this changed no response except the one that was wrong.
 
 
 class TransactionPatchSerializer(TransactionWriteSerializer):
@@ -394,6 +391,22 @@ class RecurringPatchSerializer(RecurringWriteSerializer):
     start_date = serializers.DateField(required=False)
 
 
+class CustomCategorySerializer(Refusing):
+    """One category an account is asking for.
+
+    Two fields, and the length limit is stated here as well as in
+    `services.create_custom_category` on purpose: this one words itself
+    through `Refusing` in the reader's language with the number in the
+    sentence, and the engine's is what protects the CLI and anything else
+    that never passes a serializer. Two enforcements of one rule is the
+    shape this project already uses wherever an edge and the engine both
+    have to hold a limit.
+    """
+
+    type = serializers.ChoiceField(choices=[categories.INCOME, categories.EXPENSE])
+    label = serializers.CharField(max_length=categories.MAX_LABEL)
+
+
 class CategorySerializer(serializers.Serializer):
     id = serializers.CharField()
     label = serializers.CharField()
@@ -418,6 +431,11 @@ class CategorySerializer(serializers.Serializer):
             # its id is stored on every row that was ever filed under it.
             "group": category.group,
             "retired": category.retired,
+            # Release 2 Phase E2, additive. Derived rather than stored: the
+            # prefix on the id is what makes a category the account's own,
+            # and a second field that could disagree with it would be a
+            # second definition of the same fact.
+            "custom": categories.is_custom(category.id),
         }
 
 

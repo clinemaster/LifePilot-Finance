@@ -11,11 +11,12 @@ import os
 import json
 from datetime import date as Date
 from datetime import datetime, timezone
-from collections.abc import Iterable, Iterator
+from collections.abc import Iterable, Iterator, Mapping
 from contextlib import contextmanager
 from pathlib import Path
 
 from . import budgets as plans
+from . import categories
 from . import currencies
 from . import dialect
 from . import recurrence as repeats
@@ -24,7 +25,7 @@ from .dialect import Connection
 from .filters import TransactionQuery
 from .models import Budget, Rule, Transaction
 
-SCHEMA_VERSION = 14
+SCHEMA_VERSION = 15
 
 DEFAULT_DB_PATH = Path("data") / "finance.db"
 
@@ -81,7 +82,42 @@ OWNED_TABLES = (
     "notifications",
     "notification_settings",
     "recurring_schedules",
+    "custom_categories",
 )
+
+#: Every table whose rows point at a category, and what to do about it.
+#:
+#: Release 2 Phase E2. Deleting one of an account's own categories has to
+#: know what would be orphaned, and the answer is **not** "transactions
+#: and budgets": this was measured against a live schema rather than
+#: recalled, and there are six columns. Two of them are dead tables that
+#: Rule 4 forbids dropping, which is why they are classified here with a
+#: reason instead of being left out and looking like an oversight.
+#:
+#: `tests/test_categories_custom.py` reads the schema and fails on a
+#: seventh nobody has classified — the shape `uploads.TICKETED` uses, and
+#: for the same reason: a table that starts holding a category would
+#: otherwise inherit silence.
+CATEGORY_HOLDERS = (
+    # (table, column) — counted, and re-filed when the owner asks.
+    ("transactions", "category"),
+    ("budget_plans", "category"),
+    # Phase C. A schedule pointing at a deleted category would generate
+    # into something no picker offers, for as long as it stayed active.
+    ("recurring_schedules", "category"),
+    # A keyword rule is the account's own and editable, so it can point
+    # at the account's own category too.
+    ("categorization_rules", "category"),
+)
+
+#: The category-holding tables nothing reads, with why.
+#:
+#: `rules` is v10's seed source for `categorization_rules` — copied once,
+#: never read again — and `budgets` is the dead table `budget_plans`
+#: replaced. Neither can be attributed to an account (`budgets` has no
+#: `user_id` at all), and counting them would refuse a deletion over rows
+#: that no screen, report or import can reach.
+CATEGORY_HOLDERS_DEAD = ("rules", "budgets")
 
 #: Tables whose rows reach their owner through a parent row.
 #:
@@ -114,6 +150,7 @@ OWNED_SINCE_V10 = (
     "categorization_rules",
     "notification_settings",
     "recurring_schedules",
+    "custom_categories",
 )
 
 #: Tables whose primary key is a generated `id`.
@@ -138,6 +175,7 @@ TABLES_WITH_ID = frozenset(
         "conversations",
         "conversation_messages",
         "notifications",
+        "custom_categories",
         "recurring_schedules",
     }
 )
@@ -979,6 +1017,57 @@ def _to_v14(conn: Connection) -> None:
         )
 
 
+def _to_v15(conn: Connection) -> None:
+    """Somewhere to keep a category an account invented for itself.
+
+    Release 2 Phase E2, and the half of §2 that a code-defined list cannot
+    do: the directive asks for categories *"configurable without
+    application code changes for every new category"*, and a compiled app
+    cannot be handed a new icon or a new translation by a configuration
+    file. So the extensible half is a table, and the fixed half stays in
+    code where both sides agree about it.
+
+    ## The slug is a column, not an expression index
+
+    The proposal wrote `CREATE UNIQUE INDEX ... (user_id, kind,
+    lower(label))`. An expression index works on both engines, but it puts
+    the normalisation rule in the index definition — where nothing can read
+    it, and where it has to be repeated by every query that wants to find a
+    duplicate before inserting one. `slug` holds `categories.slug_for`'s
+    answer, it **is** the back half of the category's id, and a plain
+    unique index over it says the same thing in a way the code can also
+    say.
+
+    ## Uniqueness is on the slug, per owner, per side
+
+    Three columns, and each one earns its place. Per **owner** because two
+    accounts may each have a *Shule*. Per **side** because `other` already
+    proves an id means different things on the two sides of the ledger.
+    And on the **slug** rather than the label because the slug is what
+    ends up in `transactions.category`: "Shule", "shule" and "  SHULE  "
+    are one category, and if they were three the second one would collide
+    on an id that was already taken.
+
+    No backfill — the table is new, and no existing row can point into it
+    because no existing id starts with `custom:`.
+    """
+    conn.execute(
+        """CREATE TABLE IF NOT EXISTS custom_categories (
+               id         INTEGER PRIMARY KEY AUTOINCREMENT,
+               user_id    INTEGER NOT NULL DEFAULT 0,
+               kind       TEXT    NOT NULL,
+               slug       TEXT    NOT NULL,
+               label      TEXT    NOT NULL,
+               created_at TEXT    NOT NULL DEFAULT ''
+           )"""
+    )
+
+    conn.execute(
+        """CREATE UNIQUE INDEX IF NOT EXISTS idx_custom_category_unique
+               ON custom_categories (user_id, kind, slug)"""
+    )
+
+
 MIGRATIONS = {
     2: _to_v2,
     3: _to_v3,
@@ -993,6 +1082,7 @@ MIGRATIONS = {
     12: _to_v12,
     13: _to_v13,
     14: _to_v14,
+    15: _to_v15,
 }
 
 
@@ -2846,3 +2936,171 @@ def carry_recurring_schedule(
             ),
         )
     return cur.rowcount > 0
+
+
+# --- an account's own categories -----------------------------------------
+#
+# Release 2 Phase E2. The reads are ordinary; the one with a decision in it
+# is `category_holders`, which answers "what would deleting this orphan?"
+# by walking `CATEGORY_HOLDERS` rather than by naming tables at the call
+# site. A table added to that registry is counted the day it is added.
+
+
+def _custom_from(row: Mapping[str, object]) -> categories.Category:
+    """One row as the rest of the engine sees a category.
+
+    The id is **derived** from the slug rather than stored a second time.
+    Two columns that must agree are two columns that can disagree, and the
+    one that can be recomputed is the one not to keep.
+    """
+    return categories.Category(
+        id=f"{categories.CUSTOM_PREFIX}{row['slug']}",
+        label=str(row["label"]),
+        kind=str(row["kind"]),
+        group=categories.CUSTOM_GROUP,
+    )
+
+
+def add_custom_category(
+    conn: Connection,
+    *,
+    owner_id: int,
+    kind: str,
+    slug: str,
+    label: str,
+    now: str | None = None,
+) -> int:
+    with conn:
+        cur = conn.execute(
+            """INSERT INTO custom_categories
+                   (user_id, kind, slug, label, created_at)
+               VALUES (?, ?, ?, ?, ?)""",
+            (_owner(owner_id), kind, slug, label, now or utc_now()),
+        )
+    return cur.lastrowid
+
+
+def list_custom_categories(
+    conn: Connection, *, owner_id: int, kind: str | None = None
+) -> list[categories.Category]:
+    """This account's own categories, in the order they were made.
+
+    Creation order, not alphabetical: the first one somebody makes is the
+    one they make because they needed it, and a list that reshuffles when
+    a new one is added is a list people stop recognising.
+    """
+    sql = "SELECT * FROM custom_categories WHERE user_id = ?"
+    args: list[object] = [_owner(owner_id)]
+    if kind is not None:
+        sql += " AND kind = ?"
+        args.append(kind)
+    sql += " ORDER BY id"
+
+    return [_custom_from(row) for row in conn.execute(sql, tuple(args))]
+
+
+def list_custom_category_rows(
+    conn: Connection, *, owner_id: int
+) -> list[tuple[int, categories.Category]]:
+    """Every one of this account's own, with its row id.
+
+    The pair exists for exactly one caller: the endpoint that offers a
+    delete, which has to address a row. Everything else in the product
+    takes the `Category` alone and deliberately cannot tell a stored one
+    from a shipped one — which is what makes a custom category work
+    everywhere a system one does.
+    """
+    return [
+        (int(row["id"]), _custom_from(row))
+        for row in conn.execute(
+            "SELECT * FROM custom_categories WHERE user_id = ? ORDER BY id",
+            (_owner(owner_id),),
+        )
+    ]
+
+
+def get_custom_category(
+    conn: Connection, category_pk: int, *, owner_id: int
+) -> categories.Category | None:
+    row = conn.execute(
+        "SELECT * FROM custom_categories WHERE id = ? AND user_id = ?",
+        (category_pk, _owner(owner_id)),
+    ).fetchone()
+    return _custom_from(row) if row else None
+
+
+def find_custom_category(
+    conn: Connection, *, owner_id: int, kind: str, slug: str
+) -> int | None:
+    """The row id of this account's category with that slug, if it has one."""
+    row = conn.execute(
+        """SELECT id FROM custom_categories
+               WHERE user_id = ? AND kind = ? AND slug = ?""",
+        (_owner(owner_id), kind, slug),
+    ).fetchone()
+    return int(row["id"]) if row else None
+
+
+def delete_custom_category(
+    conn: Connection, category_pk: int, *, owner_id: int
+) -> bool:
+    with conn:
+        cur = conn.execute(
+            "DELETE FROM custom_categories WHERE id = ? AND user_id = ?",
+            (category_pk, _owner(owner_id)),
+        )
+    return cur.rowcount > 0
+
+
+def category_holders(
+    conn: Connection, category_id: str, *, owner_id: int
+) -> dict[str, int]:
+    """How many of this account's rows point at [category_id], per table.
+
+    Only tables that are non-zero, so an empty answer means *nothing holds
+    it* and the caller can delete without asking anybody anything.
+
+    Walks `CATEGORY_HOLDERS`, which is what makes this correct rather than
+    merely currently-correct: the registry is held to the schema by a
+    test, so a table that starts carrying a category is counted here
+    without anybody remembering to come back.
+    """
+    held: dict[str, int] = {}
+    for table, column in CATEGORY_HOLDERS:
+        row = conn.execute(
+            f"SELECT COUNT(*) AS n FROM {table} "  # noqa: S608 — registry, not input
+            f"WHERE user_id = ? AND {column} = ?",
+            (_owner(owner_id), category_id),
+        ).fetchone()
+        count = int(row["n"]) if row else 0
+        if count:
+            held[table] = count
+    return held
+
+
+def refile_category(
+    conn: Connection, *, owner_id: int, was: str, now_is: str
+) -> dict[str, int]:
+    """Move every row pointing at [was] to [now_is]. Returns what moved.
+
+    One transaction over every table in the registry, because a re-file
+    that half happened is worse than one that did not: the user asked for
+    a category to stop existing, and a partial answer leaves rows pointing
+    at something that is about to be deleted.
+
+    It deliberately does **not** delete the category afterwards. The
+    caller does that, in the same request, after this returns — keeping
+    the two separable is what lets a re-file be offered on its own, and
+    keeps this function honest about what it is for.
+    """
+    moved: dict[str, int] = {}
+    with conn:
+        for table, column in CATEGORY_HOLDERS:
+            cur = conn.execute(
+                f"UPDATE {table} SET {column} = ? "  # noqa: S608 — registry
+                f"WHERE user_id = ? AND {column} = ?",
+                (now_is, _owner(owner_id), was),
+            )
+            if cur.rowcount:
+                moved[table] = cur.rowcount
+    return moved

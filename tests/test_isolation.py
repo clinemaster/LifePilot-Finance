@@ -673,6 +673,10 @@ READ_ENDPOINTS = [
     # than exempted: a schedule carries an amount, a category and a
     # name somebody chose.
     "/api/v1/recurring/",
+    # Release 2 Phase E2. A category somebody invented is a word they
+    # chose -- "Shule", "Mradi wa Juma" -- so the list of them is as much
+    # theirs as a transaction's description is.
+    "/api/v1/categories/custom/",
     "/api/v1/reports/summary/?month=2026-11",
     "/api/v1/dashboard/summary/?today=2026-11-29",
     "/api/v1/budgets/summary/?year=2026&month=11",
@@ -986,6 +990,9 @@ DETAIL_ENDPOINTS = {
     "documents/<int:pk>/shares/<int:share_id>/",
     # Phase 2 Stage 6. Each of these is driven as two accounts by the
     # notepad tests at the end of this file.
+    # Release 2 Phase E2. Driven as two accounts by
+    # `test_another_accounts_category_cannot_be_deleted_or_refiled` below.
+    "categories/custom/<int:pk>/",
     # Release 2 Phase C. Each is driven as two accounts by the
     # recurrence tests at the end of this file.
     "recurring/<int:pk>/",
@@ -2244,3 +2251,78 @@ def test_purging_one_account_leaves_the_other_untouched(both_have_everything):
     theirs = juma.get("/api/v1/transactions/").json()
     assert theirs["count"] == 1
     assert theirs["results"][0]["description"] == "Juma lunch"
+
+
+def test_another_accounts_category_cannot_be_deleted_or_refiled(two_accounts):
+    """The two accounts have the same category name, which is the point.
+
+    A custom category's id is a slug of its label, so `custom:shule` is
+    **guessable** — and two accounts that both have a *Shule* have the
+    same id for different rows. Nothing about the id distinguishes them,
+    so the whole separation rests on the row id being looked up with the
+    owner, and on every write validating against the caller's own list.
+
+    The second half is the one with teeth: a delete carrying `refile_to`
+    rewrites rows across four tables, so a hole here would let one
+    account re-file another's ledger.
+    """
+    amina, juma = two_accounts
+
+    hers = amina.post(
+        "/api/v1/categories/custom/",
+        {"type": "expense", "label": "Shule"},
+        format="json",
+    ).json()
+    his = juma.post(
+        "/api/v1/categories/custom/",
+        {"type": "expense", "label": "Shule"},
+        format="json",
+    ).json()
+
+    assert hers["category"] == his["category"] == "custom:shule"
+    assert hers["id"] != his["id"]
+
+    for client in (amina, juma):
+        client.post(
+            "/api/v1/transactions/",
+            {
+                "type": "expense",
+                "amount_minor": 90_000,
+                "description": "School fees",
+                "category": "custom:shule",
+                "date": "2026-12-01",
+            },
+            format="json",
+        )
+
+    # Her row id, his credentials.
+    assert juma.delete(f"/api/v1/categories/custom/{hers['id']}/").status_code == 404
+    assert (
+        juma.delete(
+            f"/api/v1/categories/custom/{hers['id']}/",
+            {"refile_to": "education"},
+            format="json",
+        ).status_code
+        == 404
+    )
+
+    # Hers is still there and her transaction is still filed under it.
+    assert [row["id"] for row in amina.get("/api/v1/categories/custom/").json()["results"]] == [
+        hers["id"]
+    ]
+    filed = amina.get("/api/v1/transactions/").json()["results"]
+    assert [row["category"] for row in filed] == ["custom:shule"]
+
+    # And when she deletes her own, his is untouched -- the same id, a
+    # different account.
+    amina.delete(
+        f"/api/v1/categories/custom/{hers['id']}/",
+        {"refile_to": "education"},
+        format="json",
+    )
+
+    assert [row["id"] for row in juma.get("/api/v1/categories/custom/").json()["results"]] == [
+        his["id"]
+    ]
+    theirs = juma.get("/api/v1/transactions/").json()["results"]
+    assert [row["category"] for row in theirs] == ["custom:shule"]

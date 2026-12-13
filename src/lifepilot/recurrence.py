@@ -75,6 +75,7 @@ told about is a silently incomplete ledger.
 from __future__ import annotations
 
 import calendar
+from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from datetime import date as Date
 from datetime import timedelta
@@ -517,6 +518,7 @@ def validate(
     autoconfirm: bool = False,
     note: str = "",
     today: Date | None = None,
+    custom: Sequence[catalogue.Category] = (),
 ) -> Schedule:
     """Check one schedule's fields and return it normalised.
 
@@ -527,6 +529,13 @@ def validate(
     than one field at a time: an interval belongs to `custom` and to
     nothing else, a weekday belongs to `weekly`, and a window that no
     occurrence can fall inside is a schedule that will never do anything.
+
+    [custom] is the account's own categories (Release 2 Phase E2), and is
+    the awkwardly-named one: this module already uses the word `custom`
+    for a frequency with its own interval. Two different meanings, both
+    the user's word, and renaming either would be worse — so the
+    parameter is named for what it holds and `frequency=CUSTOM` keeps its
+    own spelling.
     """
     if kind not in (catalogue.INCOME, catalogue.EXPENSE):
         raise InvalidSchedule("kind", "recurring.kind.invalid")
@@ -537,7 +546,7 @@ def validate(
     if len(clean_name) > MAX_NAME:
         raise InvalidSchedule("name", "recurring.name.too_long", limit=MAX_NAME)
 
-    found = catalogue.find(category, kind)
+    found = catalogue.find(category, kind, custom=custom)
     if found is None:
         raise InvalidSchedule(
             "category",

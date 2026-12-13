@@ -153,6 +153,16 @@ def _finance(conn, *, owner_id: int) -> dict:
         "recurring_schedules": _records(
             db.list_recurring_schedules(conn, owner_id=owner_id)
         ),
+        # Release 2 Phase E2, and the gate above asked for it before I
+        # thought to: these are the only record of what an account's own
+        # category *means*. Every row filed under one carries the id
+        # `custom:shule`, so an export without this hands somebody a
+        # ledger of ids whose words are gone -- R82's shape, which is why
+        # that test reads the schema rather than a list.
+        "custom_categories": [
+            {"id": one.id, "label": one.label, "kind": one.kind}
+            for one in db.list_custom_categories(conn, owner_id=owner_id)
+        ],
         "goal_movements": [
             {
                 "goal_id": goal.id,

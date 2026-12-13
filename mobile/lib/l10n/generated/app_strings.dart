@@ -8669,6 +8669,12 @@ abstract class AppStrings {
   /// **'You marked a transaction unconfirmed'**
   String get eventTransactionUnconfirmed;
 
+  /// No description provided for @eventCategoryRefiled.
+  ///
+  /// In en, this message translates to:
+  /// **'You moved records to another category'**
+  String get eventCategoryRefiled;
+
   /// No description provided for @activityTitle.
   ///
   /// In en, this message translates to:

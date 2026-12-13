@@ -39,6 +39,7 @@ from rest_framework.views import exception_handler as drf_exception_handler
 from lifepilot import refusals
 from lifepilot.budgets import InvalidBudget
 from lifepilot.periods import InvalidPeriod
+from lifepilot.categories import InvalidCategory
 from lifepilot.recurrence import InvalidSchedule
 from lifepilot.savings import InvalidGoal
 from lifepilot.assistant import InvalidQuestion
@@ -72,6 +73,7 @@ FIELD_ERRORS = (
     InvalidPreference,
     InvalidPeriod,
     InvalidSchedule,
+    InvalidCategory,
 )
 
 #: What DRF calls its own refusals, and what this project calls them.

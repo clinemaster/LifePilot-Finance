@@ -5201,6 +5201,9 @@ class AppStringsEn extends AppStrings {
       'You marked a transaction unconfirmed';
 
   @override
+  String get eventCategoryRefiled => 'You moved records to another category';
+
+  @override
   String get activityTitle => 'Recent activity';
 
   @override

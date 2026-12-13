@@ -276,8 +276,25 @@ class CategoryList(APIView):
     """
 
     def get(self, request):
+        """The shipped list, then this account's own.
+
+        Appended rather than merged in group order, which is the one place
+        this endpoint does **not** decide the ordering: the system list
+        comes in `GROUPS` order and an account's own all share the `mine`
+        group, so a client that keeps the order it was sent gets the
+        shipped categories first and the account's own last — which is
+        where `categories.offered` puts them too (D393).
+        """
+        with ledger() as conn:
+            mine = services.own_categories(conn, owner_id=request.user.pk)
+
         return Response(
-            {"results": [CategorySerializer.represent(c) for c in categories.ALL]}
+            {
+                "results": [
+                    CategorySerializer.represent(c)
+                    for c in (*categories.ALL, *mine)
+                ]
+            }
         )
 
 

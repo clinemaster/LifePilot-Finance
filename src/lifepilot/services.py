@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import hashlib
 import uuid
+from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from datetime import date as Date
 
@@ -140,7 +141,9 @@ def create_transaction(
     when = _valid_date(date)
     code = _valid_currency(currency)
     amount = _valid_amount(amount_minor)
-    filed_under = _valid_category(category, kind)
+    filed_under = _valid_category(
+        category, kind, custom=own_categories(conn, owner_id=owner_id, kind=kind)
+    )
     state = _valid_status(status)
 
     tx = Transaction(
@@ -258,7 +261,11 @@ def replace_transaction(
     # where the old id may not exist. Asking for it explicitly is better
     # than silently filing income under "Groceries".
     requested_category = category if category is not None else current.category
-    next_category = _valid_category(requested_category, next_kind)
+    next_category = _valid_category(
+        requested_category,
+        next_kind,
+        custom=own_categories(conn, owner_id=owner_id, kind=next_kind),
+    )
 
     edited = Transaction(
         id=tx_id,
@@ -312,8 +319,21 @@ def _valid_currency(code: str | None) -> str:
     return currencies.normalize(code)
 
 
-def _valid_category(category_id: str | None, kind: str) -> str:
-    found = categories.find(category_id, kind)
+def _valid_category(
+    category_id: str | None,
+    kind: str,
+    *,
+    custom: Sequence[categories.Category] = (),
+) -> str:
+    """The id a transaction will be filed under, or a refusal.
+
+    [custom] is the account's own categories (Release 2 Phase E2). It is
+    a keyword with a default so that the many callers who are asking
+    "is this one of the ones we ship?" keep working — but every **write**
+    has to pass it, because a transaction filed under `custom:shule` by
+    an account that has no *Shule* is a row referring to nothing.
+    """
+    found = categories.find(category_id, kind, custom=custom)
     if found is None:
         raise InvalidTransaction(
             "category",
@@ -952,6 +972,7 @@ def create_budget(
         currency=currency,
         category=category,
         month=month,
+        custom=own_categories(conn, owner_id=owner_id, kind=categories.EXPENSE),
     )
 
     existing = db.find_budget_plan(conn, kind=kind, category=resolved, month=key, currency=code,
@@ -1498,6 +1519,7 @@ def create_schedule(
     25th, and never retroactively unless its start date says so.
     """
     schedule = recurrence.validate(
+        custom=own_categories(conn, owner_id=owner_id, kind=kind),
         kind=kind,
         name=name,
         category=category,
@@ -1577,7 +1599,14 @@ def replace_schedule(
     # a schedule somebody is creating now; applying it to an edit would
     # make a schedule that has been running for two years un-editable the
     # day it crossed the limit, which is a trap rather than a guard.
-    edited = recurrence.validate(**fields)
+    # The account's own categories, on whichever side the edit lands --
+    # `fields["kind"]` rather than the stored one, because a schedule can
+    # be moved across the ledger and the new side's list is the one that
+    # decides.
+    edited = recurrence.validate(
+        **fields,
+        custom=own_categories(conn, owner_id=owner_id, kind=fields["kind"]),
+    )
 
     db.update_recurring_schedule(conn, schedule_id, edited, owner_id=owner_id)
     return db.get_recurring_schedule(conn, schedule_id, owner_id=owner_id)
@@ -2020,3 +2049,154 @@ def _summary_notices(conn, *, today: Date, currency: str | None, owner_id: int):
         # language from this.
         top_category=top.category if top is not None else None,
     )
+
+
+# --- an account's own categories -----------------------------------------
+#
+# Release 2 Phase E2, answering the half of §2 that a code-defined list
+# cannot: categories *"configurable without application code changes for
+# every new category"*. Reading is cheap and is what the validation sites
+# call; the decision is in deleting one.
+
+
+@dataclass(frozen=True, slots=True)
+class Removal:
+    """What deleting one of an account's categories did."""
+
+    #: The category that is now gone.
+    category: categories.Category
+
+    #: Rows moved, per table, from `db.CATEGORY_HOLDERS`. Empty when
+    #: nothing pointed at it.
+    moved: dict[str, int]
+
+    @property
+    def total_moved(self) -> int:
+        return sum(self.moved.values())
+
+
+def own_categories(
+    conn, *, owner_id: int, kind: str | None = None
+) -> list[categories.Category]:
+    """This account's own categories, for a validation site or a picker.
+
+    Thin on purpose. It exists so that the five call sites inside this
+    module say what they mean, and so that there is one place to put a
+    cache if the read ever shows up in a profile — today it is a single
+    indexed query per write, against a table with at most sixty rows.
+    """
+    return db.list_custom_categories(conn, owner_id=owner_id, kind=kind)
+
+
+def create_custom_category(
+    conn, *, owner_id: int, kind: str, label: str
+) -> categories.Category:
+    """Give this account a category of its own.
+
+    Five refusals, in the order a person would hit them, each naming the
+    field so a form can put the sentence under the box.
+
+    The one worth explaining is **duplicate**, which compares slugs rather
+    than labels and compares against the system list as well as the
+    account's own. Slugs, because the slug is what becomes the id, so
+    "Shule" and "  shule  " are the same category and the second one would
+    collide on a key that is already taken. And against the system list,
+    because a second tile reading *Food* is a worse outcome than being
+    told no — even though `custom:food` and `food` are different ids and
+    nothing would actually break.
+    """
+    side = _valid_kind(kind)
+    name = (label or "").strip()
+
+    slug = categories.slug_for(name)
+    if not slug:
+        raise categories.InvalidCategory("label", "category.custom.unreadable")
+    if len(name) > categories.MAX_LABEL:
+        raise categories.InvalidCategory(
+            "label", "category.custom.too_long", limit=categories.MAX_LABEL
+        )
+
+    for shipped in categories.for_kind(side):
+        if slug in (shipped.id, categories.slug_for(shipped.label)):
+            raise categories.InvalidCategory(
+                "label", "category.custom.duplicate", label=shipped.label
+            )
+
+    mine = own_categories(conn, owner_id=owner_id, kind=side)
+    for existing in mine:
+        if existing.id == f"{categories.CUSTOM_PREFIX}{slug}":
+            raise categories.InvalidCategory(
+                "label", "category.custom.duplicate", label=existing.label
+            )
+
+    if len(mine) >= categories.MAX_CUSTOM:
+        raise categories.InvalidCategory(
+            "label", "category.custom.limit", limit=categories.MAX_CUSTOM
+        )
+
+    db.add_custom_category(
+        conn, owner_id=owner_id, kind=side, slug=slug, label=name
+    )
+    return categories.custom_category(name, side)
+
+
+def delete_custom_category(
+    conn,
+    category_pk: int,
+    *,
+    owner_id: int,
+    refile_to: str | None = None,
+) -> Removal | None:
+    """Remove one of this account's categories. None if it has no such one.
+
+    ## Why it refuses instead of tidying up
+
+    Rows point at a category -- transactions, budgets, schedules and
+    keyword rules, all four of `db.CATEGORY_HOLDERS` -- and there are three
+    possible answers. Refusing for ever is `RESTRICT`, and leaves somebody
+    stuck with a category they no longer want. Quietly reassigning to
+    `other` edits their records on their behalf, which is what §7 of the
+    directive is about. So this refuses with a **count**, and accepts a
+    [refile_to] the user chose: the edit still happens, and it happens
+    because they asked for it the second time.
+
+    ## The schedule is the one that bites
+
+    A cancelled schedule left pointing at a category that no longer exists
+    is merely untidy. An **active** one goes on writing transactions under
+    it, every month, into a category no picker offers -- which is exactly
+    the defect Phase E1 found in the seeded keyword rules, arriving by a
+    different door. That is why `recurring_schedules` is in the registry
+    and why the count is over the registry rather than over transactions.
+    """
+    mine = db.get_custom_category(conn, category_pk, owner_id=owner_id)
+    if mine is None:
+        return None
+
+    held = db.category_holders(conn, mine.id, owner_id=owner_id)
+
+    if held and refile_to is None:
+        raise categories.InvalidCategory(
+            "category",
+            "category.custom.in_use",
+            count=sum(held.values()),
+            label=mine.label,
+        )
+
+    moved: dict[str, int] = {}
+    if held:
+        destination = _valid_category(
+            refile_to,
+            mine.kind,
+            custom=[
+                one
+                for one in own_categories(conn, owner_id=owner_id, kind=mine.kind)
+                if one.id != mine.id
+            ],
+        )
+        moved = db.refile_category(
+            conn, owner_id=owner_id, was=mine.id, now_is=destination
+        )
+
+    db.delete_custom_category(conn, category_pk, owner_id=owner_id)
+    return Removal(category=mine, moved=moved)

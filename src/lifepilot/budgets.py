@@ -31,6 +31,8 @@ suite checks the two agree.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
+
 from dataclasses import dataclass, field
 from datetime import date as Date
 
@@ -278,11 +280,18 @@ def validate(
     currency: str | None,
     category: str | None,
     month: str | None,
+    custom: Sequence[catalogue.Category] = (),
 ) -> tuple[str, int, str, str | None, str | None]:
     """Check one budget's fields and return them normalised.
 
     Raises [InvalidBudget] naming the field, so a form can put the message
     beside the control that produced it.
+
+    [custom] is the account's own categories (Release 2 Phase E2). It is
+    one of **three** places in the engine that decide whether a category
+    exists — the others are `services._valid_category` and
+    `recurrence.validate` — and without it a budget under somebody's own
+    category would be refused as unknown.
     """
     if kind not in KINDS:
         raise InvalidBudget("budget_type", "budget.type.invalid")
@@ -304,7 +313,7 @@ def validate(
             raise InvalidBudget("category", "budget.category.not_for_overall")
         resolved_category = None
     else:
-        found = catalogue.find(category, catalogue.EXPENSE)
+        found = catalogue.find(category, catalogue.EXPENSE, custom=custom)
         if found is None:
             raise InvalidBudget(
                 "category",

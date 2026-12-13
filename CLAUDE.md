@@ -1363,6 +1363,31 @@ These are engine behaviours clients depend on; several are invisible from a JSON
   `set-category` corrections survive.
 - Setting money aside is not spending it: a savings contribution never becomes a
   transaction and cannot move a report or a budget bar.
+- **An account may have categories of its own** (Release 2 Phase E2,
+  schema **v15**), and the thing to know before touching them is the
+  **id**: it is `custom:` + a slug of the label (`custom:shule`), never a
+  row id. That is what lets `categories.label_for` — which has ten call
+  sites and cannot reach a database — render one through its existing
+  de-slug fallback. Passing `custom=` makes a label *exact*; it is not
+  what makes it *readable*, so a call site that omits it is degraded
+  rather than broken. Consequences: a custom category is **never
+  relabelled** (the id holds the label, and D386 forbids renaming an id),
+  an id can never collide with a system one, and `categories.is_custom` is
+  pure so the ARB, icon and seeded-rule gates skip these without knowing
+  an account's rows. A **write** must pass the owner's list — a category
+  is validated in **three** engine functions (`services._valid_category`,
+  `budgets.validate`, `recurrence.validate`) and in none at the edge, which
+  is D397: only the engine knows whose ledger it is.
+- **`db.CATEGORY_HOLDERS` is what deleting a category has to count**, and
+  it is a gate. Six columns hold a category; four are live and re-filed
+  (`transactions`, `budget_plans`, **`recurring_schedules`**,
+  `categorization_rules`) and two are dead tables Rule 4 forbids dropping.
+  The schedule is the one that bites: an active one left pointing at a
+  deleted category writes transactions into something no picker offers,
+  every month. Deleting refuses with a **count** and re-files only when the
+  user names a destination (D396) — never `RESTRICT`, never a silent move
+  to `other`. `tests/test_categories_custom.py` reads `db.py`'s own CREATE
+  TABLE statements and fails on a seventh table nobody classified.
 - **A category is either *offered* or merely *resolved*** (Release 2 Phase E,
   decision D387). `categories.for_kind` returns everything and
   `categories.offered` filters; `TransactionCategories.forType` and

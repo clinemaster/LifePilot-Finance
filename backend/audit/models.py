@@ -215,6 +215,18 @@ class Event(models.TextChoices):
         "Transaction marked unconfirmed",
     )
 
+    # Release 2 Phase E2, and one event rather than three.
+    #
+    # Creating or deleting a category of one's own is not on this trail,
+    # for the reason a transaction and a budget are not: it changes no
+    # record. Deleting one that rows point at **does** — it rewrites
+    # `transactions`, `budget_plans`, `recurring_schedules` and
+    # `categorization_rules` in a single operation, which is the largest
+    # bulk edit to somebody's financial records anywhere outside the
+    # account purge. So the row is written when something actually moved,
+    # and not when nothing did.
+    CATEGORY_REFILED = "category_refiled", "Records moved to another category"
+
 
 class AuditEntry(models.Model):
     """One thing that happened, recorded once and never changed."""

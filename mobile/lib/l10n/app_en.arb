@@ -3245,6 +3245,7 @@
   "eventRecurringGenerated": "Scheduled entries were recorded",
   "eventTransactionConfirmed": "You confirmed a transaction",
   "eventTransactionUnconfirmed": "You marked a transaction unconfirmed",
+  "eventCategoryRefiled": "You moved records to another category",
   "activityTitle": "Recent activity",
   "activityWhy": "What has happened to your account, newest first.",
   "activityEmptyTitle": "Nothing recorded yet",

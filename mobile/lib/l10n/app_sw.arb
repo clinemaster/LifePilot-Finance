@@ -1424,6 +1424,7 @@
   "eventRecurringGenerated": "Vipengele vilivyopangwa vilirekodiwa",
   "eventTransactionConfirmed": "Ulithibitisha muamala",
   "eventTransactionUnconfirmed": "Uliweka muamala kama haujathibitishwa",
+  "eventCategoryRefiled": "Ulihamisha kumbukumbu kwenda kundi lingine",
   "activityTitle": "Matukio ya karibuni",
   "activityWhy": "Yaliyotokea kwenye akaunti yako, mapya kwanza.",
   "activityEmptyTitle": "Hakuna kumbukumbu bado",

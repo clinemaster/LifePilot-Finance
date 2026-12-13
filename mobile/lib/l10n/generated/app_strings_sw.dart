@@ -5205,6 +5205,10 @@ class AppStringsSw extends AppStrings {
       'Uliweka muamala kama haujathibitishwa';
 
   @override
+  String get eventCategoryRefiled =>
+      'Ulihamisha kumbukumbu kwenda kundi lingine';
+
+  @override
   String get activityTitle => 'Matukio ya karibuni';
 
   @override

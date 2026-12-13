@@ -2,6 +2,17 @@ import '../../../core/l10n/category_labels.dart';
 import '../../../core/l10n/strings.dart';
 import 'transaction.dart';
 
+/// The prefix on every id belonging to a category an account invented.
+///
+/// `categories.CUSTOM_PREFIX` on the server. Both sides spell it out, and
+/// `tests/test_api_categories.py` holds them equal — a client that
+/// disagreed would show somebody's own category as a shipped one, or lose
+/// the delete button on it.
+const String customPrefix = 'custom:';
+
+/// The group every custom category reports. `categories.CUSTOM_GROUP`.
+const String customGroup = 'mine';
+
 /// A category a transaction can be filed under.
 ///
 /// Named in everyday words rather than accounting ones: a user who has
@@ -14,6 +25,7 @@ class TransactionCategory {
     required this.type,
     this.group = 'other',
     this.retired = false,
+    this.ownLabel,
   });
 
   /// Lowercase key. Doubles as the icon lookup for `AppIcons.forCategory`
@@ -32,6 +44,16 @@ class TransactionCategory {
   /// Still resolved, no longer offered. See `categories.Category.retired`.
   final bool retired;
 
+  /// The word the account typed, for one of its own categories.
+  ///
+  /// Release 2 Phase E2, and null for every shipped category. A custom
+  /// label is **not translated** — a user's own word has no translation —
+  /// so it cannot come from an ARB key, and `custom:shule` has no key to
+  /// come from anyway. [label] hands it to `CategoryLabels.of` as the
+  /// `fallback` that function has always taken for *"the server's own
+  /// wording"*, which is exactly what this is.
+  final String? ownLabel;
+
   @override
   bool operator ==(Object other) =>
       other is TransactionCategory && other.id == id && other.type == type;
@@ -40,7 +62,19 @@ class TransactionCategory {
   int get hashCode => Object.hash(id, type);
 
   /// The name to show, in the reader's own language.
-  String label(AppStrings strings) => CategoryLabels.of(strings, id);
+  ///
+  /// Except for one of the account's own, which is in the language they
+  /// typed it in and is the same in both.
+  String label(AppStrings strings) =>
+      CategoryLabels.of(strings, id, fallback: ownLabel);
+
+  /// Whether the account invented this one.
+  ///
+  /// The prefix is the whole test, and it is why this needs no field: no
+  /// shipped id contains a colon, so somebody may name their own category
+  /// *Food* and get `custom:food`, which is a different category from
+  /// `food`.
+  bool get isCustom => id.startsWith(customPrefix);
 
   @override
   String toString() => 'TransactionCategory($id, ${type.name})';
@@ -237,6 +271,9 @@ abstract final class TransactionCategories {
     ),
   ];
 
+  /// What makes a custom id a custom id. `categories.CUSTOM_PREFIX`.
+  static const String prefix = customPrefix;
+
   /// The groups, in the order a picker shows them.
   static const List<String> groups = [
     'everyday',
@@ -247,6 +284,11 @@ abstract final class TransactionCategories {
     'assets',
     'support',
     'other',
+    // Release 2 Phase E2. Last, so an account's own never displace the
+    // everyday ones from a form -- the form shows the first group and a
+    // *More* sheet (D391), and `mine` growing by one category at a time
+    // would bring back the height problem E1 solved.
+    customGroup,
   ];
 
   /// Every category valid for [type], retired ones included.
@@ -254,34 +296,52 @@ abstract final class TransactionCategories {
   /// Validation and lookup read this, so a row already filed under a
   /// retired category stays editable. Anything a person picks from reads
   /// [offeredFor] instead.
-  static List<TransactionCategory> forType(TransactionType type) =>
-      type.isIncome ? income : expense;
+  static List<TransactionCategory> forType(
+    TransactionType type, {
+    List<TransactionCategory> custom = const [],
+  }) => [
+    ...type.isIncome ? income : expense,
+    for (final one in custom)
+      if (one.type == type) one,
+  ];
 
   /// The categories a person may pick, in group order.
-  static List<TransactionCategory> offeredFor(TransactionType type) {
+  static List<TransactionCategory> offeredFor(
+    TransactionType type, {
+    List<TransactionCategory> custom = const [],
+  }) {
+    final everything = forType(type, custom: custom);
     final ordered = [
       for (final group in groups)
-        for (final one in forType(type))
+        for (final one in everything)
           if (one.group == group && !one.retired) one,
     ];
     // Anything whose group is not in the list still has to appear, or a
     // group added server-side would silently drop its categories.
     return [
       ...ordered,
-      for (final one in forType(type))
+      for (final one in everything)
         if (!one.retired && !groups.contains(one.group)) one,
     ];
   }
 
   /// Everything, for the filter sheet — which filters across both sides.
-  static List<TransactionCategory> get all => [...expense, ...income];
+  static List<TransactionCategory> allWith([
+    List<TransactionCategory> custom = const [],
+  ]) => [...expense, ...income, ...custom];
+
+  static List<TransactionCategory> get all => allWith();
 
   /// Looks a category up within its own side of the ledger.
   ///
   /// Scoped by type because "Other" exists on both, and an unscoped lookup
   /// would file an expense under the income version of it.
-  static TransactionCategory? find(String id, TransactionType type) {
-    for (final category in forType(type)) {
+  static TransactionCategory? find(
+    String id,
+    TransactionType type, {
+    List<TransactionCategory> custom = const [],
+  }) {
+    for (final category in forType(type, custom: custom)) {
       if (category.id == id) return category;
     }
     return null;

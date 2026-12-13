@@ -319,6 +319,40 @@ CATALOGUE: dict[str, dict[str, str]] = {
         ENGLISH: 'A transaction is either "confirmed" or "scheduled".',
         SWAHILI: 'Muamala ni "confirmed" au "scheduled".',
     },
+    # -- an account's own categories ------------------------------------
+    #
+    # Release 2 Phase E2. `duplicate` deliberately does not distinguish a
+    # clash with one of this account's own from a clash with a system
+    # category: from where the user is standing, "you already have a
+    # category called Food" is the same sentence and the same fix either
+    # way, and a second code would only let the app say which of the
+    # product's internals it was.
+    "category.custom.unreadable": {
+        ENGLISH: "Give the category a name with letters or numbers in it.",
+        SWAHILI: "Lipe kundi jina lenye herufi au namba.",
+    },
+    "category.custom.too_long": {
+        ENGLISH: "A category name can be up to {limit} characters.",
+        SWAHILI: "Jina la kundi linaweza kuwa na herufi {limit} kwa juu.",
+    },
+    "category.custom.duplicate": {
+        ENGLISH: "You already have a category called {label}.",
+        SWAHILI: "Una kundi linaloitwa {label} tayari.",
+    },
+    "category.custom.limit": {
+        ENGLISH: "You can have up to {limit} categories of your own on each side.",
+        SWAHILI: "Unaweza kuwa na makundi yako {limit} kwa juu kwa kila upande.",
+    },
+    "category.custom.in_use": {
+        ENGLISH: (
+            "{count} of your records are filed under {label}. Choose where "
+            "to move them, then delete it."
+        ),
+        SWAHILI: (
+            "Kumbukumbu {count} zako zimewekwa kwenye {label}. Chagua "
+            "zihamie wapi, kisha lifute."
+        ),
+    },
     # -- repeating income and expenses ----------------------------------
     #
     # Release 2 Phase A. Four of these name no value on purpose: the value
