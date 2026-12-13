@@ -39,4 +39,16 @@ abstract interface class TransactionRepository {
   Future<Transaction> update(Transaction transaction);
 
   Future<void> delete(String id);
+
+  /// Say whether a transaction records money that actually moved.
+  ///
+  /// Release 2. Its own verb rather than a field on [update] for the
+  /// reason the server keeps them apart: an edit is somebody correcting
+  /// what a record *says*, and confirming is somebody asserting that it
+  /// *happened*. Two different acts, two different audit events, and only
+  /// one of them may reach that column.
+  ///
+  /// `confirmed: false` puts a row back, because a confirmation made by
+  /// mistake has to be undoable.
+  Future<Transaction> confirm(String id, {bool confirmed = true});
 }

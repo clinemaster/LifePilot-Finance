@@ -238,6 +238,19 @@ abstract final class AppIcons {
   static const IconData record = Icons.fiber_manual_record_rounded;
 
   static const IconData stop = Icons.stop_rounded;
+  // ------------------------------------------------- repeating money
+  //
+  // Added for Release 2. A screen needing an icon the system lacks adds it
+  // here rather than reaching for `Icons.` inline, so the next screen
+  // inherits the same one.
+
+  /// A schedule that repeats.
+  static const IconData repeating = Icons.repeat_rounded;
+
+  /// A transaction a schedule wrote that nobody has confirmed yet. A
+  /// clock rather than a warning triangle: it is waiting, not wrong.
+  static const IconData awaitingConfirmation = Icons.schedule_rounded;
+
   static const IconData pause = Icons.pause_rounded;
   static const IconData play = Icons.play_arrow_rounded;
 

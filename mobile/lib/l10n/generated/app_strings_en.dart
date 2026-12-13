@@ -4829,6 +4829,296 @@ class AppStringsEn extends AppStrings {
   String get eventDeletionCancelled => 'Account deletion cancelled';
 
   @override
+  String get recurringTitle => 'Repeating money';
+
+  @override
+  String get txnUnconfirmedBadge => 'Not confirmed';
+
+  @override
+  String get txnUnconfirmedWhy =>
+      'A schedule recorded this for you. It is not counted in your reports or budgets until you confirm the money actually moved.';
+
+  @override
+  String get txnConfirmAction => 'Confirm it moved';
+
+  @override
+  String get txnUnconfirmAction => 'Mark as not confirmed';
+
+  @override
+  String get txnConfirmed => 'Confirmed. It now counts in your reports.';
+
+  @override
+  String get txnUnconfirmed =>
+      'Marked as not confirmed. It no longer counts in your reports.';
+
+  @override
+  String get noticeRecurringUnnamed => 'A repeating entry';
+
+  @override
+  String get noticeQuietRecurringTitle => 'Something was recorded for you';
+
+  @override
+  String get noticeQuietRecurringBody => 'Open LifePilot to see what.';
+
+  @override
+  String get noticeChannelRecurringGenerated => 'Repeating entries recorded';
+
+  @override
+  String get noticeChannelRecurringGeneratedWhy =>
+      'When a schedule records income or a bill for you';
+
+  @override
+  String noticeRecurringRecordedBody(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count entries were recorded for you',
+      one: '1 entry was recorded for you',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String noticeRecurringToConfirmBody(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count entries are waiting for you to confirm the money moved',
+      one: '1 entry is waiting for you to confirm the money moved',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get recurringHubWhy => 'Income and bills that arrive on a schedule';
+
+  @override
+  String get recurringWhy =>
+      'Each of these records itself on the day it falls due.';
+
+  @override
+  String get recurringAdd => 'New repeating entry';
+
+  @override
+  String get recurringCreate => 'Set it up';
+
+  @override
+  String get recurringEditTitle => 'Edit repeating entry';
+
+  @override
+  String get recurringDetailTitle => 'Repeating entry';
+
+  @override
+  String get recurringEmptyTitle => 'Nothing repeating yet';
+
+  @override
+  String get recurringEmptyBody =>
+      'Set up your salary, your rent or a subscription and it will record itself each time it is due.';
+
+  @override
+  String get recurringErrorTitle => 'Could not load your repeating entries';
+
+  @override
+  String get recurringErrorBody => 'Check your connection and try again.';
+
+  @override
+  String get recurringGoneTitle => 'That entry is gone';
+
+  @override
+  String get recurringGoneBody => 'It may have been removed on another device.';
+
+  @override
+  String get recurringNoNextOccurrence => 'No more due';
+
+  @override
+  String get recurringNextLabel => 'Next due';
+
+  @override
+  String get recurringGenerateNow => 'Record what is due';
+
+  @override
+  String get recurringGenerateFailed =>
+      'Could not record what is due. Nothing was added.';
+
+  @override
+  String get recurringNothingOwed => 'Nothing is due yet';
+
+  @override
+  String get recurringMoreOwed =>
+      'More are still due — record again to catch up.';
+
+  @override
+  String get recurringNameLabel => 'Name';
+
+  @override
+  String get recurringNameHint => 'Salary, House rent, Internet';
+
+  @override
+  String get recurringNameRequired => 'Give this a name';
+
+  @override
+  String get recurringTypeLabel => 'Money in or out';
+
+  @override
+  String get recurringCategoryHint => 'Choose a category';
+
+  @override
+  String get recurringCategoryRequired => 'Choose a category';
+
+  @override
+  String get recurringAmountLabel => 'Expected amount';
+
+  @override
+  String get recurringAmountRequired => 'Enter the amount you expect';
+
+  @override
+  String get recurringFrequencyLabel => 'How often';
+
+  @override
+  String get recurringFrequencyDaily => 'Every day';
+
+  @override
+  String get recurringFrequencyWeekly => 'Every week';
+
+  @override
+  String get recurringFrequencyMonthly => 'Every month';
+
+  @override
+  String get recurringFrequencyQuarterly => 'Every three months';
+
+  @override
+  String get recurringFrequencyAnnually => 'Every year';
+
+  @override
+  String get recurringFrequencyCustom => 'Every so many days';
+
+  @override
+  String get recurringStatusActive => 'Active';
+
+  @override
+  String get recurringStatusPaused => 'Paused';
+
+  @override
+  String get recurringStatusCancelled => 'Cancelled';
+
+  @override
+  String get recurringStartLabel => 'Starting from';
+
+  @override
+  String get recurringEndLabel => 'Until';
+
+  @override
+  String get recurringEndHint => 'Keep going';
+
+  @override
+  String get recurringOpenEnded => 'No end date';
+
+  @override
+  String get recurringIntervalLabel => 'Days between';
+
+  @override
+  String get recurringIntervalHelper => 'For example 14 for every fortnight.';
+
+  @override
+  String get recurringIntervalRequired => 'How many days apart?';
+
+  @override
+  String get recurringDayOfMonthLabel => 'Day of the month';
+
+  @override
+  String get recurringDayOfWeekLabel => 'Day of the week';
+
+  @override
+  String get recurringDayFromStart => 'Same as the start date';
+
+  @override
+  String get recurringLastDayOfMonth => 'Last day';
+
+  @override
+  String get recurringAutoconfirmLabel => 'Record it as already paid';
+
+  @override
+  String get recurringAutoconfirmWhy =>
+      'Leave this off and each entry waits for you to confirm the money actually moved. Turn it on for a salary or a standing order you can rely on.';
+
+  @override
+  String get recurringAutoconfirmOn => 'Yes';
+
+  @override
+  String get recurringAutoconfirmOff => 'Waits for you to confirm';
+
+  @override
+  String get recurringNoteLabel => 'Note';
+
+  @override
+  String get recurringAboutSection => 'Details';
+
+  @override
+  String get recurringWrittenLabel => 'Recorded so far';
+
+  @override
+  String get recurringSaveFailed => 'Could not save that. Nothing was changed.';
+
+  @override
+  String get recurringPause => 'Pause it';
+
+  @override
+  String get recurringResume => 'Start it again';
+
+  @override
+  String get recurringPaused =>
+      'Paused. Nothing more will be recorded until you start it again.';
+
+  @override
+  String get recurringResumed =>
+      'Started again. The time it was paused for will not be recorded.';
+
+  @override
+  String get recurringCancel => 'Cancel it';
+
+  @override
+  String get recurringCancelTitle => 'Cancel this repeating entry?';
+
+  @override
+  String get recurringCancelWhy =>
+      'It will stop recording anything new. Everything it has already recorded stays in your activity.';
+
+  @override
+  String get recurringCancelled => 'Cancelled';
+
+  @override
+  String get recurringCancelledWhy =>
+      'This entry was cancelled. Set up a new one to start again.';
+
+  @override
+  String recurringNextOn(String date) {
+    return 'Next on $date';
+  }
+
+  @override
+  String recurringGeneratedCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count entries recorded',
+      one: '1 entry recorded',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String recurringWrittenCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count transactions',
+      one: '1 transaction',
+      zero: 'None yet',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String get eventRecurringCreated => 'You set up a repeating entry';
 
   @override

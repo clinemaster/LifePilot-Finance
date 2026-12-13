@@ -56,6 +56,14 @@ DOCUMENT_EXPIRY = "document_expiry"
 #: (decision D138); this is the record in the inbox.
 NOTE_REMINDER = "note_reminder"
 
+#: A schedule recorded something. Release 2 Phase D2.
+#:
+#: The only notice in this product about a row the **product** wrote. Every
+#: other one says something has become true about records the user made; this
+#: one says the ledger changed without them touching it, which is exactly the
+#: thing to tell somebody about.
+RECURRING_GENERATED = "recurring_generated"
+
 KINDS = (
     BUDGET,
     SAVINGS_MILESTONE,
@@ -65,6 +73,7 @@ KINDS = (
     SAVINGS_REMINDER,
     DOCUMENT_EXPIRY,
     NOTE_REMINDER,
+    RECURRING_GENERATED,
 )
 
 #: Which preference switch governs each kind. A notice whose channel is
@@ -80,6 +89,7 @@ CHANNELS = {
     SAVINGS_REMINDER: "savings_reminders",
     DOCUMENT_EXPIRY: "document_expiry",
     NOTE_REMINDER: "note_reminders",
+    RECURRING_GENERATED: "recurring_generated",
 }
 
 ALL_CHANNELS = (
@@ -91,6 +101,8 @@ ALL_CHANNELS = (
     # Phase 2 Stage 8, stored by schema v11.
     "document_expiry",
     "note_reminders",
+    # Release 2 Phase D2, stored by schema v14.
+    "recurring_generated",
 )
 
 #: What a fresh account starts with. The two that act on the user's own
@@ -110,6 +122,11 @@ DEFAULT_CHANNELS = {
     # would be ignoring a request the user had already made.
     "document_expiry": True,
     "note_reminders": True,
+    # **On**, for the same reason those two are: this is the app
+    # answering rather than asking. A transaction appeared in somebody's
+    # ledger that they did not type, and defaulting that to silence would
+    # mean the product changing their records without telling them.
+    "recurring_generated": True,
 }
 
 #: Where tapping a notice should land.
@@ -122,6 +139,10 @@ TARGETS = {
     TRANSACTION_REMINDER: "transactions",
     DOCUMENT_EXPIRY: "documents",
     NOTE_REMINDER: "notes",
+    # The rows themselves, not the schedule that wrote them: the thing to
+    # do with this notice is look at what was recorded, and confirm it if
+    # it needs confirming.
+    RECURRING_GENERATED: "transactions",
 }
 
 
@@ -230,6 +251,17 @@ DOCUMENT_EXPIRING = "document_expiring"
 DOCUMENT_EXPIRED = "document_expired"
 NOTE_REMINDER_DUE = "note_reminder_due"
 
+#: Release 2 Phase D2. Two shapes, and the difference between them is
+#: whether the reader has to do anything.
+#:
+#: A schedule the owner called reliable writes records of money that
+#: moved: there is nothing to confirm, and the notice is information. Every
+#: other schedule writes a forecast, and the notice is a request. Wording
+#: those identically would make the second kind invisible among the first,
+#: which is the whole reason there are two.
+RECURRING_RECORDED = "recurring_recorded"
+RECURRING_TO_CONFIRM = "recurring_to_confirm"
+
 TEMPLATES = (
     BUDGET_OVER,
     BUDGET_PAST,
@@ -243,6 +275,8 @@ TEMPLATES = (
     DOCUMENT_EXPIRING,
     DOCUMENT_EXPIRED,
     NOTE_REMINDER_DUE,
+    RECURRING_RECORDED,
+    RECURRING_TO_CONFIRM,
 )
 
 
@@ -544,6 +578,73 @@ def note_reminder_notice(*, note_id: object, title: str, at: str) -> Notice:
         # app has its own word for an untitled note, which is the whole
         # point of sending a shape rather than a sentence.
         params={"title": title.strip()},
+    )
+
+
+def recurring_notice(
+    *,
+    schedule_id: object,
+    name: str,
+    count: int,
+    through: str,
+    needs_confirming: bool,
+) -> Notice:
+    """A schedule recorded something, said once per run.
+
+    Release 2 Phase D2.
+
+    ## Keyed on the run, not on the occurrence
+
+    `recurring_generated:{schedule}:{through}` — the newest date the run
+    carried the schedule to. A catch-up that writes sixty daily
+    transactions produces **one** notice rather than sixty, and running the
+    catch-up again writes nothing and so builds no notice at all. A later
+    run that reaches a further date is a different key, because that is a
+    different thing to tell somebody.
+
+    ## Two shapes, because one of them is a request
+
+    A schedule the owner called reliable records money that moved: there is
+    nothing to confirm and this is information. Every other schedule
+    records a forecast, and the notice is asking the reader to confirm it.
+    Wording those the same way would bury the ones that need attention.
+
+    ## The quiet wording names no amount and no schedule
+
+    A lock screen is read by whoever is holding the phone, which is not
+    always its owner — and *"House rent, 400,000"* on a lock screen is the
+    kind of disclosure the quiet setting exists to prevent. The inbox shows
+    the real sentence.
+    """
+    label = name.strip() or "A repeating entry"
+
+    return Notice(
+        key=f"{RECURRING_GENERATED}:{schedule_id}:{through}",
+        kind=RECURRING_GENERATED,
+        title=_titled(label),
+        body=(
+            f"{count} entr{'y' if count == 1 else 'ies'} recorded. "
+            "Confirm them once the money has actually moved."
+            if needs_confirming
+            else f"{count} entr{'y' if count == 1 else 'ies'} recorded."
+        ),
+        quiet_title="Something was recorded for you",
+        quiet_body="Open LifePilot to see what.",
+        target=TARGETS[RECURRING_GENERATED],
+        # The schedule, so a tapped notice can land somewhere useful, even
+        # though the destination is the transaction list: a client that
+        # wants to filter by schedule has the id.
+        target_id=str(schedule_id),
+        template=(
+            RECURRING_TO_CONFIRM if needs_confirming else RECURRING_RECORDED
+        ),
+        # The name **as written**, empty included -- not `label`. The
+        # stand-in above is English, for the CLI and the dashboard, which
+        # have no translation files; sending it as a parameter as well
+        # would leave a Kiswahili reader looking at an English phrase. The
+        # app has its own word for an unnamed schedule, which is the whole
+        # point of sending a shape rather than a sentence.
+        params={"name": name.strip(), "count": int(count)},
     )
 
 

@@ -4829,6 +4829,300 @@ class AppStringsSw extends AppStrings {
   String get eventDeletionCancelled => 'Ufutaji wa akaunti umesitishwa';
 
   @override
+  String get recurringTitle => 'Pesa inayojirudia';
+
+  @override
+  String get txnUnconfirmedBadge => 'Haijathibitishwa';
+
+  @override
+  String get txnUnconfirmedWhy =>
+      'Ratiba ilirekodi hii kwa ajili yako. Haihesabiwi katika ripoti au bajeti zako hadi uthibitishe kuwa pesa ilihamishwa.';
+
+  @override
+  String get txnConfirmAction => 'Thibitisha ilihamishwa';
+
+  @override
+  String get txnUnconfirmAction => 'Weka kama haijathibitishwa';
+
+  @override
+  String get txnConfirmed =>
+      'Imethibitishwa. Sasa inahesabiwa katika ripoti zako.';
+
+  @override
+  String get txnUnconfirmed =>
+      'Imewekwa kama haijathibitishwa. Haihesabiwi tena katika ripoti zako.';
+
+  @override
+  String get noticeRecurringUnnamed => 'Kipengele kinachojirudia';
+
+  @override
+  String get noticeQuietRecurringTitle => 'Kitu kilirekodiwa kwa ajili yako';
+
+  @override
+  String get noticeQuietRecurringBody => 'Fungua LifePilot uone ni kitu gani.';
+
+  @override
+  String get noticeChannelRecurringGenerated =>
+      'Vipengele vinavyojirudia vilivyorekodiwa';
+
+  @override
+  String get noticeChannelRecurringGeneratedWhy =>
+      'Wakati ratiba inarekodi mapato au bili kwa ajili yako';
+
+  @override
+  String noticeRecurringRecordedBody(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Vipengele $count vilirekodiwa kwa ajili yako',
+      one: 'Kipengele 1 kilirekodiwa kwa ajili yako',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String noticeRecurringToConfirmBody(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Vipengele $count vinasubiri uthibitishe kuwa pesa ilihamishwa',
+      one: 'Kipengele 1 kinasubiri uthibitishe kuwa pesa ilihamishwa',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get recurringHubWhy => 'Mapato na bili zinazofika kwa ratiba';
+
+  @override
+  String get recurringWhy => 'Kila kimoja hujirekodi siku kinapofika.';
+
+  @override
+  String get recurringAdd => 'Kipengele kipya kinachojirudia';
+
+  @override
+  String get recurringCreate => 'Kiweke';
+
+  @override
+  String get recurringEditTitle => 'Badilisha kipengele';
+
+  @override
+  String get recurringDetailTitle => 'Kipengele kinachojirudia';
+
+  @override
+  String get recurringEmptyTitle => 'Hakuna kinachojirudia bado';
+
+  @override
+  String get recurringEmptyBody =>
+      'Weka mshahara, kodi ya nyumba au usajili na kitajirekodi kila mara kinapofika.';
+
+  @override
+  String get recurringErrorTitle =>
+      'Haikuweza kupakia vipengele vyako vinavyojirudia';
+
+  @override
+  String get recurringErrorBody => 'Angalia mtandao wako na ujaribu tena.';
+
+  @override
+  String get recurringGoneTitle => 'Kipengele hicho hakipo';
+
+  @override
+  String get recurringGoneBody =>
+      'Kinaweza kuwa kiliondolewa kwenye kifaa kingine.';
+
+  @override
+  String get recurringNoNextOccurrence => 'Hakuna kingine kinachofika';
+
+  @override
+  String get recurringNextLabel => 'Kinachofuata';
+
+  @override
+  String get recurringGenerateNow => 'Rekodi kinachofika';
+
+  @override
+  String get recurringGenerateFailed =>
+      'Haikuweza kurekodi kinachofika. Hakuna kilichoongezwa.';
+
+  @override
+  String get recurringNothingOwed => 'Hakuna kinachofika bado';
+
+  @override
+  String get recurringMoreOwed =>
+      'Vingine bado vinafika — rekodi tena ili kukamilisha.';
+
+  @override
+  String get recurringNameLabel => 'Jina';
+
+  @override
+  String get recurringNameHint => 'Mshahara, Kodi ya nyumba, Intaneti';
+
+  @override
+  String get recurringNameRequired => 'Lipe hili jina';
+
+  @override
+  String get recurringTypeLabel => 'Pesa inayoingia au kutoka';
+
+  @override
+  String get recurringCategoryHint => 'Chagua kundi';
+
+  @override
+  String get recurringCategoryRequired => 'Chagua kundi';
+
+  @override
+  String get recurringAmountLabel => 'Kiasi kinachotarajiwa';
+
+  @override
+  String get recurringAmountRequired => 'Weka kiasi unachotarajia';
+
+  @override
+  String get recurringFrequencyLabel => 'Kila baada ya muda gani';
+
+  @override
+  String get recurringFrequencyDaily => 'Kila siku';
+
+  @override
+  String get recurringFrequencyWeekly => 'Kila wiki';
+
+  @override
+  String get recurringFrequencyMonthly => 'Kila mwezi';
+
+  @override
+  String get recurringFrequencyQuarterly => 'Kila miezi mitatu';
+
+  @override
+  String get recurringFrequencyAnnually => 'Kila mwaka';
+
+  @override
+  String get recurringFrequencyCustom => 'Kila siku kadhaa';
+
+  @override
+  String get recurringStatusActive => 'Inaendelea';
+
+  @override
+  String get recurringStatusPaused => 'Imesimamishwa';
+
+  @override
+  String get recurringStatusCancelled => 'Imesitishwa';
+
+  @override
+  String get recurringStartLabel => 'Kuanzia';
+
+  @override
+  String get recurringEndLabel => 'Hadi';
+
+  @override
+  String get recurringEndHint => 'Endelea';
+
+  @override
+  String get recurringOpenEnded => 'Hakuna tarehe ya mwisho';
+
+  @override
+  String get recurringIntervalLabel => 'Siku kati yake';
+
+  @override
+  String get recurringIntervalHelper => 'Kwa mfano 14 kwa kila wiki mbili.';
+
+  @override
+  String get recurringIntervalRequired => 'Siku ngapi kati yake?';
+
+  @override
+  String get recurringDayOfMonthLabel => 'Siku ya mwezi';
+
+  @override
+  String get recurringDayOfWeekLabel => 'Siku ya wiki';
+
+  @override
+  String get recurringDayFromStart => 'Sawa na tarehe ya kuanza';
+
+  @override
+  String get recurringLastDayOfMonth => 'Siku ya mwisho';
+
+  @override
+  String get recurringAutoconfirmLabel => 'Irekodi kama imekwisha lipwa';
+
+  @override
+  String get recurringAutoconfirmWhy =>
+      'Kiache hiki kimya na kila kipengele kitasubiri uthibitishe kuwa pesa ilihamishwa. Kiwashe kwa mshahara au malipo ya kudumu unayoyategemea.';
+
+  @override
+  String get recurringAutoconfirmOn => 'Ndiyo';
+
+  @override
+  String get recurringAutoconfirmOff => 'Inasubiri uthibitishe';
+
+  @override
+  String get recurringNoteLabel => 'Maelezo';
+
+  @override
+  String get recurringAboutSection => 'Maelezo zaidi';
+
+  @override
+  String get recurringWrittenLabel => 'Vilivyorekodiwa hadi sasa';
+
+  @override
+  String get recurringSaveFailed =>
+      'Haikuweza kuhifadhi hiyo. Hakuna kilichobadilika.';
+
+  @override
+  String get recurringPause => 'Isimamishe';
+
+  @override
+  String get recurringResume => 'Ianzishe tena';
+
+  @override
+  String get recurringPaused =>
+      'Imesimamishwa. Hakuna kingine kitakachorekodiwa hadi uianzishe tena.';
+
+  @override
+  String get recurringResumed =>
+      'Imeanzishwa tena. Muda iliyosimamishwa hautarekodiwa.';
+
+  @override
+  String get recurringCancel => 'Isitishe';
+
+  @override
+  String get recurringCancelTitle => 'Usitishe kipengele hiki?';
+
+  @override
+  String get recurringCancelWhy =>
+      'Itaacha kurekodi kipya chochote. Kila kilichorekodiwa kitabaki katika shughuli zako.';
+
+  @override
+  String get recurringCancelled => 'Imesitishwa';
+
+  @override
+  String get recurringCancelledWhy =>
+      'Kipengele hiki kilisitishwa. Weka kipya ili kuanza tena.';
+
+  @override
+  String recurringNextOn(String date) {
+    return 'Kinachofuata $date';
+  }
+
+  @override
+  String recurringGeneratedCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Vipengele $count vilirekodiwa',
+      one: 'Kipengele 1 kilirekodiwa',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String recurringWrittenCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Miamala $count',
+      one: 'Muamala 1',
+      zero: 'Hakuna bado',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String get eventRecurringCreated => 'Uliweka kipengele kinachojirudia';
 
   @override

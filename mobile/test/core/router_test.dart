@@ -55,6 +55,9 @@ void main() {
     'transactions': inTabs,
     'budgets': inTabs,
     'goals': inTabs,
+    // Release 2 Phase D. A list of repeating payments is a destination
+    // somebody returns to, so it keeps the bottom bar.
+    'recurring': inTabs,
 
     // Organize's three module lists. These were over the shell until
     // Stage 12, reached from a button in the dashboard header.
@@ -80,6 +83,9 @@ void main() {
     'transactionEditPattern': overShell,
     'budgetNew': overShell,
     'budgetEditPattern': overShell,
+    'recurringNew': overShell,
+    'recurringDetailPattern': overShell,
+    'recurringEditPattern': overShell,
     'goalNew': overShell,
     'goalDetailPattern': overShell,
     'goalEditPattern': overShell,
@@ -191,6 +197,7 @@ void main() {
       (Routes.documentNew, 'documents'),
       (Routes.recorder, 'recordings'),
       (Routes.goalNew, 'goals'),
+      (Routes.recurringNew, 'recurring'),
       (Routes.noteNew, 'notes'),
     ]) {
       test('$path is not read as an id', () {

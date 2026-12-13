@@ -8021,6 +8021,492 @@ abstract class AppStrings {
   /// **'Account deletion cancelled'**
   String get eventDeletionCancelled;
 
+  /// No description provided for @recurringTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Repeating money'**
+  String get recurringTitle;
+
+  /// No description provided for @txnUnconfirmedBadge.
+  ///
+  /// In en, this message translates to:
+  /// **'Not confirmed'**
+  String get txnUnconfirmedBadge;
+
+  /// No description provided for @txnUnconfirmedWhy.
+  ///
+  /// In en, this message translates to:
+  /// **'A schedule recorded this for you. It is not counted in your reports or budgets until you confirm the money actually moved.'**
+  String get txnUnconfirmedWhy;
+
+  /// No description provided for @txnConfirmAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm it moved'**
+  String get txnConfirmAction;
+
+  /// No description provided for @txnUnconfirmAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Mark as not confirmed'**
+  String get txnUnconfirmAction;
+
+  /// No description provided for @txnConfirmed.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirmed. It now counts in your reports.'**
+  String get txnConfirmed;
+
+  /// No description provided for @txnUnconfirmed.
+  ///
+  /// In en, this message translates to:
+  /// **'Marked as not confirmed. It no longer counts in your reports.'**
+  String get txnUnconfirmed;
+
+  /// No description provided for @noticeRecurringUnnamed.
+  ///
+  /// In en, this message translates to:
+  /// **'A repeating entry'**
+  String get noticeRecurringUnnamed;
+
+  /// No description provided for @noticeQuietRecurringTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Something was recorded for you'**
+  String get noticeQuietRecurringTitle;
+
+  /// No description provided for @noticeQuietRecurringBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Open LifePilot to see what.'**
+  String get noticeQuietRecurringBody;
+
+  /// No description provided for @noticeChannelRecurringGenerated.
+  ///
+  /// In en, this message translates to:
+  /// **'Repeating entries recorded'**
+  String get noticeChannelRecurringGenerated;
+
+  /// No description provided for @noticeChannelRecurringGeneratedWhy.
+  ///
+  /// In en, this message translates to:
+  /// **'When a schedule records income or a bill for you'**
+  String get noticeChannelRecurringGeneratedWhy;
+
+  /// No description provided for @noticeRecurringRecordedBody.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 entry was recorded for you} other{{count} entries were recorded for you}}'**
+  String noticeRecurringRecordedBody(int count);
+
+  /// No description provided for @noticeRecurringToConfirmBody.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 entry is waiting for you to confirm the money moved} other{{count} entries are waiting for you to confirm the money moved}}'**
+  String noticeRecurringToConfirmBody(int count);
+
+  /// No description provided for @recurringHubWhy.
+  ///
+  /// In en, this message translates to:
+  /// **'Income and bills that arrive on a schedule'**
+  String get recurringHubWhy;
+
+  /// No description provided for @recurringWhy.
+  ///
+  /// In en, this message translates to:
+  /// **'Each of these records itself on the day it falls due.'**
+  String get recurringWhy;
+
+  /// No description provided for @recurringAdd.
+  ///
+  /// In en, this message translates to:
+  /// **'New repeating entry'**
+  String get recurringAdd;
+
+  /// No description provided for @recurringCreate.
+  ///
+  /// In en, this message translates to:
+  /// **'Set it up'**
+  String get recurringCreate;
+
+  /// No description provided for @recurringEditTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit repeating entry'**
+  String get recurringEditTitle;
+
+  /// No description provided for @recurringDetailTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Repeating entry'**
+  String get recurringDetailTitle;
+
+  /// No description provided for @recurringEmptyTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing repeating yet'**
+  String get recurringEmptyTitle;
+
+  /// No description provided for @recurringEmptyBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Set up your salary, your rent or a subscription and it will record itself each time it is due.'**
+  String get recurringEmptyBody;
+
+  /// No description provided for @recurringErrorTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not load your repeating entries'**
+  String get recurringErrorTitle;
+
+  /// No description provided for @recurringErrorBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Check your connection and try again.'**
+  String get recurringErrorBody;
+
+  /// No description provided for @recurringGoneTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'That entry is gone'**
+  String get recurringGoneTitle;
+
+  /// No description provided for @recurringGoneBody.
+  ///
+  /// In en, this message translates to:
+  /// **'It may have been removed on another device.'**
+  String get recurringGoneBody;
+
+  /// No description provided for @recurringNoNextOccurrence.
+  ///
+  /// In en, this message translates to:
+  /// **'No more due'**
+  String get recurringNoNextOccurrence;
+
+  /// No description provided for @recurringNextLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Next due'**
+  String get recurringNextLabel;
+
+  /// No description provided for @recurringGenerateNow.
+  ///
+  /// In en, this message translates to:
+  /// **'Record what is due'**
+  String get recurringGenerateNow;
+
+  /// No description provided for @recurringGenerateFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not record what is due. Nothing was added.'**
+  String get recurringGenerateFailed;
+
+  /// No description provided for @recurringNothingOwed.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing is due yet'**
+  String get recurringNothingOwed;
+
+  /// No description provided for @recurringMoreOwed.
+  ///
+  /// In en, this message translates to:
+  /// **'More are still due — record again to catch up.'**
+  String get recurringMoreOwed;
+
+  /// No description provided for @recurringNameLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Name'**
+  String get recurringNameLabel;
+
+  /// No description provided for @recurringNameHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Salary, House rent, Internet'**
+  String get recurringNameHint;
+
+  /// No description provided for @recurringNameRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Give this a name'**
+  String get recurringNameRequired;
+
+  /// No description provided for @recurringTypeLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Money in or out'**
+  String get recurringTypeLabel;
+
+  /// No description provided for @recurringCategoryHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a category'**
+  String get recurringCategoryHint;
+
+  /// No description provided for @recurringCategoryRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a category'**
+  String get recurringCategoryRequired;
+
+  /// No description provided for @recurringAmountLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Expected amount'**
+  String get recurringAmountLabel;
+
+  /// No description provided for @recurringAmountRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter the amount you expect'**
+  String get recurringAmountRequired;
+
+  /// No description provided for @recurringFrequencyLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'How often'**
+  String get recurringFrequencyLabel;
+
+  /// No description provided for @recurringFrequencyDaily.
+  ///
+  /// In en, this message translates to:
+  /// **'Every day'**
+  String get recurringFrequencyDaily;
+
+  /// No description provided for @recurringFrequencyWeekly.
+  ///
+  /// In en, this message translates to:
+  /// **'Every week'**
+  String get recurringFrequencyWeekly;
+
+  /// No description provided for @recurringFrequencyMonthly.
+  ///
+  /// In en, this message translates to:
+  /// **'Every month'**
+  String get recurringFrequencyMonthly;
+
+  /// No description provided for @recurringFrequencyQuarterly.
+  ///
+  /// In en, this message translates to:
+  /// **'Every three months'**
+  String get recurringFrequencyQuarterly;
+
+  /// No description provided for @recurringFrequencyAnnually.
+  ///
+  /// In en, this message translates to:
+  /// **'Every year'**
+  String get recurringFrequencyAnnually;
+
+  /// No description provided for @recurringFrequencyCustom.
+  ///
+  /// In en, this message translates to:
+  /// **'Every so many days'**
+  String get recurringFrequencyCustom;
+
+  /// No description provided for @recurringStatusActive.
+  ///
+  /// In en, this message translates to:
+  /// **'Active'**
+  String get recurringStatusActive;
+
+  /// No description provided for @recurringStatusPaused.
+  ///
+  /// In en, this message translates to:
+  /// **'Paused'**
+  String get recurringStatusPaused;
+
+  /// No description provided for @recurringStatusCancelled.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancelled'**
+  String get recurringStatusCancelled;
+
+  /// No description provided for @recurringStartLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Starting from'**
+  String get recurringStartLabel;
+
+  /// No description provided for @recurringEndLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Until'**
+  String get recurringEndLabel;
+
+  /// No description provided for @recurringEndHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep going'**
+  String get recurringEndHint;
+
+  /// No description provided for @recurringOpenEnded.
+  ///
+  /// In en, this message translates to:
+  /// **'No end date'**
+  String get recurringOpenEnded;
+
+  /// No description provided for @recurringIntervalLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Days between'**
+  String get recurringIntervalLabel;
+
+  /// No description provided for @recurringIntervalHelper.
+  ///
+  /// In en, this message translates to:
+  /// **'For example 14 for every fortnight.'**
+  String get recurringIntervalHelper;
+
+  /// No description provided for @recurringIntervalRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'How many days apart?'**
+  String get recurringIntervalRequired;
+
+  /// No description provided for @recurringDayOfMonthLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Day of the month'**
+  String get recurringDayOfMonthLabel;
+
+  /// No description provided for @recurringDayOfWeekLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Day of the week'**
+  String get recurringDayOfWeekLabel;
+
+  /// No description provided for @recurringDayFromStart.
+  ///
+  /// In en, this message translates to:
+  /// **'Same as the start date'**
+  String get recurringDayFromStart;
+
+  /// No description provided for @recurringLastDayOfMonth.
+  ///
+  /// In en, this message translates to:
+  /// **'Last day'**
+  String get recurringLastDayOfMonth;
+
+  /// No description provided for @recurringAutoconfirmLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Record it as already paid'**
+  String get recurringAutoconfirmLabel;
+
+  /// No description provided for @recurringAutoconfirmWhy.
+  ///
+  /// In en, this message translates to:
+  /// **'Leave this off and each entry waits for you to confirm the money actually moved. Turn it on for a salary or a standing order you can rely on.'**
+  String get recurringAutoconfirmWhy;
+
+  /// No description provided for @recurringAutoconfirmOn.
+  ///
+  /// In en, this message translates to:
+  /// **'Yes'**
+  String get recurringAutoconfirmOn;
+
+  /// No description provided for @recurringAutoconfirmOff.
+  ///
+  /// In en, this message translates to:
+  /// **'Waits for you to confirm'**
+  String get recurringAutoconfirmOff;
+
+  /// No description provided for @recurringNoteLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Note'**
+  String get recurringNoteLabel;
+
+  /// No description provided for @recurringAboutSection.
+  ///
+  /// In en, this message translates to:
+  /// **'Details'**
+  String get recurringAboutSection;
+
+  /// No description provided for @recurringWrittenLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Recorded so far'**
+  String get recurringWrittenLabel;
+
+  /// No description provided for @recurringSaveFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not save that. Nothing was changed.'**
+  String get recurringSaveFailed;
+
+  /// No description provided for @recurringPause.
+  ///
+  /// In en, this message translates to:
+  /// **'Pause it'**
+  String get recurringPause;
+
+  /// No description provided for @recurringResume.
+  ///
+  /// In en, this message translates to:
+  /// **'Start it again'**
+  String get recurringResume;
+
+  /// No description provided for @recurringPaused.
+  ///
+  /// In en, this message translates to:
+  /// **'Paused. Nothing more will be recorded until you start it again.'**
+  String get recurringPaused;
+
+  /// No description provided for @recurringResumed.
+  ///
+  /// In en, this message translates to:
+  /// **'Started again. The time it was paused for will not be recorded.'**
+  String get recurringResumed;
+
+  /// No description provided for @recurringCancel.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel it'**
+  String get recurringCancel;
+
+  /// No description provided for @recurringCancelTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel this repeating entry?'**
+  String get recurringCancelTitle;
+
+  /// No description provided for @recurringCancelWhy.
+  ///
+  /// In en, this message translates to:
+  /// **'It will stop recording anything new. Everything it has already recorded stays in your activity.'**
+  String get recurringCancelWhy;
+
+  /// No description provided for @recurringCancelled.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancelled'**
+  String get recurringCancelled;
+
+  /// No description provided for @recurringCancelledWhy.
+  ///
+  /// In en, this message translates to:
+  /// **'This entry was cancelled. Set up a new one to start again.'**
+  String get recurringCancelledWhy;
+
+  /// No description provided for @recurringNextOn.
+  ///
+  /// In en, this message translates to:
+  /// **'Next on {date}'**
+  String recurringNextOn(String date);
+
+  /// No description provided for @recurringGeneratedCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 entry recorded} other{{count} entries recorded}}'**
+  String recurringGeneratedCount(int count);
+
+  /// No description provided for @recurringWrittenCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =0{None yet} =1{1 transaction} other{{count} transactions}}'**
+  String recurringWrittenCount(int count);
+
   /// No description provided for @eventRecurringCreated.
   ///
   /// In en, this message translates to:

@@ -428,6 +428,17 @@ class _Listing extends ConsumerWidget {
                     categoryLabel: transaction.categoryLabel,
                     amount: transaction.amount,
                     date: DateLabels.of(context).rowLabel(transaction.date, today),
+                    // Only on a row nobody has confirmed. A badge on every
+                    // recurring row would be noise on a list that is
+                    // mostly recurring — once it is confirmed, how it got
+                    // there is history rather than a warning.
+                    trailing: transaction.isUnconfirmed
+                        ? AppBadge(
+                            label: context.strings.txnUnconfirmedBadge,
+                            icon: AppIcons.awaitingConfirmation,
+                            tone: BadgeTone.warning,
+                          )
+                        : null,
                     onTap: () =>
                         TransactionDetailSheet.show(context, transaction),
                   ),

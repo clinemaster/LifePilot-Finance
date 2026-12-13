@@ -172,6 +172,39 @@ class MockTransactionRepository implements TransactionRepository {
   }
 
   @override
+  Future<Transaction> confirm(String id, {bool confirmed = true}) async {
+    await Future<void>.delayed(delay);
+
+    final index = _transactions.indexWhere((t) => t.id == id);
+    if (index == -1) {
+      throw StateError('No transaction with id $id');
+    }
+
+    // Through the constructor rather than `copyWith`, which deliberately
+    // cannot touch this column — see `Transaction.copyWith`. The mock
+    // plays the server, and the server changes a status through its own
+    // statement for the same reason.
+    final held = _transactions[index];
+    final changed = Transaction(
+      id: held.id,
+      type: held.type,
+      amount: held.amount,
+      categoryId: held.categoryId,
+      categoryLabel: held.categoryLabel,
+      date: held.date,
+      createdAt: held.createdAt,
+      description: held.description,
+      status: confirmed
+          ? TransactionStatus.confirmed
+          : TransactionStatus.scheduled,
+      scheduleId: held.scheduleId,
+    );
+    _transactions[index] = changed;
+    await store?.write(_transactions);
+    return changed;
+  }
+
+  @override
   Future<void> delete(String id) async {
     await Future<void>.delayed(delay);
     _transactions.removeWhere((t) => t.id == id);

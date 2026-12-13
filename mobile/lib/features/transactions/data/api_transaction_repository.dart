@@ -213,6 +213,12 @@ class ApiTransactionRepository implements TransactionRepository {
     );
   }
 
+  @override
+  Future<Transaction> confirm(String id, {bool confirmed = true}) async =>
+      _transactionFrom(
+        await client.post('$_path$id/confirm/', {'confirmed': confirmed}),
+      );
+
   Transaction _transactionFrom(Map<String, dynamic> row) {
     final minorUnits = _int(row['amount_minor']);
 
@@ -227,6 +233,13 @@ class ApiTransactionRepository implements TransactionRepository {
       date: _dateFrom(row['date']),
       createdAt: _dateFrom(row['created_at']),
       description: '${row['description'] ?? ''}',
+      // Release 2, both additive. A row from a server that predates them
+      // reads as confirmed and belongs to no schedule, which is what
+      // every row written before Release 2 actually is.
+      status: TransactionStatus.of('${row['status'] ?? ''}'),
+      scheduleId: row['schedule_id'] == null
+          ? null
+          : '${row['schedule_id']}',
     );
   }
 

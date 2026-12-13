@@ -350,6 +350,8 @@ class _NotificationSettingsScreenState
           strings.noticeChannelTransactionReminders,
         NoticeChannel.monthlySummary => strings.noticeChannelMonthlySummary,
         NoticeChannel.documentExpiry => strings.noticeChannelDocumentExpiry,
+        NoticeChannel.recurringGenerated =>
+          strings.noticeChannelRecurringGenerated,
         NoticeChannel.noteReminders => strings.noticeChannelNoteReminders,
       };
 
@@ -368,6 +370,8 @@ class _NotificationSettingsScreenState
           strings.noticeChannelDocumentExpiryWhy,
         NoticeChannel.noteReminders =>
           strings.noticeChannelNoteRemindersWhy,
+        NoticeChannel.recurringGenerated =>
+          strings.noticeChannelRecurringGeneratedWhy,
       };
 }
 

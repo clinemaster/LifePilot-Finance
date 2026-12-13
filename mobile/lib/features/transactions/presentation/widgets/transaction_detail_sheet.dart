@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../core/api/failure_message.dart';
 import '../../../../core/design_system/design_system.dart';
 import '../../../../core/router/routes.dart';
 import '../../../../core/l10n/category_labels.dart';
@@ -103,6 +104,36 @@ class TransactionDetailSheet extends ConsumerWidget {
         ),
         const SizedBox(height: AppSpacing.xl),
 
+        // Release 2. Offered only where it would do something: a row the
+        // owner typed is already a record of money that moved, and a
+        // Confirm button on it would be asking a question with one answer.
+        if (transaction.isUnconfirmed) ...[
+          AppCard(
+            child: Text(
+              strings.txnUnconfirmedWhy,
+              style: context.text.bodySmall?.copyWith(
+                color: context.finance.textSecondary,
+              ),
+            ),
+          ),
+          const SizedBox(height: AppSpacing.md),
+          AppButton(
+            label: strings.txnConfirmAction,
+            icon: AppIcons.check,
+            onPressed: () => _setConfirmed(context, ref, confirmed: true),
+          ),
+          const SizedBox(height: AppSpacing.md),
+        ] else if (transaction.isRecurring) ...[
+          // The other direction, and only for a row a schedule wrote: a
+          // confirmation made by mistake has to be undoable, and a
+          // hand-entered row was never a forecast to begin with.
+          AppButton.outlined(
+            label: strings.txnUnconfirmAction,
+            onPressed: () => _setConfirmed(context, ref, confirmed: false),
+          ),
+          const SizedBox(height: AppSpacing.md),
+        ],
+
         Row(
           children: [
             Expanded(
@@ -127,6 +158,29 @@ class TransactionDetailSheet extends ConsumerWidget {
         ),
       ],
     );
+  }
+
+  Future<void> _setConfirmed(
+    BuildContext context,
+    WidgetRef ref, {
+    required bool confirmed,
+  }) async {
+    final strings = context.strings;
+    Navigator.of(context).pop();
+
+    try {
+      await ref
+          .read(transactionActionsProvider)
+          .confirm(transaction.id, confirmed: confirmed);
+      if (!context.mounted) return;
+      AppSnackbar.success(
+        context,
+        confirmed ? strings.txnConfirmed : strings.txnUnconfirmed,
+      );
+    } catch (error) {
+      if (!context.mounted) return;
+      AppSnackbar.error(context, apiMessageIn(context, error));
+    }
   }
 
   Future<void> _confirmDelete(BuildContext context, WidgetRef ref) async {

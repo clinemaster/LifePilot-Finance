@@ -100,6 +100,14 @@ class FinanceScreen extends ConsumerWidget {
             const SizedBox(height: AppSpacing.md),
 
             HubRow(
+              icon: AppIcons.repeating,
+              title: strings.recurringTitle,
+              why: strings.recurringHubWhy,
+              onTap: () => context.push(Routes.recurring),
+            ),
+            const SizedBox(height: AppSpacing.md),
+
+            HubRow(
               icon: AppIcons.insights,
               title: strings.navReports,
               why: strings.financeReportsWhy,

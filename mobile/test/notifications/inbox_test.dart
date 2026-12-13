@@ -52,7 +52,7 @@ void main() {
         for (final match in RegExp(r"'([a-z]+(?:_[a-z]+)+)'").allMatches(source))
           match.group(1)!,
       };
-      expect(known, hasLength(12), reason: 'the templates changed');
+      expect(known, hasLength(14), reason: 'the templates changed');
 
       final seeded = {
         for (final notice in MockNotificationRepository.seededNotices(now))
@@ -100,7 +100,7 @@ void main() {
     test('the inbox counts what has not been read', () async {
       final inbox = await repository().inbox();
 
-      expect(inbox.notices, hasLength(13));
+      expect(inbox.notices, hasLength(15));
       expect(inbox.unreadCount, 3);
       expect(inbox.hasUnread, isTrue);
     });
@@ -139,7 +139,7 @@ void main() {
       await mock.dismiss('4');
       final inbox = await mock.inbox();
 
-      expect(inbox.notices, hasLength(12));
+      expect(inbox.notices, hasLength(14));
       expect(inbox.notices.any((notice) => notice.id == '4'), isFalse);
       expect(inbox.unreadCount, 2);
     });
@@ -263,7 +263,7 @@ void main() {
 
       await controller.sync();
 
-      expect(container.read(notificationsProvider).inbox.notices, hasLength(14));
+      expect(container.read(notificationsProvider).inbox.notices, hasLength(16));
     });
 
     test('three pulls, three rows, two notifications', () async {
@@ -282,7 +282,7 @@ void main() {
       await controller.sync();
       await controller.sync();
 
-      expect(container.read(notificationsProvider).inbox.notices, hasLength(16));
+      expect(container.read(notificationsProvider).inbox.notices, hasLength(18));
       expect(phone.shown, hasLength(2));
       expect(
         phone.shown.map((notice) => notice.kind),

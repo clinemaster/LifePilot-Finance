@@ -8,7 +8,12 @@ enum NoticeKind {
   savingsReminder,
   // Phase 2 Stage 8. The first two notices that are not about money.
   documentExpiry,
-  noteReminder;
+  noteReminder,
+
+  /// A schedule recorded something. Release 2 Phase D2, and the only kind
+  /// in this list about a row the **product** wrote rather than one the
+  /// user made.
+  recurringGenerated;
 
   /// Whether the phone has already rung for this before the server said
   /// anything.
@@ -40,6 +45,7 @@ enum NoticeKind {
     'savings_reminder' => NoticeKind.savingsReminder,
     'document_expiry' => NoticeKind.documentExpiry,
     'note_reminder' => NoticeKind.noteReminder,
+    'recurring_generated' => NoticeKind.recurringGenerated,
     _ => NoticeKind.monthlySummary,
   };
 }

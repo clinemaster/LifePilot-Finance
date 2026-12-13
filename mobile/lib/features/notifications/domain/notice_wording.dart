@@ -57,6 +57,7 @@ class NoticeWording {
     // person. "Amina's passport expires tomorrow" and the heading of
     // somebody's own writing are both for the inside of the app.
     NoticeKind.documentExpiry => strings.noticeQuietDocumentTitle,
+    NoticeKind.recurringGenerated => strings.noticeQuietRecurringTitle,
     NoticeKind.noteReminder => strings.noticeQuietNoteTitle,
     _ => notice.quietTitle.isEmpty
         ? strings.noticeQuietGenericTitle
@@ -70,6 +71,7 @@ class NoticeWording {
     NoticeKind.monthlySummary => strings.noticeQuietSummaryBody,
     NoticeKind.budgetPeriod => strings.noticeQuietPeriodBody,
     NoticeKind.documentExpiry => strings.noticeQuietDocumentBody,
+    NoticeKind.recurringGenerated => strings.noticeQuietRecurringBody,
     NoticeKind.noteReminder => strings.noticeQuietNoteBody,
     _ => notice.quietBody.isEmpty
         ? strings.noticeQuietGenericBody
@@ -115,6 +117,13 @@ class NoticeWording {
       // writing and is not something to translate. The only word the app
       // supplies is the one for a note that has no title.
       'note_reminder_due' => _noteName(params),
+      // Release 2 Phase D2. The schedule's name is the title, because
+      // that is what somebody recognises in a list; the body says how
+      // many and whether anything is owed from them.
+      'recurring_recorded' || 'recurring_to_confirm' => _scheduleName(
+        strings,
+        params,
+      ),
       _ => null,
     };
   }
@@ -158,6 +167,12 @@ class NoticeWording {
         _documentName(params),
       ),
       'note_reminder_due' => strings.noticeNoteReminderBody,
+      'recurring_recorded' => strings.noticeRecurringRecordedBody(
+        _int(params['count']),
+      ),
+      'recurring_to_confirm' => strings.noticeRecurringToConfirmBody(
+        _int(params['count']),
+      ),
       _ => null,
     };
   }
@@ -214,6 +229,16 @@ class NoticeWording {
   }
 
   static String _text(Object? value) => value == null ? '' : '$value';
+
+  /// The schedule's name, or this build's word for one with none.
+  ///
+  /// The server sends the name **as written**, empty included, rather than
+  /// an English stand-in — which is the whole point of sending a shape
+  /// instead of a sentence.
+  static String _scheduleName(AppStrings strings, Map<String, Object?> params) {
+    final name = '${params['name'] ?? ''}'.trim();
+    return name.isEmpty ? strings.noticeRecurringUnnamed : name;
+  }
 
   static int _int(Object? value) => switch (value) {
     final int number => number,

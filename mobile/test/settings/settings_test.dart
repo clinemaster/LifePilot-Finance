@@ -94,7 +94,7 @@ void main() {
       // Four of seven since Phase 2 Stage 8: document expiry and note
       // reminders both arrive on, because both answer a request the user
       // already made rather than asking them for one.
-      expect(find.text('4 of 7 on'), findsOneWidget);
+      expect(find.text('5 of 8 on'), findsOneWidget);
     });
   });
 

@@ -9,6 +9,7 @@ import 'package:lifepilot_finance/features/wallet/domain/document_kind_labels.da
 import '../budgets/harness.dart';
 import '../savings/harness.dart';
 import '../transactions/harness.dart';
+import '../recurring/harness.dart';
 import '../wallet/harness.dart';
 
 /// **A form files what it was showing, or it files nothing.**
@@ -143,6 +144,29 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(harness.budgets.all.length, before);
+    });
+
+    testWidgets('the schedule form files nothing it was not given', (
+      tester,
+    ) async {
+      // The most consequential of the five. A schedule this form invented
+      // would not file one wrong row — it would write money rows every
+      // month until somebody noticed.
+      final harness = await RecurringHarness.pump(
+        tester,
+        route: Routes.recurringNew,
+        seed: const [],
+      );
+
+      // Scrolled to, like the wallet's save button: a schedule form has
+              // more fields than a phone has height, and tapping a widget
+              // that is off screen finds nothing rather than failing the
+              // assertion this test is about.
+      await RecurringHarness.scrollTo(tester, find.text(en.recurringCreate));
+      await tester.tap(find.text(en.recurringCreate));
+      await tester.pumpAndSettle();
+
+      expect(harness.schedules.stored, isEmpty);
     });
 
     testWidgets('the goal form files nothing it was not given', (tester) async {

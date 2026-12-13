@@ -461,6 +461,45 @@ class MockNotificationRepository implements NotificationRepository {
         isRead: true,
         createdAt: ago(days: 6),
       ),
+      // ----------------------------------------- repeating money (D2)
+      //
+      // Both shapes, because the difference between them is whether the
+      // reader has to do anything — and a seeded inbox that showed only
+      // one of them would make the other reviewable nowhere.
+      AppNotification(
+        id: 'r1',
+        kind: NoticeKind.recurringGenerated,
+        title: 'House rent',
+        body: '1 entry recorded. Confirm it once the money has actually '
+            'moved.',
+        target: 'transactions',
+        // The schedule seeded by `MockRecurringRepository`, so a tapped
+        // notice lands on something that exists.
+        targetId: 'sched-rent',
+        template: 'recurring_to_confirm',
+        params: const {'name': 'House rent', 'count': 1},
+        // Oldest, and both already **read**. These two exist because
+        // `inbox_test.dart` fails the build on a template the app can word
+        // that no seeded notice shows — not because the inbox needs to
+        // open on them or because somebody's unread badge should carry
+        // them. Dating them last and marking them read leaves every
+        // ordering and unread assertion in the suite untouched, so the
+        // only consequence is the two the totals have to allow for.
+        isRead: true,
+        createdAt: ago(days: 9),
+      ),
+      AppNotification(
+        id: 'r2',
+        kind: NoticeKind.recurringGenerated,
+        title: 'Salary',
+        body: '1 entry was recorded for you.',
+        target: 'transactions',
+        targetId: 'sched-salary',
+        template: 'recurring_recorded',
+        params: const {'name': 'Salary', 'count': 1},
+        isRead: true,
+        createdAt: ago(days: 9, hours: 4),
+      ),
     ];
   }
 }

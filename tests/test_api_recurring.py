@@ -827,3 +827,108 @@ def an_account(api):
     owner = get_user_model().objects.first()
     assert owner is not None and owner.pk == OWNER
     return owner
+
+
+# --- the notice ---------------------------------------------------------
+#
+# Release 2 Phase D. `generate_due` writes its own notices, which is a
+# departure from `sweeps.py`'s *decide nothing* posture and is justified by
+# there being two callers: a caller that forgot would produce the silent
+# failure, transactions appearing in somebody's ledger with nothing to tell
+# them. These are what hold that.
+
+
+def notices(ledger, *, owner=OWNER):
+    return db.list_notifications(ledger, owner_id=owner)
+
+
+def test_generating_tells_the_owner_what_it_recorded(api, ledger):
+    an_account(api)
+    a_schedule(ledger)
+
+    api.post(GENERATE, {"today": "2026-03-31"}, format="json")
+
+    written = notices(ledger)
+    assert len(written) == 1
+    assert written[0]["kind"] == "recurring_generated"
+    assert written[0]["template"] == "recurring_to_confirm"
+    assert written[0]["target"] == "transactions"
+
+
+def test_a_schedule_that_confirms_itself_says_so_differently(api, ledger):
+    """Two templates, and the difference is whether the reader has to do
+    anything. Wording them the same way would bury the ones that need
+    attention."""
+    an_account(api)
+    a_schedule(ledger, autoconfirm=True)
+
+    api.post(GENERATE, {"today": "2026-03-31"}, format="json")
+
+    assert notices(ledger)[0]["template"] == "recurring_recorded"
+
+
+def test_the_quiet_wording_names_no_amount_and_no_schedule(api, ledger):
+    """A lock screen is read by whoever is holding the phone, which is not
+    always its owner."""
+    an_account(api)
+    a_schedule(ledger)
+
+    api.post(GENERATE, {"today": "2026-03-31"}, format="json")
+
+    written = notices(ledger)[0]
+    assert "House rent" not in written["quiet_title"]
+    assert "House rent" not in written["quiet_body"]
+    assert "400" not in written["quiet_body"]
+
+
+def test_a_run_that_wrote_nothing_writes_no_notice(api, ledger):
+    """The app calls generation on every launch. A notice per launch would
+    bury the ones that mean something."""
+    an_account(api)
+    a_schedule(ledger)
+
+    api.post(GENERATE, {"today": "2026-03-31"}, format="json")
+    api.post(GENERATE, {"today": "2026-03-31"}, format="json")
+    api.post(GENERATE, {"today": "2026-03-31"}, format="json")
+
+    assert len(notices(ledger)) == 1
+
+
+def test_a_later_run_that_reaches_further_is_a_new_notice(api, ledger):
+    """Keyed on the date the run carried the schedule to, so *more arrived*
+    is a different thing to say from *this arrived*."""
+    an_account(api)
+    a_schedule(ledger)
+
+    api.post(GENERATE, {"today": "2026-03-31"}, format="json")
+    api.post(GENERATE, {"today": "2026-05-31"}, format="json")
+
+    written = notices(ledger)
+    assert len(written) == 2
+    assert len({row["key"] for row in written}) == 2
+
+
+def test_a_channel_that_is_off_writes_nothing(api, ledger):
+    """Generation writes the notice; the **preference** decides whether it
+    is kept. An inbox that fills with things the user said they did not
+    want is the same intrusion by a quieter route."""
+    an_account(api)
+    a_schedule(ledger)
+
+    db.write_preferences(
+        ledger,
+        owner_id=OWNER,
+        channels={"recurring_generated": False},
+        quiet_content=True,
+        reminder_minute=1200,
+        reminder_days=(),
+        enabled=True,
+    )
+
+    api.post(GENERATE, {"today": "2026-03-31"}, format="json")
+
+    assert notices(ledger) == []
+    assert len(db.list_transactions(ledger, owner_id=OWNER)) == 3, (
+        "the transactions are still written — the preference is about "
+        "being told, not about recording"
+    )

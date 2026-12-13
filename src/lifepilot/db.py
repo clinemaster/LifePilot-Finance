@@ -24,7 +24,7 @@ from .dialect import Connection
 from .filters import TransactionQuery
 from .models import Budget, Rule, Transaction
 
-SCHEMA_VERSION = 13
+SCHEMA_VERSION = 14
 
 DEFAULT_DB_PATH = Path("data") / "finance.db"
 
@@ -944,6 +944,41 @@ def _to_v13(conn: Connection) -> None:
     )
 
 
+def _to_v14(conn: Connection) -> None:
+    """One more thing an account can ask to hear about.
+
+    Release 2 Phase D2. A schedule recording a transaction is the first
+    notice in this product about a row the **product** wrote rather than
+    one the user made, and it goes through the existing pipeline — the same
+    inbox, the same preferences, the same quiet wording, the same keys —
+    which is decision D68 applied again.
+
+    ## Why it defaults to on
+
+    The two channels that were added **off** are the app asking the user
+    for something: a nudge to record a transaction, a nudge to put money
+    aside. The three that were added **on** are the app answering. This is
+    the strongest case of answering there is: a transaction appeared in
+    somebody's ledger that they did not type, and defaulting that to
+    silence would mean the product changing their records without telling
+    them.
+
+    No backfill. An existing account gets the column's default, which is
+    the answer it would have chosen.
+    """
+    # Checked first, because the runner stamps a version only *after* the
+    # step commits -- so an interrupted upgrade retries this, and a bare
+    # `ALTER TABLE ADD COLUMN` on the retry fails with "duplicate column"
+    # and leaves the database stuck at v13 for good. v11 learned this.
+    held = conn.dialect.table_columns(conn, "notification_settings")
+
+    if "recurring_generated" not in held:
+        conn.execute(
+            "ALTER TABLE notification_settings "
+            "ADD COLUMN recurring_generated INTEGER NOT NULL DEFAULT 1"
+        )
+
+
 MIGRATIONS = {
     2: _to_v2,
     3: _to_v3,
@@ -957,6 +992,7 @@ MIGRATIONS = {
     11: _to_v11,
     12: _to_v12,
     13: _to_v13,
+    14: _to_v14,
 }
 
 
@@ -2522,6 +2558,8 @@ def read_preferences(conn: Connection, *, owner_id: int) -> dict | None:
                 # v11.
                 "document_expiry",
                 "note_reminders",
+                # v14.
+                "recurring_generated",
             )
         },
         "quiet_content": bool(row["quiet_content"]),
@@ -2551,10 +2589,10 @@ def write_preferences(
             """INSERT INTO notification_settings
                    (user_id, budget_alerts, savings_milestones,
                     savings_reminders, transaction_reminders, monthly_summary,
-                    document_expiry, note_reminders,
+                    document_expiry, note_reminders, recurring_generated,
                     quiet_content, reminder_minute, reminder_days, enabled,
                     updated_at)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                ON CONFLICT(user_id) DO UPDATE SET
                    budget_alerts = excluded.budget_alerts,
                    savings_milestones = excluded.savings_milestones,
@@ -2563,6 +2601,7 @@ def write_preferences(
                    monthly_summary = excluded.monthly_summary,
                    document_expiry = excluded.document_expiry,
                    note_reminders = excluded.note_reminders,
+                   recurring_generated = excluded.recurring_generated,
                    quiet_content = excluded.quiet_content,
                    reminder_minute = excluded.reminder_minute,
                    reminder_days = excluded.reminder_days,
@@ -2581,6 +2620,10 @@ def write_preferences(
                 # own default says on.
                 int(channels.get("document_expiry", True)),
                 int(channels.get("note_reminders", True)),
+                # v14, defaulted True for the same reason: a caller that
+                # does not mention it is not asking for silence about
+                # transactions the product wrote into their ledger.
+                int(channels.get("recurring_generated", True)),
                 int(quiet_content),
                 reminder_minute,
                 ",".join(str(day) for day in reminder_days),

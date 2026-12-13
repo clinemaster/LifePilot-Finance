@@ -11,7 +11,10 @@ enum NoticeChannel {
   monthlySummary('monthly_summary'),
   // Phase 2 Stage 8. The two that are not about money.
   documentExpiry('document_expiry'),
-  noteReminders('note_reminders');
+  noteReminders('note_reminders'),
+  // Release 2 Phase D2. The one that is about money and is not a
+  // reminder: a transaction appeared that the user did not type.
+  recurringGenerated('recurring_generated');
 
   const NoticeChannel(this.key);
 
@@ -63,6 +66,7 @@ enum NoticeGroup {
     NoticeGroup.yourThings => const [
       NoticeChannel.documentExpiry,
       NoticeChannel.noteReminders,
+      NoticeChannel.recurringGenerated,
     ],
   };
 }
@@ -101,6 +105,9 @@ class NotificationSettings {
       // `tests/test_api_notifications.py`.
       NoticeChannel.documentExpiry: true,
       NoticeChannel.noteReminders: true,
+      // Release 2 Phase D. On, and the strongest case of the three: a
+      // transaction appeared in somebody's ledger that they did not type.
+      NoticeChannel.recurringGenerated: true,
     },
   );
 

@@ -234,6 +234,19 @@ class TransactionActions {
     return saved;
   }
 
+  /// Say whether a transaction records money that actually moved.
+  ///
+  /// Release 2. Its own verb rather than a field on [update], because the
+  /// two are different acts: an edit corrects what a record *says*, and
+  /// confirming asserts that it *happened*. The server keeps them apart
+  /// for the same reason, and `Transaction.copyWith` cannot touch this
+  /// column at all.
+  Future<Transaction> confirm(String id, {bool confirmed = true}) async {
+    final changed = await _repository.confirm(id, confirmed: confirmed);
+    _invalidate();
+    return changed;
+  }
+
   Future<void> delete(String id) async {
     await _repository.delete(id);
     _invalidate();

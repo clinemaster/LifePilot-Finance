@@ -66,6 +66,15 @@ abstract final class Routes {
   /// Savings goals.
   static const String goals = '/goals';
 
+  /// Repeating income and expenses.
+  ///
+  /// A branch root, so it keeps the bottom bar: a list of schedules is a
+  /// destination somebody returns to, not an errand. The form and the
+  /// detail below go over the shell, which is the rule
+  /// `test/core/router_test.dart` holds — a form wants the whole screen
+  /// and a keyboard.
+  static const String recurring = '/recurring';
+
   /// Everything asked before. Full screen over the shell: a list of
   /// conversations wants the width to say what each one was about.
   static const String assistantHistory = '/assistant/history';
@@ -128,6 +137,21 @@ abstract final class Routes {
   /// Creating a goal. Full screen over the shell, like the other forms:
   /// it wants the display and a keyboard.
   static const String goalNew = '/goals/new';
+
+  /// Setting up a repeating entry. Declared before [recurringDetailPattern]
+  /// in the router, which would otherwise match `/recurring/new` and open
+  /// a detail screen for a schedule called "new".
+  static const String recurringNew = '/recurring/new';
+
+  /// One schedule, with what it has written and the three things that can
+  /// be done to it.
+  static const String recurringDetailPattern = '/recurring/:id';
+
+  static String recurringDetail(String id) => '/recurring/$id';
+
+  static const String recurringEditPattern = '/recurring/:id/edit';
+
+  static String recurringEdit(String id) => '/recurring/$id/edit';
 
   /// One goal, with its history. Declared after [goalNew] in the router,
   /// because `/goals/new` would otherwise match `:id` and open a detail

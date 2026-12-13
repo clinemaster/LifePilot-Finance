@@ -81,6 +81,12 @@ void main() {
     'editing a budget': Routes.budgetEdit('1'),
     'goals': Routes.goals,
     'a new goal': Routes.goalNew,
+    // Release 2 Phase D.
+    'repeating money': Routes.recurring,
+    'a new repeating entry': Routes.recurringNew,
+    // Both take an id, so they take one the mock seeds.
+    'one repeating entry': Routes.recurringDetail('sched-rent'),
+    'editing a repeating entry': Routes.recurringEdit('sched-rent'),
     'a goal': Routes.goalDetail('1'),
     'editing a goal': Routes.goalEdit('1'),
     'adding to a goal': Routes.goalContribute('1'),

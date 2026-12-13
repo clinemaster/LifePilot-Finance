@@ -1772,6 +1772,35 @@ def generate_due(
             )
         )
 
+    # Written here rather than left to the caller, which is a deliberate
+    # departure from `sweeps.py`'s *decide nothing* posture. There are two
+    # callers -- the app's own request and the worker's job -- and a caller
+    # that forgot would produce the silent failure: transactions appearing
+    # in somebody's ledger with nothing to tell them. Whether the notice is
+    # actually written is still not decided here: `record_notices` asks the
+    # account's own preference, and a channel that is off writes nothing.
+    record_notices(
+        conn,
+        [
+            notifications.recurring_notice(
+                schedule_id=one.schedule_id,
+                name=one.name,
+                count=len(one),
+                through=one.carried_to.isoformat(),
+                # The status the rows were actually written with, not the
+                # schedule's flag read a second time: if those two ever
+                # disagreed, the sentence would be about rows that are not
+                # there.
+                needs_confirming=any(
+                    tx.is_scheduled for tx in one.transactions
+                ),
+            )
+            for one in produced
+            if one.transactions and one.carried_to is not None
+        ],
+        owner_id=owner_id,
+    )
+
     return Generation(tuple(produced))
 
 

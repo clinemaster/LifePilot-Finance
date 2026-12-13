@@ -29,6 +29,41 @@ enum TransactionType {
 /// user choice, not a derived financial result, so it does not breach the
 /// rule against computing money in Dart: nothing here sums, nets or
 /// evaluates anything.
+/// Whether a transaction records money that actually moved.
+///
+/// Release 2. A schedule can write a transaction before anybody knows the
+/// money arrived, and the directive is explicit that such an entry is
+/// *"not proof that money has actually been received or paid"*. So the
+/// server says which it is, and the engine counts only [confirmed] in
+/// every figure it produces.
+///
+/// The app's part is narrow and worth stating: it **shows** which, and it
+/// offers the one gesture that changes it. It never decides. A screen that
+/// treated a scheduled row as spent would be re-implementing the rule that
+/// `reports._COUNTED` already enforces, and the two would disagree.
+enum TransactionStatus {
+  /// Money moved. Counts everywhere.
+  confirmed('confirmed'),
+
+  /// A schedule wrote it and nobody has confirmed it. In the ledger, in
+  /// no total.
+  scheduled('scheduled');
+
+  const TransactionStatus(this.id);
+
+  final String id;
+
+  static TransactionStatus of(String id) => TransactionStatus.values.firstWhere(
+    (one) => one.id == id,
+    // A status a newer server knows and this build does not reads as
+    // confirmed, which is what every row written before Release 2 is and
+    // what the server's own column defaults to.
+    orElse: () => TransactionStatus.confirmed,
+  );
+
+  bool get isScheduled => this == TransactionStatus.scheduled;
+}
+
 class Transaction {
   const Transaction({
     required this.id,
@@ -39,6 +74,8 @@ class Transaction {
     required this.date,
     required this.createdAt,
     this.description = '',
+    this.status = TransactionStatus.confirmed,
+    this.scheduleId,
   });
 
   /// Builds a transaction from what the form collects.
@@ -55,6 +92,8 @@ class Transaction {
     required DateTime createdAt,
     String description = '',
     Currency currency = Currency.tzs,
+    TransactionStatus status = TransactionStatus.confirmed,
+    String? scheduleId,
   }) {
     final magnitude = magnitudeMinorUnits.abs();
     return Transaction(
@@ -69,11 +108,24 @@ class Transaction {
       date: date,
       createdAt: createdAt,
       description: description,
+      status: status,
+      scheduleId: scheduleId,
     );
   }
 
   final String id;
   final TransactionType type;
+
+  /// Whether this records money that moved. See [TransactionStatus].
+  ///
+  /// Defaulted rather than required, so every caller written before
+  /// Release 2 — the form, the voice flow, every test — keeps meaning what
+  /// it meant.
+  final TransactionStatus status;
+
+  /// The repeating schedule that wrote this, or null for a row somebody
+  /// typed. What makes a recurring entry identifiable without guessing.
+  final String? scheduleId;
 
   /// Signed. Negative is money out.
   final Money amount;
@@ -137,7 +189,25 @@ class Transaction {
     description: description ?? this.description,
     date: date ?? this.date,
     createdAt: createdAt,
+    // Carried, and deliberately not editable through here. An edit is
+    // somebody correcting what a record says; confirming is somebody
+    // asserting that it happened. Letting `copyWith` touch these would
+    // make "I fixed the amount" quietly confirm a forecast and detach it
+    // from the schedule that wrote it — which is the rule the server's
+    // own `update_transaction` enforces by not writing the columns.
+    status: status,
+    scheduleId: scheduleId,
   );
+
+  /// Written by a schedule and not yet confirmed by anybody.
+  ///
+  /// Not the same question as [isRecurring]: a schedule the owner called
+  /// reliable writes rows that are recurring and confirmed from the
+  /// moment they exist.
+  bool get isUnconfirmed => status.isScheduled;
+
+  /// Whether a schedule wrote this, whatever its status.
+  bool get isRecurring => (scheduleId ?? '').isNotEmpty;
 
   @override
   bool operator ==(Object other) => other is Transaction && other.id == id;

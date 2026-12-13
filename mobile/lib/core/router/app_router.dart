@@ -18,6 +18,10 @@ import '../../features/savings/presentation/screens/goal_edit_screen.dart';
 import '../../features/savings/presentation/screens/goal_form_screen.dart';
 import '../../features/savings/presentation/screens/goal_movement_screen.dart';
 import '../../features/savings/presentation/screens/goals_screen.dart';
+import '../../features/recurring/presentation/screens/recurring_detail_screen.dart';
+import '../../features/recurring/presentation/screens/recurring_edit_screen.dart';
+import '../../features/recurring/presentation/screens/recurring_form_screen.dart';
+import '../../features/recurring/presentation/screens/recurring_screen.dart';
 import '../../features/transactions/domain/transaction_draft.dart';
 import '../../features/notes/presentation/screens/folders_screen.dart';
 import '../../features/notes/presentation/screens/note_editor_screen.dart';
@@ -188,6 +192,10 @@ final routerProvider = Provider<GoRouter>((ref) {
                 path: Routes.goals,
                 builder: (context, state) => const GoalsScreen(),
               ),
+              GoRoute(
+                path: Routes.recurring,
+                builder: (context, state) => const RecurringScreen(),
+              ),
             ],
           ),
           // Organize: the hub, and one list per module. The lists are
@@ -282,6 +290,23 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: Routes.transactionEditPattern,
         builder: (context, state) =>
             TransactionEditScreen(id: state.pathParameters['id']!),
+      ),
+      // Release 2 Phase D. `/recurring/new` and `/recurring/:id/edit`
+      // before `/recurring/:id`, or the last would match both and open a
+      // detail screen for a schedule called "new".
+      GoRoute(
+        path: Routes.recurringNew,
+        builder: (context, state) => const RecurringFormScreen(),
+      ),
+      GoRoute(
+        path: Routes.recurringEditPattern,
+        builder: (context, state) =>
+            RecurringEditScreen(id: state.pathParameters['id']!),
+      ),
+      GoRoute(
+        path: Routes.recurringDetailPattern,
+        builder: (context, state) =>
+            RecurringDetailScreen(id: state.pathParameters['id']!),
       ),
       GoRoute(
         path: Routes.budgetNew,
