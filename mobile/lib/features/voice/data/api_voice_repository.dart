@@ -1,6 +1,10 @@
 import '../../../core/api/api_client.dart';
+import '../../budgets/domain/budget.dart';
+import '../../budgets/domain/budget_draft.dart';
+import '../../savings/domain/goal_draft.dart';
 import '../../transactions/domain/transaction.dart';
 import '../../transactions/domain/transaction_draft.dart';
+import '../domain/spoken_plan.dart';
 import '../domain/voice_extraction.dart';
 import '../domain/voice_language.dart';
 import '../domain/voice_repository.dart';
@@ -8,7 +12,7 @@ import '../domain/voice_repository.dart';
 import '../../../core/l10n/date_labels.dart';
 import '../../../core/l10n/strings.dart';
 
-/// Reading a transcript, on the server.
+/// Reading a transcript, on the server — a transaction, a budget or a goal.
 ///
 /// ## Text goes out; audio never does
 ///
@@ -26,9 +30,10 @@ import '../../../core/l10n/strings.dart';
 ///
 /// ## Nothing here saves anything
 ///
-/// The endpoint cannot create a transaction, and neither can this. What
-/// comes back is a suggestion the user reviews, corrects and confirms;
-/// the save is a separate request they make from the review screen.
+/// None of the three endpoints can create anything, and neither can
+/// this. What comes back is a suggestion the user reviews, corrects and
+/// confirms; the save is a separate request they make from the review
+/// screen.
 class ApiVoiceRepository implements VoiceRepository {
   ApiVoiceRepository({
     required this.client,
@@ -46,37 +51,12 @@ class ApiVoiceRepository implements VoiceRepository {
   final AppStrings strings;
 
   static const String _path = '/voice/transactions/extract/';
+  static const String _budgetPath = '/voice/budgets/extract/';
+  static const String _goalPath = '/voice/goals/extract/';
 
   @override
-  Future<VoiceExtraction> extract(VoiceTranscript transcript) async {
-    if (transcript.isEmpty) {
-      throw VoiceFailure(strings.voiceErrorNothingHeard);
-    }
-
-    final Map<String, dynamic> body;
-    try {
-      body = await client.post(_path, {
-        'transcription': transcript.text,
-        if (!transcript.language.isAutomatic)
-          'language': transcript.language.subtag,
-        // The device's date, so "today" and "yesterday" mean the user's
-        // day rather than the server's.
-        'today': _dateOnly(now()),
-      });
-    } on ApiRejected catch (rejection) {
-      // A refusal names a field and carries a sentence meant for the
-      // user; the screen shows it rather than a status code.
-      throw VoiceFailure(
-        rejection.forField('transcription') ??
-            rejection.forField('language') ??
-            rejection.message,
-      );
-    } on ApiUnreachable {
-      throw VoiceFailure(strings.voiceErrorUnreachable);
-    }
-
-    return _extractionFrom(body, transcript);
-  }
+  Future<VoiceExtraction> extract(VoiceTranscript transcript) async =>
+      _extractionFrom(await _read(_path, transcript), transcript);
 
   VoiceExtraction _extractionFrom(
     Map<String, dynamic> body,
@@ -85,11 +65,9 @@ class ApiVoiceRepository implements VoiceRepository {
     final row = body['transaction'] as Map<String, dynamic>? ?? const {};
 
     return VoiceExtraction(
-      transcript: spoken.copyWith(
-        // The server reports which language it read the sentence as,
-        // which with Automatic is the part it had to work out.
-        language: VoiceLanguage.fromSubtag('${body['language']}'),
-      ),
+      // The server reports which language it read the sentence as, which
+      // with Automatic is the part it had to work out.
+      transcript: _spoken(spoken, body),
       draft: TransactionDraft(
         type: _typeFrom(row['type']),
         magnitudeMinorUnits: _intOrNull(row['amount_minor']),
@@ -102,10 +80,7 @@ class ApiVoiceRepository implements VoiceRepository {
       // would be a second opinion formed with less information.
       uncertain: _fieldsFrom(body['uncertain']),
       questions: _questionsFrom(body['questions']),
-      warnings: [
-        for (final warning in (body['warnings'] as List<Object?>? ?? const []))
-          '$warning',
-      ],
+      warnings: _warningsFrom(body['warnings']),
       // Disclosed, not assumed: a user is entitled to know whether the
       // sentence they spoke left the server that read it.
       textLeftServer: body['text_left_server'] == true,
@@ -138,7 +113,114 @@ class ApiVoiceRepository implements VoiceRepository {
     'date': VoiceField.date,
     'description': VoiceField.description,
     'currency': VoiceField.currency,
+    'name': VoiceField.name,
+    'target': VoiceField.target,
+    'deadline': VoiceField.deadline,
+    'month': VoiceField.month,
   };
+
+
+  @override
+  Future<SpokenBudget> extractBudget(VoiceTranscript transcript) async {
+    final body = await _read(_budgetPath, transcript);
+    final row = body['budget'] as Map<String, dynamic>? ?? const {};
+
+    return SpokenBudget(
+      transcript: _spoken(transcript, body),
+      draft: BudgetDraft(
+        // `category` when the server does not say, which is what it
+        // sends for a sentence that named no category — the budget is a
+        // category one whose category has still to be chosen (D403).
+        kind: _kindFrom(row['budget_type']),
+        limitMinorUnits: _intOrNull(row['amount_minor']),
+        currency: row['currency'] as String?,
+        categoryId: row['category'] as String?,
+        categoryLabel: row['category_label'] as String?,
+        // Null stays null: a budget that stands every month. Defaulting
+        // it to the current month here would quietly turn every spoken
+        // budget into a one-month one.
+        month: row['month'] as String?,
+      ),
+      uncertain: _fieldsFrom(body['uncertain']),
+      questions: _questionsFrom(body['questions']),
+      warnings: _warningsFrom(body['warnings']),
+      textLeftServer: body['text_left_server'] == true,
+    );
+  }
+
+  @override
+  Future<SpokenGoal> extractGoal(VoiceTranscript transcript) async {
+    final body = await _read(_goalPath, transcript);
+    final row = body['goal'] as Map<String, dynamic>? ?? const {};
+    final confidence =
+        body['confidence'] as Map<String, dynamic>? ?? const {};
+
+    return SpokenGoal(
+      transcript: _spoken(transcript, body),
+      draft: GoalDraft(
+        name: '${row['name'] ?? ''}',
+        targetMinorUnits: _intOrNull(row['target_minor']),
+        currency: row['currency'] as String?,
+        // Null is not a gap. A goal with no date is a goal all the same,
+        // so this is never filled in with today the way a transaction's
+        // date is.
+        targetDate: _dateFrom(row['target_date']),
+      ),
+      uncertain: _fieldsFrom(body['uncertain']),
+      questions: _questionsFrom(body['questions']),
+      warnings: _warningsFrom(body['warnings']),
+      textLeftServer: body['text_left_server'] == true,
+      // Read from the server's own judgement rather than inferred from
+      // the name being non-empty: *placed* is a level the server decides
+      // and this class does no reasoning of its own.
+      nameWasPlaced: confidence['name'] == 'medium',
+    );
+  }
+
+  /// The one request all three readings make.
+  ///
+  /// Written once because the parts that are easy to get subtly wrong —
+  /// the device's date, the language subtag, which field a refusal names,
+  /// and the sentence shown when the server cannot be reached — are the
+  /// same for all three, and three copies would be three places for the
+  /// Kiswahili one to go missing from.
+  Future<Map<String, dynamic>> _read(
+    String path,
+    VoiceTranscript transcript,
+  ) async {
+    if (transcript.isEmpty) {
+      throw VoiceFailure(strings.voiceErrorNothingHeard);
+    }
+
+    try {
+      return await client.post(path, {
+        'transcription': transcript.text,
+        if (!transcript.language.isAutomatic)
+          'language': transcript.language.subtag,
+        'today': _dateOnly(now()),
+      });
+    } on ApiRejected catch (rejection) {
+      throw VoiceFailure(
+        rejection.forField('transcription') ??
+            rejection.forField('language') ??
+            rejection.message,
+      );
+    } on ApiUnreachable {
+      throw VoiceFailure(strings.voiceErrorUnreachable);
+    }
+  }
+
+  VoiceTranscript _spoken(VoiceTranscript sent, Map<String, dynamic> body) =>
+      sent.copyWith(language: VoiceLanguage.fromSubtag('${body['language']}'));
+
+  static BudgetKind _kindFrom(Object? value) => switch (value) {
+    'overall' => BudgetKind.overall,
+    _ => BudgetKind.category,
+  };
+
+  static List<String> _warningsFrom(Object? value) => [
+    for (final warning in (value as List<Object?>? ?? const [])) '$warning',
+  ];
 
   static int? _intOrNull(Object? value) => switch (value) {
     final int number => number,

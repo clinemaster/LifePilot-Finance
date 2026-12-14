@@ -406,7 +406,12 @@ void main() {
       expect(find.text('New transaction'), findsOneWidget);
       // The category it did hear is already chosen, so the user fills in
       // the one thing that was missing.
-      expect(find.text('Bills'), findsWidgets);
+      //
+      // "Power and water", not "Bills": the sentence is about umeme, and
+      // Release 2 Phase F re-pointed the reader's ten power-and-water
+      // keywords off `bills` — an id Phase E retired from every picker,
+      // so a form could no longer show back what the reader had filed.
+      expect(find.text('Power and water'), findsWidgets);
     });
 
     testWidgets('a complete extraction is not marked for review', (

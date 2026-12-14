@@ -445,8 +445,22 @@ def _fields_in(block: str, known: dict[str, str | None]) -> dict[str, Shape]:
         elif depth == 1 and character == "'":
             end = block.index("'", at + 1)
             word = block[at + 1 : end]
+            # Any identifier-shaped key, **capitals included**. It used
+            # to be `[a-z_][a-z0-9_]*`, which skipped a mis-cased key
+            # rather than reporting it — so a fixture whose
+            # `target_minor` had been renamed to `targetMinor` simply
+            # lost the field from its shape, and every gate stayed green.
+            # Found by breaking this gate on purpose in Release 2 Phase
+            # F2a; a key nothing can read is the shape of gate this suite
+            # exists to not be.
+            #
+            # Every key on this wire is snake_case, so an uppercase one
+            # is always a mistake and the name gate below is the right
+            # place for it to surface. A map genuinely keyed by
+            # something else — a currency code, say — goes in `VARIES`,
+            # which is what that table is for.
             if block[end + 1 : end + 2] == ":" and re.fullmatch(
-                r"[a-z_][a-z0-9_]*", word
+                r"[A-Za-z_][A-Za-z0-9_]*", word
             ):
                 fields[word] = _shape_of(_value_source(block, end + 2), known)
             at = end
@@ -818,6 +832,31 @@ def _derived(api, made: dict) -> dict:
     assert extracted.status_code == 200, extracted.json()
     found["extraction"] = extracted.json()
 
+    # The other two readers behind the same seam (Release 2 Phase F).
+    # Sentences that read cleanly, so every field the app's fixtures name
+    # is actually populated — a null would make a type comparison vacuous.
+    spoken_budget = api.post(
+        "/api/v1/voice/budgets/extract/",
+        {
+            "transcription": "bajeti ya chakula laki tatu mwezi huu",
+            "today": "2026-11-29",
+        },
+        format="json",
+    )
+    assert spoken_budget.status_code == 200, spoken_budget.json()
+    found["spoken_budget"] = spoken_budget.json()
+
+    spoken_goal = api.post(
+        "/api/v1/voice/goals/extract/",
+        {
+            "transcription": "save two million for a car within 12 months",
+            "today": "2026-11-29",
+        },
+        format="json",
+    )
+    assert spoken_goal.status_code == 200, spoken_goal.json()
+    found["spoken_goal"] = spoken_goal.json()
+
     # A sweep first, so the inbox has something in it: the document above
     # expired in October, which is exactly what a notice is for.
     synced = api.post("/api/v1/notifications/sync/")
@@ -1005,6 +1044,8 @@ COMPARED = {
     # no rows under it, and the rows live on the breakdown beside it.
     "wireInsightRow": lambda r: _first_row(r["answer"]["insights"]),
     "wireExtraction": lambda r: r["extraction"],
+    "wireSpokenBudget": lambda r: r["spoken_budget"],
+    "wireSpokenGoal": lambda r: r["spoken_goal"],
     # --- notices -------------------------------------------------------
     "wireInbox": lambda r: r["inbox"],
     "wireNotice": lambda r: r["inbox"]["results"][0],

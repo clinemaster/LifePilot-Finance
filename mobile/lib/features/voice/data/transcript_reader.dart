@@ -1,9 +1,14 @@
+import '../../budgets/domain/budget.dart';
+import '../../budgets/domain/budget_draft.dart';
+import '../../savings/domain/goal_draft.dart';
 import '../../transactions/domain/transaction.dart';
 import '../../transactions/domain/transaction_category.dart';
 import '../../transactions/domain/transaction_draft.dart';
+import '../domain/spoken_plan.dart';
 import '../domain/voice_extraction.dart';
 
-/// Reads a spoken sentence and says what it seems to describe.
+/// Reads a spoken sentence and says what it seems to describe — a
+/// transaction, a budget, or a savings goal.
 ///
 /// ## A keyword reader, not a model
 ///
@@ -254,7 +259,12 @@ abstract final class TranscriptReader {
   /// The value is the category id; the word the user actually said
   /// becomes the description, so "nimenunua groceries" files under Food
   /// and still says "Groceries" in the list.
-  static const Map<String, String> _categoryWords = {
+  /// Public so a test can read it. `test/voice/transcript_reader_test.dart`
+  /// fails the build on a word pointing at a **retired** category, which
+  /// is the defect Phase F found here: ten of these aimed at `bills`
+  /// after Phase E took that id out of every picker, so this reader
+  /// filed a category the review screen could not show back.
+  static const Map<String, String> categoryWords = {
     // Food
     'chakula': 'food',
     'chakula.': 'food',
@@ -268,6 +278,7 @@ abstract final class TranscriptReader {
     'mboga': 'food',
     // Transport
     'nauli': 'transport',
+    'usafiri': 'transport',
     'transport': 'transport',
     'bajaji': 'transport',
     'daladala': 'transport',
@@ -275,17 +286,26 @@ abstract final class TranscriptReader {
     'bodaboda': 'transport',
     'mafuta': 'transport',
     'fuel': 'transport',
-    // Bills
-    'umeme': 'bills',
-    'electricity': 'bills',
-    'maji': 'bills',
-    'water': 'bills',
-    'luku': 'bills',
-    'bill': 'bills',
-    'bills': 'bills',
-    'internet': 'bills',
-    'vocha': 'bills',
-    'airtime': 'bills',
+    // Power and water, then phone and data. These ten pointed at
+    // `bills` until Release 2 Phase F. That id is `retired: true` — Phase
+    // E took it out of every picker — so a review screen could not show
+    // back what this reader had just filed, which is the one thing a
+    // review screen is for.
+    //
+    // The **third** copy of this mistake: `categorize.py`'s seeded rules
+    // were re-pointed by Phase E, `voice._CATEGORY_WORDS` by Phase F's
+    // server half, and this map is the app's own. Destinations match
+    // those, word for word.
+    'umeme': 'utilities',
+    'electricity': 'utilities',
+    'maji': 'utilities',
+    'water': 'utilities',
+    'luku': 'utilities',
+    'bill': 'utilities',
+    'bills': 'utilities',
+    'internet': 'internet',
+    'vocha': 'internet',
+    'airtime': 'internet',
     // Housing
     'kodi': 'housing',
     'rent': 'housing',
@@ -325,7 +345,7 @@ abstract final class TranscriptReader {
 
   static _CategoryMatch? _categoryIn(List<String> words, TransactionType type) {
     for (final word in words) {
-      final id = _categoryWords[word];
+      final id = categoryWords[word];
       if (id == null) continue;
 
       final category = TransactionCategories.find(id, type);
@@ -384,6 +404,359 @@ abstract final class TranscriptReader {
     'sunday',
   };
 
+  // ------------------------------------------------- budgets and goals
+
+  /// What [transcript] appears to say about a spending limit.
+  ///
+  /// One language behind the server's reader, like the rest of this
+  /// class: the same shape of answer from a smaller vocabulary.
+  static SpokenBudget readBudget(VoiceTranscript transcript, DateTime now) {
+    final today = DateTime(now.year, now.month, now.day);
+    final words = _tokenise(transcript.text);
+    final uncertain = <VoiceField>{};
+
+    // The span leaves first. A duration is made of numbers and
+    // [_amountIn] adds up the number groups it finds, so "laki tatu kwa
+    // miezi sita" would otherwise be three hundred thousand and six.
+    final span = _spanIn(words);
+    final money = _without(words, span);
+
+    final limit = _amountIn(money);
+    if (limit == null || limit <= 0) uncertain.add(VoiceField.amount);
+
+    final overall = words.any(_overallWords.contains);
+    final match = overall
+        ? null
+        : _categoryIn(money, TransactionType.expense);
+    if (!overall && match == null) uncertain.add(VoiceField.category);
+
+    return SpokenBudget(
+      transcript: transcript,
+      draft: BudgetDraft(
+        kind: overall ? BudgetKind.overall : BudgetKind.category,
+        limitMinorUnits: limit != null && limit > 0 ? limit : null,
+        categoryId: match?.category.id,
+        month: _monthIn(words, today),
+      ),
+      uncertain: uncertain,
+    );
+  }
+
+  /// What [transcript] appears to say about something being saved for.
+  static SpokenGoal readGoal(VoiceTranscript transcript, DateTime now) {
+    final today = DateTime(now.year, now.month, now.day);
+    final words = _tokenise(transcript.text);
+    final uncertain = <VoiceField>{};
+
+    final span = _spanIn(words);
+    final money = _without(words, span);
+
+    final target = _amountIn(money);
+    if (target == null || target <= 0) uncertain.add(VoiceField.target);
+
+    final name = _nameIn(transcript.text, money);
+    if (name.isEmpty) uncertain.add(VoiceField.name);
+
+    var deadline = _deadlineFrom(span, today);
+    if (deadline == null && words.any(_vagueSpans.contains)) {
+      uncertain.add(VoiceField.deadline);
+    }
+
+    return SpokenGoal(
+      transcript: transcript,
+      draft: GoalDraft(
+        name: name,
+        targetMinorUnits: target != null && target > 0 ? target : null,
+        targetDate: deadline,
+      ),
+      uncertain: uncertain,
+      // A name that was found is *placed*, never certain — D402. The
+      // server says so with `confidence.name == 'medium'`; here it is
+      // simply whether one was found at all.
+      nameWasPlaced: name.isNotEmpty,
+    );
+  }
+
+  static const Set<String> _overallWords = {
+    'overall',
+    'total',
+    'jumla',
+    'yote',
+  };
+
+  static const Map<String, int> _spanDays = {
+    'siku': 1,
+    'day': 1,
+    'days': 1,
+    'wiki': 7,
+    'week': 7,
+    'weeks': 7,
+  };
+
+  static const Map<String, int> _spanMonths = {
+    'mwezi': 1,
+    'miezi': 1,
+    'month': 1,
+    'months': 1,
+    'mwaka': 12,
+    'miaka': 12,
+    'year': 12,
+    'years': 12,
+  };
+
+  /// Kiswahili agrees a number with the class of the noun it counts, and
+  /// a duration is where this reader meets the agreeing forms. [_units]
+  /// holds the citation forms, which is right for money: a shilling
+  /// takes *mbili*, a year takes *miwili*.
+  static const Map<String, int> _agreeingUnits = {
+    'mmoja': 1,
+    'miwili': 2,
+    'mitatu': 3,
+    'minne': 4,
+    'mitano': 5,
+    'minane': 8,
+  };
+
+  static const Set<String> _spanLead = {
+    'within',
+    'in',
+    'for',
+    'next',
+    'by',
+    'ndani',
+    'ya',
+    'kwa',
+  };
+
+  /// A span introduced by one of these says *how often*, not *by when*.
+  static const Set<String> _repetition = {'kila', 'every', 'each', 'per', 'a'};
+
+  static const Set<String> _vagueSpans = {
+    'soon',
+    'eventually',
+    'someday',
+    'mwakani',
+    'baadaye',
+  };
+
+  static const Set<String> _thisMonth = {'this', 'huu', 'sasa'};
+  static const Set<String> _nextMonth = {'next', 'ujao', 'kesho'};
+
+  static bool _isNumberWord(String word) =>
+      _units.containsKey(word) ||
+      _agreeingUnits.containsKey(word) ||
+      _digitsIn(word) != null;
+
+  /// A plain counting number — no scales, no currency.
+  static int? _plainNumber(List<String> run) {
+    var total = 0;
+    var seen = false;
+    for (final word in run) {
+      if (_joiners.contains(word)) continue;
+      final value =
+          _agreeingUnits[word] ?? _units[word] ?? _digitsIn(word);
+      if (value == null) return null;
+      total += value;
+      seen = true;
+    }
+    return seen ? total : null;
+  }
+
+  /// Whether the word at [index] names a particular month rather than a
+  /// length of time. "mwezi huu" is December, not one month.
+  static bool _qualifiedMonth(List<String> words, int index) {
+    if (!const {'mwezi', 'miezi', 'month', 'months'}.contains(words[index])) {
+      return false;
+    }
+    final neighbours = <String>{
+      if (index > 0) words[index - 1],
+      if (index + 1 < words.length) words[index + 1],
+    };
+    return neighbours.any(_thisMonth.contains) ||
+        neighbours.any(_nextMonth.contains);
+  }
+
+  static _Span? _spanIn(List<String> words) {
+    for (var index = 0; index < words.length; index++) {
+      final word = words[index];
+      final perDay = _spanDays[word];
+      final perMonth = _spanMonths[word];
+      if (perDay == null && perMonth == null) continue;
+      if (_qualifiedMonth(words, index)) continue;
+
+      var start = index;
+      while (start > 0 &&
+          (_isNumberWord(words[start - 1]) ||
+              _joiners.contains(words[start - 1]))) {
+        start--;
+      }
+      var before = words.sublist(start, index);
+      while (before.isNotEmpty && _joiners.contains(before.first)) {
+        start++;
+        before = before.sublist(1);
+      }
+      // A number sitting on a scale word belongs to the amount: in "laki
+      // nne mwezi huu" the *nne* multiplies the laki.
+      if (before.isNotEmpty && start > 0 && _scales.containsKey(words[start - 1])) {
+        start = index;
+        before = const [];
+      }
+
+      var end = index + 1;
+      while (end < words.length &&
+          (_isNumberWord(words[end]) || _joiners.contains(words[end]))) {
+        end++;
+      }
+      while (end - 1 > index && _joiners.contains(words[end - 1])) {
+        end--;
+      }
+      final after = words.sublist(index + 1, end);
+
+      final kiswahili = const {
+        'siku',
+        'wiki',
+        'mwezi',
+        'miezi',
+        'mwaka',
+        'miaka',
+      }.contains(word);
+      final count =
+          _plainNumber(kiswahili ? after : before) ??
+          _plainNumber(kiswahili ? before : after) ??
+          1;
+
+      if (before.isEmpty) start = index;
+      if (after.isEmpty) end = index + 1;
+
+      var rhythm = false;
+      while (start > 0 &&
+          (_spanLead.contains(words[start - 1]) ||
+              _repetition.contains(words[start - 1]))) {
+        start--;
+        if (_repetition.contains(words[start])) rhythm = true;
+      }
+
+      return _Span(
+        start: start,
+        end: end,
+        days: perDay == null ? 0 : perDay * count,
+        months: perMonth == null ? 0 : perMonth * count,
+        isRhythm: rhythm,
+      );
+    }
+    return null;
+  }
+
+  static List<String> _without(List<String> words, _Span? span) {
+    if (span == null) return words;
+    return [...words.sublist(0, span.start), ...words.sublist(span.end)];
+  }
+
+  static DateTime? _deadlineFrom(_Span? span, DateTime today) {
+    if (span == null || span.isRhythm) return null;
+    if (span.months > 0) {
+      // Clamped into the month it lands in: one month from 31 January is
+      // 28 February, never 3 March.
+      final index = today.year * 12 + (today.month - 1) + span.months;
+      final year = index ~/ 12;
+      final month = index % 12 + 1;
+      final lastDay = DateTime(year, month + 1, 0).day;
+      return DateTime(year, month, today.day < lastDay ? today.day : lastDay);
+    }
+    if (span.days > 0) return today.add(Duration(days: span.days));
+    return null;
+  }
+
+  static String? _monthIn(List<String> words, DateTime today) {
+    for (var index = 0; index < words.length; index++) {
+      if (!_qualifiedMonth(words, index)) continue;
+      final neighbours = <String>{
+        if (index > 0) words[index - 1],
+        if (index + 1 < words.length) words[index + 1],
+      };
+      if (neighbours.any(_nextMonth.contains)) {
+        final year = today.month == 12 ? today.year + 1 : today.year;
+        final month = today.month == 12 ? 1 : today.month + 1;
+        return '${year.toString().padLeft(4, '0')}-'
+            '${month.toString().padLeft(2, '0')}';
+      }
+      return '${today.year.toString().padLeft(4, '0')}-'
+          '${today.month.toString().padLeft(2, '0')}';
+    }
+    return null;
+  }
+
+  /// Words that are never part of a goal's name, trimmed from its
+  /// **edges** and never from the middle.
+  ///
+  /// Edges only is the whole trick, and it is the server's measurement
+  /// rather than a guess: *ya* is structural in front of an amount
+  /// (*akiba ya milioni mbili*) and part of the phrase inside a name
+  /// (*ada ya shule*), and a word list applied anywhere in the sentence
+  /// cannot tell those apart.
+  static const Set<String> _notAName = {
+    'save', 'saving', 'savings', 'goal', 'target', 'of', 'i', 'want', 'to',
+    'put', 'aside', 'need', 'my', 'money', 'shillings', 'a', 'an',
+    'nataka', 'kuweka', 'kujiwekea', 'akiba', 'lengo', 'la', 'langu', 'ya',
+    'ni', 'na', 'pesa', 'shilingi', 'within', 'in', 'by', 'ndani', 'kwa',
+  };
+
+  /// Longest first, so "kwa ajili ya" is tried before the "kwa" in it.
+  static const List<String> _purpose = [
+    'kwa ajili ya',
+    'kwa ajili',
+    'towards',
+    'for',
+    'kwa',
+  ];
+
+  static List<String> _trimmed(List<String> words) {
+    bool filler(String word) =>
+        _notAName.contains(word) ||
+        _units.containsKey(word) ||
+        _agreeingUnits.containsKey(word) ||
+        _scales.containsKey(word) ||
+        _vagueSpans.contains(word) ||
+        _digitsIn(word) != null;
+
+    var kept = [...words];
+    while (kept.isNotEmpty && filler(kept.first)) {
+      kept = kept.sublist(1);
+    }
+    while (kept.isNotEmpty && filler(kept.last)) {
+      kept = kept.sublist(0, kept.length - 1);
+    }
+    return kept;
+  }
+
+  static String _nameIn(String text, List<String> words) {
+    final spoken = words.join(' ');
+
+    for (final marker in _purpose) {
+      final found = RegExp(
+        '(?:^|\\s)${RegExp.escape(marker)}\\s',
+      ).firstMatch(spoken);
+      if (found == null) continue;
+      final tail = _trimmed(spoken.substring(found.end).split(' '));
+      if (tail.isNotEmpty) return _asSpoken(text, tail);
+    }
+
+    final whole = _trimmed(words);
+    return whole.isEmpty ? '' : _asSpoken(text, whole);
+  }
+
+  /// The user's own capitals and punctuation back, where they can be
+  /// found. Joined on any run of non-word characters rather than on
+  /// whitespace, because the tokeniser turns "my sister's wedding" into
+  /// three words and the apostrophe is still in the sentence.
+  static String _asSpoken(String text, List<String> tokens) {
+    final pattern = tokens.map(RegExp.escape).join(r'\W+');
+    final found = RegExp(pattern, caseSensitive: false).firstMatch(text);
+    return found?.group(0) ?? tokens.join(' ');
+  }
+
+  // -------------------------------------------------------------- dates
+
   static DateTime? _dateIn(List<String> words, DateTime today) {
     final midnight = DateTime(today.year, today.month, today.day);
 
@@ -406,4 +779,23 @@ class _CategoryMatch {
 
   final TransactionCategory category;
   final String description;
+}
+
+/// A duration found in a sentence, and where it sat in the words.
+class _Span {
+  const _Span({
+    required this.start,
+    required this.end,
+    this.days = 0,
+    this.months = 0,
+    this.isRhythm = false,
+  });
+
+  final int start;
+  final int end;
+  final int days;
+  final int months;
+
+  /// Whether it says how often rather than by when.
+  final bool isRhythm;
 }

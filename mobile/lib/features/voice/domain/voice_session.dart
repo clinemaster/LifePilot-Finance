@@ -1,8 +1,9 @@
 import 'speech_service.dart';
+import 'spoken_draft.dart';
 import 'voice_extraction.dart';
 import 'voice_language.dart';
 
-/// Where the user is in one attempt at speaking a transaction.
+/// Where the user is in one attempt at speaking a record.
 enum VoiceStage {
   /// Nothing has happened yet. The microphone is offered, not open.
   idle,
@@ -42,11 +43,18 @@ enum VoiceStage {
       this == VoiceStage.preparing;
 }
 
-/// One attempt at speaking a transaction, start to finish.
+/// One attempt at speaking a record, start to finish.
 ///
 /// Held as a single immutable value rather than a handful of booleans, so
 /// the screen renders one state and cannot show a spinner over a
 /// transcript or a stop button when nothing is recording.
+///
+/// **The same nine stages serve a transaction, a budget and a goal.**
+/// Release 2 Phase F added two more things somebody can speak and not one
+/// new state, because none of hearing, correcting or reviewing depends on
+/// what the sentence was about. [extraction] is a [SpokenDraft] for that
+/// reason; the screen that built the controller knows which kind it asked
+/// for.
 class VoiceSession {
   const VoiceSession({
     this.stage = VoiceStage.idle,
@@ -74,7 +82,7 @@ class VoiceSession {
   final String heard;
 
   /// Present from [VoiceStage.transcribed] onward.
-  final VoiceExtraction? extraction;
+  final SpokenDraft? extraction;
 
   /// What the device said it can do, once asked.
   final SpeechAvailability? availability;
@@ -108,7 +116,7 @@ class VoiceSession {
     VoiceLanguage? language,
     Duration? elapsed,
     String? heard,
-    VoiceExtraction? extraction,
+    SpokenDraft? extraction,
     bool clearExtraction = false,
     SpeechAvailability? availability,
     SpeechBlocker? blocker,

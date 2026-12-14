@@ -745,6 +745,108 @@ Map<String, Object?> wireExtraction({
   };
 }
 
+/// One suggested budget, as `/voice/budgets/extract/` sends it.
+///
+/// Spelled out rather than assembled from [wireExtraction]: a fixture
+/// that builds itself from another cannot be read, and two payloads
+/// sharing one fixture is how `wireReport` came to describe two
+/// endpoints that differ by two keys.
+Map<String, Object?> wireSpokenBudget({
+  String transcription = 'Bajeti ya chakula laki tatu kwa mwezi',
+  String language = 'sw',
+  String budgetType = 'category',
+  int? amount = 300000,
+  String currency = 'TZS',
+  String? category = 'food',
+  String? categoryLabel = 'Food',
+  // A month-specific budget by default, so the field carries a string a
+  // type gate can read. **Null is the server's commoner answer** — it
+  // means a budget that stands every month — and that case is held by
+  // `test/api/api_spoken_plan_repository_test.dart`, which passes
+  // `month: null` explicitly.
+  String? month = '2026-12',
+  List<String>? uncertain,
+  Map<String, Object?>? questions,
+  List<String>? warnings,
+  String engine = 'rules',
+  bool textLeftServer = false,
+}) {
+  final unsure = uncertain ?? const <String>[];
+
+  return {
+    'transcription': transcription,
+    'language': language,
+    'budget': {
+      'budget_type': budgetType,
+      'amount_minor': amount,
+      'currency': currency,
+      'currency_digits': currency == 'TZS' ? 0 : 2,
+      'category': category,
+      'category_label': categoryLabel,
+      'month': month,
+    },
+    'uncertain': unsure,
+    'questions': questions ?? const <String, Object?>{},
+    'confidence': {
+      'overall': unsure.isEmpty ? 'high' : 'low',
+      'amount': unsure.contains('amount') ? 'low' : 'high',
+      'category': unsure.contains('category') ? 'low' : 'high',
+      'month': unsure.contains('month') ? 'low' : 'high',
+    },
+    'requires_review': true,
+    'warnings': warnings ?? const <String>[],
+    'engine': engine,
+    'text_left_server': textLeftServer,
+  };
+}
+
+/// One suggested savings goal, as `/voice/goals/extract/` sends it.
+///
+/// `confidence.overall` is **never** `high` here, and that is the
+/// contract rather than this fixture's choice: a goal's name is read out
+/// of free speech every time, so the server reports a found one as
+/// *placed* (`medium`) and never as certain.
+Map<String, Object?> wireSpokenGoal({
+  String transcription = 'Save two million for a car within 12 months',
+  String language = 'en',
+  String name = 'a car',
+  int? target = 2000000,
+  String currency = 'TZS',
+  String? targetDate = '2027-12-14',
+  List<String>? uncertain,
+  Map<String, Object?>? questions,
+  List<String>? warnings,
+  String engine = 'rules',
+  bool textLeftServer = false,
+}) {
+  final unsure = uncertain ?? const <String>[];
+
+  return {
+    'transcription': transcription,
+    'language': language,
+    'goal': {
+      'name': name,
+      'target_minor': target,
+      'currency': currency,
+      'currency_digits': currency == 'TZS' ? 0 : 2,
+      // Null is not a gap: a goal with no date is a goal all the same.
+      'target_date': targetDate,
+    },
+    'uncertain': unsure,
+    'questions': questions ?? const <String, Object?>{},
+    'confidence': {
+      'overall': unsure.isEmpty ? 'medium' : 'low',
+      'name': unsure.contains('name') ? 'low' : 'medium',
+      'target': unsure.contains('target') ? 'low' : 'high',
+      'deadline': unsure.contains('deadline') ? 'low' : 'high',
+    },
+    'requires_review': true,
+    'warnings': warnings ?? const <String>[],
+    'engine': engine,
+    'text_left_server': textLeftServer,
+  };
+}
+
 /// One answer, as `/assistant/chat/` sends it.
 Map<String, Object?> wireAnswer({
   int conversationId = 1,

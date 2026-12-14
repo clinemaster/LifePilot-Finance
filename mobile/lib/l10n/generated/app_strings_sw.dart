@@ -1944,6 +1944,21 @@ class AppStringsSw extends AppStrings {
   String get voiceQuestionDescription => 'Ongeza maelezo kama inahitaji.';
 
   @override
+  String get voiceQuestionName => 'Tafadhali angalia jina la lengo hili.';
+
+  @override
+  String get voiceQuestionTarget =>
+      'Hatukuweza kubaini kwa uhakika kiasi unachokilenga. Tafadhali kiweke.';
+
+  @override
+  String get voiceQuestionDeadline =>
+      'Hatukuweza kujua unataka hili lifikiwe lini. Tafadhali angalia tarehe.';
+
+  @override
+  String get voiceQuestionMonth =>
+      'Tafadhali angalia bajeti hii ni ya mwezi upi.';
+
+  @override
   String get voiceLangAutomatic => 'Otomatiki';
 
   @override

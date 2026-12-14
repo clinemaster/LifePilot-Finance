@@ -1,6 +1,9 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lifepilot_finance/features/budgets/domain/budget.dart';
 import 'package:lifepilot_finance/features/transactions/domain/transaction.dart';
+import 'package:lifepilot_finance/features/transactions/domain/transaction_category.dart';
 import 'package:lifepilot_finance/features/voice/data/transcript_reader.dart';
+import 'package:lifepilot_finance/features/voice/domain/spoken_plan.dart';
 import 'package:lifepilot_finance/features/voice/domain/voice_extraction.dart';
 import 'package:lifepilot_finance/features/voice/domain/voice_language.dart';
 
@@ -12,6 +15,24 @@ VoiceExtraction read(
 }) => TranscriptReader.read(
   VoiceTranscript(text: text, language: language),
   today,
+);
+
+SpokenBudget readBudget(
+  String text, {
+  VoiceLanguage language = VoiceLanguage.swahili,
+  DateTime? now,
+}) => TranscriptReader.readBudget(
+  VoiceTranscript(text: text, language: language),
+  now ?? today,
+);
+
+SpokenGoal readGoal(
+  String text, {
+  VoiceLanguage language = VoiceLanguage.swahili,
+  DateTime? now,
+}) => TranscriptReader.readGoal(
+  VoiceTranscript(text: text, language: language),
+  now ?? today,
 );
 
 void main() {
@@ -100,12 +121,12 @@ void main() {
     for (final (sentence, id) in [
       ('Nimetumia elfu kumi kwa chakula', 'food'),
       ('Nimelipa elfu tano ya nauli', 'transport'),
-      ('Leo nimelipia umeme elfu ishirini', 'bills'),
+      ('Leo nimelipia umeme elfu ishirini', 'utilities'),
       ('Nimelipa laki tatu ya kodi', 'housing'),
       ('Nimetumia elfu kumi kwa dawa', 'health'),
       ('I spent ten thousand on food', 'food'),
       ('I paid five thousand for transport', 'transport'),
-      ('I paid twenty thousand for electricity', 'bills'),
+      ('I paid twenty thousand for electricity', 'utilities'),
     ]) {
       test('"$sentence" files under $id', () {
         expect(read(sentence).draft.categoryId, id);
@@ -255,6 +276,216 @@ void main() {
           reason: sentence,
         );
       }
+    });
+  });
+
+  group('every spoken word points somewhere a picker offers', () {
+    test('no keyword files under a retired category', () {
+      // The class rather than the case, and it has already fired once:
+      // ten of these pointed at `bills` after Phase E retired that id,
+      // so this reader filed a category no picker could show back — on
+      // the one screen whose whole purpose is to be corrected.
+      //
+      // This is the **third** keyword map over one taxonomy.
+      // `categorize.py` and `voice._CATEGORY_WORDS` are the other two,
+      // and `tests/test_api_voice_plans.py` holds those.
+      final stranded = <String, String>{};
+
+      TranscriptReader.categoryWords.forEach((word, id) {
+        final found =
+            TransactionCategories.find(id, TransactionType.expense) ??
+            TransactionCategories.find(id, TransactionType.income);
+        if (found == null || found.retired) stranded[word] = id;
+      });
+
+      expect(
+        stranded,
+        isEmpty,
+        reason:
+            'a spoken word maps to a category no picker offers, so a form '
+            'cannot show it back to the user',
+      );
+    });
+  });
+
+  group('budgets', () {
+    for (final (sentence, limit, category) in [
+      ('Bajeti ya chakula laki tatu kwa mwezi', 300000, 'food'),
+      ('Weka bajeti ya elfu hamsini kwa usafiri', 50000, 'transport'),
+      ('Bajeti ya umeme elfu arobaini kwa mwezi', 40000, 'utilities'),
+      ('Bajeti ya kodi laki nne mwezi huu', 400000, 'housing'),
+    ]) {
+      test('$sentence is $limit on $category', () {
+        final spoken = readBudget(sentence);
+        expect(spoken.draft.limitMinorUnits, limit);
+        expect(spoken.draft.categoryId, category);
+      });
+    }
+
+    test('a span never joins the limit', () {
+      // The defect this ordering exists for: a duration is numbers, and
+      // the amount reader adds up the number groups it finds.
+      expect(
+        readBudget('Weka bajeti ya laki tatu kwa miezi sita')
+            .draft
+            .limitMinorUnits,
+        300000,
+      );
+    });
+
+    test('a qualified month is a month, not a count of months', () {
+      final spoken = readBudget('Bajeti ya kodi laki nne mwezi huu');
+
+      expect(spoken.draft.limitMinorUnits, 400000);
+      expect(spoken.draft.month, '2026-11');
+    });
+
+    test('silence about the month means every month', () {
+      final spoken = readBudget('Bajeti ya chakula laki tatu kwa mwezi');
+
+      expect(spoken.draft.month, isNull);
+      expect(spoken.isUncertainAbout(VoiceField.month), isFalse);
+    });
+
+    test('next month is read', () {
+      expect(
+        readBudget('Bajeti ya chakula laki tatu mwezi ujao').draft.month,
+        '2026-12',
+      );
+    });
+
+    test('jumla makes it an overall budget with no category', () {
+      final spoken = readBudget('Bajeti ya jumla ya milioni mbili kwa mwezi');
+
+      expect(spoken.draft.kind, BudgetKind.overall);
+      expect(spoken.draft.categoryId, isNull);
+      expect(spoken.isUncertainAbout(VoiceField.category), isFalse);
+    });
+
+    test('no category named is a category budget that asks', () {
+      final spoken = readBudget('Weka bajeti ya laki mbili');
+
+      expect(spoken.draft.kind, BudgetKind.category);
+      expect(spoken.draft.categoryId, isNull);
+      expect(spoken.isUncertainAbout(VoiceField.category), isTrue);
+      expect(spoken.isReadyToSave, isFalse);
+    });
+  });
+
+  group('goals', () {
+    for (final (sentence, name, target) in [
+      ('Nataka kuweka akiba laki tano kwa ajili ya gari', 'gari', 500000),
+      ('Lengo la milioni mbili kwa ajili ya nyumba', 'nyumba', 2000000),
+      ('Kuweka akiba laki tano kwa ada ya shule', 'ada ya shule', 500000),
+    ]) {
+      test('$sentence is $name for $target', () {
+        final spoken = readGoal(sentence);
+        expect(spoken.draft.name.toLowerCase(), name);
+        expect(spoken.draft.targetMinorUnits, target);
+      });
+    }
+
+    test('a name keeps the middle of the phrase and loses the edges', () {
+      // Edges only. *ya* is structural in front of an amount and part of
+      // the phrase inside a name, and a word list applied anywhere in
+      // the sentence cannot tell those apart.
+      expect(
+        readGoal('Kuweka akiba laki tano kwa ada ya shule').draft.name,
+        'ada ya shule',
+      );
+    });
+
+    test('a name is never invented', () {
+      const sentence = 'Nataka kuweka akiba laki tano kwa ajili ya gari';
+      final words = readGoal(sentence).draft.name.toLowerCase().split(' ');
+      for (final word in words) {
+        expect(sentence.toLowerCase(), contains(word));
+      }
+    });
+
+    test('a sentence that named nothing leaves it empty and asks', () {
+      final spoken = readGoal('Kuweka akiba ya laki tano');
+
+      expect(spoken.draft.name, '');
+      expect(spoken.isUncertainAbout(VoiceField.name), isTrue);
+      expect(spoken.nameWasPlaced, isFalse);
+      expect(spoken.isReadyToSave, isFalse);
+    });
+
+    test('a found name is placed, and still saveable', () {
+      final spoken = readGoal(
+        'Nataka kuweka akiba laki tano kwa ajili ya gari',
+      );
+
+      expect(spoken.nameWasPlaced, isTrue);
+      expect(spoken.isUncertainAbout(VoiceField.name), isFalse);
+      expect(spoken.isReadyToSave, isTrue);
+    });
+
+    for (final (span, expected) in [
+      ('kwa miezi sita', '2027-05-26'),
+      ('kwa mwaka mmoja', '2027-11-26'),
+      ('kwa miaka miwili', '2028-11-26'),
+      ('kwa miezi minane', '2027-07-26'),
+      ('ndani ya miezi kumi na mbili', '2027-11-26'),
+    ]) {
+      test('$span is a deadline of $expected', () {
+        final read = readGoal('Nataka kuweka akiba laki tano kwa gari $span');
+        expect(
+          read.draft.targetDate?.toIso8601String().substring(0, 10),
+          expected,
+        );
+      });
+    }
+
+    test('a month-end anchor is clamped into its month', () {
+      final read = readGoal(
+        'Nataka kuweka akiba laki tano kwa gari kwa mwezi mmoja',
+        now: DateTime(2027, 1, 31),
+      );
+
+      expect(
+        read.draft.targetDate?.toIso8601String().substring(0, 10),
+        '2027-02-28',
+      );
+    });
+
+    test('a rhythm is not a deadline', () {
+      final read = readGoal(
+        'Nataka kuweka akiba elfu hamsini kila mwezi kwa ajili ya bima',
+      );
+
+      expect(read.draft.targetDate, isNull);
+      expect(read.isUncertainAbout(VoiceField.deadline), isFalse);
+    });
+
+    test('silence about a deadline is not uncertainty', () {
+      final read = readGoal(
+        'Nataka kuweka akiba laki tano kwa ajili ya gari',
+      );
+
+      expect(read.draft.targetDate, isNull);
+      expect(read.isUncertainAbout(VoiceField.deadline), isFalse);
+      expect(read.isReadyToSave, isTrue);
+    });
+
+    test('but one that was said and not placed is', () {
+      final read = readGoal(
+        'Nataka kuweka akiba laki tano kwa ajili ya gari, baadaye',
+      );
+
+      expect(read.draft.targetDate, isNull);
+      expect(read.isUncertainAbout(VoiceField.deadline), isTrue);
+      expect(read.draft.name.toLowerCase(), isNot(contains('baadaye')));
+    });
+
+    test('a span never joins the target', () {
+      expect(
+        readGoal('Nataka kuweka akiba laki tano kwa gari kwa miezi sita')
+            .draft
+            .targetMinorUnits,
+        500000,
+      );
     });
   });
 }

@@ -42,8 +42,10 @@ void main() {
         'asking a question is one operation, and Review controls has its '
         'own switch for making it fail',
     'mock_voice_repository.dart':
-        'dictation is one operation, and the fake speech service reaches '
-        'every way it can fail',
+        'dictation is one operation per sentence — three readings since '
+        'Release 2 Phase F, each a single call whose failure is already a '
+        'reachable state of its own screen — and the fake speech service '
+        'reaches every way it can fail',
   };
 
   late final List<File> mocks;

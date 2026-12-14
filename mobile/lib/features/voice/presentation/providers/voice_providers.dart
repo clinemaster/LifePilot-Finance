@@ -4,12 +4,16 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/api/api_client.dart';
 import '../../../../core/time/clock.dart';
+import '../../../budgets/domain/budget_draft.dart';
+import '../../../savings/domain/goal_draft.dart';
 import '../../../transactions/domain/transaction_draft.dart';
 import '../../data/api_voice_repository.dart';
 import '../../data/device_speech_service.dart';
 import '../../data/fake_speech_service.dart';
 import '../../data/mock_voice_repository.dart';
 import '../../domain/speech_service.dart';
+import '../../domain/spoken_draft.dart';
+import '../../domain/spoken_plan.dart';
 import '../../domain/voice_extraction.dart';
 import '../../domain/voice_language.dart';
 import '../../domain/voice_repository.dart';
@@ -69,7 +73,7 @@ final voiceRepositoryProvider = Provider<VoiceRepository>((ref) {
   return MockVoiceRepository(now: ref.watch(clockProvider));
 });
 
-/// One attempt at speaking a transaction.
+/// One attempt at speaking a record.
 ///
 /// ## Why the whole flow is one controller
 ///
@@ -79,7 +83,20 @@ final voiceRepositoryProvider = Provider<VoiceRepository>((ref) {
 /// alive across them; keeping them together means the back button and
 /// Cancel have exactly one thing to undo — and exactly one place that
 /// closes the microphone.
-class VoiceController extends Notifier<VoiceSession> {
+///
+/// ## And why there is one of it for three kinds of sentence
+///
+/// Release 2 Phase F added budgets and goals, and everything below is
+/// identical for all three: opening the microphone, the one-second
+/// silence check, the ticker, re-reading a corrected transcript,
+/// refusing to save twice. [readSentence] is the only difference, and it
+/// is one line in each subclass.
+///
+/// The microphone life cycle is the part that must not be written twice.
+/// A second copy is a second place one can be left open, which is the
+/// worst thing this feature could do — so the duplication that was
+/// avoided here is not tidiness.
+abstract class SpokenEntryController extends Notifier<VoiceSession> {
   Timer? _ticker;
 
   @override
@@ -102,7 +119,10 @@ class VoiceController extends Notifier<VoiceSession> {
 
   SpeechService get _speech => ref.read(speechServiceProvider);
 
-  VoiceRepository get _repository => ref.read(voiceRepositoryProvider);
+  VoiceRepository get repository => ref.read(voiceRepositoryProvider);
+
+  /// Which of the repository's three readings this controller asks for.
+  Future<SpokenDraft> readSentence(VoiceTranscript transcript);
 
   /// Read, not watched: a language change must not rebuild a
   /// controller holding an open microphone.
@@ -276,7 +296,7 @@ class VoiceController extends Notifier<VoiceSession> {
 
   Future<void> _extract(VoiceTranscript transcript) async {
     try {
-      final extraction = await _repository.extract(transcript);
+      final extraction = await readSentence(transcript);
 
       // Cancelled while we were working: the user has moved on, and
       // dropping a result on them now would be a screen changing under
@@ -348,25 +368,13 @@ class VoiceController extends Notifier<VoiceSession> {
     state = state.copyWith(stage: VoiceStage.transcribed);
   }
 
-  /// A field the user corrected on the review card.
+  /// What is left marked once the user has answered [settled].
   ///
   /// Correcting a field also settles it: the service was unsure, the user
   /// has now said, and continuing to mark it for review would be arguing
   /// with them.
-  void updateDraft(
-    TransactionDraft draft, {
-    Set<VoiceField> settled = const {},
-  }) {
-    final current = state.extraction;
-    if (current == null) return;
-
-    state = state.copyWith(
-      extraction: current.copyWith(
-        draft: draft,
-        uncertain: {...current.uncertain}..removeAll(settled),
-      ),
-    );
-  }
+  Set<VoiceField> remaining(SpokenDraft current, Set<VoiceField> settled) =>
+      {...current.uncertain}..removeAll(settled);
 
   /// Marks the attempt as saving, so the button cannot be pressed twice.
   ///
@@ -389,6 +397,86 @@ class VoiceController extends Notifier<VoiceSession> {
   }
 }
 
+/// Speaking a transaction.
+class VoiceController extends SpokenEntryController {
+  @override
+  Future<SpokenDraft> readSentence(VoiceTranscript transcript) =>
+      repository.extract(transcript);
+
+  /// A field the user corrected on the review card.
+  void updateDraft(
+    TransactionDraft draft, {
+    Set<VoiceField> settled = const {},
+  }) {
+    final current = state.extraction;
+    if (current is! VoiceExtraction) return;
+
+    state = state.copyWith(
+      extraction: current.copyWith(
+        draft: draft,
+        uncertain: remaining(current, settled),
+      ),
+    );
+  }
+}
+
+/// Speaking a budget.
+class SpokenBudgetController extends SpokenEntryController {
+  @override
+  Future<SpokenDraft> readSentence(VoiceTranscript transcript) =>
+      repository.extractBudget(transcript);
+
+  void updateDraft(
+    BudgetDraft draft, {
+    Set<VoiceField> settled = const {},
+  }) {
+    final current = state.extraction;
+    if (current is! SpokenBudget) return;
+
+    state = state.copyWith(
+      extraction: current.copyWith(
+        draft: draft,
+        uncertain: remaining(current, settled),
+      ),
+    );
+  }
+}
+
+/// Speaking a savings goal.
+class SpokenGoalController extends SpokenEntryController {
+  @override
+  Future<SpokenDraft> readSentence(VoiceTranscript transcript) =>
+      repository.extractGoal(transcript);
+
+  void updateDraft(GoalDraft draft, {Set<VoiceField> settled = const {}}) {
+    final current = state.extraction;
+    if (current is! SpokenGoal) return;
+
+    state = state.copyWith(
+      extraction: current.copyWith(
+        draft: draft,
+        uncertain: remaining(current, settled),
+      ),
+    );
+  }
+}
+
+/// A controller each, never one shared.
+///
+/// Three providers rather than a family keyed on the kind, because the
+/// state they hold is a microphone and a half-finished record: one
+/// instance serving two screens would carry a spoken budget into the goal
+/// screen the moment somebody backed out of one and into the other.
 final voiceControllerProvider = NotifierProvider<VoiceController, VoiceSession>(
   VoiceController.new,
 );
+
+final spokenBudgetControllerProvider =
+    NotifierProvider<SpokenBudgetController, VoiceSession>(
+      SpokenBudgetController.new,
+    );
+
+final spokenGoalControllerProvider =
+    NotifierProvider<SpokenGoalController, VoiceSession>(
+      SpokenGoalController.new,
+    );

@@ -3338,6 +3338,30 @@ abstract class AppStrings {
   /// **'Add a note if this needs one.'**
   String get voiceQuestionDescription;
 
+  /// No description provided for @voiceQuestionName.
+  ///
+  /// In en, this message translates to:
+  /// **'Please check what this goal is called.'**
+  String get voiceQuestionName;
+
+  /// No description provided for @voiceQuestionTarget.
+  ///
+  /// In en, this message translates to:
+  /// **'We couldn\'t confidently identify how much you are saving towards. Please enter it.'**
+  String get voiceQuestionTarget;
+
+  /// No description provided for @voiceQuestionDeadline.
+  ///
+  /// In en, this message translates to:
+  /// **'We couldn\'t tell when you want this by. Please check the date.'**
+  String get voiceQuestionDeadline;
+
+  /// No description provided for @voiceQuestionMonth.
+  ///
+  /// In en, this message translates to:
+  /// **'Please check which month this budget is for.'**
+  String get voiceQuestionMonth;
+
   /// No description provided for @voiceLangAutomatic.
   ///
   /// In en, this message translates to:

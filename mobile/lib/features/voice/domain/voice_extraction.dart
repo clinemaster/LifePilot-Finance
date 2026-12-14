@@ -1,5 +1,6 @@
 import '../../../core/l10n/strings.dart';
 import '../../transactions/domain/transaction_draft.dart';
+import 'spoken_draft.dart';
 import 'voice_language.dart';
 
 /// What the speech service heard.
@@ -34,13 +35,27 @@ class VoiceTranscript {
 }
 
 /// A field the extraction could not fill confidently.
+///
+/// One enum across all three kinds of sentence, matching the server's
+/// one `_ASKED` catalogue. A budget's limit and a transaction's payment
+/// are both [amount] because that is the field each form posts, and a
+/// goal's [target] is its own because `target_minor` is what the goals
+/// endpoint takes — a review screen marks the field it is about to send.
 enum VoiceField {
   type,
   amount,
   category,
   date,
   currency,
-  description;
+  description,
+
+  /// A savings goal's own three.
+  name,
+  target,
+  deadline,
+
+  /// A budget's month, which is null for one that stands every month.
+  month;
 
   String label(AppStrings strings) => switch (this) {
     VoiceField.type => strings.voiceFieldType,
@@ -49,6 +64,10 @@ enum VoiceField {
     VoiceField.date => strings.txnDate,
     VoiceField.currency => strings.currencyLabel,
     VoiceField.description => strings.txnDescription,
+    VoiceField.name => strings.goalName,
+    VoiceField.target => strings.goalTargetAmount,
+    VoiceField.deadline => strings.goalTargetDate,
+    VoiceField.month => strings.reportKindMonth,
   };
 
   /// What the user is asked, in their terms.
@@ -62,6 +81,10 @@ enum VoiceField {
     VoiceField.date => strings.voiceQuestionDate,
     VoiceField.currency => strings.voiceQuestionCurrency,
     VoiceField.description => strings.voiceQuestionDescription,
+    VoiceField.name => strings.voiceQuestionName,
+    VoiceField.target => strings.voiceQuestionTarget,
+    VoiceField.deadline => strings.voiceQuestionDeadline,
+    VoiceField.month => strings.voiceQuestionMonth,
   };
 }
 
@@ -73,7 +96,7 @@ enum VoiceField {
 /// confirms it, and only then does a transaction exist — a voice feature
 /// that files money on its own is one people stop trusting the first time
 /// it mishears.
-class VoiceExtraction {
+class VoiceExtraction implements SpokenDraft {
   const VoiceExtraction({
     required this.transcript,
     required this.draft,
@@ -83,6 +106,7 @@ class VoiceExtraction {
     this.textLeftServer = false,
   });
 
+  @override
   final VoiceTranscript transcript;
 
   /// What was understood, as far as it went.
@@ -90,6 +114,7 @@ class VoiceExtraction {
 
   /// The fields the service is not sure about. The screen marks these and
   /// refuses to treat the draft as ready while any of them matter.
+  @override
   final Set<VoiceField> uncertain;
 
   /// What to ask the user about each of them, as the server worded it.
@@ -97,10 +122,12 @@ class VoiceExtraction {
   /// Taken from the response rather than built here so the wording lives
   /// in one place; [VoiceField.question] is the fallback for a field the
   /// server did not write a sentence for.
+  @override
   final Map<VoiceField, String> questions;
 
   /// Anything worth saying that is not about one field — two currencies
   /// in one sentence, an amount that made no sense.
+  @override
   final List<String> warnings;
 
   /// Whether the transcription left the server that read it.
@@ -108,9 +135,11 @@ class VoiceExtraction {
   /// False with the rule reader, which runs in-process. Surfaced so a
   /// build configured with a third-party model can say so plainly
   /// instead of leaving the user to assume.
+  @override
   final bool textLeftServer;
 
   /// What to ask about [field], preferring the server's wording.
+  @override
   String questionFor(VoiceField field, AppStrings strings) =>
       questions[field] ?? field.question(strings);
 
@@ -121,6 +150,7 @@ class VoiceExtraction {
   /// A note is never required and a date always has a default, so only
   /// the three fields that decide what the record actually says can block
   /// it.
+  @override
   bool get isReadyToSave =>
       draft.isComplete &&
       !uncertain.contains(VoiceField.amount) &&
@@ -128,6 +158,7 @@ class VoiceExtraction {
       !uncertain.contains(VoiceField.type);
 
   /// The fields worth putting in front of the user, in reading order.
+  @override
   List<VoiceField> get needsReview => [
     for (final field in VoiceField.values)
       if (uncertain.contains(field)) field,

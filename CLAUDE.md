@@ -1189,6 +1189,18 @@ rather than implementing. `SpeechService` is the microphone a **transaction** is
 into; this is the one a meeting is recorded with. Two features, two seams, and neither
 borrows the other's permission.
 
+**One controller dictates three kinds of record** (Release 2 Phase F2a, D409).
+`VoiceSession` holds a `SpokenDraft` — a transaction, a budget or a goal — and
+`SpokenEntryController` owns the microphone life cycle for all three, with
+`readSentence` abstract and one line long in each subclass. The duplication that
+avoids is not tidiness: a second copy of that life cycle is a second place a
+microphone can be left open behind a screen that has forgotten about it. Three
+*providers* though, never a family keyed on the kind, because the state is a
+microphone and a half-finished record and one instance serving two screens would
+carry a spoken budget into the goal screen. A screen narrows with
+`is! VoiceExtraction` and renders nothing on a mismatch — no state produces one,
+and a screen is not the place to prove it.
+
 A **mock also needs a scenario for every state a screen can show**, including the ones a
 working server never produces. Every list in this app has an error state, and **one switch
 makes every one of them reachable**: *Break every read*, under Profile & settings → Review
@@ -1401,18 +1413,22 @@ These are engine behaviours clients depend on; several are invisible from a JSON
   renamed and never split (D386); retiring one means **re-pointing the
   seeded keyword rules that fed it, in place**, because `match_rule`
   breaks ties on insertion order and appending cannot win.
-- **There are *two* keyword maps over this taxonomy, and that sentence
+- **There are *three* keyword maps over this taxonomy, and that sentence
   above was honoured in only one of them.** `categorize.py`'s seeded rules
   file an imported description; `voice._CATEGORY_WORDS` files a spoken
-  one. Phase E retired `bills` and re-pointed the first; the second kept
-  twelve words aimed at it for two phases, so somebody who said *"nimelipia
-  umeme"* was shown a category **no picker offers**, on the one screen whose
-  whole purpose is to be corrected before saving. Re-point **both**, to the
-  same destination — two maps disagreeing about one word is the defect, not
-  a near miss. `tests/test_api_voice_plans.py::
-  test_every_spoken_category_is_one_a_picker_offers` is the gate, and its
-  honest limit is risk **R108**: it catches a destination nobody can pick,
-  not two maps sending one word to two pickable places.
+  sentence on the server; `TranscriptReader.categoryWords` files one in
+  the app, where the mock plays the server. Phase E retired `bills` and
+  re-pointed the first. The second kept **twelve** words aimed at it and
+  the third **ten**, so somebody who said *"nimelipia umeme"* was shown a
+  category **no picker offers** — on the one screen whose whole purpose is
+  to be corrected before saving. F1 fixed the second, F2a the third.
+  Re-point **all three**, to the same destination: two maps disagreeing
+  about one word is the defect, not a near miss. The gates are
+  `tests/test_api_voice_plans.py::test_every_spoken_category_is_one_a_picker_offers`
+  and `test/voice/transcript_reader_test.dart`'s *no keyword files under a
+  retired category*, each reading a map against its own catalogue. Their
+  shared limit is risk **R108**: they catch a destination nobody can pick,
+  not two maps sending one word to two different pickable places.
 - **An account's own categories reach a picker through a provider**
   (Release 2 Phase E2b, D399). Five call sites need them — the two
   pickers, the schedule form, the filter sheet and the form's type switch

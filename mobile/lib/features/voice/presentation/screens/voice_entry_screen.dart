@@ -567,8 +567,14 @@ class _Review extends ConsumerWidget {
     final strings = context.strings;
     final finance = context.finance;
     final controller = ref.read(voiceControllerProvider.notifier);
+    // Narrowed rather than assumed. The session holds a [SpokenDraft]
+    // since Release 2 Phase F, because the same nine stages now serve a
+    // transaction, a budget and a goal — and this screen is the one that
+    // asked for a transaction, so it is the one entitled to say so. A
+    // mismatch renders nothing rather than throwing: there is no state
+    // that produces one, and a screen is not the place to prove it.
     final extraction = session.extraction;
-    if (extraction == null) return const SizedBox.shrink();
+    if (extraction is! VoiceExtraction) return const SizedBox.shrink();
 
     final draft = extraction.draft;
     final isSaving = session.stage == VoiceStage.saving;
@@ -795,7 +801,8 @@ class _Review extends ConsumerWidget {
   /// the user save the same thing twice — once on the form and again on
   /// the review it came back to.
   void _openForm(BuildContext context, WidgetRef ref) {
-    final draft = ref.read(voiceControllerProvider).extraction?.draft;
+    final read = ref.read(voiceControllerProvider).extraction;
+    final draft = read is VoiceExtraction ? read.draft : null;
     ref.read(voiceControllerProvider.notifier).reset();
     context.pushReplacement(Routes.transactionNew, extra: draft);
   }
@@ -803,7 +810,9 @@ class _Review extends ConsumerWidget {
   Future<void> _save(BuildContext context, WidgetRef ref) async {
     final strings = context.strings;
     final controller = ref.read(voiceControllerProvider.notifier);
-    final draft = session.extraction!.draft;
+    final read = session.extraction;
+    if (read is! VoiceExtraction) return;
+    final draft = read.draft;
     final actions = ref.read(transactionActionsProvider);
     final today = ref.read(clockProvider)();
 

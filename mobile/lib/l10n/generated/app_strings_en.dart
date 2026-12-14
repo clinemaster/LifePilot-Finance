@@ -1949,6 +1949,21 @@ class AppStringsEn extends AppStrings {
   String get voiceQuestionDescription => 'Add a note if this needs one.';
 
   @override
+  String get voiceQuestionName => 'Please check what this goal is called.';
+
+  @override
+  String get voiceQuestionTarget =>
+      'We couldn\'t confidently identify how much you are saving towards. Please enter it.';
+
+  @override
+  String get voiceQuestionDeadline =>
+      'We couldn\'t tell when you want this by. Please check the date.';
+
+  @override
+  String get voiceQuestionMonth =>
+      'Please check which month this budget is for.';
+
+  @override
   String get voiceLangAutomatic => 'Automatic';
 
   @override

@@ -1,3 +1,4 @@
+import 'spoken_plan.dart';
 import 'voice_extraction.dart';
 
 /// Reading a transcript, and saying what it seems to describe.
@@ -15,11 +16,26 @@ import 'voice_extraction.dart';
 /// ## And neither of them saves anything
 ///
 /// What comes back is a suggestion. The user confirms it, and the save
-/// is an ordinary transaction request they make themselves.
+/// is an ordinary request they make themselves.
+///
+/// ## Three readings, one repository
+///
+/// Release 2 Phase F. A budget sentence and a transaction sentence
+/// differ in what they describe and not at all in how they are heard, so
+/// the server put three readers behind one provider seam and this is the
+/// same decision on this side of the wire. Three repositories would have
+/// meant three copies of the refusal mapping, the device's date and the
+/// unreachable sentence.
 abstract interface class VoiceRepository {
   /// What [transcript] appears to describe, with the parts it is unsure
   /// of marked rather than guessed.
   Future<VoiceExtraction> extract(VoiceTranscript transcript);
+
+  /// The same, for a sentence about a spending limit.
+  Future<SpokenBudget> extractBudget(VoiceTranscript transcript);
+
+  /// The same, for a sentence about something being saved for.
+  Future<SpokenGoal> extractGoal(VoiceTranscript transcript);
 }
 
 /// Thrown when a transcript could not be read at all.
