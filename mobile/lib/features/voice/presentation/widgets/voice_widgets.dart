@@ -225,9 +225,13 @@ class _LanguageChip extends StatelessWidget {
 
 /// What to say, in the language the user picked.
 class VoiceExamples extends StatelessWidget {
-  const VoiceExamples({required this.language, super.key});
+  const VoiceExamples({required this.sentences, super.key});
 
-  final VoiceLanguage language;
+  /// What to show. Passed in rather than read off the language, because
+  /// since Release 2 Phase F2b there are three sets of them — a
+  /// transaction, a budget and a goal are different sentences — and the
+  /// screen is what knows which it is asking for.
+  final List<String> sentences;
 
   @override
   Widget build(BuildContext context) {
@@ -242,7 +246,7 @@ class VoiceExamples extends StatelessWidget {
             style: AppTypography.label.copyWith(color: finance.textPrimary),
           ),
           const SizedBox(height: AppSpacing.sm),
-          for (final example in language.examples) ...[
+          for (final example in sentences) ...[
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -262,7 +266,7 @@ class VoiceExamples extends StatelessWidget {
                 ),
               ],
             ),
-            if (example != language.examples.last)
+            if (example != sentences.last)
               const SizedBox(height: AppSpacing.sm),
           ],
         ],

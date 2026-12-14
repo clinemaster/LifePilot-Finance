@@ -59,6 +59,52 @@ enum VoiceLanguage {
     ],
   };
 
+  /// The same, for a sentence about a spending limit.
+  ///
+  /// Each one shows a different thing the reader can place: a category,
+  /// a month, and a budget that covers everything. People copy the
+  /// example they are shown, so the set is what teaches the shape.
+  List<String> get budgetExamples => switch (this) {
+    VoiceLanguage.swahili => const [
+      'Bajeti ya chakula laki tatu kwa mwezi.',
+      'Weka bajeti ya elfu hamsini kwa usafiri.',
+      'Bajeti ya jumla ya milioni mbili kwa mwezi.',
+    ],
+    VoiceLanguage.english => const [
+      'My monthly food budget is 300,000.',
+      'Set a budget of 150,000 for transport each month.',
+      'My total monthly budget is 2 million.',
+    ],
+    VoiceLanguage.automatic => const [
+      'Bajeti ya chakula laki tatu kwa mwezi.',
+      'Set a budget of 150,000 for transport each month.',
+      'Bajeti ya jumla ya milioni mbili mwezi huu.',
+    ],
+  };
+
+  /// And for a sentence about something being saved for.
+  ///
+  /// Two of the three name a deadline, because a duration is the part
+  /// people do not think to say and the part the reader is best at.
+  List<String> get goalExamples => switch (this) {
+    VoiceLanguage.swahili => const [
+      'Nataka kuweka akiba milioni mbili kwa ajili ya gari '
+          'ndani ya mwaka mmoja.',
+      'Lengo la laki tano kwa ajili ya ada ya shule.',
+      'Nataka kujiwekea milioni tano kwa kiwanja kwa miaka miwili.',
+    ],
+    VoiceLanguage.english => const [
+      'Save two million for a car within 12 months.',
+      'I want to save 500,000 for an emergency fund.',
+      'Save 5 million for a plot of land within two years.',
+    ],
+    VoiceLanguage.automatic => const [
+      'Save two million for a car within 12 months.',
+      'Lengo la laki tano kwa ajili ya ada ya shule.',
+      'Nataka kuweka akiba milioni moja kwa harusi kwa miezi sita.',
+    ],
+  };
+
   /// What the status line says while the microphone is open.
   String listening(AppStrings strings) => switch (this) {
     // Spoken back in the language the microphone is listening for, not

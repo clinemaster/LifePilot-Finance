@@ -34,12 +34,20 @@ class BudgetDraft {
   final String? categoryId;
   final String? categoryLabel;
 
-  /// "YYYY-MM", or null for a budget that stands every month.
+  /// "YYYY-MM", or null for a budget the sentence said stands every
+  /// month.
   ///
-  /// **Null is the default, not a gap.** `Budget.isRecurring` already
-  /// treats a monthless plan that way, so a reader that said nothing
-  /// about the month and a user who meant "every month" land in the same
-  /// place — the server's **D404**.
+  /// **Null is what the server said, not what this app can keep.** F2a's
+  /// first version of this comment claimed `Budget.isRecurring` already
+  /// treated a monthless plan that way; that property is the *engine's*
+  /// `BudgetPlan.isRecurring`, and the app's [Budget] has no standing
+  /// idea at all — `year` and `month` are required and
+  /// `ApiBudgetRepository.create` always sends one.
+  ///
+  /// So a null here is carried faithfully and resolved by the screen
+  /// that saves, which shows the month it will actually use and says
+  /// why. Risk **R111** is the gap; `SpokenBudgetScreen` is where it is
+  /// made visible rather than silent.
   final String? month;
 
   bool get isOverall => kind == BudgetKind.overall;

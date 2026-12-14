@@ -19,6 +19,25 @@ enum VoiceScenario {
 
   /// Nothing usable came back.
   failure,
+
+  // --- what somebody says to the two plan screens -------------------
+  //
+  // Release 2 Phase F2b. Without these, a review build could open the
+  // spoken-budget screen and only ever hear a sentence about a
+  // transaction — which reads as a budget with no category and makes the
+  // one state worth looking at the only one reachable.
+  /// A limit on a category, with a month.
+  clearBudget,
+
+  /// A limit on everything, standing — which this app cannot keep, so it
+  /// is the scenario that reaches the note saying so.
+  overallBudget,
+
+  /// A goal with a name, a target and a deadline.
+  clearGoal,
+
+  /// A goal that named no deadline, which is not a failure to hear one.
+  goalWithoutDeadline,
 }
 
 /// A recogniser, for builds and tests that must not open a microphone.
@@ -189,6 +208,23 @@ class FakeSpeechService implements SpeechService {
         'I received one million shillings as salary',
       (VoiceScenario.missingAmount, true) => 'Nimelipia umeme leo',
       (VoiceScenario.missingAmount, false) => 'I paid for electricity today',
+      (VoiceScenario.clearBudget, true) =>
+        'Bajeti ya chakula laki tatu mwezi huu',
+      (VoiceScenario.clearBudget, false) =>
+        'Budget 300,000 for food this month',
+      (VoiceScenario.overallBudget, true) =>
+        'Bajeti ya jumla ya milioni mbili kwa mwezi',
+      (VoiceScenario.overallBudget, false) =>
+        'My total monthly budget is 2 million',
+      (VoiceScenario.clearGoal, true) =>
+        'Nataka kuweka akiba milioni mbili kwa ajili ya gari '
+            'ndani ya mwaka mmoja',
+      (VoiceScenario.clearGoal, false) =>
+        'Save two million for a car within 12 months',
+      (VoiceScenario.goalWithoutDeadline, true) =>
+        'Lengo la laki tano kwa ajili ya dharura',
+      (VoiceScenario.goalWithoutDeadline, false) =>
+        'I want to save 500,000 for an emergency fund',
       (VoiceScenario.failure, _) => '',
     };
   }

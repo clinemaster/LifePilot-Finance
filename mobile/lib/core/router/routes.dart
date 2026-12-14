@@ -198,6 +198,12 @@ abstract final class Routes {
   /// still confirmed by the user on the way out.
   static const String addVoice = '/add/voice';
 
+  /// Saying a budget, and saying a goal. Errands over the shell like the
+  /// transaction one above: each wants the whole screen and a keyboard,
+  /// and each is reached from the form it is an alternative to.
+  static const String addVoiceBudget = '/add/voice/budget';
+  static const String addVoiceGoal = '/add/voice/goal';
+
   // ----------------------------------------------------------- My Wallet
   //
   // Inside the Organize branch since Stage 12, which is what D69 asked

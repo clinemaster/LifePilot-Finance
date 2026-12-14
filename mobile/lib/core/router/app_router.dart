@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../features/budgets/domain/budget.dart';
+import '../../features/budgets/domain/budget_draft.dart';
 import '../../features/budgets/presentation/screens/budget_edit_screen.dart';
 import '../../features/budgets/presentation/screens/budget_form_screen.dart';
 import '../../features/budgets/presentation/screens/budgets_screen.dart';
@@ -32,6 +33,9 @@ import '../../features/meetings/presentation/screens/recordings_screen.dart';
 import '../../features/meetings/presentation/screens/transcript_screen.dart';
 import '../../features/notes/presentation/screens/notes_screen.dart';
 import '../../features/organize/presentation/screens/organize_screen.dart';
+import '../../features/savings/domain/goal_draft.dart';
+import '../../features/voice/presentation/screens/spoken_budget_screen.dart';
+import '../../features/voice/presentation/screens/spoken_goal_screen.dart';
 import '../../features/voice/presentation/screens/voice_entry_screen.dart';
 import '../../features/wallet/presentation/screens/document_detail_screen.dart';
 import '../../features/wallet/presentation/screens/document_file_screen.dart';
@@ -324,6 +328,11 @@ final routerProvider = Provider<GoRouter>((ref) {
             'category' => BudgetKind.category,
             _ => null,
           },
+          // Set when the spoken-budget screen hands over what it
+          // understood, for the reason the transaction draft is `extra`.
+          draft: state.extra is BudgetDraft
+              ? state.extra! as BudgetDraft
+              : null,
         ),
       ),
       GoRoute(
@@ -336,7 +345,9 @@ final routerProvider = Provider<GoRouter>((ref) {
       // "new".
       GoRoute(
         path: Routes.goalNew,
-        builder: (context, state) => const GoalFormScreen(),
+        builder: (context, state) => GoalFormScreen(
+          draft: state.extra is GoalDraft ? state.extra! as GoalDraft : null,
+        ),
       ),
       GoRoute(
         path: Routes.goalEditPattern,
@@ -385,6 +396,17 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: Routes.addVoice,
         builder: (context, state) => const VoiceEntryScreen(),
+      ),
+      // Declared after the transaction one, which is a different path
+      // rather than a prefix of these — but kept together so the three
+      // spoken-entry routes read as the one family they are.
+      GoRoute(
+        path: Routes.addVoiceBudget,
+        builder: (context, state) => const SpokenBudgetScreen(),
+      ),
+      GoRoute(
+        path: Routes.addVoiceGoal,
+        builder: (context, state) => const SpokenGoalScreen(),
       ),
 
       // My Wallet. The list lives in the Organize branch above; these

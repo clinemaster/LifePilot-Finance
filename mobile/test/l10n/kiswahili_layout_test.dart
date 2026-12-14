@@ -47,6 +47,8 @@ void main() {
     'a new budget': Routes.budgetNew,
     'a new goal': Routes.goalNew,
     'the voice entry': Routes.addVoice,
+    'saying a budget': Routes.addVoiceBudget,
+    'saying a goal': Routes.addVoiceGoal,
   };
 
   /// What Android's font-size setting actually offers.

@@ -3362,6 +3362,84 @@ abstract class AppStrings {
   /// **'Please check which month this budget is for.'**
   String get voiceQuestionMonth;
 
+  /// No description provided for @voiceBudgetTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Say a budget'**
+  String get voiceBudgetTitle;
+
+  /// No description provided for @voiceBudgetPrompt.
+  ///
+  /// In en, this message translates to:
+  /// **'What do you want to set a limit on?'**
+  String get voiceBudgetPrompt;
+
+  /// No description provided for @voiceBudgetPromptHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Say the category and the amount. We\'ll help organise it.'**
+  String get voiceBudgetPromptHint;
+
+  /// No description provided for @voiceBudgetReviewNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Please review this budget before saving. These are suggestions from what you said.'**
+  String get voiceBudgetReviewNote;
+
+  /// No description provided for @voiceGoalTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Say a goal'**
+  String get voiceGoalTitle;
+
+  /// No description provided for @voiceGoalPrompt.
+  ///
+  /// In en, this message translates to:
+  /// **'What are you saving for?'**
+  String get voiceGoalPrompt;
+
+  /// No description provided for @voiceGoalPromptHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Say what it is for and how much. A deadline is optional.'**
+  String get voiceGoalPromptHint;
+
+  /// No description provided for @voiceGoalReviewNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Please review this goal before saving. These are suggestions from what you said.'**
+  String get voiceGoalReviewNote;
+
+  /// No description provided for @voiceBudgetKindLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Covers'**
+  String get voiceBudgetKindLabel;
+
+  /// No description provided for @voiceBudgetStandingNote.
+  ///
+  /// In en, this message translates to:
+  /// **'You said every month. This app keeps one budget per month, so we will set it for the month shown.'**
+  String get voiceBudgetStandingNote;
+
+  /// No description provided for @voiceNoDeadline.
+  ///
+  /// In en, this message translates to:
+  /// **'No date — when you can'**
+  String get voiceNoDeadline;
+
+  /// No description provided for @voiceSayItInstead.
+  ///
+  /// In en, this message translates to:
+  /// **'Say it instead'**
+  String get voiceSayItInstead;
+
+  /// No description provided for @voiceNamePlacedHint.
+  ///
+  /// In en, this message translates to:
+  /// **'We took this name from what you said. Check it reads the way you want.'**
+  String get voiceNamePlacedHint;
+
   /// No description provided for @voiceLangAutomatic.
   ///
   /// In en, this message translates to:

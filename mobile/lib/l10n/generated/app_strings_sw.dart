@@ -1959,6 +1959,51 @@ class AppStringsSw extends AppStrings {
       'Tafadhali angalia bajeti hii ni ya mwezi upi.';
 
   @override
+  String get voiceBudgetTitle => 'Sema bajeti';
+
+  @override
+  String get voiceBudgetPrompt => 'Unataka kuweka kikomo kwa nini?';
+
+  @override
+  String get voiceBudgetPromptHint =>
+      'Sema kundi na kiasi. Tutakusaidia kupanga.';
+
+  @override
+  String get voiceBudgetReviewNote =>
+      'Tafadhali kagua bajeti hii kabla ya kuhifadhi. Haya ni mapendekezo kutokana na uliyosema.';
+
+  @override
+  String get voiceGoalTitle => 'Sema lengo';
+
+  @override
+  String get voiceGoalPrompt => 'Unawekea akiba kwa ajili ya nini?';
+
+  @override
+  String get voiceGoalPromptHint =>
+      'Sema ni kwa ajili ya nini na kiasi gani. Tarehe si lazima.';
+
+  @override
+  String get voiceGoalReviewNote =>
+      'Tafadhali kagua lengo hili kabla ya kuhifadhi. Haya ni mapendekezo kutokana na uliyosema.';
+
+  @override
+  String get voiceBudgetKindLabel => 'Inahusu';
+
+  @override
+  String get voiceBudgetStandingNote =>
+      'Ulisema kila mwezi. Programu hii huweka bajeti moja kwa mwezi, kwa hiyo tutaiweka kwa mwezi ulioonyeshwa.';
+
+  @override
+  String get voiceNoDeadline => 'Hakuna tarehe — utakapoweza';
+
+  @override
+  String get voiceSayItInstead => 'Sema badala yake';
+
+  @override
+  String get voiceNamePlacedHint =>
+      'Tumechukua jina hili kutokana na uliyosema. Hakikisha linasomeka unavyotaka.';
+
+  @override
   String get voiceLangAutomatic => 'Otomatiki';
 
   @override

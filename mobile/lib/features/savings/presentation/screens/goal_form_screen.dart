@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/api/failure_message.dart';
@@ -6,6 +7,8 @@ import '../../../../core/l10n/strings.dart';
 import '../../../../core/design_system/design_system.dart';
 import '../../../../core/time/clock.dart';
 import '../../../../core/l10n/date_labels.dart';
+import '../../../../core/router/routes.dart';
+import '../../domain/goal_draft.dart';
 import '../../domain/savings_goal.dart';
 import '../../domain/savings_validator.dart';
 import '../providers/savings_providers.dart';
@@ -23,9 +26,19 @@ import '../widgets/savings_widgets.dart';
 /// Saving is the thing people mean to start and never do; every extra
 /// required field is another reason this never gets finished.
 class GoalFormScreen extends ConsumerStatefulWidget {
-  const GoalFormScreen({super.key, this.existing});
+  const GoalFormScreen({super.key, this.existing, this.draft});
 
   final SavingsGoal? existing;
+
+  /// Set when the spoken-goal screen hands over what it understood.
+  ///
+  /// It travels as `extra` rather than in the path, for the reason the
+  /// transaction form's draft does: a URL carrying somebody's target ends
+  /// up in a log.
+  ///
+  /// Ignored when [existing] is set, so a draft can never overwrite a
+  /// goal being edited.
+  final GoalDraft? draft;
 
   @override
   ConsumerState<GoalFormScreen> createState() => _GoalFormScreenState();
@@ -52,12 +65,16 @@ class _GoalFormScreenState extends ConsumerState<GoalFormScreen> {
     super.initState();
     final existing = widget.existing;
 
+    final draft = existing == null ? widget.draft : null;
+
     _iconKey = existing?.iconKey ?? GoalIcon.fallback;
-    _targetDate = existing?.targetDate;
-    _targetMinorUnits = existing?.target.minorUnits;
-    _nameController = TextEditingController(text: existing?.name ?? '');
+    _targetDate = existing?.targetDate ?? draft?.targetDate;
+    _targetMinorUnits = existing?.target.minorUnits ?? draft?.targetMinorUnits;
+    _nameController = TextEditingController(
+      text: existing?.name ?? draft?.name ?? '',
+    );
     _targetController = TextEditingController(
-      text: existing == null ? '' : '${existing.target.minorUnits}',
+      text: _targetMinorUnits == null ? '' : '$_targetMinorUnits',
     );
     _initialController = TextEditingController();
     _descriptionController = TextEditingController(
@@ -278,6 +295,26 @@ class _GoalFormScreenState extends ConsumerState<GoalFormScreen> {
                       if (_showErrors) setState(() {});
                     },
                   ),
+
+                  // Offered on the way in, not forced: someone who
+                  // opened the form knows how to type, and the people
+                  // who want to speak are the ones who will take this.
+                  // Matches the transaction form's own affordance.
+                  //
+                  // Inside the scrolling form, not beside the save
+                  // button, for the reason the budget form's is: in the
+                  // footer it pushed the primary button off the bottom
+                  // of an 800px viewport.
+                  if (!_isEditing) ...[
+                    const SizedBox(height: AppSpacing.lg),
+                    AppButton.text(
+                      label: strings.voiceSayItInstead,
+                      icon: AppIcons.voice,
+                      isFullWidth: true,
+                      onPressed: () =>
+                          context.pushReplacement(Routes.addVoiceGoal),
+                    ),
+                  ],
                 ],
               ),
             ),
@@ -317,7 +354,6 @@ class _GoalFormScreenState extends ConsumerState<GoalFormScreen> {
                   ),
                 ),
               ),
-
             Padding(
               padding: const EdgeInsets.fromLTRB(
                 AppSpacing.screenH,

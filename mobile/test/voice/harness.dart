@@ -39,7 +39,13 @@ import '../core/device_seams.dart';
 /// readable. One test turns it back on to check the animation actually
 /// runs.
 class VoiceHarness {
-  VoiceHarness._(this.container, this.speech, this.transactions);
+  VoiceHarness._(
+    this.container,
+    this.speech,
+    this.transactions,
+    this.budgets,
+    this.savings,
+  );
 
   final ProviderContainer container;
 
@@ -47,6 +53,12 @@ class VoiceHarness {
   /// was saved rather than only on what is painted.
   final FakeSpeechService speech;
   final MockTransactionRepository transactions;
+
+  /// The other two a spoken sentence can end up in — Release 2 Phase
+  /// F2b. A review that says it saved a budget and a repository with no
+  /// budget in it is the failure these exist to catch.
+  final MockBudgetRepository budgets;
+  final MockSavingsRepository savings;
 
   static const Size phone = Size(393, 851);
   static const Size smallPhone = Size(320, 568);
@@ -156,7 +168,7 @@ class VoiceHarness {
       await tester.pumpAndSettle();
     }
 
-    return VoiceHarness._(container, speech, transactions);
+    return VoiceHarness._(container, speech, transactions, budgets, savings);
   }
 
   /// Speaks for [seconds], then stops.

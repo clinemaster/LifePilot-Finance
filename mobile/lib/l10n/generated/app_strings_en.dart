@@ -1964,6 +1964,51 @@ class AppStringsEn extends AppStrings {
       'Please check which month this budget is for.';
 
   @override
+  String get voiceBudgetTitle => 'Say a budget';
+
+  @override
+  String get voiceBudgetPrompt => 'What do you want to set a limit on?';
+
+  @override
+  String get voiceBudgetPromptHint =>
+      'Say the category and the amount. We\'ll help organise it.';
+
+  @override
+  String get voiceBudgetReviewNote =>
+      'Please review this budget before saving. These are suggestions from what you said.';
+
+  @override
+  String get voiceGoalTitle => 'Say a goal';
+
+  @override
+  String get voiceGoalPrompt => 'What are you saving for?';
+
+  @override
+  String get voiceGoalPromptHint =>
+      'Say what it is for and how much. A deadline is optional.';
+
+  @override
+  String get voiceGoalReviewNote =>
+      'Please review this goal before saving. These are suggestions from what you said.';
+
+  @override
+  String get voiceBudgetKindLabel => 'Covers';
+
+  @override
+  String get voiceBudgetStandingNote =>
+      'You said every month. This app keeps one budget per month, so we will set it for the month shown.';
+
+  @override
+  String get voiceNoDeadline => 'No date — when you can';
+
+  @override
+  String get voiceSayItInstead => 'Say it instead';
+
+  @override
+  String get voiceNamePlacedHint =>
+      'We took this name from what you said. Check it reads the way you want.';
+
+  @override
   String get voiceLangAutomatic => 'Automatic';
 
   @override

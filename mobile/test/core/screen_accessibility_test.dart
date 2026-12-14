@@ -96,6 +96,8 @@ void main() {
     'the annual report': Routes.reportsAnnual,
     'the year comparison': Routes.reportsCompare,
     'the voice entry': Routes.addVoice,
+    'saying a budget': Routes.addVoiceBudget,
+    'saying a goal': Routes.addVoiceGoal,
     'settings': Routes.settings,
     'the profile': Routes.settingsProfile,
     'preferences': Routes.settingsPreferences,

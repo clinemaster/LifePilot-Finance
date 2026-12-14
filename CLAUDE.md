@@ -1189,7 +1189,8 @@ rather than implementing. `SpeechService` is the microphone a **transaction** is
 into; this is the one a meeting is recorded with. Two features, two seams, and neither
 borrows the other's permission.
 
-**One controller dictates three kinds of record** (Release 2 Phase F2a, D409).
+**One controller dictates three kinds of record, and one scaffold draws eight of
+their nine stages** (Release 2 Phase F2a/F2b, D409 and D413).
 `VoiceSession` holds a `SpokenDraft` — a transaction, a budget or a goal — and
 `SpokenEntryController` owns the microphone life cycle for all three, with
 `readSentence` abstract and one line long in each subclass. The duplication that
@@ -1200,6 +1201,28 @@ microphone and a half-finished record and one instance serving two screens would
 carry a spoken budget into the goal screen. A screen narrows with
 `is! VoiceExtraction` and renders nothing on a mismatch — no state produces one,
 and a screen is not the place to prove it.
+
+`SpokenEntryScaffold` is the screen half. The stage that settled it is
+`_Blocked`: five problems with five ways out, three of which are the only place
+the app says what to do about a microphone that will not work — writing that
+three times is how two of the three end up subtly different. It takes a **session
+reader and a controller getter rather than a provider** (D414), because Riverpod's
+providers are invariant *and* `ProviderListenable` is not exported from
+`flutter_riverpod`, so a field holding one would mean importing `src/`.
+
+**This app cannot keep a standing budget** (risk R111). The server reads *"bajeti
+ya chakula kwa mwezi"* as standing and sends `month: null`; the app's `Budget`
+requires `year` and `month` and always sends one. So a spoken standing budget is
+narrowed — which is forced — and the review shows **the month the save will
+actually use** plus a note saying why, which is not. An "Every month" label was
+written and deleted: a row saying *every month* above a save that files one month
+is a promise the app cannot keep.
+
+**"Say it instead" goes inside a form's scrolling content, never beside its save
+button** (D418). In the footer it pushed `Create budget`'s text to y=799.5 of an
+800px viewport, so `tester.tap` hit nothing and the save silently never ran — no
+exception, no failed tap, two budget tests failing for reasons that looked
+unrelated. Measured with a probe, not reasoned.
 
 A **mock also needs a scenario for every state a screen can show**, including the ones a
 working server never produces. Every list in this app has an error state, and **one switch

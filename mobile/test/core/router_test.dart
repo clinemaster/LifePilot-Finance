@@ -98,6 +98,10 @@ void main() {
     'reportsAnnual': overShell,
     'reportsCompare': overShell,
     'addVoice': overShell,
+    // Each wants the whole screen and a keyboard, like the
+    // transaction one and like every form.
+    'addVoiceBudget': overShell,
+    'addVoiceGoal': overShell,
     'documentNew': overShell,
     'documentDetailPattern': overShell,
     'documentEditPattern': overShell,

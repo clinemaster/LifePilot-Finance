@@ -11,6 +11,7 @@ import '../../../transactions/domain/transaction.dart';
 import '../../../transactions/domain/transaction_category.dart';
 import '../../../transactions/presentation/providers/category_providers.dart';
 import '../../domain/budget.dart';
+import '../../domain/budget_draft.dart';
 import '../../domain/budget_validator.dart';
 import '../providers/budget_providers.dart';
 
@@ -26,13 +27,29 @@ import '../providers/budget_providers.dart';
 /// month comes from the screen the user was already looking at, and the
 /// period is monthly because that is the only one this phase supports.
 class BudgetFormScreen extends ConsumerStatefulWidget {
-  const BudgetFormScreen({super.key, this.existing, this.initialKind});
+  const BudgetFormScreen({
+    super.key,
+    this.existing,
+    this.initialKind,
+    this.draft,
+  });
 
   final Budget? existing;
 
   /// Preselects the type, so "Set a monthly budget" lands on a form that
   /// already knows what the user pressed.
   final BudgetKind? initialKind;
+
+  /// Set when the spoken-budget screen hands over what it understood.
+  ///
+  /// It travels as `extra` rather than in the path, for the reason the
+  /// transaction form's draft does: a URL carrying somebody's amount and
+  /// category ends up in a log.
+  ///
+  /// Ignored when [existing] is set. A draft describes a budget nobody
+  /// has saved yet, and letting one overwrite a budget being edited
+  /// would be the voice screen reaching into a record it never read.
+  final BudgetDraft? draft;
 
   @override
   ConsumerState<BudgetFormScreen> createState() => _BudgetFormScreenState();
@@ -56,11 +73,14 @@ class _BudgetFormScreenState extends ConsumerState<BudgetFormScreen> {
     super.initState();
     final existing = widget.existing;
 
-    _kind = existing?.kind ?? widget.initialKind ?? BudgetKind.category;
-    _categoryId = existing?.categoryId;
-    _minorUnits = existing?.amount.minorUnits;
+    final draft = existing == null ? widget.draft : null;
+
+    _kind = existing?.kind ?? draft?.kind ?? widget.initialKind ??
+        BudgetKind.category;
+    _categoryId = existing?.categoryId ?? draft?.categoryId;
+    _minorUnits = existing?.amount.minorUnits ?? draft?.limitMinorUnits;
     _amountController = TextEditingController(
-      text: existing == null ? '' : '${existing.amount.minorUnits}',
+      text: _minorUnits == null ? '' : '$_minorUnits',
     );
     _descriptionController = TextEditingController(
       text: existing?.description ?? '',
@@ -264,6 +284,26 @@ class _BudgetFormScreenState extends ConsumerState<BudgetFormScreen> {
                       if (_showErrors) setState(() {});
                     },
                   ),
+
+                  // Offered on the way in, not forced: someone who
+                  // opened the form knows how to type, and the people
+                  // who want to speak are the ones who will take this.
+                  // Matches the transaction form's own affordance.
+                  //
+                  // Inside the scrolling form, not beside the save
+                  // button. Putting it in the footer pushed "Create budget"
+                  // off the bottom of an 800px viewport — measured, by
+                  // two budget tests whose tap then landed on nothing.
+                  if (!_isEditing) ...[
+                    const SizedBox(height: AppSpacing.lg),
+                    AppButton.text(
+                      label: strings.voiceSayItInstead,
+                      icon: AppIcons.voice,
+                      isFullWidth: true,
+                      onPressed: () =>
+                          context.pushReplacement(Routes.addVoiceBudget),
+                    ),
+                  ],
                 ],
               ),
             ),
