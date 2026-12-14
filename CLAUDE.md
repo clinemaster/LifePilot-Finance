@@ -69,8 +69,8 @@ tests on PostgreSQL, `flutter analyze` + `flutter test`, and a job that installs
 migrates a fresh schema), so it runs nightly and on demand, not per push. That figure was
 "~36 minutes" until it was first observed, on run 17: a guess, replaced by a measurement.
 
-**Between the two engines, every test executes.** SQLite reports *2753 passed, 22 skipped*
-and PostgreSQL reports *2775 passed, 0 skipped* — the 22 are the dialect-dependent tests,
+**Between the two engines, every test executes.** SQLite reports *3117 passed, 22 skipped*
+and PostgreSQL reports *3139 passed, 0 skipped* — the 22 are the dialect-dependent tests,
 so nothing in this suite is skipped everywhere. Worth knowing because a test skipped on
 both engines reads as covered and is not.
 
@@ -1401,6 +1401,18 @@ These are engine behaviours clients depend on; several are invisible from a JSON
   renamed and never split (D386); retiring one means **re-pointing the
   seeded keyword rules that fed it, in place**, because `match_rule`
   breaks ties on insertion order and appending cannot win.
+- **There are *two* keyword maps over this taxonomy, and that sentence
+  above was honoured in only one of them.** `categorize.py`'s seeded rules
+  file an imported description; `voice._CATEGORY_WORDS` files a spoken
+  one. Phase E retired `bills` and re-pointed the first; the second kept
+  twelve words aimed at it for two phases, so somebody who said *"nimelipia
+  umeme"* was shown a category **no picker offers**, on the one screen whose
+  whole purpose is to be corrected before saving. Re-point **both**, to the
+  same destination — two maps disagreeing about one word is the defect, not
+  a near miss. `tests/test_api_voice_plans.py::
+  test_every_spoken_category_is_one_a_picker_offers` is the gate, and its
+  honest limit is risk **R108**: it catches a destination nobody can pick,
+  not two maps sending one word to two pickable places.
 - **An account's own categories reach a picker through a provider**
   (Release 2 Phase E2b, D399). Five call sites need them — the two
   pickers, the schedule form, the filter sheet and the form's type switch
@@ -1462,6 +1474,20 @@ all followed. Read the code before trusting them:
   a `whisper`-compatible CLI — which a pip extra cannot install, so they say
   `…unavailable` rather than pretending. Whatever words an answer, the *figures*
   are always calculated from the ledger.
+
+  **One of the six answers three questions.** `ExtractionProvider` reads a
+  sentence about a transaction, about a **budget** and about a **goal** (Release
+  2 Phase F), because the three differ in what they describe and not at all in
+  how a sentence is heard — one `voice.py`, one review discipline, one
+  `validate` per shape. A seam per record type would have been three copies of
+  the throttle, the device's date, the language and the 503-not-500 rule.
+
+  **A provider's answer is re-checked per shape, against the same rule**: *a
+  value the save endpoint would refuse must never reach the review screen*
+  (D406). The user confirms what they were shown, so a goal name past
+  `savings.MAX_NAME` or a deadline past `MAX_YEARS_AHEAD` is cut or cleared
+  here — in the reader **and** again in the seam, which is deliberate
+  duplication and is why breaking the reader's half needed its own test.
 
   **No cloud or model provider is implemented in any of the six**, and in the last
   two that absence is the open question rather than tidiness. A transcription

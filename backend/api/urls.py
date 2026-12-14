@@ -268,6 +268,16 @@ urlpatterns = [
         name="voice-extract",
     ),
     path(
+        "voice/budgets/extract/",
+        voice.VoiceBudgetExtract.as_view(),
+        name="voice-budget-extract",
+    ),
+    path(
+        "voice/goals/extract/",
+        voice.VoiceGoalExtract.as_view(),
+        name="voice-goal-extract",
+    ),
+    path(
         "assistant/chat/",
         assistant_views.AssistantChat.as_view(),
         name="assistant-chat",

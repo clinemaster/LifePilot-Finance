@@ -269,6 +269,20 @@ def _shifted(year: int, month: int, months: int) -> tuple[int, int]:
     return index // 12, index % 12 + 1
 
 
+def plus_months(when: Date, months: int) -> Date:
+    """`when`, moved by whole months, clamped into the month it lands in.
+
+    Public because this module is not the only thing in the engine that
+    has to move a date by months: `voice.extract_goal` turns "within
+    twelve months" into a deadline, and a second copy of the clamping
+    rule is exactly what the module docstring above forbids. The rule is
+    load-bearing in both places for the same reason — 31 January plus one
+    month is 28 February, never 3 March.
+    """
+    year, month = _shifted(when.year, when.month, months)
+    return _clamped(year, month, when.day)
+
+
 def _rhythm(schedule: Schedule) -> _Rhythm:
     """Resolve a schedule's stepping, including its first occurrence.
 

@@ -1,10 +1,17 @@
-# Voice: speaking a transaction
+# Voice: speaking a transaction, a budget or a goal
 
 Someone says *"nimetumia elfu kumi kwa chakula"* and a transaction gets
-recorded — after they have looked at it and said yes.
+recorded — after they have looked at it and said yes. Since Release 2
+Phase F they can also say *"bajeti ya chakula laki tatu kwa mwezi"* or
+*"nataka kuweka akiba milioni mbili kwa ajili ya gari ndani ya mwaka
+mmoja"*, and get a budget or a savings goal the same way.
 
 Everything below follows from two decisions: **the phone hears, the
 server reads**, and **nothing is saved without the user confirming it.**
+
+Three readers, one module, one seam, one review discipline. Nothing
+about hearing, language detection, amounts, currencies or privacy
+differs between them, which is why there is no second pipeline.
 
 ---
 
@@ -165,6 +172,55 @@ Amounts are **integer minor units**, as everywhere else in this API, and
 the currency's own decimal digits decide what a written decimal means:
 `12.50` is twelve and a half dollars but twelve hundred and fifty
 shillings, because TZS has no subunit and a dot there is digit grouping.
+
+### What a budget adds
+
+An expense category, a limit, and whether a particular month was named.
+There is no side of the ledger to work out — `budgets.validate` covers
+expenses only — so a budget is the simplest of the three readings.
+
+`budget_type` is never null. A sentence that named no category is a
+**category budget whose category has still to be chosen**, which is a
+marked field and a picker on the form, not a different kind of budget.
+*Overall* is read only when it is said in so many words (*total*,
+*jumla*).
+
+**Silence about the month means a budget that stands every month**,
+which is what `BudgetPlan.is_recurring` already treats as the default.
+*This month* and *next month* are read; a named month is not, because
+the form has a month picker and a second date vocabulary would exist for
+one sentence shape.
+
+An account's **own** categories are never produced. They have no
+keywords — risk R106, and the managing screen says so — so they are
+chosen on the form by name.
+
+### What a goal adds
+
+A name, a target, and a deadline expressed as a duration.
+
+**A duration is read in both word orders**, as amounts are: *within 12
+months*, *in six months*, and *ndani ya miezi kumi na mbili*, *kwa miaka
+miwili*. Kiswahili agrees the number with the class of the noun it
+counts, and a duration is the one place this reader meets the agreeing
+forms — *mwaka mmoja*, *miaka miwili*, *miezi minane* — which the
+amount tables do not have, because a shilling takes *mbili* and never
+*miwili*.
+
+Whole months are added and **clamped into the month they land in**, by
+`recurrence.plus_months` rather than by a second copy of the rule: one
+month from 31 January is 28 February, never 3 March.
+
+**A span that says how often is not a deadline.** "50,000 every month",
+*kila mwezi* — that is a rhythm, and it produces no date at all.
+
+**Silence about a deadline is not uncertainty.** A goal with no date is
+a goal all the same; *"when I can"* is how most emergency funds are
+actually saved, which `savings.SavingsGoal.target_date` already says. A
+deadline that was *spoken* and could not be placed — *eventually*,
+*baadaye* — is marked, and is not mistaken for the thing being saved for.
+
+**The name is the weak field and says so.** See §14.
 
 ---
 
@@ -413,7 +469,56 @@ neither is reachable.
 
 ---
 
-## 14. Known limitations
+## 14. A goal's name, measured
+
+**Decision D402**, and the one field in this feature where the reader is
+asked to do something it is not good at. Turning *elfu arobaini na tano*
+into 45,000 is arithmetic; pulling a noun phrase out of free speech is
+not rule-reader work, and pretending otherwise would be the kind of
+confident wrong answer this module exists to avoid.
+
+Risk **R101** said so when the phase was proposed, and said it would be
+**measured before the feature was written** rather than reasoned about —
+which is the lesson of R90 and R83 from the last release. So it was:
+forty sentences somebody would actually say, in both languages, with the
+name a person would expect written down **before** the extractor was.
+
+| | Exactly right | Approximately | Wrong |
+|---|---|---|---|
+| First run, 26 sentences | 22 | 0 | 4 |
+| Adversarial, 14 more | 11 | 3 | 0 |
+| After the fix, all 40 | 37 | 3 | 0 |
+
+Three things came out of it, and all three are in the code.
+
+**All four first-run failures were one defect**, and it is the whole
+trick of the thing: *ya* is structural in front of an amount (*akiba
+**ya** milioni mbili*) and part of the phrase inside a name (*ada **ya**
+shule*). A word list applied anywhere in the sentence cannot tell those
+apart. Trimming filler from the **edges only** took 22 to 26.
+
+**The three approximations are all one trailing filler word** — "a car,
+maybe", "data bundles every", "nyumba mitano" — never a wrong name. A
+trailing word is one tap to fix; a wrong name is a record somebody saves
+without noticing. The last of those three is why the agreeing number
+forms exist: nothing recognised *mitano* as a number, so it stayed.
+
+**The name is never invented.** Every word of it came out of the
+sentence, which `test_it_is_never_invented` holds for the whole corpus.
+
+So the answer to **Q10** is *prefill and mark*, as proposed — with one
+refinement the measurement earned. A name that was found is not reported
+as **uncertain**; it is reported as **placed**, which is
+`confidence_for`'s middle level and the one `other` has used for a
+category since Phase 1: *put somewhere, but only because nothing else
+fitted*. Marking it uncertain would make `is_ready` false for every goal
+there could ever be — a property no client could use for anything. A
+goal's `overall` confidence is therefore **never `high`**, which is the
+honest answer rather than a modest one.
+
+---
+
+## 15. Known limitations
 
 - **No AI provider is implemented.** The seam and its failure path are
   built and tested; no vendor is wired up.
@@ -424,8 +529,13 @@ neither is reachable.
   absent, the feature says so rather than guessing.
 - **`isOnDevice` is a best-effort report**, not a guarantee: the
   platform does not always say which path it took.
-- **One transaction per utterance.** "I spent five thousand on lunch and
-  ten thousand on transport" produces one suggestion, not two.
+- **One record per utterance.** "I spent five thousand on lunch and ten
+  thousand on transport" produces one suggestion, not two. The same
+  holds for two budgets or two goals in one breath.
+- **A goal's name is approximate by design.** §14 measures how
+  approximate; the user edits one field.
+- **A budget's month is *this* or *next* only.** "For March" is not
+  read, and the form's month picker is where that is chosen.
 - **No partial-result reading.** Only the final transcript is sent for
   extraction; interim words are shown but never acted on.
 - **Automatic language is the device's default**, not true detection —

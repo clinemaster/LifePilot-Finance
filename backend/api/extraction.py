@@ -1,4 +1,8 @@
-"""Where a spoken sentence gets turned into a suggested transaction.
+"""Where a spoken sentence gets turned into a suggested record.
+
+A transaction, a budget, or a savings goal — three shapes behind one
+seam, because they differ in what they describe and not at all in how a
+sentence is read. One provider answers all three.
 
 ## One seam, so the reader can be replaced without touching the app
 
@@ -19,15 +23,22 @@ the feature needs.
 
 ## Provider output is untrusted, including the default's
 
-`validate` re-checks everything a provider returns before it is allowed
-near a response: the side of the ledger, the amount, the category
-against the real catalogue, the currency, the date. A model asked for
-JSON will eventually invent a category id, and the one place that must
-not happen is the one that fills in a form the user is about to confirm.
+`validate`, `validate_budget` and `validate_goal` re-check everything a
+provider returns before it is allowed near a response: the side of the
+ledger, the amount, the category against the real catalogue, the
+currency, the date. A model asked for JSON will eventually invent a
+category id, and the one place that must not happen is the one that
+fills in a form the user is about to confirm.
 
-And confirming is still required. Nothing in this module writes a
-transaction; `services.create_transaction` does, after the user says so,
-and it validates everything again on its own account.
+Each of the three has the same discipline, stated once here: **a value
+the save endpoint would refuse must never reach the review screen**. The
+user confirms what they were shown, so a name too long or a date too far
+ahead would fail on save for a reason nothing on screen ever named.
+
+And confirming is still required. Nothing in this module writes
+anything; `services.create_transaction`, `services.create_budget` and
+`services.create_goal` do, after the user says so, and each validates
+everything again on its own account.
 
 ## Credentials
 
@@ -43,8 +54,8 @@ from typing import Protocol
 
 from django.conf import settings
 
-from lifepilot import categories as catalogue
-from lifepilot import currencies, voice
+from lifepilot import budgets, categories as catalogue
+from lifepilot import currencies, savings, voice
 from lifepilot import refusals
 
 #: A ceiling on a single spoken amount. Not a business rule — the
@@ -94,6 +105,24 @@ class ExtractionProvider(Protocol):
         currency: str | None,
     ) -> voice.Extraction: ...
 
+    def extract_budget(
+        self,
+        transcription: str,
+        *,
+        today: Date,
+        language: str | None,
+        currency: str | None,
+    ) -> voice.BudgetExtraction: ...
+
+    def extract_goal(
+        self,
+        transcription: str,
+        *,
+        today: Date,
+        language: str | None,
+        currency: str | None,
+    ) -> voice.GoalExtraction: ...
+
 
 class RuleBasedExtractor:
     """`lifepilot.voice`, in-process.
@@ -113,6 +142,30 @@ class RuleBasedExtractor:
         currency: str | None,
     ) -> voice.Extraction:
         return voice.extract(
+            transcription, today=today, language=language, currency=currency
+        )
+
+    def extract_budget(
+        self,
+        transcription: str,
+        *,
+        today: Date,
+        language: str | None,
+        currency: str | None,
+    ) -> voice.BudgetExtraction:
+        return voice.extract_budget(
+            transcription, today=today, language=language, currency=currency
+        )
+
+    def extract_goal(
+        self,
+        transcription: str,
+        *,
+        today: Date,
+        language: str | None,
+        currency: str | None,
+    ) -> voice.GoalExtraction:
+        return voice.extract_goal(
             transcription, today=today, language=language, currency=currency
         )
 
@@ -210,6 +263,153 @@ def validate(extraction: voice.Extraction, *, today: Date) -> voice.Extraction:
         category=category,
         date=date or today.isoformat(),
         description=str(extraction.description or "")[:120],
+        uncertain=frozenset(uncertain),
+        warnings=tuple(dict.fromkeys(warnings)),
+    )
+
+
+def validate_budget(
+    extraction: voice.BudgetExtraction, *, today: Date
+) -> voice.BudgetExtraction:
+    """Re-check a provider's answer about a limit.
+
+    The same rule as [validate] and for the same reason: a field that
+    does not survive is cleared *and* marked, never dropped in silence.
+
+    Two of the checks exist only because a provider could be a model. The
+    rule reader cannot produce a `kind` outside `budgets.KINDS`, and
+    cannot produce a month key it did not build itself — but the one
+    place an invented value must not reach is the form a user is about to
+    confirm, and `validate`'s own docstring is already the argument.
+    """
+    uncertain = set(extraction.uncertain)
+    warnings = list(extraction.warnings)
+
+    kind = extraction.kind
+    if kind not in budgets.KINDS:
+        # A budget whose side is unreadable is a category budget whose
+        # category has still to be chosen — which is the same state as a
+        # sentence that named no category, and the form already shows it.
+        kind = budgets.CATEGORY
+        uncertain.add(voice.CATEGORY)
+
+    amount = extraction.amount
+    if amount is not None and (
+        isinstance(amount, bool)
+        or not isinstance(amount, int)
+        or amount <= 0
+        or amount > MAX_AMOUNT_MINOR
+    ):
+        amount = None
+        uncertain.add(voice.AMOUNT)
+        warnings.append(
+            refusals.written("voice.amount.unclear", extraction.language)
+        )
+
+    code = extraction.currency
+    if not currencies.is_supported(code):
+        code = currencies.DEFAULT_CURRENCY
+        uncertain.add(voice.CURRENCY)
+
+    # Expenses only, because `budgets.validate` covers expenses only. A
+    # category from the income side is as wrong here as an invented one.
+    category = extraction.category
+    if kind == budgets.OVERALL:
+        # Not marked: an overall budget having no category is the answer,
+        # not a gap in one.
+        category = None
+    elif category is not None and catalogue.find(category, catalogue.EXPENSE) is None:
+        category = None
+        uncertain.add(voice.CATEGORY)
+    elif category is None:
+        uncertain.add(voice.CATEGORY)
+
+    month = extraction.month
+    if month is not None:
+        try:
+            year_text, month_text = str(month).split("-")
+            Date(int(year_text), int(month_text), 1)
+        except (ValueError, TypeError):
+            month = None
+            uncertain.add(voice.MONTH)
+
+    return voice.BudgetExtraction(
+        transcription=extraction.transcription,
+        language=extraction.language,
+        kind=kind,
+        amount=amount,
+        currency=code,
+        category=category,
+        month=month,
+        uncertain=frozenset(uncertain),
+        warnings=tuple(dict.fromkeys(warnings)),
+    )
+
+
+def validate_goal(
+    extraction: voice.GoalExtraction, *, today: Date
+) -> voice.GoalExtraction:
+    """Re-check a provider's answer about something being saved for.
+
+    The date check runs the opposite way round from [validate]'s. A
+    transaction's date in the **future** is a misheard date; a goal's
+    date in the **past** is the misheard one, because a goal is a thing
+    somebody intends. Both are the same rule stated honestly: the reader
+    must not hand a review screen a value the save endpoint would then
+    refuse.
+    """
+    uncertain = set(extraction.uncertain)
+    warnings = list(extraction.warnings)
+
+    name = str(extraction.name or "").strip()
+    if len(name) > savings.MAX_NAME:
+        name = name[: savings.MAX_NAME].rstrip()
+        uncertain.add(voice.NAME)
+    if not name:
+        uncertain.add(voice.NAME)
+
+    target = extraction.target
+    if target is not None and (
+        isinstance(target, bool)
+        or not isinstance(target, int)
+        or target <= 0
+        or target > MAX_AMOUNT_MINOR
+        or target > savings.MAX_MINOR_UNITS
+    ):
+        target = None
+        uncertain.add(voice.TARGET)
+        warnings.append(
+            refusals.written("voice.amount.unclear", extraction.language)
+        )
+
+    code = extraction.currency
+    if not currencies.is_supported(code):
+        code = currencies.DEFAULT_CURRENCY
+        uncertain.add(voice.CURRENCY)
+
+    target_date = extraction.target_date
+    if target_date is not None:
+        try:
+            chosen = Date.fromisoformat(str(target_date))
+        except (ValueError, TypeError):
+            chosen = None
+        if (
+            chosen is None
+            or chosen < today
+            or chosen.year > today.year + savings.MAX_YEARS_AHEAD
+        ):
+            target_date = None
+            uncertain.add(voice.DEADLINE)
+        else:
+            target_date = chosen.isoformat()
+
+    return voice.GoalExtraction(
+        transcription=extraction.transcription,
+        language=extraction.language,
+        name=name,
+        target=target,
+        currency=code,
+        target_date=target_date,
         uncertain=frozenset(uncertain),
         warnings=tuple(dict.fromkeys(warnings)),
     )

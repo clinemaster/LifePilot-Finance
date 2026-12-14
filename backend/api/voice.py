@@ -1,16 +1,18 @@
-"""Voice: text in, a suggested transaction out.
+"""Voice: text in, a suggested transaction, budget or goal out.
 
-## This endpoint cannot create anything
+## None of these endpoints can create anything
 
-It reads a sentence and returns what it understood, with the parts it is
-unsure of named. The user reviews it, corrects it, and posts it to
-`/transactions/` themselves — which validates everything again, on its
-own account, because an extraction is a suggestion no matter how
-confident it looks.
+Each reads a sentence and returns what it understood, with the parts it
+is unsure of named. The user reviews it, corrects it, and posts it to
+`/transactions/`, `/budgets/` or `/goals/` themselves — which validates
+everything again, on its own account, because an extraction is a
+suggestion no matter how confident it looks.
 
 That separation is the whole safety property of the feature. A voice
 path that could write to the ledger is one mis-hearing away from filing
-money nobody meant to file.
+money nobody meant to file. The same holds for the other two with a
+different consequence: a budget nobody set changes what the app calls
+overspending, and a goal nobody set is a promise somebody did not make.
 
 ## What is logged
 
@@ -34,7 +36,13 @@ from rest_framework.views import APIView
 from lifepilot import currencies, voice
 
 from .errors import detail, refusal, refused
-from .extraction import ProviderUnavailable, provider, validate
+from .extraction import (
+    ProviderUnavailable,
+    provider,
+    validate,
+    validate_budget,
+    validate_goal,
+)
 from .views import BadRequest, _date_param
 
 log = logging.getLogger(__name__)
@@ -163,13 +171,92 @@ def _payload(extraction, *, engine) -> dict:
     }
 
 
-class VoiceExtract(APIView):
-    """`POST /api/v1/voice/transactions/extract/`.
+def _budget_payload(extraction, *, engine) -> dict:
+    """The response, shaped for a review screen that saves a budget."""
+    currency = currencies.get(extraction.currency)
 
-    Returns a suggestion. Creates nothing.
+    return {
+        "transcription": extraction.transcription,
+        "language": extraction.language,
+        "budget": {
+            "budget_type": extraction.kind,
+            "amount_minor": extraction.amount,
+            "currency": currency.code,
+            "currency_digits": currency.decimal_digits,
+            "category": extraction.category,
+            "category_label": extraction.category_label,
+            # Null means a budget that stands every month, which is what
+            # `BudgetPlan.is_recurring` already calls the default — not a
+            # field the reader failed to fill in.
+            "month": extraction.month,
+        },
+        "uncertain": sorted(extraction.uncertain),
+        "questions": voice.questions_for(extraction),
+        "confidence": {
+            "overall": extraction.overall_confidence,
+            **{
+                name: extraction.confidence_for(name)
+                for name in (voice.AMOUNT, voice.CATEGORY, voice.MONTH)
+            },
+        },
+        "requires_review": True,
+        "warnings": list(extraction.warnings),
+        "engine": engine.name,
+        "text_left_server": engine.sends_text_offsite,
+    }
+
+
+def _goal_payload(extraction, *, engine) -> dict:
+    """The response, shaped for a review screen that saves a goal."""
+    currency = currencies.get(extraction.currency)
+
+    return {
+        "transcription": extraction.transcription,
+        "language": extraction.language,
+        "goal": {
+            "name": extraction.name,
+            "target_minor": extraction.target,
+            "currency": currency.code,
+            "currency_digits": currency.decimal_digits,
+            "target_date": extraction.target_date,
+        },
+        "uncertain": sorted(extraction.uncertain),
+        "questions": voice.questions_for(extraction),
+        "confidence": {
+            "overall": extraction.overall_confidence,
+            **{
+                name: extraction.confidence_for(name)
+                for name in (voice.NAME, voice.TARGET, voice.DEADLINE)
+            },
+        },
+        "requires_review": True,
+        "warnings": list(extraction.warnings),
+        "engine": engine.name,
+        "text_left_server": engine.sends_text_offsite,
+    }
+
+
+class _VoiceExtract(APIView):
+    """What the three extraction endpoints have in common, which is all of it.
+
+    Each one differs in exactly three things — which reader on the
+    provider to call, which re-check to run over the answer, and how to
+    shape the response — so those are the three class attributes and
+    nothing else is repeated. Three copies of the throttle, the date, the
+    language and the provider's unavailability was the alternative, and
+    the 503-rather-than-500 decision is the part that would have drifted.
     """
 
     throttle_classes = [VoiceExtractionThrottle]
+
+    #: The provider method to call, by name.
+    reader: str = "extract"
+
+    #: The re-check to run over whatever it returns.
+    checker = staticmethod(validate)
+
+    #: How to shape the answer.
+    shaper = staticmethod(_payload)
 
     def post(self, request):
         data = request.data if isinstance(request.data, dict) else {}
@@ -206,10 +293,10 @@ class VoiceExtract(APIView):
             )
 
         try:
-            # voice.extract raises only for text that is not a sentence —
-            # empty, or longer than one transaction. A sentence it cannot
+            # The readers raise only for text that is not a sentence —
+            # empty, or longer than one record. A sentence they cannot
             # understand comes back marked, not refused.
-            read = engine.extract(
+            read = getattr(engine, self.reader)(
                 transcription,
                 today=today,
                 language=language,
@@ -222,23 +309,60 @@ class VoiceExtract(APIView):
             # someone's phone, and must not be mistaken for a refusal of
             # the input.
             log.warning(
-                "voice extraction failed: provider=%s length=%d",
+                "voice extraction failed: provider=%s reader=%s length=%d",
                 engine.name,
+                self.reader,
                 len(transcription),
             )
             return detail(
                 request, "voice.unreadable", http.HTTP_503_SERVICE_UNAVAILABLE
             )
 
-        checked = validate(read, today=today)
+        checked = self.checker(read, today=today)
 
-        # Length and provider only. The sentence itself is about
+        # Length, reader and provider only. The sentence itself is about
         # somebody's money and does not belong in a log file.
         log.info(
-            "voice extraction: provider=%s length=%d unsure=%d",
+            "voice extraction: provider=%s reader=%s length=%d unsure=%d",
             engine.name,
+            self.reader,
             len(transcription),
             len(checked.uncertain),
         )
 
-        return Response(_payload(checked, engine=engine))
+        return Response(self.shaper(checked, engine=engine))
+
+
+class VoiceExtract(_VoiceExtract):
+    """`POST /api/v1/voice/transactions/extract/`.
+
+    Returns a suggestion. Creates nothing.
+    """
+
+    reader = "extract"
+    checker = staticmethod(validate)
+    shaper = staticmethod(_payload)
+
+
+class VoiceBudgetExtract(_VoiceExtract):
+    """`POST /api/v1/voice/budgets/extract/`.
+
+    Returns a suggested limit. Creates nothing — the user reviews it and
+    posts it to `/budgets/` themselves, which validates it again.
+    """
+
+    reader = "extract_budget"
+    checker = staticmethod(validate_budget)
+    shaper = staticmethod(_budget_payload)
+
+
+class VoiceGoalExtract(_VoiceExtract):
+    """`POST /api/v1/voice/goals/extract/`.
+
+    Returns a suggested goal. Creates nothing — the user reviews it and
+    posts it to `/goals/` themselves, which validates it again.
+    """
+
+    reader = "extract_goal"
+    checker = staticmethod(validate_goal)
+    shaper = staticmethod(_goal_payload)

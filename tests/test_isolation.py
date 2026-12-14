@@ -1084,6 +1084,8 @@ NOT_ACCOUNT_SCOPED = {
     "assistant/chat/": "no records returned",
     "assistant/usage/": "the caller's own allowance",
     "voice/transactions/extract/": "creates nothing, stores nothing",
+    "voice/budgets/extract/": "creates nothing, stores nothing",
+    "voice/goals/extract/": "creates nothing, stores nothing",
     "dashboard/summary/": "covered by the sweep",
     "reports/summary/": "covered by the sweep",
     "reports/annual/": "derived, scoped in the engine",

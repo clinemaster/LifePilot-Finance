@@ -60,7 +60,16 @@ ENGLISH = [
         15_000,
         "food",
     ),
-    ("I paid the electricity bill, thirty thousand.", "expense", 30_000, "bills"),
+    # `utilities`, not `bills`. Phase E retired `bills` from the picker
+    # and re-pointed the seeded rules that fed it; `voice._CATEGORY_WORDS`
+    # is a second keyword map and was missed, so these two cases went on
+    # pinning a category no picker offers. Found in Phase F.
+    (
+        "I paid the electricity bill, thirty thousand.",
+        "expense",
+        30_000,
+        "utilities",
+    ),
     (
         "I earned fifty thousand from freelance work.",
         "income",
@@ -100,7 +109,7 @@ SWAHILI = [
         "Nimelipa bili ya umeme shilingi elfu thelathini.",
         "expense",
         30_000,
-        "bills",
+        "utilities",
     ),
     ("Nimepata elfu hamsini kwa kazi ya ziada.", "income", 50_000, "freelance"),
     (

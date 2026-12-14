@@ -955,16 +955,24 @@ arrive when they do.
 
 ## Voice
 
-One endpoint. The engine, the provider seam, the privacy rules and the
+Three endpoints. The engine, the provider seam, the privacy rules and the
 language handling are in `VOICE.md`; this is the wire format.
 
 | Method | Path |
 |---|---|
 | POST | `/api/v1/voice/transactions/extract/` |
+| POST | `/api/v1/voice/budgets/extract/` |
+| POST | `/api/v1/voice/goals/extract/` |
 
-**It cannot create a transaction.** It reads a sentence and returns a
-suggestion; the user reviews it and posts an ordinary transaction
-themselves, which validates everything again from scratch.
+**None of them can create anything.** Each reads a sentence and returns a
+suggestion; the user reviews it and posts an ordinary transaction, budget
+or goal themselves, which validates everything again from scratch.
+
+All three take the same request — `transcription`, and optionally
+`language`, `today` and `currency` — and answer with the same envelope:
+`transcription`, `language`, the suggested record under its own key,
+`uncertain`, `questions`, `confidence`, `requires_review`, `warnings`,
+`engine` and `text_left_server`. What differs is the record.
 
 ### Reading a sentence
 
@@ -1016,6 +1024,94 @@ to skip the user, so a client reading it must never find it false.
 `engine` names which reader answered, and `text_left_server` says
 whether the sentence went anywhere else — false for the default
 in-process reader.
+
+### Reading a budget
+
+```json
+{"transcription": "Bajeti ya chakula laki tatu kwa mwezi", "today": "2026-12-14"}
+```
+
+```json
+{
+  "transcription": "Bajeti ya chakula laki tatu kwa mwezi",
+  "language": "sw",
+  "budget": {
+    "budget_type": "category",
+    "amount_minor": 300000,
+    "currency": "TZS",
+    "currency_digits": 0,
+    "category": "food",
+    "category_label": "Food",
+    "month": null
+  },
+  "uncertain": [],
+  "questions": {},
+  "confidence": {"overall": "high", "amount": "high", "category": "high",
+                 "month": "high"},
+  "requires_review": true,
+  "warnings": [],
+  "engine": "rules",
+  "text_left_server": false
+}
+```
+
+`budget_type` is `category` or `overall`, and it is **never null**: a
+sentence that named no category is a category budget whose category has
+still to be chosen, which is `uncertain: ["category"]` and a picker on
+the form rather than a different kind of budget.
+
+**`month: null` means a budget that stands every month**, which is what
+`/budgets/` already treats as the default — not a field the reader failed
+to fill in. *This month* and *next month* are read (`mwezi huu`, `mwezi
+ujao`); a named month is not, because the form has a month picker.
+
+A budget covers **expenses only**, so there is no `type` to ask about,
+and a category from the income side is dropped exactly as an invented one
+is. An account's own categories are never produced here — they have no
+keywords, so they are chosen on the form by name.
+
+### Reading a goal
+
+```json
+{"transcription": "Save two million for a car within 12 months",
+ "today": "2026-12-14"}
+```
+
+```json
+{
+  "transcription": "Save two million for a car within 12 months",
+  "language": "en",
+  "goal": {
+    "name": "a car",
+    "target_minor": 2000000,
+    "currency": "TZS",
+    "currency_digits": 0,
+    "target_date": "2027-12-14"
+  },
+  "uncertain": [],
+  "questions": {},
+  "confidence": {"overall": "medium", "name": "medium", "target": "high",
+                 "deadline": "high"},
+  "requires_review": true,
+  "warnings": [],
+  "engine": "rules",
+  "text_left_server": false
+}
+```
+
+**`overall` is never `high` for a goal**, and `name` is never better than
+`medium` when there is one. A goal's name is a noun phrase pulled out of
+free speech, which a rule reader cannot do the way it can read an amount,
+so *placed* is the honest level — and a sentence that named nothing comes
+back with `name: ""` and `uncertain: ["name"]`.
+
+**`target_date: null` is not a gap.** A goal with no date is a goal all
+the same, so silence about a deadline is not uncertainty; a deadline that
+was *spoken* and could not be placed ("eventually", *baadaye*) is, and
+comes back in `uncertain` as `deadline`. A duration is read in both word
+orders — "within 12 months", *ndani ya miezi kumi na mbili*, *miaka
+miwili* — and a span that says how often rather than by when ("every
+month", *kila mwezi*) produces no date at all.
 
 ### Refusals
 

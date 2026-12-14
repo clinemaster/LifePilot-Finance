@@ -629,6 +629,41 @@ CATALOGUE: dict[str, dict[str, str]] = {
         ENGLISH: "We couldn't make sense of that amount. Please enter it.",
         SWAHILI: "Hatukuelewa kiasi hicho. Tafadhali kiweke mwenyewe.",
     },
+    "voice.ask.name": {
+        ENGLISH: "Please check what this goal is called.",
+        SWAHILI: "Tafadhali angalia jina la lengo hili.",
+    },
+    "voice.ask.target": {
+        ENGLISH: (
+            "We couldn't confidently identify how much you are saving "
+            "towards. Please enter it."
+        ),
+        SWAHILI: (
+            "Hatukuweza kubaini kwa uhakika kiasi unachokilenga. Tafadhali "
+            "kiweke."
+        ),
+    },
+    "voice.ask.month": {
+        ENGLISH: "Please check which month this budget is for.",
+        SWAHILI: "Tafadhali angalia bajeti hii ni ya mwezi upi.",
+    },
+    "voice.ask.deadline": {
+        ENGLISH: "We couldn't tell when you want this by. Please check the date.",
+        SWAHILI: (
+            "Hatukuweza kujua unataka hili lifikiwe lini. Tafadhali angalia "
+            "tarehe."
+        ),
+    },
+    "voice.deadline.too_far": {
+        ENGLISH: (
+            "That date is further ahead than a goal can be set for. Please "
+            "choose a nearer one."
+        ),
+        SWAHILI: (
+            "Tarehe hiyo ni ya mbali zaidi kuliko lengo linavyoweza kuwekwa. "
+            "Tafadhali chagua ya karibu zaidi."
+        ),
+    },
     "assistant.daily_limit": {
         ENGLISH: (
             "You have reached today's limit for questions. It resets tomorrow."
