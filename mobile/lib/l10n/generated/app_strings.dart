@@ -1700,12 +1700,6 @@ abstract class AppStrings {
   /// **'Add income'**
   String get dashAddIncome;
 
-  /// No description provided for @dashByVoice.
-  ///
-  /// In en, this message translates to:
-  /// **'By voice'**
-  String get dashByVoice;
-
   /// No description provided for @dashEmptyTitle.
   ///
   /// In en, this message translates to:
@@ -9790,6 +9784,126 @@ abstract class AppStrings {
   /// In en, this message translates to:
   /// **'Saving fails'**
   String get settingsNotesScenarioSaving;
+
+  /// No description provided for @payMethodCash.
+  ///
+  /// In en, this message translates to:
+  /// **'Cash'**
+  String get payMethodCash;
+
+  /// No description provided for @payMethodMobile.
+  ///
+  /// In en, this message translates to:
+  /// **'Mobile money'**
+  String get payMethodMobile;
+
+  /// No description provided for @payMethodBank.
+  ///
+  /// In en, this message translates to:
+  /// **'Bank'**
+  String get payMethodBank;
+
+  /// No description provided for @payMethodCard.
+  ///
+  /// In en, this message translates to:
+  /// **'Card'**
+  String get payMethodCard;
+
+  /// No description provided for @txnPaidTo.
+  ///
+  /// In en, this message translates to:
+  /// **'Paid to'**
+  String get txnPaidTo;
+
+  /// No description provided for @txnReceivedFrom.
+  ///
+  /// In en, this message translates to:
+  /// **'Received from'**
+  String get txnReceivedFrom;
+
+  /// No description provided for @txnMerchantHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Shop, person or company'**
+  String get txnMerchantHint;
+
+  /// No description provided for @txnPaymentMethod.
+  ///
+  /// In en, this message translates to:
+  /// **'How it was paid'**
+  String get txnPaymentMethod;
+
+  /// No description provided for @txnPaymentMethodNone.
+  ///
+  /// In en, this message translates to:
+  /// **'Not stated'**
+  String get txnPaymentMethodNone;
+
+  /// No description provided for @txnNotes.
+  ///
+  /// In en, this message translates to:
+  /// **'Notes'**
+  String get txnNotes;
+
+  /// No description provided for @txnNotesHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Anything else worth keeping'**
+  String get txnNotesHint;
+
+  /// No description provided for @dashTypeIt.
+  ///
+  /// In en, this message translates to:
+  /// **'Type it'**
+  String get dashTypeIt;
+
+  /// No description provided for @settingsTrustedSave.
+  ///
+  /// In en, this message translates to:
+  /// **'Save clear recordings straight away'**
+  String get settingsTrustedSave;
+
+  /// No description provided for @settingsTrustedSaveHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'When everything we heard is clear, the record is saved as soon as you finish speaking. You get a few seconds to undo it.'**
+  String get settingsTrustedSaveHelp;
+
+  /// No description provided for @voiceSavedAutomatically.
+  ///
+  /// In en, this message translates to:
+  /// **'Saved automatically'**
+  String get voiceSavedAutomatically;
+
+  /// No description provided for @actionUndo.
+  ///
+  /// In en, this message translates to:
+  /// **'Undo'**
+  String get actionUndo;
+
+  /// No description provided for @voiceUndone.
+  ///
+  /// In en, this message translates to:
+  /// **'Removed'**
+  String get voiceUndone;
+
+  /// No description provided for @voiceUndoFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'That could not be undone. Open the record to remove it.'**
+  String get voiceUndoFailed;
+
+  /// No description provided for @voiceEnterBudgetManually.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter budget manually'**
+  String get voiceEnterBudgetManually;
+
+  /// No description provided for @voiceEnterGoalManually.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter goal manually'**
+  String get voiceEnterGoalManually;
 }
 
 class _AppStringsDelegate extends LocalizationsDelegate<AppStrings> {

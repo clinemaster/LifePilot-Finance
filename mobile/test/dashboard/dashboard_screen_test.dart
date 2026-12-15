@@ -278,13 +278,20 @@ void main() {
       expect(find.byType(QuickActions), findsOneWidget);
       expect(find.text('Add expense'), findsOneWidget);
       expect(find.text('Add income'), findsOneWidget);
-      expect(find.text('By voice'), findsOneWidget);
+      // Release 2 Phase G: the third action is the keyboard, not the
+      // microphone. The first two open the microphone now, so an action
+      // called "By voice" beside them would have been a third way to do
+      // what the first two already do.
+      expect(find.text('Type it'), findsOneWidget);
     });
 
     for (final (label, destination) in [
-      ('Add expense', 'New transaction'),
-      ('Add income', 'New transaction'),
-      ('By voice', 'Say it'),
+      // Two of the three land on the voice screen, which is what makes
+      // this app voice-first: the default path opens a microphone, and
+      // typing is the one that has to be chosen.
+      ('Add expense', 'Say it'),
+      ('Add income', 'Say it'),
+      ('Type it', 'New transaction'),
     ]) {
       testWidgets('$label opens its screen and comes back', (tester) async {
         await DashboardHarness.pump(tester);
@@ -300,15 +307,21 @@ void main() {
       });
     }
 
-    testWidgets('each action opens the form on the right side of the ledger', (
+    testWidgets('each action carries its side of the ledger to the form', (
       tester,
     ) async {
       // The quick action is the whole point: pressing "Add income" and
       // landing on an expense form would make the shortcut worse than the
-      // long way round. The helper under the amount is the visible proof.
+      // long way round. Since Release 2 Phase G the action opens the
+      // microphone, so the side is carried one screen further -- through
+      // the voice screen's own keyboard fallback, which is where somebody
+      // who taps *Add income* and then decides to type ends up. The
+      // helper under the amount is the visible proof.
       await DashboardHarness.pump(tester);
 
       await tester.tap(find.text('Add income'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Enter transaction manually'));
       await tester.pumpAndSettle();
       expect(find.text('How much came in'), findsOneWidget);
 
@@ -317,18 +330,22 @@ void main() {
 
       await tester.tap(find.text('Add expense'));
       await tester.pumpAndSettle();
+      await tester.tap(find.text('Enter transaction manually'));
+      await tester.pumpAndSettle();
       expect(find.text('How much went out'), findsOneWidget);
     });
 
-    testWidgets('the voice action opens the voice screen, ready', (
+    testWidgets('the expense action opens the voice screen, ready', (
       tester,
     ) async {
-      // The placeholder this replaced promised no microphone is used.
-      // That is still true, and now it is the screen's own behaviour
-      // rather than a sentence on a stub.
+      // No microphone is opened by the tap itself, which is the rule
+      // `docs/VOICE.md` §8 settled: the permission is asked for the first
+      // time somebody presses the button on *this* screen, never on the
+      // way to it. Voice-first changed which tile leads here; it did not
+      // change that.
       await DashboardHarness.pump(tester);
 
-      await tester.tap(find.text('By voice'));
+      await tester.tap(find.text('Add expense'));
       await tester.pumpAndSettle();
 
       expect(find.text('What did you spend or earn?'), findsOneWidget);

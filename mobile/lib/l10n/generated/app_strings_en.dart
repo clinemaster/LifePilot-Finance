@@ -968,9 +968,6 @@ class AppStringsEn extends AppStrings {
   String get dashAddIncome => 'Add income';
 
   @override
-  String get dashByVoice => 'By voice';
-
-  @override
   String get dashEmptyTitle => 'Your money journey starts here.';
 
   @override
@@ -5888,4 +5885,66 @@ class AppStringsEn extends AppStrings {
 
   @override
   String get settingsNotesScenarioSaving => 'Saving fails';
+
+  @override
+  String get payMethodCash => 'Cash';
+
+  @override
+  String get payMethodMobile => 'Mobile money';
+
+  @override
+  String get payMethodBank => 'Bank';
+
+  @override
+  String get payMethodCard => 'Card';
+
+  @override
+  String get txnPaidTo => 'Paid to';
+
+  @override
+  String get txnReceivedFrom => 'Received from';
+
+  @override
+  String get txnMerchantHint => 'Shop, person or company';
+
+  @override
+  String get txnPaymentMethod => 'How it was paid';
+
+  @override
+  String get txnPaymentMethodNone => 'Not stated';
+
+  @override
+  String get txnNotes => 'Notes';
+
+  @override
+  String get txnNotesHint => 'Anything else worth keeping';
+
+  @override
+  String get dashTypeIt => 'Type it';
+
+  @override
+  String get settingsTrustedSave => 'Save clear recordings straight away';
+
+  @override
+  String get settingsTrustedSaveHelp =>
+      'When everything we heard is clear, the record is saved as soon as you finish speaking. You get a few seconds to undo it.';
+
+  @override
+  String get voiceSavedAutomatically => 'Saved automatically';
+
+  @override
+  String get actionUndo => 'Undo';
+
+  @override
+  String get voiceUndone => 'Removed';
+
+  @override
+  String get voiceUndoFailed =>
+      'That could not be undone. Open the record to remove it.';
+
+  @override
+  String get voiceEnterBudgetManually => 'Enter budget manually';
+
+  @override
+  String get voiceEnterGoalManually => 'Enter goal manually';
 }

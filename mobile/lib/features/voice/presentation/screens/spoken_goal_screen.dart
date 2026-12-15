@@ -47,6 +47,7 @@ class SpokenGoalScreen extends StatelessWidget {
         prompt: (strings) => strings.voiceGoalPrompt,
         promptHint: (strings) => strings.voiceGoalPromptHint,
         manualRoute: Routes.goalNew,
+        manualLabel: (strings) => strings.voiceEnterGoalManually,
         examples: (language) => VoiceExamples(sentences: language.goalExamples),
         review: (session) => _Review(session: session),
       ),

@@ -395,7 +395,17 @@ final routerProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(
         path: Routes.addVoice,
-        builder: (context, state) => const VoiceEntryScreen(),
+        builder: (context, state) => VoiceEntryScreen(
+          // Read the same way the form reads it, because it is the same
+          // query parameter and it now arrives here first: since Release
+          // 2 Phase G the dashboard's two actions open the microphone and
+          // the form is what they fall back to.
+          initialType: switch (state.uri.queryParameters['type']) {
+            'income' => TransactionType.income,
+            'expense' => TransactionType.expense,
+            _ => null,
+          },
+        ),
       ),
       // Declared after the transaction one, which is a different path
       // rather than a prefix of these — but kept together so the three

@@ -267,12 +267,42 @@ abstract final class AppSnackbar {
   static void info(BuildContext context, String message) =>
       _show(context, message, AppIcons.info, _Tone.info);
 
+  /// A confirmation that can be taken back.
+  ///
+  /// Release 2 Phase G, for the one thing in this app that records money
+  /// without being asked twice: a recording clear enough to save itself.
+  /// The directive allows that *"with an easy undo option"*, and this is
+  /// the option -- which makes it part of the feature rather than a
+  /// nicety, and the reason it lives in the design system is that
+  /// anything else needing an undo should get this one.
+  ///
+  /// Six seconds rather than four. The usual snackbar is telling somebody
+  /// what they just did; this one is asking whether they meant it, and
+  /// that is a sentence to read and a decision to make.
+  static void undone(
+    BuildContext context,
+    String message, {
+    required String actionLabel,
+    required VoidCallback onPressed,
+  }) => _show(
+    context,
+    message,
+    AppIcons.success,
+    _Tone.success,
+    duration: const Duration(seconds: 6),
+    actionLabel: actionLabel,
+    onPressed: onPressed,
+  );
+
   static void _show(
     BuildContext context,
     String message,
     IconData icon,
-    _Tone tone,
-  ) {
+    _Tone tone, {
+    Duration duration = const Duration(seconds: 4),
+    String? actionLabel,
+    VoidCallback? onPressed,
+  }) {
     final finance = context.finance;
 
     final accent = switch (tone) {
@@ -295,7 +325,14 @@ abstract final class AppSnackbar {
             ],
           ),
           margin: const EdgeInsets.all(AppSpacing.lg),
-          duration: const Duration(seconds: 4),
+          duration: duration,
+          action: (actionLabel == null || onPressed == null)
+              ? null
+              : SnackBarAction(
+                  label: actionLabel,
+                  textColor: accent,
+                  onPressed: onPressed,
+                ),
         ),
       );
   }

@@ -198,6 +198,14 @@ class MockTransactionRepository implements TransactionRepository {
           ? TransactionStatus.confirmed
           : TransactionStatus.scheduled,
       scheduleId: held.scheduleId,
+      // Carried, like every other field here. Building the record through
+      // the constructor is what keeps the status honest and is also how a
+      // field added later gets silently dropped -- confirming a scheduled
+      // transaction would have taken its merchant off it.
+      notes: held.notes,
+      merchant: held.merchant,
+      paymentMethodId: held.paymentMethodId,
+      paymentMethodLabel: held.paymentMethodLabel,
     );
     _transactions[index] = changed;
     await store?.write(_transactions);

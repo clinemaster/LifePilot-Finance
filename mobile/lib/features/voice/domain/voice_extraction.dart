@@ -104,6 +104,7 @@ class VoiceExtraction implements SpokenDraft {
     this.questions = const {},
     this.warnings = const [],
     this.textLeftServer = false,
+    this.isConfident = false,
   });
 
   @override
@@ -138,6 +139,20 @@ class VoiceExtraction implements SpokenDraft {
   @override
   final bool textLeftServer;
 
+  /// Whether the **server** called its own reading high confidence.
+  ///
+  /// Release 2 Phase G, and the one thing the trusted-save setting is
+  /// allowed to consult. Read from `confidence.overall` rather than
+  /// worked out here, for the reason the rest of this class gives: the
+  /// app does no reasoning about an extraction, and a second opinion
+  /// formed with less information is worse than none.
+  ///
+  /// Not the same question as [isReadyToSave], which asks whether there
+  /// is enough to save at all. A draft can be ready and still carry a
+  /// category that was *placed* rather than recognised, and that is
+  /// exactly the case a person should look at.
+  final bool isConfident;
+
   /// What to ask about [field], preferring the server's wording.
   @override
   String questionFor(VoiceField field, AppStrings strings) =>
@@ -171,6 +186,7 @@ class VoiceExtraction implements SpokenDraft {
     Map<VoiceField, String>? questions,
     List<String>? warnings,
     bool? textLeftServer,
+    bool? isConfident,
   }) => VoiceExtraction(
     transcript: transcript ?? this.transcript,
     draft: draft ?? this.draft,
@@ -178,5 +194,6 @@ class VoiceExtraction implements SpokenDraft {
     questions: questions ?? this.questions,
     warnings: warnings ?? this.warnings,
     textLeftServer: textLeftServer ?? this.textLeftServer,
+    isConfident: isConfident ?? this.isConfident,
   );
 }

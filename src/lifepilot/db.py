@@ -25,7 +25,7 @@ from .dialect import Connection
 from .filters import TransactionQuery
 from .models import Budget, Rule, Transaction
 
-SCHEMA_VERSION = 15
+SCHEMA_VERSION = 16
 
 DEFAULT_DB_PATH = Path("data") / "finance.db"
 
@@ -1068,6 +1068,67 @@ def _to_v15(conn: Connection) -> None:
     )
 
 
+def _to_v16(conn: Connection) -> None:
+    """Who money went to, and how it got there.
+
+    Release 2 Phase G. Two columns, additive, both defaulted to the empty
+    string (Rule 4) -- and as in v13 the defaults are the load-bearing
+    part, for the opposite reason. There the default had to be the
+    *truth* about existing rows; here the truth about every existing row
+    is that **nobody was asked**, and the empty string is the one value
+    that says so. `payments.UNSTATED` is that string, named, so a reader
+    does not have to guess whether a blank method means cash.
+
+    ## Why not reuse `description` and `notes`
+
+    The directive asks voice extraction to identify the merchant or
+    recipient and the payment method. `description` is what a
+    transaction *was* -- "Fuel", "Groceries" -- and overwriting it with
+    "Puma" loses the half somebody filed the row under. `notes` is free
+    text and would make the method unfilterable, which is the whole
+    point of a closed vocabulary.
+
+    More plainly: a review screen that shows a merchant and a payment
+    method, and a save that throws both away, is the dishonest shape
+    this project keeps refusing elsewhere -- a declared thing nothing
+    reads. Either the fields are extracted and kept, or they are not
+    extracted.
+
+    ## The fingerprint is deliberately untouched
+
+    `Transaction.fingerprint` hashes date, description, amount and
+    account, and neither of these joins it. The docstring there says why
+    in general -- a fingerprint that changed shape would make a re-import
+    of an already-imported file insert every row a second time -- and
+    there is a reason specific to these two: a CSV import knows neither,
+    so folding them in would hash every imported row differently from
+    the same row re-imported after somebody filled in the merchant by
+    hand.
+
+    ## No index
+
+    Neither column is a predicate any screen reads by today. An index on
+    a column nothing filters on is write cost for nothing, and adding one
+    later is additive in its own right.
+    """
+    # Checked first, for v11's reason: the runner stamps a version only
+    # after the step commits, so an interrupted upgrade retries this and
+    # a bare ALTER would fail with "duplicate column" and strand the
+    # database at v15 for good.
+    held = conn.dialect.table_columns(conn, "transactions")
+
+    if "merchant" not in held:
+        conn.execute(
+            "ALTER TABLE transactions "
+            "ADD COLUMN merchant TEXT NOT NULL DEFAULT ''"
+        )
+    if "payment_method" not in held:
+        conn.execute(
+            "ALTER TABLE transactions "
+            "ADD COLUMN payment_method TEXT NOT NULL DEFAULT ''"
+        )
+
+
 MIGRATIONS = {
     2: _to_v2,
     3: _to_v3,
@@ -1083,6 +1144,7 @@ MIGRATIONS = {
     13: _to_v13,
     14: _to_v14,
     15: _to_v15,
+    16: _to_v16,
 }
 
 
@@ -1347,8 +1409,8 @@ def add_transaction(
             """INSERT OR IGNORE INTO transactions
                    (user_id, date, description, amount_cents, account, category,
                     notes, fingerprint, currency, created_at, updated_at,
-                    status, schedule_id)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                    status, schedule_id, merchant, payment_method)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
             (
                 owner,
                 tx.date.isoformat(),
@@ -1368,6 +1430,11 @@ def add_transaction(
                 # they wrote before.
                 tx.status,
                 tx.schedule_id,
+                # Phase G's two. Defaulted to "" by `Transaction`, which is
+                # what every caller written before this phase keeps writing --
+                # and `payments.UNSTATED` is the name for the value they write.
+                tx.merchant,
+                tx.payment_method,
             ),
         )
     return cur.lastrowid if cur.rowcount else None
@@ -1563,7 +1630,8 @@ def update_transaction(
         cur = conn.execute(
             """UPDATE transactions
                   SET date = ?, description = ?, amount_cents = ?, account = ?,
-                      category = ?, notes = ?, currency = ?, updated_at = ?
+                      category = ?, notes = ?, currency = ?, updated_at = ?,
+                      merchant = ?, payment_method = ?
                 WHERE id = ? AND user_id = ?""",
             (
                 tx.date.isoformat(),
@@ -1574,6 +1642,8 @@ def update_transaction(
                 tx.notes,
                 tx.currency or currencies.legacy_currency(),
                 now or utc_now(),
+                tx.merchant,
+                tx.payment_method,
                 tx_id,
                 _owner(owner_id),
             ),

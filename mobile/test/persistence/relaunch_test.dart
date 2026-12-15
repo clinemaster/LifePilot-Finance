@@ -169,6 +169,33 @@ void main() {
     expect(find.text('Continue with Google'), findsNothing);
   });
 
+  /// The transaction form's description field.
+  ///
+  /// Found by the hint only it has, rather than by position.
+  /// `find.byType(TextField).last` was the old way and stopped being
+  /// right in Release 2 Phase G: the form grew a merchant and a note
+  /// **below** the description, so "last" became the note — and this test
+  /// would have written a description nobody could see and then asserted
+  /// that it was on the dashboard.
+  Finder descriptionField() => find.byWidgetPredicate(
+    (widget) =>
+        widget is TextField &&
+        widget.decoration?.hintText == 'Lunch, bus fare, airtime',
+  );
+
+  /// Opens the form from the dashboard.
+  ///
+  /// Two taps since Release 2 Phase G, because *Add expense* opens the
+  /// microphone: this is the route somebody takes when they would rather
+  /// type, and it is the one these tests want — they are about what
+  /// reaches storage, not about speaking.
+  Future<void> openTheForm(WidgetTester tester) async {
+    await tester.tap(find.text('Add expense'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Enter transaction manually'));
+    await tester.pumpAndSettle();
+  }
+
   testWidgets('a transaction recorded before a relaunch is still there', (
     tester,
   ) async {
@@ -177,13 +204,12 @@ void main() {
     await start(tester, store);
     await completeOnboarding(tester);
 
-    await tester.tap(find.text('Add expense'));
-    await tester.pumpAndSettle();
+    await openTheForm(tester);
     await tester.enterText(find.byType(TextField).first, '34500');
     await tester.pumpAndSettle();
     await tester.tap(find.text('Food'));
     await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField).last, 'Nyama choma');
+    await tester.enterText(descriptionField(), 'Nyama choma');
     await tester.pumpAndSettle();
     await tester.tap(find.text('Save transaction'));
     await tester.pumpAndSettle();
@@ -226,8 +252,7 @@ void main() {
 
     final before = container.read(dashboardProvider).value!.expenses;
 
-    await tester.tap(find.text('Add expense'));
-    await tester.pumpAndSettle();
+    await openTheForm(tester);
     await tester.enterText(find.byType(TextField).first, '50000');
     await tester.pumpAndSettle();
     await tester.tap(find.text('Food'));
@@ -379,6 +404,10 @@ void main() {
 
     await openFinanceSection(tester, 'Goals');
     await tester.tap(find.byTooltip('Create goal'));
+    await tester.pumpAndSettle();
+    // The keyboard route out of the spoken-goal screen (Release 2 Phase
+    // G), which is what this test is about: whether a goal reaches disk.
+    await tester.tap(find.text('Enter goal manually'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField).at(0), 'Boda boda');
     await tester.pumpAndSettle();

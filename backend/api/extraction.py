@@ -55,7 +55,7 @@ from typing import Protocol
 from django.conf import settings
 
 from lifepilot import budgets, categories as catalogue
-from lifepilot import currencies, savings, voice
+from lifepilot import currencies, payments, savings, services, voice
 from lifepilot import refusals
 
 #: A ceiling on a single spoken amount. Not a business rule — the
@@ -254,6 +254,12 @@ def validate(extraction: voice.Extraction, *, today: Date) -> voice.Extraction:
             date = today.isoformat()
             uncertain.add(voice.DATE)
 
+    merchant = str(extraction.merchant or "").strip()[:services.MAX_MERCHANT]
+
+    method = extraction.payment_method
+    if not payments.is_valid(method):
+        method = payments.UNSTATED
+
     return voice.Extraction(
         transcription=extraction.transcription,
         language=extraction.language,
@@ -263,6 +269,27 @@ def validate(extraction: voice.Extraction, *, today: Date) -> voice.Extraction:
         category=category,
         date=date or today.isoformat(),
         description=str(extraction.description or "")[:120],
+        # Release 2 Phase G's three, and each is checked the way its own
+        # shape deserves.
+        #
+        # A **merchant** is free text, so it is cut to what
+        # `services.create_transaction` would store rather than refused:
+        # this module's rule is that a value the save endpoint would
+        # reject must never reach the review screen, and the save cuts
+        # it too. It is not marked, because a cut name is still the
+        # right name with a tail missing and the user is looking at it.
+        merchant=merchant,
+        # A **payment method** is a closed vocabulary, which makes it the
+        # one field here a model could invent outright -- there is no
+        # such thing as a nearly-right method id. Cleared, and not
+        # marked: nothing was said about how this was paid is a complete
+        # answer, and asking would invent a question the sentence did
+        # not raise.
+        payment_method=method,
+        # A **note** is the sentence, so the only thing to check is that
+        # a provider did not put something else there. Cut to the same
+        # ceiling the transcription itself has.
+        notes=str(extraction.notes or "")[: voice.MAX_TRANSCRIPTION],
         uncertain=frozenset(uncertain),
         warnings=tuple(dict.fromkeys(warnings)),
     )

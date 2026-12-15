@@ -963,9 +963,6 @@ class AppStringsSw extends AppStrings {
   String get dashAddIncome => 'Weka mapato';
 
   @override
-  String get dashByVoice => 'Kwa sauti';
-
-  @override
   String get dashEmptyTitle => 'Safari yako ya fedha inaanzia hapa.';
 
   @override
@@ -5895,4 +5892,66 @@ class AppStringsSw extends AppStrings {
 
   @override
   String get settingsNotesScenarioSaving => 'Kuhifadhi kunashindikana';
+
+  @override
+  String get payMethodCash => 'Taslimu';
+
+  @override
+  String get payMethodMobile => 'Pesa ya simu';
+
+  @override
+  String get payMethodBank => 'Benki';
+
+  @override
+  String get payMethodCard => 'Kadi';
+
+  @override
+  String get txnPaidTo => 'Imelipwa kwa';
+
+  @override
+  String get txnReceivedFrom => 'Imepokewa kutoka';
+
+  @override
+  String get txnMerchantHint => 'Duka, mtu au kampuni';
+
+  @override
+  String get txnPaymentMethod => 'Jinsi ilivyolipwa';
+
+  @override
+  String get txnPaymentMethodNone => 'Haijatajwa';
+
+  @override
+  String get txnNotes => 'Maelezo ya ziada';
+
+  @override
+  String get txnNotesHint => 'Chochote kingine cha kuhifadhi';
+
+  @override
+  String get dashTypeIt => 'Iandike';
+
+  @override
+  String get settingsTrustedSave => 'Hifadhi mara moja rekodi zilizo wazi';
+
+  @override
+  String get settingsTrustedSaveHelp =>
+      'Kila kitu tulichosikia kikiwa wazi, rekodi huhifadhiwa mara tu unapomaliza kuzungumza. Unapata sekunde chache za kutengua.';
+
+  @override
+  String get voiceSavedAutomatically => 'Imehifadhiwa kiotomatiki';
+
+  @override
+  String get actionUndo => 'Tengua';
+
+  @override
+  String get voiceUndone => 'Imeondolewa';
+
+  @override
+  String get voiceUndoFailed =>
+      'Hilo halikuweza kutenguliwa. Fungua rekodi ili uiondoe.';
+
+  @override
+  String get voiceEnterBudgetManually => 'Weka bajeti kwa kuandika';
+
+  @override
+  String get voiceEnterGoalManually => 'Weka lengo kwa kuandika';
 }

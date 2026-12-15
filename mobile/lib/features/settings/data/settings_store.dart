@@ -16,6 +16,7 @@ class SettingsStore {
 
   static const String _timezoneKey = 'settings.timezone';
   static const String _planKey = 'settings.plan';
+  static const String _trustedSaveKey = 'settings.trustedVoiceSave';
 
   AppTimezone readTimezone() =>
       AppTimezone.fromId(_store.getString(_timezoneKey));
@@ -38,8 +39,30 @@ class SettingsStore {
   Future<void> writeSubscription(Subscription subscription) =>
       _store.setString(_planKey, subscription.plan.name);
 
+  /// Whether a clear recording may be saved without stopping to confirm.
+  ///
+  /// Release 2 Phase G, and **off unless somebody turned it on**. The
+  /// default is the product's standing promise -- nothing is saved
+  /// without the user confirming it -- and the directive asks for the
+  /// faster path only *"where the user has enabled an appropriate trusted
+  /// recording workflow"*. A missing key is therefore false rather than
+  /// unset, which is also what every install that predates this reads as.
+  ///
+  /// `KeyValueStore` rather than `CredentialStore`: it is a preference,
+  /// not a secret. What it governs is sensitive, which is why the undo is
+  /// part of the feature rather than a nicety.
+  /// Stored as a word rather than a flag because `KeyValueStore` holds
+  /// strings and nothing else -- which is deliberate: it has no
+  /// "secure" option either, so nothing in the app can put a credential
+  /// in the wrong place by picking the wrong setter.
+  bool readTrustedVoiceSave() => _store.getString(_trustedSaveKey) == 'on';
+
+  Future<void> writeTrustedVoiceSave(bool enabled) =>
+      _store.setString(_trustedSaveKey, enabled ? 'on' : 'off');
+
   Future<void> clear() async {
     await _store.remove(_timezoneKey);
     await _store.remove(_planKey);
+    await _store.remove(_trustedSaveKey);
   }
 }

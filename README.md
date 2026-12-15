@@ -23,7 +23,7 @@ your phone, let rules categorize the transactions, and report on where the money
 | CLI | `src/lifepilot/cli.py` | Working, in English and Kiswahili (`-L sw`, or `$LIFEPILOT_LANGUAGE`) |
 | Web dashboard | `src/lifepilot/web.py` | Working, in English and Kiswahili (`?lang=sw`, or the browser's own) |
 | REST API | `backend/` — Django REST Framework | Transactions, dashboard, reports, budgets, savings goals, voice, the assistant and notifications ([API_REFERENCE.md](docs/API_REFERENCE.md), [REPORTING.md](docs/REPORTING.md), [BUDGETS.md](docs/BUDGETS.md), [SAVINGS.md](docs/SAVINGS.md), [VOICE.md](docs/VOICE.md), [ASSISTANT.md](docs/ASSISTANT.md), [NOTIFICATIONS.md](docs/NOTIFICATIONS.md), [BACKEND_SETUP.md](docs/BACKEND_SETUP.md)) |
-| Android app | `mobile/` — Flutter | Every feature is served, in English and Kiswahili: transactions, dashboard, reports, budgets, savings goals, voice entry, the assistant and notifications ([mobile/README.md](mobile/README.md), [LOCALIZATION.md](docs/LOCALIZATION.md)) |
+| Android app | `mobile/` — Flutter | Every feature is served, in English and Kiswahili: transactions, dashboard, reports, budgets, savings goals, **voice-first entry** for expenses, income and goals, the assistant and notifications ([mobile/README.md](mobile/README.md), [LOCALIZATION.md](docs/LOCALIZATION.md)) |
 
 ## Setup
 

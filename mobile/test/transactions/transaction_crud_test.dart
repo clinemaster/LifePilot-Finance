@@ -7,18 +7,171 @@ import 'package:material_ui/material_ui.dart';
 
 import 'harness.dart';
 
-/// The amount is the first TextField on the form; the description is the
-/// last. The category is a grid of buttons and the date is a picker, so
-/// neither is a TextField — which is what keeps these indices stable.
+/// The amount is the first TextField on the form. The category is a grid
+/// of buttons and the date is a picker, so neither is a TextField — which
+/// is what keeps that index stable.
 Finder get amountField => find.byType(TextField).first;
-Finder get descriptionField => find.byType(TextField).last;
 
+/// The description, found by the hint only it has.
+///
+/// It **was** `find.byType(TextField).last`, and that stopped being true
+/// in Release 2 Phase G: the form grew a merchant and a note below the
+/// description, so "last" became the note. A test that writes a
+/// description into the note field and then asserts the row shows it is
+/// a test that fails for a reason nowhere near the change.
+Finder fieldHinted(String hint) => find.byWidgetPredicate(
+  (widget) => widget is TextField && widget.decoration?.hintText == hint,
+);
+
+Finder get descriptionField => fieldHinted('Lunch, bus fare, airtime');
+Finder get merchantField => fieldHinted('Shop, person or company');
+Finder get notesField => fieldHinted('Anything else worth keeping');
+
+/// A viewport tall enough to hold the whole form at once.
+///
+/// Release 2 Phase G put three more fields under the description, so on a
+/// phone they sit below the fold -- and a `ListView` builds lazily, which
+/// means they are **absent from the widget tree** rather than merely off
+/// screen. Decision D391's lesson, arriving on a different form.
+///
+/// These tests are about what the form collects and files, not about
+/// whether it fits: `test/transactions/layout_test.dart` sweeps three
+/// widths and three text scales for that, which is the right place for
+/// it. Giving them room is what keeps them about one thing.
+const Size tallEnoughForTheWholeForm = Size(393, 1600);
+
+/// Opens the form from the list.
+///
+/// Two taps since Release 2 Phase G: the list's action opens the
+/// microphone, because speaking is the default way into a transaction
+/// now. This is the keyboard route, which is what these tests are about.
 Future<void> openNewTransaction(WidgetTester tester) async {
   await tester.tap(find.byTooltip('Add transaction'));
+  await tester.pumpAndSettle();
+  await tester.tap(find.text('Enter transaction manually'));
   await tester.pumpAndSettle();
 }
 
 void main() {
+  group('who it was paid to, and how', () {
+    // Release 2 Phase G. The three fields a spoken sentence can now fill
+    // in, which the form has to be able to fill in too -- §5 of the
+    // directive keeps keyboard entry as a first-class way to record
+    // anything voice can.
+
+    testWidgets('are saved with the transaction', (tester) async {
+      final harness = await TransactionsHarness.pump(
+        tester,
+        seed: const [],
+        size: tallEnoughForTheWholeForm,
+      );
+      await openNewTransaction(tester);
+
+      await tester.enterText(amountField, '15000');
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Transport'));
+      await tester.pumpAndSettle();
+
+      await tester.enterText(merchantField, 'Puma');
+      await tester.pumpAndSettle();
+      await tester.enterText(notesField, 'Filled the tank');
+      await tester.pumpAndSettle();
+
+      // The closed dropdown shows its current value, which is "Not
+      // stated" -- the label above it is a Text and taps nothing.
+      await tester.tap(find.text('Not stated').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Cash').last);
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Save transaction'));
+      await tester.pumpAndSettle();
+
+      final saved = harness.repository.all.single;
+      expect(saved.merchant, 'Puma');
+      expect(saved.notes, 'Filled the tank');
+      expect(saved.paymentMethodId, 'cash');
+    });
+
+    testWidgets('are empty when nobody fills them in', (tester) async {
+      // Nobody was asked, which is not the same as cash -- the whole
+      // reason the method's absence is spelled as an absence.
+      final harness = await TransactionsHarness.pump(
+        tester,
+        seed: const [],
+        size: tallEnoughForTheWholeForm,
+      );
+      await openNewTransaction(tester);
+
+      await tester.enterText(amountField, '15000');
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Transport'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Save transaction'));
+      await tester.pumpAndSettle();
+
+      final saved = harness.repository.all.single;
+      expect(saved.merchant, isEmpty);
+      expect(saved.notes, isEmpty);
+      expect(saved.paymentMethodId, isNull);
+      expect(saved.hasPaymentMethod, isFalse);
+    });
+
+    testWidgets('the merchant is named for the side of the ledger', (
+      tester,
+    ) async {
+      // "Paid to" on an income record asks the wrong question.
+      await TransactionsHarness.pump(
+        tester,
+        seed: const [],
+        size: tallEnoughForTheWholeForm,
+      );
+      await openNewTransaction(tester);
+
+      expect(find.text('Paid to'), findsOneWidget);
+      expect(find.text('Received from'), findsNothing);
+
+      await tester.tap(find.text('Income'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Received from'), findsOneWidget);
+      expect(find.text('Paid to'), findsNothing);
+    });
+
+    testWidgets('an edit shows what the record already carries', (
+      tester,
+    ) async {
+      final harness = await TransactionsHarness.pump(
+        tester,
+        size: tallEnoughForTheWholeForm,
+        seed: [
+          Transaction.create(
+            id: 'one',
+            type: TransactionType.expense,
+            magnitudeMinorUnits: 15000,
+            categoryId: 'transport',
+            categoryLabel: 'transport',
+            date: DateTime(2026, 11, 20),
+            createdAt: DateTime(2026, 11, 20),
+            merchant: 'Puma',
+            notes: 'Filled the tank',
+            paymentMethodId: 'cash',
+          ),
+        ],
+      );
+
+      await tester.tap(find.text('Transport').first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Edit'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Puma'), findsWidgets);
+      expect(find.text('Filled the tank'), findsWidgets);
+      expect(find.text('Cash'), findsWidgets);
+      expect(harness.repository.all, hasLength(1));
+    });
+  });
+
   group('adding', () {
     testWidgets('an expense appears in the list immediately', (tester) async {
       final harness = await TransactionsHarness.pump(tester, seed: const []);

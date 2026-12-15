@@ -191,12 +191,24 @@ abstract final class Routes {
   static const String reportsAnnual = '/reports/annual';
   static const String reportsCompare = '/reports/compare';
 
-  /// Speaking a transaction instead of typing it.
+  /// Speaking a transaction rather than typing it.
   ///
-  /// No microphone is opened in this phase: the screen runs the flow
-  /// against a mock speech service, and the transaction it produces is
-  /// still confirmed by the user on the way out.
+  /// Since Release 2 Phase G this is where *Add expense* and *Add income*
+  /// land, which is what makes the product voice-first: the path a person
+  /// takes by default opens a microphone, and `/transactions/new` is one
+  /// tap away from it rather than the other way round. The path itself is
+  /// unchanged, for the reason stated above the tabs -- a destination is
+  /// not renamed because something else now points at it.
   static const String addVoice = '/add/voice';
+
+  /// `?type=income` or `?type=expense` preselects the side of the ledger.
+  ///
+  /// It decides two things and deliberately not a third: which side a
+  /// draft comes back on when the sentence did not say, and which side the
+  /// keyboard fallback opens on. It does **not** override a side the
+  /// sentence stated -- somebody who taps *Add expense* and then says "I
+  /// received my salary" has said the more specific thing.
+  static String addVoiceOfType(String type) => '$addVoice?type=$type';
 
   /// Saying a budget, and saying a goal. Errands over the shell like the
   /// transaction one above: each wants the whole screen and a keyboard,

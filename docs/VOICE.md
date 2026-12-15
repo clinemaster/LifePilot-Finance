@@ -6,8 +6,14 @@ Phase F they can also say *"bajeti ya chakula laki tatu kwa mwezi"* or
 *"nataka kuweka akiba milioni mbili kwa ajili ya gari ndani ya mwaka
 mmoja"*, and get a budget or a savings goal the same way.
 
+Since Release 2 Phase G speaking is the **default** way in rather than an
+alternative offered on a form: *Add expense*, *Add income* and *Create
+goal* open a microphone, and **Type it** is beside them.
+
 Everything below follows from two decisions: **the phone hears, the
-server reads**, and **nothing is saved without the user confirming it.**
+server reads**, and **nothing is saved without the user confirming it** —
+the second with one narrow, opt-in exception, added in Phase G and
+described in §16.
 
 Three readers, one module, one seam, one review discipline. Nothing
 about hearing, language detection, amounts, currencies or privacy
@@ -168,6 +174,46 @@ quietly set to today. *Today*, *leo*, *yesterday*, *jana*, *juzi* and a
 written `2026-11-02` are all read. A date in the future is a misheard
 date, not a plan.
 
+**A named day, since Phase G**: *5 December*, *December 5*, *the 5th of
+December*, *tarehe 5 Desemba*, with an ordinal or an explicit year. The
+year is the one that makes it the most recent such day on or before
+today, because a transaction is something that already happened. A month
+with **no** day — "in December" — is marked, not guessed at: this reader
+does not get to choose the 1st.
+
+Three further things Phase G reads, and one it refuses to:
+
+- **How it was paid** — cash, mobile money, a bank, a card. A closed
+  vocabulary over `payments.py`, so it is recognised or absent and never
+  a question. The *provider* — M-Pesa, NMB — is a **merchant**, because
+  a method people can filter by has to be a closed list and the name of
+  the thing they paid through does not.
+- **Who it was paid to**, after a marker (`at`, `from`, `to`, `kwenye`,
+  `kutoka`, `dukani` — never `kwa`, which marks a purpose, a method and a
+  rate as well as a place), and only from words no other reading claimed.
+  This is §14's problem again and gets §14's answer: *placed*, never
+  certain, never invented.
+- **A note**, which is the sentence verbatim. A rule reader cannot
+  summarise, and the one thing it can write that is certainly not
+  invented is what was said.
+- **No subcategory.** §2 of the Phase G request writes its examples as
+  *Transport / Fuel*, and this taxonomy reads that as a category and a
+  description — which is what comes back: `transport`, described as
+  "Fuel".
+
+**A run of words that is not the amount comes out before the amount is
+read**, and that rule is the whole reason these three readings are
+ordered the way they are. `_amount_in` sums every number group it finds,
+so "I spent 20,000 on lunch on 5 December" came back as **20,005
+shillings** until the date left first — the same shape as the 2,000,012
+that made the span removal necessary.
+
+The payment method leaves **before `_is_transfer` is asked**, which is
+load-bearing rather than tidy: `transfer` is in `_MOVED` and `bank` is in
+`_HOLDINGS`, so "I paid 80,000 for electricity by bank transfer" came
+back with no type and no category at all. See
+`docs/RELEASE_2_PHASE_G.md` §2.
+
 Amounts are **integer minor units**, as everywhere else in this API, and
 the currency's own decimal digits decide what a written decimal means:
 `12.50` is twelve and a half dollars but twelve hundred and fifty
@@ -198,6 +244,18 @@ chosen on the form by name.
 ### What a goal adds
 
 A name, a target, and a deadline expressed as a duration.
+
+**A deadline is a duration or a named month.** *Within 12 months*, and —
+since Phase G — *by December next year*, *next June*, *Juni mwakani*. A
+named month with no day is the **end** of that month, because "by
+December" is a promise about a month and the last day of it is the latest
+moment that promise is still kept. *Next year* resolves to the calendar
+year after this one, absolutely: said in December, that is the only
+reading that gets both of those sentences right.
+
+The mention is read **before the span**, because `year` is a span unit
+worth twelve months — so "by December next year" resolved to *this*
+December until it was.
 
 **A duration is read in both word orders**, as amounts are: *within 12
 months*, *in six months*, and *ndani ya miezi kumi na mbili*, *kwa miaka
@@ -285,6 +343,8 @@ the rule reader's own output:
 | `currency` is supported | |
 | `date` parses and is not in the future | |
 | `description` is cut to 120 characters | |
+| `merchant` is cut to what the save would store | Free text, so cut rather than refused — and not marked, because a cut name is the right name with a tail missing |
+| `payment_method` is one of `payments.IDS` | The one field here a model could invent outright: there is no such thing as a nearly-right method id. Cleared, and not marked — *nothing was said about how this was paid* is a complete answer |
 
 Anything that fails is **cleared *and* marked uncertain** — never
 dropped silently, because a blank the user had no reason to look at is
@@ -315,7 +375,11 @@ POST /api/v1/voice/transactions/extract/
     "category": "food",
     "category_label": "Food",
     "date": "2026-11-29",
-    "description": "Chakula"
+    "description": "Chakula",
+    "merchant": "",
+    "payment_method": null,
+    "payment_method_label": null,
+    "notes": "Nimetumia shilingi elfu tano kwa chakula leo"
   },
   "uncertain": [],
   "questions": {},
@@ -336,9 +400,19 @@ day. `currency` may be sent to say what the account uses.
 person — plain sentences, never a score. `confidence` is the same
 judgement in three words for any other client.
 
-**`requires_review` is a constant.** There is no extraction good enough
-to skip the user, so a client reading this field must never find it
-false.
+**`requires_review` is a constant**, and it stayed one through the phase
+that added a way to save without stopping. It is the **server** declining
+to authorise a save it did not watch anybody approve, and no reading is
+ever good enough for it to say otherwise; a client reading this field
+must never find it false. What Phase G added is a **device** setting this
+server knows nothing about, and the thing a client offering it may
+consult is `confidence.overall`. See §16.
+
+`payment_method` is **null** rather than `""` when nothing was said, the
+way `schedule_id` is null for a hand-entered row: the empty string is the
+column's sentinel for *nobody was asked*, and a client reading `""` would
+have to be told what it means. The merchant stays a string, because it is
+free text and `""` is simply short.
 
 ### Refusals
 
@@ -441,6 +515,21 @@ failing must never block the ordinary way of recording a transaction,
 and nobody has to grant the microphone to use LifePilot. A test walks
 every blocked state and asserts the way out is present.
 
+**It is pinned rather than scrolled to**, since Phase G made this screen
+the place *Add expense* and *Create goal* land. It used to be the last
+child of the idle stage's scrolling list, which was harmless while
+speaking was the thing a user chose — and measured once it was not: a tap
+derived an offset 25 logical pixels outside the render tree on a 393x851
+phone, and found **no element at all** on a 320x568 one, because a
+`ListView` builds lazily and the button was absent from the widget tree
+rather than merely off screen.
+
+**It is named for what it leads to.** Phase F2b shared the eight stages
+between three screens and left the transaction's sentence hard-coded in
+all four places that draw the button, so the goal screen offered *"Enter
+transaction manually"* in both languages. `SpokenEntryKind` now carries
+the route and the words for it together.
+
 ---
 
 ## 12. Rate limiting and cost
@@ -535,9 +624,52 @@ honest answer rather than a modest one.
 - **A goal's name is approximate by design.** §14 measures how
   approximate; the user edits one field.
 - **A budget's month is *this* or *next* only.** "For March" is not
-  read, and the form's month picker is where that is chosen.
+  read, and the form's month picker is where that is chosen. A
+  *transaction's* date and a *goal's* deadline do read a named month —
+  see §4.
+- **A merchant is read from what is left.** It is safe against every word
+  this reader knows and defenceless against a sentence shape it does not:
+  "at the end of the month" after a marker would be read as a merchant
+  called *the end*. Risk R113, and measured on a table of sentences
+  rather than on the corpus of forty §14 earned for a goal's name.
 - **No partial-result reading.** Only the final transcript is sent for
   extraction; interim words are shown but never acted on.
 - **Automatic language is the device's default**, not true detection —
   the server identifies the language of the *text*, which is the part
   that affects the reading.
+
+---
+
+## 16. Saving without stopping, and taking it back
+
+**Decision D420**, and the one exception to *nothing is saved without the
+user confirming it*. The Phase G request asks for it in those terms:
+streamlined saving *"where all required information is clear and the user
+has enabled an appropriate trusted recording workflow"*, with *"an easy
+undo option"*.
+
+So it is **off until somebody turns it on**, under Profile & settings →
+Preferences, and three conditions have to hold before anything saves
+itself — none of which this screen decides:
+
+| Condition | Who decides | Read from |
+|---|---|---|
+| the user is willing | the **user** | the setting |
+| the reading is clear | the **server** | `confidence.overall == "high"` |
+| there is enough to save | the draft | `isReadyToSave` |
+
+A goal can never take this path, and that falls out of §14 rather than
+being a rule of its own: a goal's overall confidence is never `high`,
+because its name is read out of free speech every time.
+
+Two things make the undo real rather than decorative. The record is
+**shown for a frame before it is saved**, so the message is about
+something the user actually saw. And everything the undo needs is
+captured **before the screen pops**: `ScaffoldMessenger` sits above the
+navigator, so the message and its action outlive the screen that posted
+them — which is what lets the undo be offered where the user has landed
+rather than on a screen they have left.
+
+Undo **deletes the record**. It is not a soft state, and there is nothing
+to reconcile: the transaction existed, and then it does not.
+

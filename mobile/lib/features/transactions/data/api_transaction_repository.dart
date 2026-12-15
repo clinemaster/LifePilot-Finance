@@ -125,6 +125,13 @@ class ApiTransactionRepository implements TransactionRepository {
       'category': transaction.categoryId,
       'date': _dateOnly(transaction.date),
       'description': transaction.description,
+      // Release 2 Phase G. Sent on every write, so a record somebody
+      // spoke keeps its merchant and its method, and a record somebody
+      // cleared them on actually loses them -- the server reads a blank
+      // as "nobody said", which is exactly what clearing means.
+      'notes': transaction.notes,
+      'merchant': transaction.merchant,
+      'payment_method': transaction.paymentMethodId ?? '',
       // The id the app minted for the optimistic local record doubles as
       // the idempotency key: a save that times out and is retried returns
       // the record the first attempt made instead of recording it twice.
@@ -143,6 +150,13 @@ class ApiTransactionRepository implements TransactionRepository {
       'category': transaction.categoryId,
       'date': _dateOnly(transaction.date),
       'description': transaction.description,
+      // Release 2 Phase G. Sent on every write, so a record somebody
+      // spoke keeps its merchant and its method, and a record somebody
+      // cleared them on actually loses them -- the server reads a blank
+      // as "nobody said", which is exactly what clearing means.
+      'notes': transaction.notes,
+      'merchant': transaction.merchant,
+      'payment_method': transaction.paymentMethodId ?? '',
     });
 
     return _transactionFrom(body);
@@ -240,6 +254,17 @@ class ApiTransactionRepository implements TransactionRepository {
       scheduleId: row['schedule_id'] == null
           ? null
           : '${row['schedule_id']}',
+      // Release 2 Phase G, additive in the same way: a row from a server
+      // that predates them carries no merchant and no method, which is
+      // the truth about it rather than a gap.
+      notes: '${row['notes'] ?? ''}',
+      merchant: '${row['merchant'] ?? ''}',
+      paymentMethodId: row['payment_method'] == null
+          ? null
+          : '${row['payment_method']}',
+      paymentMethodLabel: row['payment_method_label'] == null
+          ? null
+          : '${row['payment_method_label']}',
     );
   }
 

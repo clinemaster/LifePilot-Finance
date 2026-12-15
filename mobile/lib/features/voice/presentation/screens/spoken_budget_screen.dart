@@ -59,6 +59,7 @@ class SpokenBudgetScreen extends StatelessWidget {
         prompt: (strings) => strings.voiceBudgetPrompt,
         promptHint: (strings) => strings.voiceBudgetPromptHint,
         manualRoute: Routes.budgetNew,
+        manualLabel: (strings) => strings.voiceEnterBudgetManually,
         examples: (language) =>
             VoiceExamples(sentences: language.budgetExamples),
         review: (session) => _Review(session: session),

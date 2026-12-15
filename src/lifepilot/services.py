@@ -22,6 +22,7 @@ from dataclasses import dataclass, replace
 from datetime import date as Date
 
 from . import budgets, categories, currencies, db, money, notifications
+from . import payments
 from . import periods, recurrence, refusals, reports, savings
 from .filters import CurrencyTotals, TransactionQuery
 from . import models
@@ -118,6 +119,8 @@ def create_transaction(
     category: str | None = None,
     description: str = "",
     notes: str = "",
+    merchant: str = "",
+    payment_method: str = "",
     account: str = "default",
     idempotency_key: str | None = None,
     status: str = models.CONFIRMED,
@@ -145,6 +148,7 @@ def create_transaction(
         category, kind, custom=own_categories(conn, owner_id=owner_id, kind=kind)
     )
     state = _valid_status(status)
+    paid_by = _valid_payment_method(payment_method)
 
     tx = Transaction(
         date=when,
@@ -160,6 +164,11 @@ def create_transaction(
         # writing exactly what they wrote before.
         status=state,
         schedule_id=int(schedule_id),
+        # Release 2 Phase G. Both default to "", which is what every
+        # caller written before this phase passes without knowing it:
+        # nobody was asked, and that is not the same as cash.
+        merchant=_trimmed_merchant(merchant),
+        payment_method=paid_by,
     )
 
     # A client write never uses the content fingerprint. That hash exists so
@@ -232,6 +241,8 @@ def replace_transaction(
     category: str | None = None,
     description: str | None = None,
     notes: str | None = None,
+    merchant: str | None = None,
+    payment_method: str | None = None,
     account: str | None = None,
     owner_id: int,
 ) -> Transaction | None:
@@ -278,6 +289,19 @@ def replace_transaction(
         category=next_category,
         notes=notes.strip() if notes is not None else current.notes,
         currency=next_currency,
+        # Carried rather than defaulted. `db.update_transaction` writes
+        # both columns, so a record built without them here would wipe
+        # the merchant off any row somebody edited the description of.
+        merchant=(
+            _trimmed_merchant(merchant)
+            if merchant is not None
+            else current.merchant
+        ),
+        payment_method=(
+            _valid_payment_method(payment_method)
+            if payment_method is not None
+            else current.payment_method
+        ),
     )
 
     if not db.update_transaction(conn, tx_id, edited, owner_id=owner_id):
@@ -343,6 +367,42 @@ def _valid_category(
             category=category_id or "A category",
         )
     return found.id
+
+
+#: How long a merchant name may be.
+#:
+#: The same ceiling a description has, because it is the same kind of
+#: thing -- a short phrase somebody says -- and a second number would be
+#: a second rule to keep in step.
+MAX_MERCHANT = 120
+
+
+def _trimmed_merchant(value: str | None) -> str:
+    """A merchant name, cut rather than refused.
+
+    Cut, because the alternative is refusing to record a transaction
+    over the length of a shop's name -- and because the voice reader is
+    one of the things that fills this, where an over-long value means it
+    took in more of the sentence than it should have rather than that
+    the user did anything wrong.
+    """
+    collapsed = " ".join((value or "").split())
+    return collapsed[:MAX_MERCHANT]
+
+
+def _valid_payment_method(method: str | None) -> str:
+    """One of `payments.IDS`, or the honest absence of one.
+
+    Refused rather than cleared, unlike a merchant: the id is stored and
+    read back as a label, so a value nothing can label is a row that
+    renders as nothing. A client that sent one has a bug, and silently
+    dropping it would hide the bug in somebody's ledger.
+    """
+    if payments.is_valid(method):
+        return method or payments.UNSTATED
+    raise InvalidTransaction(
+        "payment_method", "transaction.payment_method.invalid"
+    )
 
 
 def _valid_date(value: Date | str) -> Date:

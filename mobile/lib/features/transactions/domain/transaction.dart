@@ -76,6 +76,10 @@ class Transaction {
     this.description = '',
     this.status = TransactionStatus.confirmed,
     this.scheduleId,
+    this.notes = '',
+    this.merchant = '',
+    this.paymentMethodId,
+    this.paymentMethodLabel,
   });
 
   /// Builds a transaction from what the form collects.
@@ -94,6 +98,10 @@ class Transaction {
     Currency currency = Currency.tzs,
     TransactionStatus status = TransactionStatus.confirmed,
     String? scheduleId,
+    String notes = '',
+    String merchant = '',
+    String? paymentMethodId,
+    String? paymentMethodLabel,
   }) {
     final magnitude = magnitudeMinorUnits.abs();
     return Transaction(
@@ -110,6 +118,10 @@ class Transaction {
       description: description,
       status: status,
       scheduleId: scheduleId,
+      notes: notes,
+      merchant: merchant,
+      paymentMethodId: paymentMethodId,
+      paymentMethodLabel: paymentMethodLabel,
     );
   }
 
@@ -155,6 +167,35 @@ class Transaction {
   /// list does not reshuffle between builds.
   final DateTime createdAt;
 
+  /// Anything else worth keeping about this record.
+  ///
+  /// Release 2 Phase G. A transaction recorded by speaking keeps what was
+  /// said here, verbatim, because the transcript exists only while the
+  /// review screen is open — after the save this is the only place the
+  /// user's own words survive. Typed records leave it empty unless
+  /// somebody writes something.
+  final String notes;
+
+  /// Who the money went to, or came from. Empty when nobody said.
+  final String merchant;
+
+  /// How it moved, as the server's id — `cash`, `mobile`, `bank`, `card`.
+  ///
+  /// The id rather than the enum, which is the same arrangement
+  /// [categoryId] has and for the same reason: a method a newer server
+  /// knows about has to survive a round trip through a build that has no
+  /// word for it. Resolve it with `PaymentMethod.labelFor`, never by
+  /// switching on the string.
+  final String? paymentMethodId;
+
+  /// The server's own English label for [paymentMethodId].
+  ///
+  /// A fallback, not the display value — exactly as [categoryLabel] is.
+  final String? paymentMethodLabel;
+
+  /// Whether anybody said how this was paid.
+  bool get hasPaymentMethod => (paymentMethodId ?? '').isNotEmpty;
+
   Currency get currency => amount.currency;
 
   /// What the row shows as its headline. A description if there is one,
@@ -169,7 +210,7 @@ class Transaction {
   /// app in Kiswahili can search for "chakula" and find the row that the
   /// ledger stores as `food`.
   String searchHaystack(AppStrings strings) =>
-      '$description $categoryLabel $categoryId '
+      '$description $merchant $notes $categoryLabel $categoryId '
               '${CategoryLabels.of(strings, categoryId, fallback: categoryLabel)}'
           .toLowerCase();
 
@@ -180,6 +221,10 @@ class Transaction {
     String? categoryLabel,
     String? description,
     DateTime? date,
+    String? notes,
+    String? merchant,
+    String? paymentMethodId,
+    bool clearPaymentMethod = false,
   }) => Transaction(
     id: id,
     type: type ?? this.type,
@@ -189,6 +234,15 @@ class Transaction {
     description: description ?? this.description,
     date: date ?? this.date,
     createdAt: createdAt,
+    notes: notes ?? this.notes,
+    merchant: merchant ?? this.merchant,
+    // Clearable, unlike the category: "nothing was said about how this
+    // was paid" is a value somebody can go back to, and `?? this` alone
+    // would make a method impossible to take off a record once set.
+    paymentMethodId: clearPaymentMethod
+        ? null
+        : (paymentMethodId ?? this.paymentMethodId),
+    paymentMethodLabel: clearPaymentMethod ? null : paymentMethodLabel,
     // Carried, and deliberately not editable through here. An edit is
     // somebody correcting what a record says; confirming is somebody
     // asserting that it happened. Letting `copyWith` touch these would

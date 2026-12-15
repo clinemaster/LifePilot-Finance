@@ -29,7 +29,7 @@ from __future__ import annotations
 from rest_framework import serializers
 from rest_framework.exceptions import ErrorDetail
 
-from lifepilot import categories, currencies, refusals, services, recurrence
+from lifepilot import categories, currencies, payments, refusals, services, recurrence
 
 
 class Refusing(serializers.Serializer):
@@ -173,6 +173,9 @@ class TransactionSerializer(serializers.Serializer):
     category_label = serializers.CharField(read_only=True)
     description = serializers.CharField(read_only=True)
     notes = serializers.CharField(read_only=True)
+    merchant = serializers.CharField(read_only=True)
+    payment_method = serializers.CharField(read_only=True, allow_null=True)
+    payment_method_label = serializers.CharField(read_only=True, allow_null=True)
     account = serializers.CharField(read_only=True)
     date = serializers.CharField(read_only=True)
     created_at = serializers.CharField(read_only=True)
@@ -226,6 +229,15 @@ class TransactionSerializer(serializers.Serializer):
             # means.
             "status": tx.status,
             "schedule_id": tx.schedule_id or None,
+            # Release 2 Phase G, additive. Null rather than "" for the
+            # method, for `schedule_id`'s reason: the empty string is
+            # the column's sentinel for *nobody was asked*, and a client
+            # reading `payment_method: ""` would have to be told what
+            # the empty string means. The merchant stays a string
+            # because it is free text and "" is simply short.
+            "merchant": tx.merchant,
+            "payment_method": tx.payment_method or None,
+            "payment_method_label": payments.label_for(tx.payment_method),
         }
 
 
@@ -242,6 +254,22 @@ class TransactionWriteSerializer(Refusing):
     )
     notes = serializers.CharField(
         max_length=2000, required=False, allow_blank=True, default=""
+    )
+    merchant = serializers.CharField(
+        max_length=services.MAX_MERCHANT,
+        required=False,
+        allow_blank=True,
+        default="",
+    )
+    #: A choice rather than a string, so a method this app has no word
+    #: for is refused by the form in the reader's own language rather
+    #: than reaching the engine. `services._valid_payment_method` still
+    #: checks it, because the CLI does not come through here.
+    payment_method = serializers.ChoiceField(
+        choices=sorted(payments.IDS),
+        required=False,
+        allow_blank=True,
+        default="",
     )
     account = serializers.CharField(max_length=100, required=False, allow_blank=True)
 
@@ -307,6 +335,12 @@ class TransactionPatchSerializer(TransactionWriteSerializer):
         max_length=500, required=False, allow_blank=True
     )
     notes = serializers.CharField(max_length=2000, required=False, allow_blank=True)
+    merchant = serializers.CharField(
+        max_length=services.MAX_MERCHANT, required=False, allow_blank=True
+    )
+    payment_method = serializers.ChoiceField(
+        choices=sorted(payments.IDS), required=False, allow_blank=True
+    )
 
     def validate(self, attrs: dict) -> dict:
         return attrs

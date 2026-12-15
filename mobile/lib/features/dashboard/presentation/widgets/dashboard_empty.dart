@@ -62,11 +62,15 @@ class DashboardEmpty extends StatelessWidget {
           ),
         ),
         const SizedBox(height: AppSpacing.xxxl),
+        // Both open the microphone since Release 2 Phase G, like the
+        // quick actions above them: this is the first thing somebody
+        // ever does in this app, so it is the one place the default way
+        // in matters most.
         AppButton.primary(
           label: strings.dashEmptyPrimary,
-          icon: AppIcons.add,
+          icon: AppIcons.voice,
           onPressed: () => context.push(
-            Routes.transactionNewOfType(TransactionType.expense.name),
+            Routes.addVoiceOfType(TransactionType.expense.name),
           ),
         ),
         const SizedBox(height: AppSpacing.md),
@@ -74,7 +78,7 @@ class DashboardEmpty extends StatelessWidget {
           label: strings.dashEmptySecondary,
           isFullWidth: true,
           onPressed: () => context.push(
-            Routes.transactionNewOfType(TransactionType.income.name),
+            Routes.addVoiceOfType(TransactionType.income.name),
           ),
         ),
       ],

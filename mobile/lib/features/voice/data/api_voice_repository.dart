@@ -75,6 +75,17 @@ class ApiVoiceRepository implements VoiceRepository {
         categoryLabel: row['category_label'] as String?,
         date: _dateFrom(row['date']) ?? now(),
         description: '${row['description'] ?? ''}',
+        // Release 2 Phase G. Carried onto the draft so the review screen
+        // can show them and the save can keep them -- a field shown and
+        // then dropped is the shape this project keeps refusing.
+        notes: '${row['notes'] ?? ''}',
+        merchant: '${row['merchant'] ?? ''}',
+        paymentMethodId: row['payment_method'] == null
+            ? null
+            : '${row['payment_method']}',
+        paymentMethodLabel: row['payment_method_label'] == null
+            ? null
+            : '${row['payment_method_label']}',
       ),
       // The server decided what it is unsure about. Re-deciding here
       // would be a second opinion formed with less information.
@@ -84,7 +95,20 @@ class ApiVoiceRepository implements VoiceRepository {
       // Disclosed, not assumed: a user is entitled to know whether the
       // sentence they spoke left the server that read it.
       textLeftServer: body['text_left_server'] == true,
+      // What the server itself says about how sure it is, read rather
+      // than recomputed. This is what the trusted-save setting gates on
+      // (Release 2 Phase G): `requires_review` is a constant and stays
+      // one, because it is the **server** declining to authorise a save
+      // it did not watch anybody approve. Whether to skip the review is
+      // a device setting, and the thing it is allowed to consult is the
+      // server's own judgement.
+      isConfident: _confidenceFrom(body) == 'high',
     );
+  }
+
+  static String _confidenceFrom(Map<String, dynamic> body) {
+    final confidence = body['confidence'] as Map<String, dynamic>? ?? const {};
+    return '${confidence['overall'] ?? ''}';
   }
 
   static TransactionType? _typeFrom(Object? value) => switch (value) {
@@ -118,6 +142,13 @@ class ApiVoiceRepository implements VoiceRepository {
     'deadline': VoiceField.deadline,
     'month': VoiceField.month,
   };
+  // Deliberately no entry for `merchant` or `payment_method`. Neither is
+  // ever marked uncertain -- a method is a closed vocabulary and a
+  // merchant nobody mentioned is a transaction with no merchant -- so an
+  // enum member for each would bring a question string nothing ever
+  // shows, which is the dead-key shape `translations_test.dart` exists to
+  // fail. An unknown name here is dropped, so a provider that started
+  // marking one would be ignored rather than crash.
 
 
   @override

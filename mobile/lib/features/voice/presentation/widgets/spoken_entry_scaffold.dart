@@ -51,6 +51,7 @@ class SpokenEntryKind {
     required this.prompt,
     required this.promptHint,
     required this.manualRoute,
+    required this.manualLabel,
     required this.examples,
     required this.review,
   });
@@ -71,6 +72,17 @@ class SpokenEntryKind {
   /// out of speaking, on four different screens — a voice feature that
   /// corners somebody into using it is worse than no voice feature.
   final String manualRoute;
+
+  /// What that way out is **called**.
+  ///
+  /// Release 2 Phase G, and it is here because its absence was a defect.
+  /// Phase F2b folded the three screens into this one scaffold and left
+  /// the transaction's own sentence hard-coded in all four places that
+  /// render the button, so the goal screen offered *"Enter transaction
+  /// manually"* to somebody whose microphone had just failed while they
+  /// were trying to record a goal. A route and the words for it are one
+  /// decision, so they travel together.
+  final String Function(AppStrings) manualLabel;
 
   /// Sentences somebody could say, in the language they are speaking.
   final Widget Function(VoiceLanguage) examples;
@@ -190,15 +202,57 @@ class SpokenIdle extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final finance = context.finance;
     final controller = kind.controllerOf(ref);
+
+    return Column(
+      children: [
+        Expanded(child: _scrolling(context, controller)),
+        // The way out, pinned (Release 2 Phase G).
+        //
+        // It used to be the last child of the list above, and that was
+        // fine while speaking was the thing a user chose: somebody who
+        // went looking for the microphone would scroll past the examples
+        // to find the keyboard. Voice-first makes this the screen *Add
+        // expense* and *Create goal* land on, so the keyboard is no
+        // longer a second thought -- and at the bottom of a scrolling
+        // list it was **not in the widget tree at all** on a 320x568
+        // phone, because a `ListView` builds lazily. That is D391's
+        // lesson arriving on a different screen, and it was measured
+        // here rather than reasoned about: a tap derived an offset 25
+        // logical pixels outside the render tree on a 393x851 phone, and
+        // found no element whatsoever on a small one.
+        //
+        // It is not the footer D418 warns about: there is no save button
+        // on this stage for it to push off, and the sweeps cross three
+        // widths with three text scales to keep it that way.
+        Padding(
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.screenH,
+            AppSpacing.sm,
+            AppSpacing.screenH,
+            AppSpacing.lg,
+          ),
+          child: AppButton.text(
+            label: kind.manualLabel(context.strings),
+            icon: AppIcons.edit,
+            isFullWidth: true,
+            onPressed: () => context.pushReplacement(kind.manualRoute),
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// Everything above the pinned way out.
+  Widget _scrolling(BuildContext context, SpokenEntryController controller) {
+    final finance = context.finance;
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(
         AppSpacing.screenH,
         AppSpacing.lg,
         AppSpacing.screenH,
-        AppSpacing.xxl,
+        AppSpacing.lg,
       ),
       children: [
         Text(
@@ -237,16 +291,6 @@ class SpokenIdle extends ConsumerWidget {
         const SizedBox(height: AppSpacing.xl),
 
         kind.examples(session.language),
-        const SizedBox(height: AppSpacing.lg),
-
-        // The way out, kept quiet but kept present: a voice feature that
-        // corners someone into using it is worse than no voice feature.
-        AppButton.text(
-          label: context.strings.voiceEnterManually,
-          icon: AppIcons.edit,
-          isFullWidth: true,
-          onPressed: () => context.pushReplacement(kind.manualRoute),
-        ),
       ],
     );
   }
@@ -477,7 +521,7 @@ class SpokenBlocked extends ConsumerWidget {
 
               const SizedBox(height: AppSpacing.sm),
               AppButton.text(
-                label: strings.voiceEnterManually,
+                label: kind.manualLabel(strings),
                 icon: AppIcons.edit,
                 isFullWidth: true,
                 onPressed: () {
@@ -653,7 +697,7 @@ class SpokenError extends ConsumerWidget {
               ),
               const SizedBox(height: AppSpacing.md),
               AppButton.text(
-                label: strings.voiceEnterManually,
+                label: kind.manualLabel(strings),
                 icon: AppIcons.edit,
                 isFullWidth: true,
                 onPressed: () {

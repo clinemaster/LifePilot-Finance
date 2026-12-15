@@ -69,7 +69,7 @@ tests on PostgreSQL, `flutter analyze` + `flutter test`, and a job that installs
 migrates a fresh schema), so it runs nightly and on demand, not per push. That figure was
 "~36 minutes" until it was first observed, on run 17: a guess, replaced by a measurement.
 
-**Between the two engines, every test executes.** SQLite reports *3117 passed, 22 skipped*
+**Between the two engines, every test executes.** SQLite reports *3191 passed, 22 skipped*
 and PostgreSQL reports *3139 passed, 0 skipped* — the 22 are the dialect-dependent tests,
 so nothing in this suite is skipped everywhere. Worth knowing because a test skipped on
 both engines reads as covered and is not.
@@ -848,6 +848,37 @@ computes a figure.
   extracted item points at one*. Nothing may add an item by hand, for the
   same reason. See `docs/MEETINGS.md`.
 
+### Who a transaction was paid to, and how
+
+Release 2 Phase G, schema **v16**, decision **D419**. Two additive columns
+on `transactions` — `merchant` (free text) and `payment_method` (one of
+`payments.IDS`, or the empty string) — plus `notes`, which the engine has
+had since v1 and which nothing outside the CLI could reach until this
+phase.
+
+Three things about them are load-bearing:
+
+- **The empty string means *nobody was asked*, and `payments.UNSTATED`
+  names it.** That is what makes v16 additive in **meaning** as well as in
+  schema, which is v13's own test: every row written before this phase was
+  recorded without anybody being asked, and a blank method is not cash. The
+  API sends `payment_method: null` for it, the way it sends
+  `schedule_id: null` for a hand-entered row and for the same reason.
+- **Neither joins the fingerprint.** `Transaction.fingerprint` hashes date,
+  description, amount and account. A CSV import knows neither of these, so
+  folding them in would hash an imported row differently from the same row
+  re-imported after somebody filled in a merchant by hand — which is the
+  general reason that docstring already gives for a fingerprint never
+  changing shape.
+- **`replace_transaction` carries them.** `db.update_transaction` writes
+  both columns, so a record built without them there would take the
+  merchant off any row somebody corrected a typo on. Silent, and held by a
+  test.
+
+The *provider* — M-Pesa, NMB — is a **merchant**, never a method (D421). A
+method people can filter by has to be a closed list; the name of the thing
+they paid through does not.
+
 ### Repeating income and expenses are engine tables, not ORM ones
 
 Release 2. A recurring schedule **is a financial record that produces
@@ -1486,7 +1517,9 @@ all followed. Read the code before trusting them:
 - `PROPOSED_SYSTEM_ARCHITECTURE.md` §10 proposes FastAPI under `src/lifepilot/api/`. What
   shipped is Django REST Framework in `backend/`. Its §3 rules are current and binding.
 - `API_REFERENCE.md`, `BACKEND_SETUP.md`, `LOCALIZATION.md`, `REPORTING.md`, `BUDGETS.md`,
-  `SAVINGS.md`, `VOICE.md`, `ASSISTANT.md`, `NOTIFICATIONS.md`, `STORAGE.md`,
+  `SAVINGS.md`, `VOICE.md` (with `RELEASE_2_PHASE_G.md`, which is where the
+  three defects voice-first uncovered are written down), `ASSISTANT.md`,
+  `NOTIFICATIONS.md`, `STORAGE.md`,
   `WALLET.md`, `NOTES.md`, `MEETINGS.md`, `RETENTION.md` describe what exists (and
   `RETENTION.md` covers the account purge, which is where deletion actually happens). The `RELEASE_1_PHASE_1B_STEP_*.md` records are per-step design records: what was
   built, and which decision (`D<n>`) it honours.
@@ -1513,6 +1546,41 @@ all followed. Read the code before trusting them:
   a `whisper`-compatible CLI — which a pip extra cannot install, so they say
   `…unavailable` rather than pretending. Whatever words an answer, the *figures*
   are always calculated from the ledger.
+
+  **Voice is the default way in, not an alternative** (Release 2 Phase G).
+  *Add expense*, *Add income* and *Create goal* open the voice screen with
+  the side of the ledger carried through; **Type it** is the third quick
+  action, and the keyboard is a button on the voice screen's first stage.
+  No path changed -- `/transactions/new` is what it always was, it is just
+  no longer what those taps point at -- and **no microphone opens until
+  somebody presses the button on that screen**, which is `docs/VOICE.md`
+  §8's rule and the reason a tile must never start listening.
+
+  Two consequences worth knowing before touching a test. A tap that used
+  to land on a form now needs a second tap (*Enter transaction manually*,
+  *Enter goal manually*), and `find.byType(TextField).last` **stopped
+  being the description**: the form grew a merchant and a note below it,
+  so three test files now find a field by the hint only it has. A test
+  that writes a description into the note field and then asserts the row
+  shows it fails for a reason nowhere near the change.
+
+  **A run of words that is not the amount comes out before the amount is
+  read.** `_amount_in` sums every number group in the sentence, so a
+  date's day is added to the amount: "I spent 20,000 on lunch on 5
+  December" was **20,005 shillings**, which is the same shape as the
+  2,000,012 that made the span removal necessary in Phase F. The payment
+  method leaves before `_is_transfer` is even asked, and that is
+  load-bearing rather than tidy -- `transfer` is in `_MOVED` and `bank` is
+  in `_HOLDINGS`, so *"I paid 80,000 for electricity by bank transfer"*
+  came back with **no type and no category at all** (risk R112). Add a
+  fourth reading the same way: find the run, remove it, then read.
+
+  **`requires_review` is a constant and stays one.** Phase G added a way
+  to save a clear recording without stopping, and that is a **device**
+  setting -- off by default -- gating on `confidence.overall`, the
+  server's own judgement, which it already sends. The field means *the
+  server does not authorise an unreviewed save*, which no reading ever
+  makes false.
 
   **One of the six answers three questions.** `ExtractionProvider` reads a
   sentence about a transaction, about a **budget** and about a **goal** (Release

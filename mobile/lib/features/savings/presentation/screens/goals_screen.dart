@@ -35,10 +35,13 @@ class GoalsScreen extends ConsumerWidget {
         // this safe on a deep link straight to this path.
         showBack: true,
         actions: [
+          // Saying it, not typing it (Release 2 Phase G). A goal is the
+          // one of the three that is hardest to type -- a name, an
+          // amount and a deadline -- and the easiest to say in a breath.
           AppIconButton(
-            icon: AppIcons.add,
+            icon: AppIcons.voice,
             tooltip: strings.goalCreate,
-            onPressed: () => context.push(Routes.goalNew),
+            onPressed: () => context.push(Routes.addVoiceGoal),
           ),
           const SizedBox(width: AppSpacing.sm),
         ],
@@ -80,7 +83,7 @@ class _Board extends ConsumerWidget {
       children: [
         SavingsTotalCard(
           board: board,
-          onCreate: () => context.push(Routes.goalNew),
+          onCreate: () => context.push(Routes.addVoiceGoal),
         ),
         const SizedBox(height: AppSpacing.sectionGap),
 
@@ -117,7 +120,7 @@ class _Board extends ConsumerWidget {
                 AppButton.outlined(
                   label: strings.goalCreate,
                   icon: AppIcons.add,
-                  onPressed: () => context.push(Routes.goalNew),
+                  onPressed: () => context.push(Routes.addVoiceGoal),
                 ),
               ],
             ),
@@ -176,7 +179,7 @@ class _Empty extends StatelessWidget {
                 title: context.strings.goalsEmptyTitle,
                 message: context.strings.goalsEmptyBody,
                 actionLabel: context.strings.goalCreate,
-                onAction: () => context.push(Routes.goalNew),
+                onAction: () => context.push(Routes.addVoiceGoal),
               ),
             ),
           ),

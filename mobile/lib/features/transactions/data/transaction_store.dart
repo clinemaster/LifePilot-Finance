@@ -74,6 +74,13 @@ class TransactionStore {
     'description': t.description,
     'date': t.date.toIso8601String(),
     'createdAt': t.createdAt.toIso8601String(),
+    // Release 2 Phase G. Written unconditionally; read defensively below,
+    // because a file written by a build that predates this phase has
+    // none of them and still has to decode.
+    'notes': t.notes,
+    'merchant': t.merchant,
+    'paymentMethodId': t.paymentMethodId,
+    'paymentMethodLabel': t.paymentMethodLabel,
   };
 
   static Transaction _decode(Map<String, dynamic> json) => Transaction(
@@ -90,6 +97,10 @@ class TransactionStore {
     description: (json['description'] as String?) ?? '',
     date: DateTime.parse(json['date'] as String),
     createdAt: DateTime.parse(json['createdAt'] as String),
+    notes: (json['notes'] as String?) ?? '',
+    merchant: (json['merchant'] as String?) ?? '',
+    paymentMethodId: json['paymentMethodId'] as String?,
+    paymentMethodLabel: json['paymentMethodLabel'] as String?,
   );
 
   static Currency _currencyFor(String? code) {

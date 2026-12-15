@@ -261,7 +261,14 @@ void main() {
 
       await LiveHarness.pump(tester, backend: backend);
 
+      // Release 2 Phase G: the empty state's action opens the microphone,
+      // so the form is one more tap away -- the voice screen's own
+      // keyboard fallback. These three tests are about what reaches the
+      // wire from the form, so they go to the form the way a person who
+      // wants to type now does.
       await tester.tap(find.text('Add your first one'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Enter transaction manually'));
       await tester.pumpAndSettle();
 
       await tester.enterText(find.byType(TextField).first, '2500');
@@ -289,7 +296,14 @@ void main() {
 
       await LiveHarness.pump(tester, backend: backend);
 
+      // Release 2 Phase G: the empty state's action opens the microphone,
+      // so the form is one more tap away -- the voice screen's own
+      // keyboard fallback. These three tests are about what reaches the
+      // wire from the form, so they go to the form the way a person who
+      // wants to type now does.
       await tester.tap(find.text('Add your first one'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Enter transaction manually'));
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField).first, '2500');
       await tester.pumpAndSettle();
@@ -314,7 +328,14 @@ void main() {
 
       await LiveHarness.pump(tester, backend: backend);
 
+      // Release 2 Phase G: the empty state's action opens the microphone,
+      // so the form is one more tap away -- the voice screen's own
+      // keyboard fallback. These three tests are about what reaches the
+      // wire from the form, so they go to the form the way a person who
+      // wants to type now does.
       await tester.tap(find.text('Add your first one'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Enter transaction manually'));
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField).first, '2500');
       await tester.pumpAndSettle();

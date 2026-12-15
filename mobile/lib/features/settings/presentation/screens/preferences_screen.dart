@@ -27,6 +27,7 @@ class PreferencesScreen extends ConsumerWidget {
     final onboarding = ref.read(onboardingControllerProvider.notifier);
     final timezone = ref.watch(timezoneProvider);
     final themeMode = ref.watch(themeModeProvider);
+    final trustedSave = ref.watch(trustedVoiceSaveProvider);
 
     return Scaffold(
       appBar: AppTopBar(
@@ -136,6 +137,27 @@ class PreferencesScreen extends ConsumerWidget {
                 if (mode == null) return;
                 ref.read(themeModeProvider.notifier).set(mode);
               },
+            ),
+            const SizedBox(height: AppSpacing.xl),
+
+            // Release 2 Phase G. A preference rather than a review
+            // control, because it is not a stand-in for anything: it
+            // changes what the app does with somebody's money, which is
+            // why it is off until they come here and say otherwise.
+            SettingsRow(
+              title: strings.settingsTrustedSave,
+              subtitle: strings.settingsTrustedSaveHelp,
+              icon: AppIcons.voice,
+              trailing: Switch(
+                value: trustedSave,
+                onChanged: (on) =>
+                    ref.read(trustedVoiceSaveProvider.notifier).set(on),
+              ),
+              // The whole row toggles it, like every other switch row in
+              // this tree. Without it the control is a 40-point target on
+              // a screen whose other rows are the full width.
+              onTap: () =>
+                  ref.read(trustedVoiceSaveProvider.notifier).set(!trustedSave),
             ),
           ],
         ),

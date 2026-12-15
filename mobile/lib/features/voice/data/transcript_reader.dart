@@ -37,17 +37,29 @@ abstract final class TranscriptReader {
     final words = _tokenise(transcript.text);
     final uncertain = <VoiceField>{};
 
-    final type = _typeOf(words);
+    // How it was paid leaves the words first, exactly as the span does
+    // for a budget and for the same two reasons: the server drops these
+    // words before asking whether the sentence is a transfer, which is
+    // what stops "by bank transfer" blanking the whole record, and a
+    // reader that kept them would disagree with the one it is playing.
+    final paid = _methodIn(words);
+    final kept = paid == null
+        ? words
+        : [...words.sublist(0, paid.start), ...words.sublist(paid.end)];
+
+    final type = _typeOf(kept);
     if (type == null) uncertain.add(VoiceField.type);
 
-    final amount = _amountIn(words);
+    final amount = _amountIn(kept);
     if (amount == null || amount <= 0) uncertain.add(VoiceField.amount);
 
-    final match = _categoryIn(words, type ?? TransactionType.expense);
+    final match = _categoryIn(kept, type ?? TransactionType.expense);
     if (match == null) uncertain.add(VoiceField.category);
 
-    final when = _dateIn(words, today);
+    final when = _dateIn(kept, today);
     if (when == null) uncertain.add(VoiceField.date);
+
+    final merchant = _merchantIn(transcript.text, kept);
 
     return VoiceExtraction(
       transcript: transcript,
@@ -60,8 +72,23 @@ abstract final class TranscriptReader {
         categoryLabel: null,
         date: when ?? today,
         description: match?.description ?? '',
+        // The sentence itself, which is the one note a reader can write
+        // that is certainly not invented. The server does the same.
+        notes: transcript.text,
+        merchant: merchant,
+        paymentMethodId: paid?.method,
+        // Null for the same reason `categoryLabel` is: the id is the key
+        // and this build writes its own word for it.
+        paymentMethodLabel: null,
       ),
       uncertain: uncertain,
+      // The server's own rule, mirrored: high only when nothing is
+      // marked and nothing was merely *placed* -- a category that fell
+      // through to `other`, or a name lifted out of free speech.
+      isConfident:
+          uncertain.isEmpty &&
+          match?.category.id != 'other' &&
+          merchant.isEmpty,
     );
   }
 
@@ -403,6 +430,188 @@ abstract final class TranscriptReader {
     'saturday',
     'sunday',
   };
+
+  // ------------------------------------------- how it was paid, and to whom
+
+  /// How money moved, keyed on the word that says so.
+  ///
+  /// Public, and held to `voice._METHOD_WORDS` by
+  /// `tests/test_api_voice_plans.py` the way [categoryWords] is held to
+  /// `voice._CATEGORY_WORDS`: two keyword maps disagreeing about one word
+  /// is the defect rather than a near miss, and this one decides what a
+  /// build with no backend shows on the review screen.
+  static const Map<String, String> paymentWords = {
+    'cash': 'cash',
+    'taslimu': 'cash',
+    'mpesa': 'mobile',
+    'tigopesa': 'mobile',
+    'halopesa': 'mobile',
+    'airtel': 'mobile',
+    'mixx': 'mobile',
+    'card': 'card',
+    'kadi': 'card',
+    'visa': 'card',
+    'mastercard': 'card',
+    'benki': 'bank',
+    'bank': 'bank',
+    'transfer': 'bank',
+    'uhamisho': 'bank',
+  };
+
+  /// Two-word spellings. "M-Pesa" tokenises to `m` + `pesa`, and neither
+  /// half means anything on its own.
+  static const Map<String, String> paymentPhrases = {
+    'm pesa': 'mobile',
+    'tigo pesa': 'mobile',
+    'halo pesa': 'mobile',
+    'airtel money': 'mobile',
+    'mobile money': 'mobile',
+    'pesa taslimu': 'cash',
+    'fedha taslimu': 'cash',
+    'bank transfer': 'bank',
+    'benki uhamisho': 'bank',
+  };
+
+  static const Set<String> _methodLead = {
+    'by',
+    'via',
+    'through',
+    'using',
+    'with',
+    'kwa',
+    'kupitia',
+    'na',
+  };
+
+  static const Set<String> _methodFiller = {
+    'my',
+    'the',
+    'a',
+    'an',
+    'yangu',
+    'wangu',
+    'ya',
+  };
+
+  /// The methods that only count when something introduced them.
+  ///
+  /// The server's `_METHOD_NEEDS_LEAD`, and the reason is the same there:
+  /// *bank* and *transfer* already mean a movement between somebody's own
+  /// holdings, so "nimetoa benki elfu hamsini" has to stay a withdrawal
+  /// while "by bank transfer" becomes a method.
+  static const Set<String> _methodNeedsLead = {
+    'bank',
+    'benki',
+    'transfer',
+    'uhamisho',
+  };
+
+  static _Paid? _methodIn(List<String> words) {
+    var index = 0;
+    while (index < words.length) {
+      final pair = index + 1 < words.length
+          ? '${words[index]} ${words[index + 1]}'
+          : '';
+      var found = paymentPhrases[pair];
+      var width = 2;
+      if (found == null) {
+        found = paymentWords[words[index]];
+        width = 1;
+      }
+      if (found == null) {
+        index += 1;
+        continue;
+      }
+
+      var start = index;
+      var lead = false;
+      while (start > 0 && _methodFiller.contains(words[start - 1])) {
+        start -= 1;
+      }
+      if (start > 0 && _methodLead.contains(words[start - 1])) {
+        start -= 1;
+        lead = true;
+      } else {
+        start = index;
+      }
+
+      if (!lead &&
+          words.sublist(index, index + width).any(_methodNeedsLead.contains)) {
+        index += width;
+        continue;
+      }
+
+      return _Paid(start: start, end: index + width, method: found);
+    }
+    return null;
+  }
+
+  /// Words that may introduce a merchant or a recipient.
+  ///
+  /// "Kwa" is absent here as it is on the server: it marks a purpose, a
+  /// method and a rate as well as a place.
+  static const Set<String> _merchantLead = {
+    'at',
+    'from',
+    'to',
+    'kwenye',
+    'kutoka',
+    'dukani',
+  };
+
+  /// Words that end a name without being part of it.
+  static const Set<String> _merchantStop = {
+    'for',
+    'towards',
+    'ajili',
+    'then',
+    'so',
+  };
+
+  /// Who the money went to, in the user's own words.
+  ///
+  /// What is **left** after a marker, which is the only safe way to find
+  /// a proper noun in a lowercased transcript. Never invented: silence
+  /// gives an empty string.
+  static String _merchantIn(String text, List<String> words) {
+    for (var index = 0; index < words.length; index += 1) {
+      if (!_merchantLead.contains(words[index])) continue;
+      final taken = <String>[];
+      var position = index + 1;
+      while (position < words.length &&
+          _methodFiller.contains(words[position])) {
+        position += 1;
+      }
+      while (position < words.length &&
+          taken.length < 3 &&
+          !_claimed(words[position])) {
+        taken.add(words[position]);
+        position += 1;
+      }
+      if (taken.isNotEmpty) return _asSpoken(text, taken);
+    }
+    return '';
+  }
+
+  static bool _claimed(String word) =>
+      _spent.contains(word) ||
+      _received.contains(word) ||
+      categoryWords.containsKey(word) ||
+      paymentWords.containsKey(word) ||
+      _methodLead.contains(word) ||
+      _merchantLead.contains(word) ||
+      _merchantStop.contains(word) ||
+      _daysAgo.containsKey(word) ||
+      _vagueDates.contains(word) ||
+      _scales.containsKey(word) ||
+      _units.containsKey(word) ||
+      _agreeingUnits.containsKey(word) ||
+      _joiners.contains(word) ||
+      _spanDays.containsKey(word) ||
+      _spanMonths.containsKey(word) ||
+      _repetition.contains(word) ||
+      _spanLead.contains(word) ||
+      _digitsIn(word) != null;
 
   // ------------------------------------------------- budgets and goals
 
@@ -779,6 +988,15 @@ class _CategoryMatch {
 
   final TransactionCategory category;
   final String description;
+}
+
+/// How money moved, and the words that said so.
+class _Paid {
+  const _Paid({required this.start, required this.end, required this.method});
+
+  final int start;
+  final int end;
+  final String method;
 }
 
 /// A duration found in a sentence, and where it sat in the words.

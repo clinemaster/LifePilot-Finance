@@ -189,6 +189,10 @@ CATALOGUE: dict[str, dict[str, str]] = {
         ENGLISH: "{category} is not an income category.",
         SWAHILI: "{category} si kundi la mapato.",
     },
+    "transaction.payment_method.invalid": {
+        ENGLISH: "That is not a way of paying this app knows about.",
+        SWAHILI: "Hiyo si njia ya kulipa ambayo programu hii inaifahamu.",
+    },
     "transaction.store_failed": {
         ENGLISH: "The transaction could not be stored.",
         SWAHILI: "Muamala huu haukuweza kuhifadhiwa.",

@@ -21,7 +21,10 @@ import 'harness.dart';
 /// second half matters because a screen that silently fell back to
 /// English would pass an overflow check perfectly.
 void main() {
-  const screens = <String, String>{
+  // Not `const` since Release 2 Phase G: `Routes.addVoiceOfType` is a
+  // builder rather than a constant, as `transactionNewOfType` already
+  // was, and a map holding one cannot be evaluated at compile time.
+  final screens = <String, String>{
     'the dashboard': Routes.home,
     // The two hubs behind the bar's middle tabs. `organize` was swept by
     // the notepad's own file and `finance` by nothing (Stage 33).
@@ -47,6 +50,11 @@ void main() {
     'a new budget': Routes.budgetNew,
     'a new goal': Routes.goalNew,
     'the voice entry': Routes.addVoice,
+    // Release 2 Phase G. The same screen with a side of the ledger
+    // carried in, which is how the dashboard's two actions now open
+    // it -- and the shape worth sweeping, because the review card
+    // names its merchant row for the side.
+    'the voice entry for a side': Routes.addVoiceOfType('expense'),
     'saying a budget': Routes.addVoiceBudget,
     'saying a goal': Routes.addVoiceGoal,
   };

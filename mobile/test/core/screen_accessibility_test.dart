@@ -96,6 +96,7 @@ void main() {
     'the annual report': Routes.reportsAnnual,
     'the year comparison': Routes.reportsCompare,
     'the voice entry': Routes.addVoice,
+    'the voice entry for a side': Routes.addVoiceOfType('expense'),
     'saying a budget': Routes.addVoiceBudget,
     'saying a goal': Routes.addVoiceGoal,
     'settings': Routes.settings,

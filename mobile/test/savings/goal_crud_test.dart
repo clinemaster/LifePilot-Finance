@@ -28,8 +28,17 @@ Finder get noteField => find.descendant(
   matching: find.byType(TextField),
 );
 
+/// Opens the goal form from the list.
+///
+/// Two taps since Release 2 Phase G: *Create goal* opens the microphone,
+/// because a goal is the record this product is most worth speaking --
+/// a name, an amount and a deadline in one breath. This helper takes the
+/// keyboard route from there, which is what these tests are about; the
+/// spoken route has its own file in `test/voice/`.
 Future<void> openNewGoal(WidgetTester tester) async {
   await tester.tap(find.byTooltip('Create goal'));
+  await tester.pumpAndSettle();
+  await tester.tap(find.text('Enter goal manually'));
   await tester.pumpAndSettle();
 }
 
@@ -114,7 +123,10 @@ void main() {
       await SavingsHarness.pump(tester, goals: const []);
       expect(find.text('No savings goals yet.'), findsOneWidget);
 
+      // The empty state's button, not the list's -- and like the list's
+      // it opens the microphone now, so the keyboard is the next tap.
       await tapText(tester, 'Create goal');
+      await tapText(tester, 'Enter goal manually');
       await enter(tester, nameField, 'Emergency fund');
       await enter(tester, targetField, '2000000');
       await tapText(tester, 'Create goal');

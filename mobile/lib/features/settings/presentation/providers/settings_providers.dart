@@ -25,6 +25,28 @@ final timezoneProvider = NotifierProvider<TimezoneController, AppTimezone>(
   TimezoneController.new,
 );
 
+/// Whether a clear recording saves itself, with a few seconds to undo.
+///
+/// Release 2 Phase G, and the only thing in the app that may shorten the
+/// review. It is deliberately narrow: it does not decide *whether* an
+/// extraction is clear enough -- the server says that, and
+/// `VoiceExtraction.isConfident` carries the answer -- it only says
+/// whether the user has agreed to act on it without being stopped.
+class TrustedVoiceSaveController extends Notifier<bool> {
+  @override
+  bool build() => ref.watch(settingsStoreProvider).readTrustedVoiceSave();
+
+  void set(bool enabled) {
+    state = enabled;
+    ref.read(settingsStoreProvider).writeTrustedVoiceSave(enabled);
+  }
+}
+
+final trustedVoiceSaveProvider =
+    NotifierProvider<TrustedVoiceSaveController, bool>(
+      TrustedVoiceSaveController.new,
+    );
+
 /// The plan the app is pretending the account is on.
 ///
 /// ## No billing, and no entitlement

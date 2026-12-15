@@ -41,6 +41,7 @@ anything else continues the number being spoken.
 
 from __future__ import annotations
 
+import calendar
 import re
 from dataclasses import dataclass
 from datetime import date as Date
@@ -72,6 +73,23 @@ DESCRIPTION = "description"
 NAME = "name"
 TARGET = "target"
 DEADLINE = "deadline"
+
+#: Who money went to or came from, and how it moved. Release 2 Phase G.
+#:
+#: Neither is ever *uncertain*. A payment method is a closed vocabulary --
+#: recognised or not said -- and a merchant nobody mentioned is a
+#: transaction with no merchant rather than a question. [MERCHANT] is
+#: reported as **placed** when one was found, for decision D402's reason:
+#: a noun phrase lifted out of free speech is put somewhere, and only
+#: because nothing else fitted.
+MERCHANT = "merchant"
+METHOD = "payment_method"
+
+#: What was said, kept verbatim. Not a reading at all -- which is exactly
+#: why it answers the directive's *additional notes*: a rule reader cannot
+#: honestly summarise, and the one thing it can put in a note that is
+#: certainly not invented is the sentence itself.
+NOTES = "notes"
 
 #: A budget's month. Never uncertain from the rule reader, which can only
 #: produce a key it built itself — it exists because a *provider* can
@@ -111,6 +129,25 @@ class Extraction:
     date: str | None = None
     description: str = ""
 
+    #: Who it was paid to or came from. Empty when nobody said, which is
+    #: the ordinary case -- most sentences about money name no shop.
+    merchant: str = ""
+
+    #: One of `payments.IDS`, or empty. Never guessed: the vocabulary is
+    #: closed, so this is recognised or absent.
+    payment_method: str = ""
+
+    #: What was said, verbatim.
+    #:
+    #: The directive asks for *additional notes*, and this is the only
+    #: honest answer a rule reader has: it cannot summarise, and the one
+    #: thing it can write that is certainly not invented is the sentence
+    #: itself. Kept because the transcript exists only until the review
+    #: screen closes -- after a save, this column is the only place the
+    #: user's own words survive. Editable and clearable like every other
+    #: field on the review.
+    notes: str = ""
+
     #: The fields this is not sure about. A client marks these and must
     #: not treat the extraction as ready while any of them matter.
     uncertain: frozenset[str] = frozenset()
@@ -145,7 +182,16 @@ class Extraction:
     @property
     def _placed(self) -> frozenset[str]:
         """Fields that have a value only because nothing else fitted."""
-        return frozenset({CATEGORY}) if self.category == "other" else frozenset()
+        put: set[str] = set()
+        if self.category == "other":
+            put.add(CATEGORY)
+        if self.merchant:
+            # Decision D402's level, for D402's reason: a name lifted out
+            # of free speech is placed rather than certain. Absence is
+            # **not** placed -- "nobody said" is a thing this reader is
+            # entirely sure of.
+            put.add(MERCHANT)
+        return frozenset(put)
 
     @property
     def overall_confidence(self) -> str:
@@ -349,9 +395,26 @@ def extract(
     uncertain = opening.uncertain
     warnings = opening.warnings
 
-    kind = _kind_of(words)
+    # Two runs of words come out before anything is read from them, for
+    # the reason the span comment above `_SPAN_DAYS` gives: `_amount_in`
+    # sums every number group in the sentence, so a day left in place is
+    # added to the amount. "I spent 20,000 on lunch on 5 December" was
+    # read as **20,005 shillings** -- the same defect as the 2,000,012
+    # that made the span removal necessary, arriving through the date.
+    #
+    # The method comes out first, and it is load-bearing rather than
+    # tidy: `_is_transfer` is asked of what is left. See
+    # [_METHOD_NEEDS_LEAD] for what that fixes.
+    paid = _method_in(words)
+    kept = words[: paid.start] + words[paid.end :] if paid else list(words)
 
-    moved = _is_transfer(words)
+    mention = _mention_in(kept)
+    if mention is not None:
+        kept = kept[: mention.start] + kept[mention.end :]
+
+    kind = _kind_of(kept)
+
+    moved = _is_transfer(kept)
     if moved:
         # A transfer is neither side of the ledger, and this app has
         # nowhere to put one: no account columns to move between, and no
@@ -365,7 +428,7 @@ def extract(
             refusals.written("voice.transfer.direction", spoken_language)
         )
 
-    amount = _amount_in(words, code)
+    amount = _amount_in(kept, code)
     if amount is None or amount <= 0:
         amount = None
         uncertain.add(AMOUNT)
@@ -380,18 +443,33 @@ def extract(
         # can still settle it: thirteen of the fourteen sit on exactly
         # one side of the ledger, so a bajaji is money out and a
         # mshahara is money in, and neither needs asking about.
-        match, kind = _category_either_side(words)
+        match, kind = _category_either_side(kept)
     else:
-        match = _category_in(words, kind)
+        match = _category_in(kept, kind)
 
     if kind is None:
         uncertain.add(TYPE)
     if match is None:
         uncertain.add(CATEGORY)
 
-    when = _date_in(words, today)
-    if when is None:
-        uncertain.add(DATE)
+    # A named date, or the relative words, and never both: a sentence
+    # that named a month has named the more specific of the two, so the
+    # relative reader is not even asked.
+    #
+    # **A named date that cannot be placed is a question**, which covers
+    # three different ways of being unplaceable with one clause: a month
+    # with no day ("in December"), a day that does not exist ("31
+    # February"), and a year that makes no sense. All three are the same
+    # thing to a reader — the sentence said something about a day and
+    # this cannot say which — and all three get `last week`'s answer.
+    if mention is not None:
+        when = _past_date_from(mention, today)
+        if when is None:
+            uncertain.add(DATE)
+    else:
+        when = _date_in(kept, today)
+        if when is None:
+            uncertain.add(DATE)
 
     return Extraction(
         transcription=text,
@@ -404,8 +482,12 @@ def extract(
         # rather than left to discover it later in the list.
         date=(when or today).isoformat(),
         description=match[1] if match else _fallback_description(text),
+        merchant=_merchant_in(text, kept),
+        payment_method=paid.method if paid else "",
+        # Verbatim, and only ever the user's own words. See [Extraction.notes].
+        notes=text,
         uncertain=frozenset(uncertain),
-        warnings=tuple(warnings),
+        warnings=tuple(dict.fromkeys(warnings)),
     )
 
 
@@ -1627,6 +1709,474 @@ def _as_spoken(text: str, tokens: list[str]) -> str:
     return found.group(0) if found else " ".join(tokens)
 
 
+# --- a named day, how it was paid, and who it was paid to ----------------
+#
+# Release 2 Phase G. Three readings the directive asks for, and all three
+# obey the ordering rule the span taught: **a run of words that is not the
+# amount comes out of the words before the amount is read.**
+#
+# That is not tidiness. `_amount_in` sums every number group it finds, so
+# "I spent 20,000 on lunch on 5 December" came back as **20,005
+# shillings** -- measured, exactly as "two million for a car within 12
+# months" once came back as 2,000,012. A date's day is a number like any
+# other, and the only defence is to take it out first.
+
+
+#: Month names in both languages, plus the abbreviations a recogniser
+#: actually produces.
+#:
+#: "May" is also an English modal and "mei" is not, which is why a month
+#: on its own is never enough: a transaction needs a **day** beside it and
+#: a goal needs a deadline word or a year, so "I may have spent" names no
+#: month at all.
+_MONTHS = {
+    "january": 1, "jan": 1, "januari": 1,
+    "february": 2, "feb": 2, "februari": 2,
+    "march": 3, "machi": 3,
+    "april": 4, "apr": 4, "aprili": 4,
+    "may": 5, "mei": 5,
+    "june": 6, "jun": 6, "juni": 6,
+    "july": 7, "jul": 7, "julai": 7,
+    "august": 8, "aug": 8, "agosti": 8,
+    "september": 9, "sep": 9, "sept": 9, "septemba": 9,
+    "october": 10, "oct": 10, "oktoba": 10,
+    "november": 11, "nov": 11, "novemba": 11,
+    "december": 12, "dec": 12, "desemba": 12, "disemba": 12,
+}
+
+#: Words that may introduce a date without being part of it.
+#:
+#: "Tarehe" is the Kiswahili for *date* and is how a day is said here --
+#: "tarehe 5 Desemba". The English ones are prepositions, which is why
+#: they are only swallowed when a month actually follows.
+_DATE_LEAD = frozenset({"on", "in", "mnamo", "tarehe", "siku", "the"})
+
+#: One word that may sit between a day and its month without being part
+#: of either. "The fifth **of** December" is how the date is actually
+#: said in English, and without this the day was invisible -- the word
+#: before the month was *of*, which is not a number.
+_DATE_GLUE = frozenset({"of"})
+
+#: Deadline markers, which is what lets a goal read a bare month.
+_BY_WORDS = frozenset(
+    {"by", "before", "until", "ifikapo", "hadi", "mpaka", "kufikia"}
+)
+
+#: "Next year", in the two shapes either language says it.
+_NEXT_YEAR = (("next", "year"), ("mwaka", "ujao"))
+_NEXT_YEAR_WORDS = frozenset({"mwakani"})
+
+_ORDINAL = re.compile(r"^(\d{1,2})(st|nd|rd|th)$")
+
+
+def _day_number(word: str) -> int | None:
+    """A day of the month, written as digits or as an ordinal.
+
+    Ordinals matter because a phone's recogniser writes a spoken numeral
+    as a digit and adds the suffix -- "the fifth of December" comes back
+    as "5th". They are invisible to `_WHOLE`, which is why they never
+    polluted the amount and also why they were never read as a day.
+    """
+    ordinal = _ORDINAL.match(word)
+    if ordinal is not None:
+        value = int(ordinal.group(1))
+        return value if 1 <= value <= 31 else None
+    if not word.isdigit():
+        return None
+    value = int(word)
+    return value if 1 <= value <= 31 else None
+
+
+def _year_number(word: str) -> int | None:
+    if not word.isdigit() or len(word) != 4:
+        return None
+    value = int(word)
+    return value if 1900 <= value <= 2999 else None
+
+
+@dataclass(slots=True)
+class _Mention:
+    """A named date in a sentence, and where it sat in the words."""
+
+    start: int
+    end: int
+    month: int
+    day: int | None = None
+    year: int | None = None
+
+    #: Whether the sentence said *next year* beside it.
+    next_year: bool = False
+
+    #: Whether a deadline word introduced it -- "by December".
+    is_deadline: bool = False
+
+
+def _mention_in(words: list[str]) -> _Mention | None:
+    """The first named month in the sentence, with its day and year.
+
+    Returns the mention whether or not it is usable, because *where* it
+    sat is needed either way: a month nobody can place still has to come
+    out of the words before the amount is read.
+    """
+    for index, word in enumerate(words):
+        month = _MONTHS.get(word)
+        if month is None:
+            continue
+
+        start = end = index
+        day: int | None = None
+        year: int | None = None
+
+        # A day on either side: "5 December" and "December 5" are both
+        # said, and which one depends on the speaker rather than on the
+        # language.
+        at = index - 1
+        if at > 0 and words[at] in _DATE_GLUE:
+            at -= 1
+        before = words[at] if at >= 0 else ""
+        after = words[index + 1] if index + 1 < len(words) else ""
+        if at >= 0 and _day_number(before) is not None and _year_number(before) is None:
+            day = _day_number(before)
+            start = at
+        elif _day_number(after) is not None and _year_number(after) is None:
+            day = _day_number(after)
+            end = index + 1
+
+        # A year after whatever we have so far.
+        if end + 1 < len(words) and _year_number(words[end + 1]) is not None:
+            year = _year_number(words[end + 1])
+            end += 1
+
+        next_year = False
+        following = words[end + 1 : end + 3]
+        if following and following[0] in _NEXT_YEAR_WORDS:
+            next_year = True
+            end += 1
+        elif tuple(following[:2]) in _NEXT_YEAR:
+            next_year = True
+            end += 2
+
+        # The words that introduced it, so that removing the mention
+        # removes all of it and leaves no dangling "on" or "by" to be
+        # read as part of a name.
+        is_deadline = False
+        while start > 0 and (
+            words[start - 1] in _DATE_LEAD
+            or words[start - 1] in _BY_WORDS
+            or words[start - 1] in _THIS_MONTH
+            or words[start - 1] in _NEXT_MONTH
+        ):
+            start -= 1
+            if words[start] in _BY_WORDS:
+                is_deadline = True
+
+        return _Mention(
+            start=start,
+            end=end + 1,
+            month=month,
+            day=day,
+            year=year,
+            next_year=next_year,
+            is_deadline=is_deadline,
+        )
+
+    return None
+
+
+def _past_date_from(mention: _Mention, today: Date) -> Date | None:
+    """The day a transaction's named date points at, or None.
+
+    A **day is required**: "in December" names a month and not a day, and
+    this reader does not get to choose the 1st. It is marked for review
+    instead, exactly as *last week* is.
+
+    The year is the one that makes the date the most recent such day on
+    or before today, because a transaction is something that already
+    happened -- which is the same judgement `_date_in` has always made
+    about a written date in the future.
+    """
+    if mention.day is None:
+        return None
+    year = mention.year or today.year
+    try:
+        when = Date(year, mention.month, mention.day)
+    except ValueError:
+        # The 31st of February. Refused rather than clamped: `recurrence`
+        # clamps a *schedule* into its month because a schedule has to
+        # land somewhere, and a misheard day has no such obligation.
+        return None
+    if mention.year is None and when > today:
+        try:
+            when = Date(year - 1, mention.month, mention.day)
+        except ValueError:
+            return None
+    return when if when <= today else None
+
+
+def _deadline_date_from(mention: _Mention, today: Date) -> Date | None:
+    """The day a goal's named month points at.
+
+    **The end of the month**, when no day was said. "By December" is a
+    promise about a month, and the last day of it is the latest moment
+    that promise is still kept -- proposing the 1st would hand somebody a
+    deadline thirty days earlier than the one they said.
+
+    *Next year* is read as the **calendar** year after this one rather
+    than as a year added to whatever was resolved. Said in December,
+    "December next year" has to mean next December and not the one after
+    it; said in December, "Juni mwakani" has to mean the coming June and
+    not the one after that. Only an absolute reading gets both right.
+    """
+    if mention.next_year:
+        year = today.year + 1
+    elif mention.year is not None:
+        year = mention.year
+    else:
+        year = today.year
+
+    def on(in_year: int) -> Date | None:
+        day = mention.day or _last_day_of(in_year, mention.month)
+        try:
+            return Date(in_year, mention.month, day)
+        except ValueError:
+            return None
+
+    when = on(year)
+    if when is None:
+        return None
+
+    # A deadline that has already passed is a misheard year, not a plan --
+    # the mirror of the rule a transaction's date obeys. Rolled forward
+    # only when the sentence did not name a year itself.
+    if when <= today and mention.year is None and not mention.next_year:
+        when = on(year + 1)
+        if when is None:
+            return None
+    return when if when > today else None
+
+
+def _last_day_of(year: int, month: int) -> int:
+    return calendar.monthrange(year, month)[1]
+
+
+# --- how it was paid ------------------------------------------------------
+
+#: What each word says about how money moved.
+#:
+#: The values are `payments.IDS`, and the provider is deliberately not one
+#: of them: M-Pesa is mobile money and NMB is a bank, and which company it
+#: was is a **merchant**. A method people can filter by needs to be a
+#: closed list; the name of the thing they paid through does not.
+_METHOD_WORDS = {
+    "cash": "cash",
+    "taslimu": "cash",
+    "mpesa": "mobile",
+    "tigopesa": "mobile",
+    "halopesa": "mobile",
+    "airtel": "mobile",
+    "mixx": "mobile",
+    "card": "card",
+    "kadi": "card",
+    "visa": "card",
+    "mastercard": "card",
+    "benki": "bank",
+    "bank": "bank",
+    "transfer": "bank",
+    "uhamisho": "bank",
+}
+
+#: Two-word spellings, matched before the single words.
+#:
+#: "M-Pesa" tokenises to `m` + `pesa`, which neither half can be read on
+#: its own -- `pesa` is simply *money*.
+_METHOD_PHRASES = {
+    ("m", "pesa"): "mobile",
+    ("tigo", "pesa"): "mobile",
+    ("halo", "pesa"): "mobile",
+    ("airtel", "money"): "mobile",
+    ("mobile", "money"): "mobile",
+    ("pesa", "taslimu"): "cash",
+    ("fedha", "taslimu"): "cash",
+    ("bank", "transfer"): "bank",
+    ("benki", "uhamisho"): "bank",
+}
+
+#: Words that may introduce a payment method.
+_METHOD_LEAD = frozenset(
+    {"by", "via", "through", "using", "with", "kwa", "kupitia", "na"}
+)
+
+#: Skipped between the marker and the method -- "using **my** card".
+_METHOD_FILLER = frozenset({"my", "the", "a", "an", "yangu", "wangu", "ya"})
+
+#: The methods that are only a method when something introduced them.
+#:
+#: This is the whole of risk **R112**, and it was a live defect. `bank`,
+#: `benki`, `transfer` and `uhamisho` already mean something in this
+#: reader: `transfer` is in `_MOVED` and `bank` is in `_HOLDINGS`, which
+#: together are how "nimetoa benki elfu hamsini" is recognised as a
+#: withdrawal rather than filed as spending. So **"I paid 80,000 for
+#: electricity by bank transfer" lost both its type and its category** --
+#: `_is_transfer` fired on the word *transfer*, which blanks the kind and
+#: then refuses to infer a category, and the user was handed an empty
+#: record for the commonest way there is to pay a utility bill.
+#:
+#: Requiring a marker separates the two readings by the only thing that
+#: actually distinguishes them: in "by bank transfer" the words say *how*,
+#: and in "nimetoa benki" they say *from where*.
+_METHOD_NEEDS_LEAD = frozenset({"bank", "benki", "transfer", "uhamisho"})
+
+
+@dataclass(slots=True)
+class _Paid:
+    """How money moved, and the words that said so."""
+
+    start: int
+    end: int
+    method: str
+
+
+def _method_in(words: list[str]) -> _Paid | None:
+    """How this was paid, or None when the sentence did not say.
+
+    A closed vocabulary, so unlike a merchant this is either recognised
+    or absent -- there is nothing here to be unsure about.
+    """
+    index = 0
+    while index < len(words):
+        phrase = tuple(words[index : index + 2])
+        found = _METHOD_PHRASES.get(phrase)
+        width = 2
+        if found is None:
+            found = _METHOD_WORDS.get(words[index])
+            width = 1
+        if found is None:
+            index += 1
+            continue
+
+        start = index
+        lead = False
+        while start > 0 and words[start - 1] in _METHOD_FILLER:
+            start -= 1
+        if start > 0 and words[start - 1] in _METHOD_LEAD:
+            start -= 1
+            lead = True
+        else:
+            # No marker: the filler we walked back over belongs to
+            # whatever came before, not to this.
+            start = index
+
+        if not lead and any(
+            word in _METHOD_NEEDS_LEAD for word in words[index : index + width]
+        ):
+            index += width
+            continue
+
+        return _Paid(start=start, end=index + width, method=found)
+
+    return None
+
+
+# --- who it was paid to ---------------------------------------------------
+
+#: Words that may introduce a merchant or a recipient.
+#:
+#: "Kwa" is deliberately absent. It marks a purpose, a method and a rate
+#: as well as a place -- "kwa chakula", "kwa M-Pesa", "kwa mwezi" -- and a
+#: marker that means four things cannot be used to recognise a name.
+_MERCHANT_LEAD = frozenset({"at", "from", "to", "kwenye", "kutoka", "dukani"})
+
+#: Words that end a merchant's name without being part of it.
+#:
+#: `_PURPOSE`'s markers, mostly, and they matter because a merchant and
+#: a purpose sit next to each other in the sentence shape people use:
+#: "I paid 20,000 **to** Dr Mushi **for** medicine" named the merchant
+#: *Dr Mushi for* until these were here. Separate from `_NOT_A_NAME`,
+#: which is a goal's list and is trimmed from a phrase's edges rather
+#: than used to stop one.
+_MERCHANT_STOP = frozenset({"for", "towards", "ajili", "then", "so"})
+
+#: How many words of a name are taken. Three is a shop's name -- "Shoppers
+#: Supermarket Mikocheni" -- and four is a clause.
+MAX_MERCHANT_WORDS = 3
+
+
+def _claimed(word: str) -> bool:
+    """Whether some other reading already owns this word.
+
+    A merchant is what is **left**, which is the only safe way to pull a
+    proper noun out of a lowercased transcript: the recogniser throws the
+    capital letters away, so nothing about the word itself says it is a
+    name. Everything this reader can recognise is therefore excluded
+    first, and a name is a word that survived.
+    """
+    return (
+        word in _SPENT
+        or word in _RECEIVED
+        or word in _MOVED
+        or word in _MOVED_VERBS
+        or word in _HOLDINGS
+        or word in _CATEGORY_WORDS
+        or word in _CURRENCY_WORDS
+        or word in _METHOD_WORDS
+        or word in _METHOD_LEAD
+        or word in _MERCHANT_LEAD
+        or word in _MONTHS
+        or word in _DATE_LEAD
+        or word in _BY_WORDS
+        or word in _DAYS_AGO
+        or word in _VAGUE_DATES
+        or word in _SCALES
+        or word in _UNITS
+        or word in _AGREEING_UNITS
+        or word in _JOINERS
+        or word in _HALVES
+        or word in _ARTICLES
+        or word in _SPAN_DAYS
+        or word in _SPAN_MONTHS
+        or word in _REPETITION
+        or word in _NOT_A_NAME
+        or word in _MERCHANT_STOP
+        or _day_number(word) is not None
+        or bool(_WHOLE.match(word))
+        or bool(_DECIMAL.match(word))
+        or bool(_ISO_DATE.match(word))
+    )
+
+
+def _merchant_in(text: str, words: list[str]) -> str:
+    """Who the money went to or came from, in the user's own words.
+
+    Never invented, and never guessed from the sentence as a whole: a
+    merchant is read **only** after a marker that says a name is coming,
+    and only from words no other reading claimed.
+
+    This is the goal name's problem again (decision D402) and it gets the
+    goal name's answer: what is found is reported as *placed* rather than
+    as certain, and silence produces an empty string rather than a guess.
+    The difference is that a goal has to have a name and a transaction
+    does not, so there is nothing to ask about here -- a merchant nobody
+    mentioned is simply a transaction with no merchant.
+    """
+    for index, word in enumerate(words):
+        if word not in _MERCHANT_LEAD:
+            continue
+        taken: list[str] = []
+        position = index + 1
+        while position < len(words) and words[position] in _METHOD_FILLER:
+            position += 1
+        while (
+            position < len(words)
+            and len(taken) < MAX_MERCHANT_WORDS
+            and not _claimed(words[position])
+        ):
+            taken.append(words[position])
+            position += 1
+        if taken:
+            return _as_spoken(text, taken)
+    return ""
+
+
 def extract_budget(
     transcription: str,
     *,
@@ -1705,8 +2255,28 @@ def extract_goal(
     opening = _opening(transcription, language, currency)
     words = opening.words
 
-    span = _span_in(words)
-    money_words = _without(words, span)
+    # A named month comes out for the same two reasons the span does: a
+    # day beside it is a number the amount reader would add in, and the
+    # words have to be gone before the **name** is read. "2 million for
+    # my holiday next June" was named *holiday next June* until this was
+    # here, which is a goal called the wrong thing rather than a goal
+    # with no deadline.
+    #
+    # **Before the span, and that order is load-bearing.** `year` is a
+    # span unit worth twelve months, so `_span_in` claimed the *next
+    # year* in "by December next year" as a twelve-month duration and
+    # left the month behind with nothing to qualify it -- which read as
+    # the December of **this** year. Measured: 2026-12-31 for a sentence
+    # that means 2027.
+    mention = _mention_in(words)
+    unnamed = (
+        words[: mention.start] + words[mention.end :]
+        if mention is not None
+        else list(words)
+    )
+
+    span = _span_in(unnamed)
+    money_words = _without(unnamed, span)
 
     target = _amount_in(money_words, opening.currency)
     if target is None or target <= 0:
@@ -1730,7 +2300,15 @@ def extract_goal(
     # make `is_ready` false for every goal there could ever be, which is
     # a property no client could use for anything.
 
-    deadline = _deadline_from(span, today)
+    # A span and a named month are two ways of saying the same thing --
+    # *within six months*, *by June* -- and a sentence carries one or the
+    # other. The named month wins where both appear, because it is the
+    # more specific of the two.
+    deadline = (
+        _deadline_date_from(mention, today)
+        if mention is not None
+        else _deadline_from(span, today)
+    )
     if deadline is not None and deadline.year > today.year + savings.MAX_YEARS_AHEAD:
         # Same rule as the name: `savings._valid_target_date` refuses
         # this, so the reader must not be the thing that proposes it.
@@ -1739,7 +2317,11 @@ def extract_goal(
         opening.warnings.append(
             refusals.written("voice.deadline.too_far", opening.language)
         )
-    elif deadline is None and _says_a_vague_deadline(words, span):
+    elif deadline is None and (
+        mention is not None or _says_a_vague_deadline(words, span)
+    ):
+        # A month that was named and could not be placed is a spoken
+        # deadline like any other: marked, never silently dropped.
         opening.uncertain.add(DEADLINE)
 
     return GoalExtraction(

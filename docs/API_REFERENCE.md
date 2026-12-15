@@ -167,7 +167,10 @@ data problem.
   "created_at": "2026-11-20T09:14:02+00:00",
   "updated_at": "2026-11-20T09:14:02+00:00",
   "status": "confirmed",
-  "schedule_id": null
+  "schedule_id": null,
+  "merchant": "Mamboz",
+  "payment_method": "cash",
+  "payment_method_label": "Cash"
 }
 ```
 
@@ -193,6 +196,22 @@ than stored, so the two cannot contradict each other.
 timestamp columns existed (schema v1), so a client can always sort and show
 something true.
 
+`merchant` is who the money went to or came from, in whatever words were
+used — free text, because a product that only accepts names it has heard
+of cannot record the shop on the corner. `payment_method` is one of
+`cash`, `mobile`, `bank`, `card`, or **`null`** when nothing was said:
+the column's sentinel for *nobody was asked* is the empty string, and a
+client reading `""` would have to be told what it means, so it is sent
+the way `schedule_id` is. `payment_method_label` is the server's English
+word for it — a fallback, like `category_label`, for a method a newer
+server knows and a client does not. All three arrived in Release 2 Phase
+G, additively: a row written before it carries no merchant and no method,
+which is the truth about it rather than a gap.
+
+The *provider* — M-Pesa, NMB, a particular bank — is a **merchant**, not
+a method. A method people can filter by has to be a closed list; the name
+of the thing they paid through does not.
+
 ---
 
 ## `POST /api/v1/transactions/`
@@ -206,6 +225,8 @@ something true.
   "date": "2026-11-20",
   "description": "Lunch at Mamboz",
   "notes": "",
+  "merchant": "Mamboz",
+  "payment_method": "cash",
   "idempotency_key": "txn-local-8f21"
 }
 ```
@@ -218,7 +239,16 @@ something true.
 | `category` | yes | Must exist on `type`'s side of the ledger. `"other"` exists on both. |
 | `currency` | no | Defaults to `TZS`. |
 | `description`, `notes`, `account` | no | |
+| `merchant` | no | Free text, up to 120 characters. |
+| `payment_method` | no | One of `cash`, `mobile`, `bank`, `card`, or blank for *nobody was asked*. Anything else is a field-keyed **400** in the reader's language. |
 | `idempotency_key` | no | See below. |
+
+A `PATCH` that sends `merchant` or `payment_method` **blank clears it**,
+which is what clearing means — and one that leaves them out keeps what
+the row already carries. Neither joins the content fingerprint: a CSV
+import knows neither, so folding them in would hash an imported row
+differently from the same row re-imported after somebody filled in a
+merchant by hand.
 
 **201** with the stored transaction on success.
 

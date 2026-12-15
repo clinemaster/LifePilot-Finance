@@ -15,6 +15,10 @@ class TransactionDraft {
     this.categoryLabel,
     this.date,
     this.description = '',
+    this.notes = '',
+    this.merchant = '',
+    this.paymentMethodId,
+    this.paymentMethodLabel,
   });
 
   /// Which side of the ledger, when that is known.
@@ -29,6 +33,14 @@ class TransactionDraft {
   final String? categoryLabel;
   final DateTime? date;
   final String description;
+
+  /// Release 2 Phase G's three. None of them can make a draft incomplete:
+  /// a transaction is a type, an amount and a category, and these are
+  /// things a sentence may or may not have mentioned.
+  final String notes;
+  final String merchant;
+  final String? paymentMethodId;
+  final String? paymentMethodLabel;
 
   bool get hasAmount => magnitudeMinorUnits != null;
 
@@ -46,6 +58,10 @@ class TransactionDraft {
     bool clearCategory = false,
     DateTime? date,
     String? description,
+    String? notes,
+    String? merchant,
+    String? paymentMethodId,
+    bool clearPaymentMethod = false,
   }) => TransactionDraft(
     type: type ?? this.type,
     magnitudeMinorUnits: clearAmount
@@ -55,6 +71,12 @@ class TransactionDraft {
     categoryLabel: clearCategory ? null : (categoryLabel ?? this.categoryLabel),
     date: date ?? this.date,
     description: description ?? this.description,
+    notes: notes ?? this.notes,
+    merchant: merchant ?? this.merchant,
+    paymentMethodId: clearPaymentMethod
+        ? null
+        : (paymentMethodId ?? this.paymentMethodId),
+    paymentMethodLabel: clearPaymentMethod ? null : paymentMethodLabel,
   );
 
   @override

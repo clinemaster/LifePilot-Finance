@@ -33,7 +33,7 @@ from rest_framework.response import Response
 from rest_framework.throttling import UserRateThrottle
 from rest_framework.views import APIView
 
-from lifepilot import currencies, voice
+from lifepilot import currencies, payments, voice
 
 from .errors import detail, refusal, refused
 from .extraction import (
@@ -149,6 +149,20 @@ def _payload(extraction, *, engine) -> dict:
             "category_label": extraction.category_label,
             "date": extraction.date,
             "description": extraction.description,
+            # Release 2 Phase G. All three are additive, and all three
+            # are fields `POST /transactions/` now takes -- a review
+            # screen that showed a merchant the save could not carry
+            # would be showing the user something about to be thrown
+            # away.
+            "merchant": extraction.merchant,
+            "payment_method": extraction.payment_method or None,
+            # English, like `category_label` and an audit entry's: the
+            # app writes its own word for a method it knows, and this is
+            # the fallback for a client reading a newer server.
+            "payment_method_label": payments.label_for(
+                extraction.payment_method
+            ),
+            "notes": extraction.notes,
         },
         "uncertain": sorted(extraction.uncertain),
         "questions": voice.questions_for(extraction),
@@ -156,12 +170,31 @@ def _payload(extraction, *, engine) -> dict:
             "overall": extraction.overall_confidence,
             **{
                 name: extraction.confidence_for(name)
-                for name in (voice.TYPE, voice.AMOUNT, voice.CATEGORY, voice.DATE)
+                for name in (
+                    voice.TYPE,
+                    voice.AMOUNT,
+                    voice.CATEGORY,
+                    voice.DATE,
+                    # Never `high` when one was found, and `high` when
+                    # none was: a name lifted out of free speech is
+                    # *placed*, and "nobody said" is a thing this reader
+                    # is entirely sure of. Decision D402's level.
+                    voice.MERCHANT,
+                )
             },
         },
-        # Always true. It is a constant rather than a computed flag
-        # because there is no extraction good enough to skip the user,
-        # and a client reading this field must never find it false.
+        # Always true, and it stayed a constant through Release 2 Phase
+        # G, which is the phase that added a way to save without
+        # stopping. That is not a contradiction: this field is the
+        # **server** declining to authorise a save it did not watch
+        # anybody approve, and no reading is ever good enough for it to
+        # say otherwise. What Phase G added is a *device* setting, which
+        # this server does not know about and must not appear to.
+        #
+        # A client offering that setting gates on `confidence.overall`
+        # and `uncertain` -- what the server actually knows and already
+        # says -- rather than on this. A client reading this field still
+        # must never find it false.
         "requires_review": True,
         "warnings": list(extraction.warnings),
         "engine": engine.name,

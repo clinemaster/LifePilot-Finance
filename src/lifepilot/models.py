@@ -115,6 +115,22 @@ class Transaction:
     #: predicate rather than a LIKE over a hash.
     schedule_id: int = MANUAL
 
+    #: Who the money went to or came from, in whatever words were used.
+    #:
+    #: Free text on purpose, where [payment_method] is a closed list: a
+    #: merchant is a name, and a product that only accepts names it has
+    #: heard of is one that cannot record the shop on the corner. Empty
+    #: when nobody said.
+    merchant: str = ""
+
+    #: How it moved — one of `payments.IDS`, or empty.
+    #:
+    #: Validated in `services`, never here: a dataclass that refused a
+    #: value could not load a row written by a newer version of this
+    #: engine, and `from_row` has to be able to read anything the column
+    #: holds.
+    payment_method: str = ""
+
     @property
     def is_expense(self) -> bool:
         return self.amount_cents < 0
@@ -203,6 +219,13 @@ class Transaction:
             status=(row["status"] or CONFIRMED) if "status" in columns else CONFIRMED,
             schedule_id=(
                 (row["schedule_id"] or MANUAL) if "schedule_id" in columns else MANUAL
+            ),
+            # Phase G's two, defensive for the same reason: a row from
+            # before v16 was recorded without anybody being asked who it
+            # was paid to or how, and the empty string is what says so.
+            merchant=(row["merchant"] or "") if "merchant" in columns else "",
+            payment_method=(
+                (row["payment_method"] or "") if "payment_method" in columns else ""
             ),
         )
 

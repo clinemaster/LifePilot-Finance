@@ -72,10 +72,13 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
             tooltip: strings.navReports,
             onPressed: () => context.push(Routes.reports),
           ),
+          // Speaking first (Release 2 Phase G). The voice screen's own
+          // first stage offers the keyboard, so nothing is further away
+          // than it was -- the order of the two is what changed.
           AppIconButton(
-            icon: AppIcons.add,
+            icon: AppIcons.voice,
             tooltip: strings.txnAdd,
-            onPressed: () => context.push(Routes.transactionNew),
+            onPressed: () => context.push(Routes.addVoice),
           ),
           const SizedBox(width: AppSpacing.sm),
         ],
@@ -302,7 +305,7 @@ class _Listing extends ConsumerWidget {
             title: context.strings.txnEmptyTitle,
             message: context.strings.txnEmptyBody,
             actionLabel: context.strings.txnEmptyAction,
-            onAction: () => context.push(Routes.transactionNew),
+            onAction: () => context.push(Routes.addVoice),
           ),
         ),
       );

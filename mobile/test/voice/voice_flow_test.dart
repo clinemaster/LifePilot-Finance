@@ -331,13 +331,21 @@ void main() {
       await tester.pumpAndSettle();
 
       await VoiceHarness.speakAndContinue(tester);
-      await VoiceHarness.dragTo(tester, find.text('Description'));
 
+      // The transcript first, while it is still on screen. The review
+      // card grew two rows in Release 2 Phase G, so dragging down to the
+      // description now takes the transcript out of a lazily-built list
+      // -- it is not merely off screen, it is gone from the tree.
       expect(
         find.text('“I received one million shillings as salary”'),
         findsOneWidget,
       );
-      expect(find.text('None'), findsOneWidget);
+
+      await VoiceHarness.dragTo(tester, find.text('Description'));
+
+      // More than one, and that is the point: the description and the
+      // merchant were both unsaid, and neither is a failure to hear.
+      expect(find.text('None'), findsWidgets);
       expect(find.text('Not heard'), findsNothing);
     });
 
@@ -448,7 +456,7 @@ void main() {
     ) async {
       await VoiceHarness.pump(tester, route: Routes.home, seed: null);
 
-      await tester.tap(find.text('By voice'));
+      await tester.tap(find.text('Add expense'));
       await tester.pumpAndSettle();
       await VoiceHarness.speakAndContinue(tester);
       await tester.tap(find.text('Confirm & save'));
@@ -461,7 +469,7 @@ void main() {
     testWidgets('the saved transaction shows up in the list', (tester) async {
       await VoiceHarness.pump(tester, route: Routes.home, seed: null);
 
-      await tester.tap(find.text('By voice'));
+      await tester.tap(find.text('Add expense'));
       await tester.pumpAndSettle();
       await VoiceHarness.speakAndContinue(tester);
       await tester.tap(find.text('Confirm & save'));
@@ -532,7 +540,7 @@ void main() {
         seed: null,
       );
 
-      await tester.tap(find.text('By voice'));
+      await tester.tap(find.text('Add expense'));
       await tester.pumpAndSettle();
       await VoiceHarness.speakAndContinue(tester);
       await tester.tap(find.text('Edit details'));
@@ -559,7 +567,7 @@ void main() {
     testWidgets('the dashboard quick action opens it', (tester) async {
       await VoiceHarness.pump(tester, route: Routes.home, seed: null);
 
-      await tester.tap(find.text('By voice'));
+      await tester.tap(find.text('Add expense'));
       await tester.pumpAndSettle();
 
       expect(find.text('What did you spend or earn?'), findsOneWidget);
@@ -581,14 +589,14 @@ void main() {
       tester,
     ) async {
       await VoiceHarness.pump(tester, route: Routes.home, seed: null);
-      await tester.tap(find.text('By voice'));
+      await tester.tap(find.text('Add expense'));
       await tester.pumpAndSettle();
       await VoiceHarness.speak(tester);
 
       await tester.tap(find.byTooltip('Back'));
       await tester.pumpAndSettle();
 
-      await tester.tap(find.text('By voice'));
+      await tester.tap(find.text('Add expense'));
       await tester.pumpAndSettle();
 
       expect(find.text('Tap to start'), findsOneWidget);

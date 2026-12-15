@@ -14,6 +14,25 @@ import '../../../transactions/domain/transaction.dart';
 /// bar or the last transaction row, and three actions do not fit behind one
 /// anyway without a second tap to expand.
 ///
+/// ## Two of the three open a microphone (Release 2 Phase G)
+///
+/// *Add expense* and *Add income* used to open the form, with speaking
+/// offered as a third action beside them and again as a text button part
+/// way down the form. That is a product where typing is the default and
+/// voice is the alternative, and the directive asks for the reverse:
+/// *"make voice input the primary and default method"*.
+///
+/// So the two actions that name a side of the ledger now land on the voice
+/// screen with that side carried through, and the third is **Type it** —
+/// the keyboard, named plainly, one tap away and never hidden. Nothing was
+/// removed: the form is still a destination, the voice screen still offers
+/// *Enter transaction manually* from every state including its first, and
+/// the paths did not change.
+///
+/// The microphone is still not opened until somebody taps the button on
+/// that screen. A tile that started listening would be a permission
+/// prompt nobody asked for, which `docs/VOICE.md` §8 settled.
+///
 /// ## On a card, like everything else here
 ///
 /// These were three bare circles floating between two carded sections —
@@ -43,7 +62,7 @@ class QuickActions extends StatelessWidget {
               label: strings.dashAddExpense,
               tone: _ActionTone.expense,
               onTap: () => context.push(
-                Routes.transactionNewOfType(TransactionType.expense.name),
+                Routes.addVoiceOfType(TransactionType.expense.name),
               ),
             ),
           ),
@@ -54,17 +73,17 @@ class QuickActions extends StatelessWidget {
               label: strings.dashAddIncome,
               tone: _ActionTone.income,
               onTap: () => context.push(
-                Routes.transactionNewOfType(TransactionType.income.name),
+                Routes.addVoiceOfType(TransactionType.income.name),
               ),
             ),
           ),
           const SizedBox(width: AppSpacing.cardGap),
           Expanded(
             child: _QuickAction(
-              icon: AppIcons.voice,
-              label: strings.dashByVoice,
+              icon: AppIcons.edit,
+              label: strings.dashTypeIt,
               tone: _ActionTone.neutral,
-              onTap: () => context.push(Routes.addVoice),
+              onTap: () => context.push(Routes.transactionNew),
             ),
           ),
         ],

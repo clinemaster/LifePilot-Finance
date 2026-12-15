@@ -11,6 +11,8 @@ import '../../../../core/l10n/date_labels.dart';
 import '../../../../core/l10n/strings.dart';
 import '../../../../core/router/routes.dart';
 import '../../../../core/time/clock.dart';
+import '../../../settings/presentation/providers/settings_providers.dart';
+import '../../../transactions/domain/payment_method.dart';
 import '../../../transactions/domain/transaction.dart';
 import '../../../transactions/presentation/providers/transaction_providers.dart';
 import '../../domain/voice_extraction.dart';
@@ -34,7 +36,17 @@ import '../widgets/voice_widgets.dart';
 /// here is the review, because the review is the only stage that knows
 /// what kind of record it is confirming.
 class VoiceEntryScreen extends StatelessWidget {
-  const VoiceEntryScreen({super.key});
+  const VoiceEntryScreen({super.key, this.initialType});
+
+  /// The side of the ledger the user pressed to get here, if any.
+  ///
+  /// Release 2 Phase G: *Add expense* and *Add income* now open this
+  /// screen rather than the form, so the tap that used to preselect a
+  /// form's type arrives here instead. It is carried through to the
+  /// keyboard fallback and to the form a half-understood sentence hands
+  /// over to — and it never silences a question the server asked, which
+  /// is the whole of [_Review._openForm]'s one subtlety.
+  final TransactionType? initialType;
 
   @override
   Widget build(BuildContext context) {
@@ -45,22 +57,85 @@ class VoiceEntryScreen extends StatelessWidget {
         title: (strings) => strings.voiceTitle,
         prompt: (strings) => strings.voicePrompt,
         promptHint: (strings) => strings.voicePromptHint,
-        manualRoute: Routes.transactionNew,
+        manualRoute: initialType == null
+            ? Routes.transactionNew
+            : Routes.transactionNewOfType(initialType!.name),
+        manualLabel: (strings) => strings.voiceEnterManually,
         examples: (language) => VoiceExamples(sentences: language.examples),
-        review: (session) => _Review(session: session),
+        review: (session) =>
+            _Review(session: session, initialType: initialType),
       ),
     );
   }
 }
 
 /// What we understood, for the user to confirm or correct.
-class _Review extends ConsumerWidget {
-  const _Review({required this.session});
+///
+/// ## Stateful for one reason
+///
+/// The trusted-save path (Release 2 Phase G) has to fire **once**, after
+/// the first frame, and never again for the same extraction. A
+/// `ConsumerWidget` has nowhere to remember that it already did, and
+/// saving from inside `build` is saving during a build.
+class _Review extends ConsumerStatefulWidget {
+  const _Review({required this.session, this.initialType});
 
   final VoiceSession session;
+  final TransactionType? initialType;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_Review> createState() => _ReviewState();
+}
+
+class _ReviewState extends ConsumerState<_Review> {
+  /// Whether the automatic save has already been considered.
+  ///
+  /// Considered, not performed: a decision not to save is just as final,
+  /// because the alternative is re-asking on every rebuild and saving the
+  /// moment a setting changes under a screen somebody is reading.
+  bool _autoSaveSettled = false;
+
+  VoiceSession get session => widget.session;
+
+  @override
+  void initState() {
+    super.initState();
+    // After the first frame. The user sees what is about to be saved even
+    // when they are not being asked to approve it, which is what makes
+    // the undo meaningful rather than a message about something invisible.
+    WidgetsBinding.instance.addPostFrameCallback((_) => _maybeSaveItself());
+  }
+
+  /// Saves without asking, if and only if the user has said that is fine.
+  ///
+  /// Three conditions, and every one of them is somebody else's judgement
+  /// rather than this screen's:
+  ///
+  /// - the **user** turned the setting on (`trustedVoiceSaveProvider`);
+  /// - the **server** called its own reading high confidence
+  ///   (`VoiceExtraction.isConfident`, read from `confidence.overall`);
+  /// - the draft is complete on the same terms a manual confirmation
+  ///   needs (`isReadyToSave`).
+  ///
+  /// `requires_review` is **not** consulted, and that is deliberate: it is
+  /// a constant the server sends to say it never authorises an unreviewed
+  /// save, which stays true. What changed is that the person holding the
+  /// phone may authorise one for themselves, and the thing they are
+  /// allowed to rely on is the confidence the server actually reports.
+  Future<void> _maybeSaveItself() async {
+    if (!mounted || _autoSaveSettled) return;
+    _autoSaveSettled = true;
+
+    final read = session.extraction;
+    if (read is! VoiceExtraction) return;
+    if (!read.isConfident || !read.isReadyToSave) return;
+    if (!ref.read(trustedVoiceSaveProvider)) return;
+
+    await _save(context, ref, automatic: true);
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final strings = context.strings;
     final finance = context.finance;
     final controller = ref.read(voiceControllerProvider.notifier);
@@ -213,6 +288,41 @@ class _Review extends ConsumerWidget {
                       onEdit: () => _openForm(context, ref),
                     ),
                     const AppDivider(),
+                    // Release 2 Phase G's two. Named for the side of the
+                    // ledger, like the form's own field: "Paid to" on an
+                    // income record asks the wrong question.
+                    ExtractedRow(
+                      label: (draft.type ?? widget.initialType)?.isIncome ??
+                              false
+                          ? strings.txnReceivedFrom
+                          : strings.txnPaidTo,
+                      value: draft.merchant.isEmpty ? null : draft.merchant,
+                      // Nobody said is not a failure, so this reads as
+                      // "None" rather than "Not heard" -- most sentences
+                      // about money name no shop, and inviting somebody
+                      // to go and fix that would be inviting them to fix
+                      // something that is fine.
+                      emptyLabel: strings.txnNone,
+                      onEdit: () => _openForm(context, ref),
+                    ),
+                    const AppDivider(),
+                    ExtractedRow(
+                      label: strings.txnPaymentMethod,
+                      value: PaymentMethod.labelFor(
+                        strings,
+                        draft.paymentMethodId,
+                        fallback: draft.paymentMethodLabel,
+                      ),
+                      emptyLabel: strings.txnPaymentMethodNone,
+                      onEdit: () => _openForm(context, ref),
+                    ),
+                    // There is deliberately no row for the note. It holds
+                    // the sentence, verbatim, and `TranscriptCard` above
+                    // is already showing exactly that text -- a second
+                    // copy of it would make the card a screen longer and
+                    // tell the reader nothing. It is on the form, where
+                    // somebody who wants to change it goes.
+                    const AppDivider(),
                     ExtractedRow(
                       label: strings.currencyLabel,
                       value: Currency.tzs.code,
@@ -301,10 +411,23 @@ class _Review extends ConsumerWidget {
     final read = ref.read(voiceControllerProvider).extraction;
     final draft = read is VoiceExtraction ? read.draft : null;
     ref.read(voiceControllerProvider.notifier).reset();
-    context.pushReplacement(Routes.transactionNew, extra: draft);
+    context.pushReplacement(
+      Routes.transactionNew,
+      // The side the user pressed on the way in fills a gap and never
+      // overrides an answer: a sentence that said which way the money
+      // went has said the more specific thing, and a sentence that did
+      // not leaves the form on the side the user was already thinking
+      // about. The field stays marked either way, because the server is
+      // the thing that decided it was unsure.
+      extra: draft?.copyWith(type: draft.type ?? widget.initialType),
+    );
   }
 
-  Future<void> _save(BuildContext context, WidgetRef ref) async {
+  Future<void> _save(
+    BuildContext context,
+    WidgetRef ref, {
+    bool automatic = false,
+  }) async {
     final strings = context.strings;
     final controller = ref.read(voiceControllerProvider.notifier);
     final read = session.extraction;
@@ -316,10 +439,16 @@ class _Review extends ConsumerWidget {
     // A second tap while the first save is in flight does nothing. The
     // button is disabled too, but a fast double tap can land before the
     // rebuild, and a duplicate transaction is not a cosmetic bug.
+    //
+    // It guards the automatic path too, and that is the one place it
+    // really earns its keep: a user who taps Save on the same frame the
+    // post-frame callback fires would otherwise record the transaction
+    // twice.
     if (!controller.saving()) return;
 
+    final Transaction saved;
     try {
-      await actions.add(
+      saved = await actions.add(
         Transaction.create(
           id: actions.newId(),
           type: draft.type!,
@@ -331,6 +460,13 @@ class _Review extends ConsumerWidget {
           description: draft.description.trim(),
           date: draft.date ?? today,
           createdAt: today,
+          // Release 2 Phase G. Everything the review screen showed goes
+          // with the save -- a field somebody looked at and a field the
+          // save dropped would be two different records.
+          notes: draft.notes.trim(),
+          merchant: draft.merchant.trim(),
+          paymentMethodId: draft.paymentMethodId,
+          paymentMethodLabel: draft.paymentMethodLabel,
         ),
       );
     } catch (error) {
@@ -342,7 +478,51 @@ class _Review extends ConsumerWidget {
 
     controller.reset();
     if (!context.mounted) return;
-    AppSnackbar.success(context, strings.txnSaved);
+    if (automatic) {
+      // Everything the undo needs is captured **before** the pop, because
+      // after it this widget is gone and neither its `context` nor its
+      // `ref` may be touched. `ScaffoldMessenger` sits above the
+      // navigator, so the message and its action outlive the screen that
+      // posted them -- which is exactly what this flow needs: the user is
+      // already back where they were when they decide.
+      final messenger = ScaffoldMessenger.of(context);
+      AppSnackbar.undone(
+        context,
+        strings.voiceSavedAutomatically,
+        actionLabel: strings.actionUndo,
+        onPressed: () => _undo(messenger, actions, strings, saved.id),
+      );
+    } else {
+      AppSnackbar.success(context, strings.txnSaved);
+    }
     leaveSpokenEntry(context);
+  }
+
+  /// Takes back a transaction this screen saved without being asked.
+  ///
+  /// Static, and handed everything it uses. By the time somebody presses
+  /// Undo the screen has been popped: `actions` is safe because it hangs
+  /// off the provider container rather than off this widget, `strings` is
+  /// a value, and `messenger` is the app-level state.
+  static Future<void> _undo(
+    ScaffoldMessengerState messenger,
+    TransactionActions actions,
+    AppStrings strings,
+    String id,
+  ) async {
+    try {
+      await actions.delete(id);
+    } catch (_) {
+      // Never the error's own text. This is a delete of a record the user
+      // can still open, so what they need is where to go rather than what
+      // went wrong.
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(strings.voiceUndoFailed)));
+      return;
+    }
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(strings.voiceUndone)));
   }
 }

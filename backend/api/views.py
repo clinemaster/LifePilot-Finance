@@ -200,6 +200,8 @@ class TransactionListCreate(APIView):
                 category=data["category"],
                 description=data.get("description", ""),
                 notes=data.get("notes", ""),
+                merchant=data.get("merchant", ""),
+                payment_method=data.get("payment_method", ""),
                 account=data.get("account") or "default",
                 idempotency_key=data.get("idempotency_key") or None, owner_id=request.user.pk)
 
@@ -247,6 +249,8 @@ class TransactionDetail(APIView):
                 category=data.get("category"),
                 description=data.get("description"),
                 notes=data.get("notes"),
+                merchant=data.get("merchant"),
+                payment_method=data.get("payment_method"),
                 account=data.get("account") or None, owner_id=request.user.pk)
             if updated is None:
                 return detail(request, "not_found", status.HTTP_404_NOT_FOUND)

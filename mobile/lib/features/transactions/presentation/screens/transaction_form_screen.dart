@@ -10,6 +10,7 @@ import '../../../onboarding/presentation/providers/onboarding_providers.dart';
 import '../../../../core/l10n/date_labels.dart';
 import '../../../../core/l10n/strings.dart';
 import '../../../../core/api/failure_message.dart';
+import '../../domain/payment_method.dart';
 import '../../domain/transaction.dart';
 import '../../domain/transaction_category.dart';
 import '../providers/category_providers.dart';
@@ -58,10 +59,26 @@ class TransactionFormScreen extends ConsumerStatefulWidget {
 class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
   late final TextEditingController _amountController;
   late final TextEditingController _descriptionController;
+  late final TextEditingController _merchantController;
+  late final TextEditingController _notesController;
 
   late TransactionType _type;
   String? _categoryId;
   late DateTime _date;
+
+  /// How it was paid, or null for "nobody said".
+  ///
+  /// Release 2 Phase G. Null is a real value here rather than an unset
+  /// one, which is why the picker offers it: a record whose method was
+  /// set by mistake has to be able to go back to saying nothing.
+  PaymentMethod? _method;
+
+  /// The label a newer server sent for a method this build cannot name.
+  ///
+  /// Carried so that editing a record does not quietly drop a method the
+  /// picker could not display. Nulled the moment somebody picks one, for
+  /// the obvious reason.
+  String? _unknownMethodLabel;
 
   int? _minorUnits;
   bool _showErrors = false;
@@ -97,12 +114,28 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
     _descriptionController = TextEditingController(
       text: existing?.description ?? draft?.description ?? '',
     );
+    _merchantController = TextEditingController(
+      text: existing?.merchant ?? draft?.merchant ?? '',
+    );
+    _notesController = TextEditingController(
+      text: existing?.notes ?? draft?.notes ?? '',
+    );
+
+    final methodId = existing?.paymentMethodId ?? draft?.paymentMethodId;
+    _method = PaymentMethod.of(methodId);
+    // Only when the id meant something this build has no word for. An
+    // empty id is nobody saying, which is not an unknown method.
+    _unknownMethodLabel = (_method == null && (methodId ?? '').isNotEmpty)
+        ? (existing?.paymentMethodLabel ?? draft?.paymentMethodLabel)
+        : null;
   }
 
   @override
   void dispose() {
     _amountController.dispose();
     _descriptionController.dispose();
+    _merchantController.dispose();
+    _notesController.dispose();
     super.dispose();
   }
 
@@ -174,6 +207,13 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
       // An edit keeps whatever the record was already in; changing it
       // would silently reinterpret the amount.
       currency: existing?.amount.currency ?? _currency,
+      // Release 2 Phase G. Sent on every save, including an empty one:
+      // the server reads a blank as "nobody said", so clearing a field
+      // here actually clears it rather than leaving the old value.
+      merchant: _merchantController.text.trim(),
+      notes: _notesController.text.trim(),
+      paymentMethodId: _method?.id,
+      paymentMethodLabel: _method == null ? _unknownMethodLabel : null,
     );
 
     try {
@@ -300,17 +340,72 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
                       if (_showErrors) setState(() {});
                     },
                   ),
+                  const SizedBox(height: AppSpacing.xl),
+
+                  // Release 2 Phase G's three, under the fields that
+                  // decide what the record *is*. The order matters: a
+                  // person recording lunch needs the amount, the category
+                  // and the day, and would resent scrolling past a
+                  // merchant to reach them.
+                  AppTextField(
+                    // Named for the side of the ledger, like the
+                    // description's hint: "Paid to" on an income record
+                    // would be asking the wrong question.
+                    label: _type.isIncome
+                        ? strings.txnReceivedFrom
+                        : strings.txnPaidTo,
+                    controller: _merchantController,
+                    hint: strings.txnMerchantHint,
+                    helper: strings.txnDescriptionHelper,
+                    error: _serverErrors['merchant'],
+                    maxLines: 1,
+                  ),
+                  const SizedBox(height: AppSpacing.xl),
+
+                  AppDropdown<PaymentMethod?>(
+                    label: strings.txnPaymentMethod,
+                    // Null first and always offered: it is what most
+                    // records honestly are, and a method set by mistake
+                    // has to have somewhere to go back to.
+                    items: const [null, ...PaymentMethod.values],
+                    value: _method,
+                    error: _serverErrors['payment_method'],
+                    itemLabel: (method) =>
+                        method?.label(strings) ??
+                        _unknownMethodLabel ??
+                        strings.txnPaymentMethodNone,
+                    onChanged: (picked) => setState(() {
+                      _method = picked;
+                      _unknownMethodLabel = null;
+                    }),
+                  ),
+                  const SizedBox(height: AppSpacing.xl),
+
+                  AppTextField(
+                    label: strings.txnNotes,
+                    controller: _notesController,
+                    hint: strings.txnNotesHint,
+                    error: _serverErrors['notes'],
+                    // Three lines, because this is where a record made by
+                    // speaking keeps the whole sentence -- one line would
+                    // show the user a tenth of their own words.
+                    maxLines: 3,
+                  ),
                   const SizedBox(height: AppSpacing.lg),
 
-                  // Offered on the way in, not forced: someone who opened
-                  // the form knows how to type, and the people who want
-                  // to speak are the ones who will take this.
+                  // Offered on the way in, not forced. Since Release 2
+                  // Phase G speaking is the way *into* this form rather
+                  // than an alternative discovered inside it, so this is
+                  // the way back for somebody who started typing and
+                  // changed their mind.
                   if (!_isEditing)
                     AppButton.text(
                       label: strings.txnSayItInstead,
                       icon: AppIcons.voice,
                       isFullWidth: true,
-                      onPressed: () => context.pushReplacement(Routes.addVoice),
+                      onPressed: () => context.pushReplacement(
+                        Routes.addVoiceOfType(_type.name),
+                      ),
                     ),
                   const SizedBox(height: AppSpacing.md),
 
