@@ -70,31 +70,37 @@ migrates a fresh schema), so it is gated on `schedule || workflow_dispatch` rath
 run per push. That figure was "~36 minutes" until it was first observed, on run 17: a
 guess, replaced by a measurement.
 
-**In practice that means on demand only, and "nightly" is the word to stop using.** This
-line said *"it runs nightly and on demand"* until somebody went looking for the night's
-result. Two things make the schedule inert:
+**The cron was inert for the whole of Phase 1B and Phase 2, and nobody knew**, because
+this line said *"it runs nightly and on demand"* and only the second half was ever true.
+Two things made it inert, either sufficient on its own:
 
-- GitHub fires `schedule` **only on the default branch**, and the work is on
-  `release-1/**` — which is the half of W1 that `on.push` was widened to fix, left
-  unfixed for the cron;
-- **`main` has no `.github/workflows/ci.yml`.** The workflow exists only on the release
-  branch, so there is no scheduled workflow on the default branch to fire at all.
+- GitHub fires `schedule` **only on the default branch**, and the work was on
+  `release-1/**` — the half of W1 that `on.push` was widened to cover, left uncovered for
+  the cron;
+- **`main` had no `.github/workflows/ci.yml`.** The workflow existed only on the release
+  branch, so there was no scheduled workflow on the default branch for the cron to fire.
 
-Measured rather than reasoned: the Actions API reports **zero** runs with
-`event=schedule` in this repository's history, and exactly **one** `workflow_dispatch` —
-run 17, which is the one commit `95788c5` recorded. Its subject calls it *"the nightly
-PostgreSQL job, observed at last"* and its own body says **"dispatched on demand"**, so
-the evidence that the cron has never fired was in the commit that first claimed it had.
-The full PostgreSQL run happens when a person asks for it:
+Measured rather than reasoned: at that point the Actions API reported **zero** runs with
+`event=schedule` in this repository's history and exactly **one** `workflow_dispatch` —
+run 17, recorded by commit `95788c5`, whose subject says *"the nightly PostgreSQL job,
+observed at last"* and whose **body** says *"dispatched on demand"*. The evidence that
+the cron had never fired was inside the commit that first claimed it had.
+
+**Both causes are now gone**: `release-1/phase-1b` fast-forwarded into `main`, so the
+default branch carries the workflow *and* the `LIFEPILOT_TEST_DATABASE_URL` harness its
+Postgres jobs need — without that harness the job sets the variable, `conftest` ignores
+it, and a 22-minute "PostgreSQL" run is **SQLite wearing its name**, which is the false
+green run 17 went to the trouble of ruling out.
+
+**What has not happened yet is a scheduled run.** Do not write that it works until one
+has been seen; this paragraph exists because somebody wrote exactly that. Check with:
 
 ```bash
-gh workflow run ci.yml --ref release-1/phase-1b
+curl -s "https://api.github.com/repos/clinemaster/LifePilot-Finance/actions/runs?event=schedule"
 ```
 
-The workflow's own comment argues against the shape this leaves behind — *"a workflow
-that only guards `main` is a workflow that first runs on the merge"* — and the current
-state is its mirror image: a workflow that guards everything **except** `main`. Worth
-fixing when this branch merges, because that is also the moment the cron starts working.
+and dispatch it in the meantime — `gh workflow run ci.yml --ref main`, which needs a
+token, where every status *read* above needs none because the repository is public.
 
 **Between the two engines, every test executes.** SQLite reports *3209 passed, 22
 skipped*, and on PostgreSQL those 22 are the ones that unskip — so nothing in this suite
