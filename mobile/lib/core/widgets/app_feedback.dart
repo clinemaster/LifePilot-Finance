@@ -2,10 +2,12 @@ import 'package:material_ui/material_ui.dart';
 
 import '../l10n/strings.dart';
 import '../design_system/theme/context_ext.dart';
+import '../design_system/tokens/app_icon_tone.dart';
 import '../design_system/tokens/app_icons.dart';
 import '../design_system/tokens/app_shape.dart';
 import '../design_system/tokens/app_spacing.dart';
 import '../design_system/tokens/app_typography.dart';
+import 'app_display.dart';
 import 'app_button.dart';
 import 'app_inputs.dart';
 
@@ -41,7 +43,6 @@ abstract final class AppDialog {
     return showDialog<bool>(
       context: context,
       builder: (context) {
-        final finance = context.finance;
         final strings = context.strings;
         final confirm = confirmLabel ?? strings.actionConfirm;
         final cancel = cancelLabel ?? strings.actionCancel;
@@ -49,22 +50,12 @@ abstract final class AppDialog {
         return AlertDialog(
           icon: icon == null
               ? null
-              : Container(
-                  width: 48,
-                  height: 48,
-                  decoration: BoxDecoration(
-                    color: isDestructive
-                        ? finance.expenseSurface
-                        : finance.infoSurface,
-                    shape: BoxShape.circle,
-                  ),
-                  alignment: Alignment.center,
-                  child: Icon(
-                    icon,
-                    color: isDestructive
-                        ? finance.expenseText
-                        : finance.infoText,
-                  ),
+              : AppIconBadge(
+                  icon: icon,
+                  tone: isDestructive
+                      ? AppIconTone.critical
+                      : AppIconTone.brand,
+                  size: AppIconBadgeSize.lg,
                 ),
           title: Text(title),
           content: Text(message),

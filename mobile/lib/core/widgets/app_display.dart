@@ -363,7 +363,13 @@ enum AppIconBadgeSize {
       radius: AppRadius.lg),
 
   /// 72 around a 32px glyph — an empty state's illustration.
-  xl(extent: 72, glyph: AppIconSize.xl, radius: AppRadius.xl);
+  xl(extent: 72, glyph: AppIconSize.xl, radius: AppRadius.xl),
+
+  /// 88 around a 48px glyph — the largest, for a screen whose whole
+  /// content is one state: an empty list, an error, the end of setup.
+  /// Sized to the circles it replaced rather than rounded down, because
+  /// shrinking an illustration is a visual change nobody asked for.
+  xxl(extent: 88, glyph: AppIconSize.huge, radius: AppRadius.xxl);
 
   const AppIconBadgeSize({
     required this.extent,

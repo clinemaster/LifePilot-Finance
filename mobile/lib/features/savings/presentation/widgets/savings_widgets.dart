@@ -244,7 +244,6 @@ class MovementRow extends StatelessWidget {
     // Direction is carried by the icon, the words and the sign — not by
     // colour alone, which roughly one man in twelve cannot separate.
     final accent = isIn ? finance.income : finance.expense;
-    final text = isIn ? finance.incomeText : finance.expenseText;
 
     return Semantics(
       label:
@@ -256,18 +255,13 @@ class MovementRow extends StatelessWidget {
         padding: const EdgeInsets.symmetric(vertical: AppSpacing.md),
         child: Row(
           children: [
-            Container(
-              width: AppIconSize.xl,
-              height: AppIconSize.xl,
-              decoration: BoxDecoration(
-                color: isIn ? finance.incomeSurface : finance.expenseSurface,
-                shape: BoxShape.circle,
-              ),
-              child: Icon(
-                isIn ? AppIcons.income : AppIcons.expense,
-                size: AppIconSize.sm,
-                color: text,
-              ),
+            // The semantic tones, so the mark still matches the figure
+            // beside it -- money into a goal is the same green here as
+            // everywhere else.
+            AppIconBadge(
+              icon: isIn ? AppIcons.income : AppIcons.expense,
+              tone: isIn ? AppIconTone.income : AppIconTone.expense,
+              size: AppIconBadgeSize.sm,
             ),
             const SizedBox(width: AppSpacing.md),
             Expanded(

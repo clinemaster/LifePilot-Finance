@@ -30,19 +30,9 @@ class DashboardEmpty extends StatelessWidget {
       children: [
         const SizedBox(height: AppSpacing.xxl),
         Center(
-          child: Container(
-            width: AppIconSize.huge * 1.6,
-            height: AppIconSize.huge * 1.6,
-            decoration: BoxDecoration(
-              color: finance.infoSurface,
-              shape: BoxShape.circle,
-            ),
-            alignment: Alignment.center,
-            child: Icon(
-              AppIcons.insights,
-              size: AppIconSize.huge,
-              color: finance.infoText,
-            ),
+          child: AppIconBadge(
+            icon: AppIcons.insights,
+            size: AppIconBadgeSize.xxl,
           ),
         ),
         const SizedBox(height: AppSpacing.xxl),

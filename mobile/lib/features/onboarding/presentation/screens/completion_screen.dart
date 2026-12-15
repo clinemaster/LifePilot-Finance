@@ -24,7 +24,6 @@ class CompletionScreen extends ConsumerWidget {
     final draft = state.draft;
     if (draft == null) return const SizedBox.shrink();
 
-    final finance = context.finance;
     final firstName = draft.name.trim().split(RegExp(r'\s+')).first;
 
     return OnboardingScaffold(
@@ -44,19 +43,13 @@ class CompletionScreen extends ConsumerWidget {
       ),
       children: [
         Center(
-          child: Container(
-            width: AppIconSize.huge * 1.5,
-            height: AppIconSize.huge * 1.5,
-            decoration: BoxDecoration(
-              color: finance.successSurface,
-              shape: BoxShape.circle,
-            ),
-            alignment: Alignment.center,
-            child: Icon(
-              AppIcons.success,
-              size: AppIconSize.huge,
-              color: finance.successText,
-            ),
+          // Colour-identical: `successText` and `successSurface` are
+          // `accentGreen` and `accentGreenTint`, which is what `growth`
+          // resolves to.
+          child: AppIconBadge(
+            icon: AppIcons.success,
+            tone: AppIconTone.growth,
+            size: AppIconBadgeSize.xxl,
           ),
         ),
         const SizedBox(height: AppSpacing.xxl),

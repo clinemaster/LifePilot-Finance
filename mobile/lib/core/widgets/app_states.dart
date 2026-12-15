@@ -3,11 +3,13 @@ import 'package:material_ui/material_ui.dart';
 import '../l10n/strings.dart';
 import '../design_system/theme/context_ext.dart';
 import '../design_system/theme/finance_colors.dart';
+import '../design_system/tokens/app_icon_tone.dart';
 import '../design_system/tokens/app_icons.dart';
 import '../design_system/tokens/app_motion.dart';
 import '../design_system/tokens/app_shape.dart';
 import '../design_system/tokens/app_spacing.dart';
 import '../design_system/tokens/app_typography.dart';
+import 'app_display.dart';
 import 'app_button.dart';
 
 /// Nothing here yet.
@@ -78,19 +80,13 @@ class EmptyState extends StatelessWidget {
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Container(
-            width: 88,
-            height: 88,
-            decoration: BoxDecoration(
-              color: finance.surfaceMuted,
-              shape: BoxShape.circle,
-            ),
-            alignment: Alignment.center,
-            child: Icon(
-              icon,
-              size: AppIconSize.huge,
-              color: finance.textTertiary,
-            ),
+          // Neutral, and that is the point of having a tone that claims
+          // nothing: an empty list is not a success, a warning or a
+          // module, and a colour here would say one of those.
+          AppIconBadge(
+            icon: icon,
+            tone: AppIconTone.neutral,
+            size: AppIconBadgeSize.xxl,
           ),
           const SizedBox(height: AppSpacing.xxl),
           Text(
@@ -160,19 +156,14 @@ class ErrorState extends StatelessWidget {
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Container(
-            width: 88,
-            height: 88,
-            decoration: BoxDecoration(
-              color: finance.expenseSurface,
-              shape: BoxShape.circle,
-            ),
-            alignment: Alignment.center,
-            child: Icon(
-              icon,
-              size: AppIconSize.huge,
-              color: finance.expenseText,
-            ),
+          // `critical` rather than `expense`: this is something going
+          // wrong, not money leaving. Same red family -- `accentRed` and
+          // `expense` are the same swatch -- so the change is the name
+          // being honest and the ink moving one step lighter within it.
+          AppIconBadge(
+            icon: icon,
+            tone: AppIconTone.critical,
+            size: AppIconBadgeSize.xxl,
           ),
           const SizedBox(height: AppSpacing.xxl),
           Text(
