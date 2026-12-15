@@ -66,13 +66,47 @@ step 7 `.github/workflows/ci.yml` enforces it: the suite on SQLite, the dialect-
 tests on PostgreSQL, `flutter analyze` + `flutter test`, and a job that installs
 `pip install -e .` and drives the CLI to prove the core install still needs nothing. The
 *whole* suite on PostgreSQL takes **22 minutes** (every test touching Django's tables
-migrates a fresh schema), so it runs nightly and on demand, not per push. That figure was
-"~36 minutes" until it was first observed, on run 17: a guess, replaced by a measurement.
+migrates a fresh schema), so it is gated on `schedule || workflow_dispatch` rather than
+run per push. That figure was "~36 minutes" until it was first observed, on run 17: a
+guess, replaced by a measurement.
 
-**Between the two engines, every test executes.** SQLite reports *3209 passed, 22 skipped*
-and PostgreSQL reports *3139 passed, 0 skipped* — the 22 are the dialect-dependent tests,
-so nothing in this suite is skipped everywhere. Worth knowing because a test skipped on
-both engines reads as covered and is not.
+**In practice that means on demand only, and "nightly" is the word to stop using.** This
+line said *"it runs nightly and on demand"* until somebody went looking for the night's
+result. Two things make the schedule inert:
+
+- GitHub fires `schedule` **only on the default branch**, and the work is on
+  `release-1/**` — which is the half of W1 that `on.push` was widened to fix, left
+  unfixed for the cron;
+- **`main` has no `.github/workflows/ci.yml`.** The workflow exists only on the release
+  branch, so there is no scheduled workflow on the default branch to fire at all.
+
+Measured rather than reasoned: the Actions API reports **zero** runs with
+`event=schedule` in this repository's history, and exactly **one** `workflow_dispatch` —
+run 17, which is the one commit `95788c5` recorded. Its subject calls it *"the nightly
+PostgreSQL job, observed at last"* and its own body says **"dispatched on demand"**, so
+the evidence that the cron has never fired was in the commit that first claimed it had.
+The full PostgreSQL run happens when a person asks for it:
+
+```bash
+gh workflow run ci.yml --ref release-1/phase-1b
+```
+
+The workflow's own comment argues against the shape this leaves behind — *"a workflow
+that only guards `main` is a workflow that first runs on the merge"* — and the current
+state is its mirror image: a workflow that guards everything **except** `main`. Worth
+fixing when this branch merges, because that is also the moment the cron starts working.
+
+**Between the two engines, every test executes.** SQLite reports *3209 passed, 22
+skipped*, and on PostgreSQL those 22 are the ones that unskip — so nothing in this suite
+is skipped everywhere. Worth knowing because a test skipped on both engines reads as
+covered and is not.
+
+The PostgreSQL **total** is deliberately not quoted here any more. It was, as *"3139
+passed, 0 skipped"*, and that stopped being true the moment the suite grew — which is
+every phase. Nobody can re-measure it per push, because the full run is on demand (above),
+so a figure in this file would be a measurement that silently became a guess. Add the 22
+to whatever SQLite reports if you need the arithmetic, and dispatch the run if you need
+the fact.
 
 ### Backend
 
