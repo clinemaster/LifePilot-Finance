@@ -30,14 +30,30 @@ name: CI
 
 on:
   push:
-    # `release-1/**` as well as `main`, because W1 — "CI has never run" —
-    # stayed open through all of Phase 1B for a dull reason: the work
-    # happened on a release branch, and nothing here was watching one. A
-    # workflow that only guards `main` is a workflow that first runs on the
-    # merge, which is the latest possible moment to learn that it does not
-    # pass. The concurrency group below means a second push cancels the
-    # first, so this costs one run per branch rather than one per commit.
-    branches: [main, "release-1/**"]
+    # `main` alone, because the work is on `main` alone.
+    #
+    # This read `[main, "release-1/**"]` for the whole of Phase 1B and
+    # Phase 2, and the reason is worth keeping: W1 — "CI has never run" —
+    # stayed open because the work happened on a release branch and nothing
+    # here was watching one. A workflow that only guards `main` is a
+    # workflow that first runs on the merge, which is the latest possible
+    # moment to learn that it does not pass.
+    #
+    # That release branch fast-forwarded into `main` and was deleted, so
+    # the pattern matched nothing. It is narrowed rather than left in place
+    # because a trigger that cannot fire is the same shape as a dead ARB
+    # key or a declared audit event nobody records: it reads as cover and
+    # is not.
+    #
+    # **W1's lesson is now carried by `pull_request` below**, which has no
+    # branch filter and so runs on a PR into any branch — a future release
+    # branch is therefore guarded before its merge rather than by it. The
+    # honest residual: a push to such a branch with no PR open runs
+    # nothing, and `workflow_dispatch` is the way to ask.
+    #
+    # The concurrency group below means a second push cancels the first, so
+    # this costs one run per branch rather than one per commit.
+    branches: [main]
   pull_request:
   schedule:
     # Nightly, for the full PostgreSQL run.
