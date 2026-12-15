@@ -308,6 +308,61 @@ void main() {
     });
   });
 
+  group('who it was paid to', () {
+    // Release 2 Phase G, and this reader is held to the server's by
+    // `tests/test_api_payment_details.py` — the markers and the lookahead
+    // are compared across the two. What is checked here is the behaviour
+    // those settings produce, because a mock that reads a sentence
+    // differently from the server makes every screen reviewed in a build
+    // with no backend reviewed against something that does not ship.
+
+    test('a capitalised name after a marker is the merchant', () {
+      expect(read('Nimetumia elfu tano kwa mafuta kutoka Puma').draft.merchant,
+          'Puma');
+      expect(
+        read('I paid 50,000 for groceries at Shoppers Supermarket').draft.merchant,
+        'Shoppers Supermarket',
+      );
+    });
+
+    test('a common noun after a marker is not', () {
+      // Risk R113's five, which a word list could never have finished
+      // enumerating. All of them produced a merchant before the capital
+      // letter was the rule.
+      for (final sentence in [
+        'I spent 50,000 at the end of the month on food',
+        'I get 5,000 from time to time',
+        'I spent 20,000 on lunch at work',
+        'I spent 10,000 on transport to town',
+        'Nimetumia elfu tano kwa nauli kutoka nyumbani',
+      ]) {
+        expect(read(sentence).draft.merchant, '', reason: sentence);
+      }
+    });
+
+    test('nobody named one, so there is nothing to ask about', () {
+      final extraction = read('Nimetumia elfu ishirini kwa chakula');
+
+      expect(extraction.draft.merchant, '');
+      expect(extraction.uncertain, isNot(contains(VoiceField.description)));
+    });
+
+    test('a name survives a payment method being taken out first', () {
+      // The defect the forty-sentence corpus missed, because sentences
+      // people say do not cross two features on purpose: the method's
+      // words leave before the merchant is read, and the capitals have to
+      // leave with them or they point at the wrong word.
+      final extraction = read('I spent 15,000 on fuel at Puma using cash');
+
+      expect(extraction.draft.merchant, 'Puma');
+      expect(extraction.draft.paymentMethodId, 'cash');
+    });
+
+    test('a lowercase name reads as no merchant, not a wrong one', () {
+      expect(read('I spent 15,000 on fuel at puma').draft.merchant, '');
+    });
+  });
+
   group('budgets', () {
     for (final (sentence, limit, category) in [
       ('Bajeti ya chakula laki tatu kwa mwezi', 300000, 'food'),

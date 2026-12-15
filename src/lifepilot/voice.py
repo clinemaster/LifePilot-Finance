@@ -405,12 +405,23 @@ def extract(
     # The method comes out first, and it is load-bearing rather than
     # tidy: `_is_transfer` is asked of what is left. See
     # [_METHOD_NEEDS_LEAD] for what that fixes.
+    # Both views of the sentence lose the same slices, which is what keeps
+    # a capital letter pointing at the word the speaker capitalised. See
+    # `_Opening.cased`.
+    def without(run: list[str], start: int, end: int) -> list[str]:
+        return run[:start] + run[end:]
+
     paid = _method_in(words)
-    kept = words[: paid.start] + words[paid.end :] if paid else list(words)
+    kept = list(words)
+    kept_cased = list(opening.cased)
+    if paid is not None:
+        kept = without(kept, paid.start, paid.end)
+        kept_cased = without(kept_cased, paid.start, paid.end)
 
     mention = _mention_in(kept)
     if mention is not None:
-        kept = kept[: mention.start] + kept[mention.end :]
+        kept = without(kept, mention.start, mention.end)
+        kept_cased = without(kept_cased, mention.start, mention.end)
 
     kind = _kind_of(kept)
 
@@ -482,7 +493,7 @@ def extract(
         # rather than left to discover it later in the list.
         date=(when or today).isoformat(),
         description=match[1] if match else _fallback_description(text),
-        merchant=_merchant_in(text, kept),
+        merchant=_merchant_in(text, kept, kept_cased),
         payment_method=paid.method if paid else "",
         # Verbatim, and only ever the user's own words. See [Extraction.notes].
         notes=text,
@@ -508,6 +519,19 @@ class _Opening:
 
     text: str
     words: list[str]
+
+    #: The same tokens with the speaker's capitals kept, index for index.
+    #:
+    #: Carried here rather than re-derived where it is used, because the
+    #: readers **remove runs of words** — a payment method, a date — and a
+    #: list re-tokenised from the original text would be indexed against a
+    #: sentence those removals had already changed. That was a live defect
+    #: for the length of one commit: every sentence carrying both a
+    #: merchant and a payment method read no merchant at all, because the
+    #: two lists came out different lengths and `_merchant_in` refused to
+    #: guess which word a capital belonged to. See [_merchant_in].
+    cased: list[str]
+
     language: str
     currency: str
     uncertain: set[str]
@@ -533,6 +557,13 @@ def _opening(
         )
 
     words = _tokenise(text)
+    cased = _tokenise_cased(text)
+    if len(cased) != len(words):
+        # The two tokenisers disagreed, which a held test says cannot
+        # happen. The honest fallback is the lowercased words: a reader
+        # that needs a capital letter then finds none and reads no name,
+        # which is this module's safe failure rather than a wrong one.
+        cased = list(words)
     spoken_language = language if language in LANGUAGES else _language_of(words)
 
     uncertain: set[str] = set()
@@ -552,6 +583,7 @@ def _opening(
     return _Opening(
         text=text,
         words=words,
+        cased=cased,
         language=spoken_language,
         currency=code,
         uncertain=uncertain,
@@ -572,7 +604,24 @@ def _tokenise(text: str) -> list[str]:
     "2026-11-02", which is one date. Splitting it produced three numbers
     the amount reader then added to the amount.
     """
-    cleaned = re.sub(r"[^0-9a-z,.\- ]+", " ", text.lower())
+    return _split(re.sub(r"[^0-9a-z,.\- ]+", " ", text.lower()))
+
+
+def _tokenise_cased(text: str) -> list[str]:
+    """The same tokens, with the speaker's own capital letters kept.
+
+    Index-for-index with [_tokenise]: the cleanup and the splitting are
+    the same, and only the lowercasing is left out. That alignment is the
+    whole point, so `tests/test_voice_details.py` asserts it over the
+    whole merchant corpus rather than trusting it.
+
+    It exists for one reader. Matching wants one case and **a name wants
+    the other** -- see [_merchant_in].
+    """
+    return _split(re.sub(r"[^0-9A-Za-z,.\- ]+", " ", text))
+
+
+def _split(cleaned: str) -> list[str]:
 
     words: list[str] = []
     for raw in cleaned.split():
@@ -2081,10 +2130,30 @@ def _method_in(words: list[str]) -> _Paid | None:
 
 #: Words that may introduce a merchant or a recipient.
 #:
-#: "Kwa" is deliberately absent. It marks a purpose, a method and a rate
-#: as well as a place -- "kwa chakula", "kwa M-Pesa", "kwa mwezi" -- and a
-#: marker that means four things cannot be used to recognise a name.
-_MERCHANT_LEAD = frozenset({"at", "from", "to", "kwenye", "kutoka", "dukani"})
+#: **"Kwa" is here because the capital letter is**, which is the second
+#: thing R113's measurement settled. It was excluded while this read a
+#: bare word list, and for a good reason: it marks a purpose, a method and
+#: a rate as well as a place -- "kwa chakula", "kwa M-Pesa", "kwa mwezi".
+#: A capital letter separates those four without a list, because none of
+#: *chakula*, *mwezi* or *taslimu* is ever capitalised in the middle of a
+#: sentence and *Tanesco* is. Measured: adding it gained two Kiswahili
+#: sentences and invented nothing.
+_MERCHANT_LEAD = frozenset(
+    {"at", "from", "to", "kwa", "kwenye", "kutoka", "dukani"}
+)
+
+#: How far past the marker a name may start.
+#:
+#: The words it steps over are the common noun that introduces a name
+#: rather than being it -- "my **sister** Neema", "**dada yangu** Neema".
+#: Measured on the corpus rather than chosen: one scores 37 of 40, two
+#: scores **38**, and three scores 38 as well, so two is where it stops
+#: paying.
+#:
+#: It may only step over words that belong to nothing else. A claimed word
+#: ends the search, which is what stops the scan reaching past a category
+#: or a date to find a capital letter somewhere else in the sentence.
+MERCHANT_LOOKAHEAD = 2
 
 #: Words that end a merchant's name without being part of it.
 #:
@@ -2144,12 +2213,13 @@ def _claimed(word: str) -> bool:
     )
 
 
-def _merchant_in(text: str, words: list[str]) -> str:
+def _merchant_in(text: str, words: list[str], cased: list[str]) -> str:
     """Who the money went to or came from, in the user's own words.
 
     Never invented, and never guessed from the sentence as a whole: a
     merchant is read **only** after a marker that says a name is coming,
-    and only from words no other reading claimed.
+    from a word the speaker **capitalised**, and only from words no other
+    reading claimed.
 
     This is the goal name's problem again (decision D402) and it gets the
     goal name's answer: what is found is reported as *placed* rather than
@@ -2157,18 +2227,72 @@ def _merchant_in(text: str, words: list[str]) -> str:
     The difference is that a goal has to have a name and a transaction
     does not, so there is nothing to ask about here -- a merchant nobody
     mentioned is simply a transaction with no merchant.
+
+    ## Why a capital letter, which is risk R113 answered
+
+    A word list cannot separate a name from a noun, and the first
+    measurement of this reader said so: forty sentences, and **five** of
+    them produced a merchant where the speaker had named none -- *end*
+    from "at the end of the month", *time* from "from time to time",
+    *work*, *town*, *nyumbani*. All five are a marker followed by a
+    common noun, which is the one shape a stop-list can never finish
+    enumerating.
+
+    Capitalisation is the only thing in the text that actually marks a
+    proper noun, and it is **the speaker's**, not this reader's: a
+    recogniser capitalises what it heard as a name. The trade is
+    deliberate and asymmetric -- where the capital is absent this reads
+    **no merchant**, which is what most sentences produce anyway, rather
+    than a shop called *end*. A wrong name is a record somebody saves
+    without noticing; an empty optional field is not.
+
+    The measurement went 30 exact to **38 of 40, with none invented, none
+    wrong and none approximate**. `docs/RELEASE_2_PHASE_G.md` §11 has the
+    table and the two it still misses.
     """
+    # [cased] is [words] with the capitals kept, and the **caller** is
+    # responsible for having removed the same slices from both — see
+    # `_Opening.cased` for the defect that taught this. Defended rather
+    # than asserted, because the cost of being wrong is reading a capital
+    # off the wrong word and the safe answer is no name at all.
+    if len(cased) != len(words):
+        return ""
+
+    def is_name(position: int) -> bool:
+        return cased[position][:1].isupper() and not _claimed(words[position])
+
     for index, word in enumerate(words):
         if word not in _MERCHANT_LEAD:
             continue
+
+        start = index + 1
+        while start < len(words) and words[start] in _METHOD_FILLER:
+            start += 1
+
+        # A name may start one common noun past the marker -- "my
+        # **sister** Neema" -- but the word it starts at is capitalised.
+        begin = next(
+            (
+                position
+                for position in range(
+                    start, min(start + MERCHANT_LOOKAHEAD + 1, len(words))
+                )
+                if is_name(position)
+                # Stepping over a word is only allowed while the words in
+                # between belong to nothing else.
+                and all(not _claimed(words[earlier]) for earlier in range(start, position))
+            ),
+            None,
+        )
+        if begin is None:
+            continue
+
         taken: list[str] = []
-        position = index + 1
-        while position < len(words) and words[position] in _METHOD_FILLER:
-            position += 1
+        position = begin
         while (
             position < len(words)
             and len(taken) < MAX_MERCHANT_WORDS
-            and not _claimed(words[position])
+            and is_name(position)
         ):
             taken.append(words[position])
             position += 1

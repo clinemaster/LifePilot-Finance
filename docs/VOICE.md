@@ -188,11 +188,12 @@ Three further things Phase G reads, and one it refuses to:
   a question. The *provider* — M-Pesa, NMB — is a **merchant**, because
   a method people can filter by has to be a closed list and the name of
   the thing they paid through does not.
-- **Who it was paid to**, after a marker (`at`, `from`, `to`, `kwenye`,
-  `kutoka`, `dukani` — never `kwa`, which marks a purpose, a method and a
-  rate as well as a place), and only from words no other reading claimed.
-  This is §14's problem again and gets §14's answer: *placed*, never
-  certain, never invented.
+- **Who it was paid to**, after a marker (`at`, `from`, `to`, `kwa`,
+  `kwenye`, `kutoka`, `dukani`), starting at a word the **speaker
+  capitalised**, and only from words no other reading claimed. This is
+  §14's problem again and gets §14's whole answer, measurement included —
+  forty sentences, five invented merchants on the first run, and a capital
+  letter as the fix. §17 has the table.
 - **A note**, which is the sentence verbatim. A rule reader cannot
   summarise, and the one thing it can write that is certainly not
   invented is what was said.
@@ -627,11 +628,13 @@ honest answer rather than a modest one.
   read, and the form's month picker is where that is chosen. A
   *transaction's* date and a *goal's* deadline do read a named month —
   see §4.
-- **A merchant is read from what is left.** It is safe against every word
-  this reader knows and defenceless against a sentence shape it does not:
-  "at the end of the month" after a marker would be read as a merchant
-  called *the end*. Risk R113, and measured on a table of sentences
-  rather than on the corpus of forty §14 earned for a goal's name.
+- **A merchant needs the speaker's capital letter.** Where a recogniser
+  returns no capitals this reads **no merchant** — an empty optional
+  field, which is what most sentences produce anyway, rather than a shop
+  called *end*. That is the deliberate half of the trade §17 measures.
+- **A name behind a Kiswahili genitive particle is missed** — *duka **la**
+  Kariakoo*, *shule **ya** Mlimani*. Two of the forty, and the failure is
+  an empty merchant rather than a wrong one. Risk R114.
 - **No partial-result reading.** Only the final transcript is sent for
   extraction; interim words are shown but never acted on.
 - **Automatic language is the device's default**, not true detection —
@@ -672,4 +675,51 @@ rather than on a screen they have left.
 
 Undo **deletes the record**. It is not a soft state, and there is nothing
 to reconcile: the transaction existed, and then it does not.
+
+---
+
+## 17. A merchant, measured
+
+Risk **R113**, answered the way §14 answered a goal's name, because it is
+the same kind of field: a noun phrase pulled out of free speech, which a
+rule reader cannot do the way it turns *elfu arobaini na tano* into
+45,000.
+
+Forty sentences somebody would actually say, in both languages, with the
+merchant a person would expect written down **before** the reader was run
+against them — and none edited afterwards to agree with what came out.
+Half of them name no merchant at all, which turned out to be the half that
+mattered.
+
+| | Exactly right | Approximately | Wrong | **Invented** | Missed |
+|---|---|---|---|---|---|
+| First run | 30 | 1 | 1 | **5** | 3 |
+| Capital letter required | 36 | 0 | 0 | **0** | 4 |
+| `kwa` re-admitted | 37 | 0 | 0 | **0** | 3 |
+| Lookahead 2 | **38** | 0 | 0 | **0** | 2 |
+
+**Invented** is the column that matters: a merchant the speaker never
+mentioned is a shop on somebody's record that they save without noticing,
+where an empty optional field is nothing at all.
+
+**All five were one defect** — *end*, *time*, *work*, *town*, *nyumbani*,
+every one a marker followed by a common noun, which is the shape a
+stop-list can never finish enumerating. Capitalisation is the only thing
+in the text that marks a proper noun, and it is the speaker's rather than
+this reader's.
+
+**The capital is what let `kwa` back in.** It had been excluded because it
+marks a purpose, a method and a rate as well as a place — true of a word
+list, and not true of a capital letter, because none of *chakula*,
+*mwezi* or *taslimu* is ever capitalised mid-sentence and *Tanesco* is.
+
+**The lookahead was measured rather than chosen**: one step scores 37, two
+scores 38, three scores 38 as well.
+
+And the corpus had a blind spot of its own. Not one of the forty carried a
+merchant **and** a payment method, because sentences people say do not
+cross two features on purpose — and that combination was broken, because
+the capitals are read off a second token list and nothing was removing the
+method's words from it. A corpus measures a reader; a table measures a
+seam. `tests/test_voice_details.py` now holds both.
 

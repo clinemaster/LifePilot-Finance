@@ -69,7 +69,7 @@ tests on PostgreSQL, `flutter analyze` + `flutter test`, and a job that installs
 migrates a fresh schema), so it runs nightly and on demand, not per push. That figure was
 "~36 minutes" until it was first observed, on run 17: a guess, replaced by a measurement.
 
-**Between the two engines, every test executes.** SQLite reports *3191 passed, 22 skipped*
+**Between the two engines, every test executes.** SQLite reports *3207 passed, 22 skipped*
 and PostgreSQL reports *3139 passed, 0 skipped* — the 22 are the dialect-dependent tests,
 so nothing in this suite is skipped everywhere. Worth knowing because a test skipped on
 both engines reads as covered and is not.
@@ -878,6 +878,32 @@ Three things about them are load-bearing:
 The *provider* — M-Pesa, NMB — is a **merchant**, never a method (D421). A
 method people can filter by has to be a closed list; the name of the thing
 they paid through does not.
+
+**A merchant is read from the speaker's capital letter**, which is risk
+R113 measured and closed (`docs/VOICE.md` §17, `RELEASE_2_PHASE_G.md` §10).
+Forty sentences in both languages, and the first run produced **five
+merchants nobody had mentioned** — *end* from "at the end of the month",
+*time*, *work*, *town*, *nyumbani*. All five were one defect and it is the
+one a stop-list can never fix: a marker followed by a common noun. The
+rule went 30 exact to **38 of 40, with none invented**.
+
+Three things to know before touching it:
+
+- **Where the capital is absent, this reads no merchant.** That is the
+  deliberate half of the trade — an empty optional field rather than a
+  shop called *end* — and `tests/test_voice_details.py` states it.
+- **`kwa` is a marker because the capital is.** It was excluded while this
+  was a word list, correctly: it marks a purpose, a method and a rate too.
+  A capital separates those without a list, because *chakula* and *mwezi*
+  are never capitalised mid-sentence.
+- **`_Opening.cased` must lose the same slices as `words`.** The readers
+  remove a payment method and a date, and a capital read off a list those
+  removals skipped points at the wrong word. That was live for one commit:
+  every sentence with both a merchant and a payment method read no
+  merchant at all, and the **forty-sentence corpus missed it** because
+  sentences people say do not cross two features on purpose.
+  `MERCHANT_WITH_REMOVALS` is the table that does — a corpus measures a
+  reader, a table measures a seam, and this needed both.
 
 ### Repeating income and expenses are engine tables, not ORM ones
 

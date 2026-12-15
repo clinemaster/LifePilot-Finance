@@ -43,9 +43,16 @@ abstract final class TranscriptReader {
     // what stops "by bank transfer" blanking the whole record, and a
     // reader that kept them would disagree with the one it is playing.
     final paid = _methodIn(words);
+    final cased = _tokeniseCased(transcript.text);
+    final aligned = cased.length == words.length ? cased : words;
     final kept = paid == null
         ? words
         : [...words.sublist(0, paid.start), ...words.sublist(paid.end)];
+    // The same slice leaves both views, which is what keeps a capital
+    // pointing at the word the speaker capitalised.
+    final keptCased = paid == null
+        ? aligned
+        : [...aligned.sublist(0, paid.start), ...aligned.sublist(paid.end)];
 
     final type = _typeOf(kept);
     if (type == null) uncertain.add(VoiceField.type);
@@ -59,7 +66,7 @@ abstract final class TranscriptReader {
     final when = _dateIn(kept, today);
     if (when == null) uncertain.add(VoiceField.date);
 
-    final merchant = _merchantIn(transcript.text, kept);
+    final merchant = _merchantIn(transcript.text, kept, keptCased);
 
     return VoiceExtraction(
       transcript: transcript,
@@ -97,6 +104,18 @@ abstract final class TranscriptReader {
   static List<String> _tokenise(String text) => text
       .toLowerCase()
       .replaceAll(RegExp(r'[^a-z0-9,.\- ]'), ' ')
+      .replaceAll('-', ' ')
+      .split(RegExp(r'\s+'))
+      .where((word) => word.isNotEmpty)
+      .toList();
+
+  /// The same tokens with the speaker's own capitals kept.
+  ///
+  /// Index-for-index with [_tokenise]: the cleanup and the splitting are
+  /// the same and only the lowercasing is left out. `_merchantIn` reads
+  /// capitals off this by position, so the alignment is the whole point.
+  static List<String> _tokeniseCased(String text) => text
+      .replaceAll(RegExp(r'[^A-Za-z0-9,.\- ]'), ' ')
       .replaceAll('-', ' ')
       .split(RegExp(r'\s+'))
       .where((word) => word.isNotEmpty)
@@ -548,16 +567,23 @@ abstract final class TranscriptReader {
 
   /// Words that may introduce a merchant or a recipient.
   ///
-  /// "Kwa" is absent here as it is on the server: it marks a purpose, a
-  /// method and a rate as well as a place.
+  /// "Kwa" is here because the capital letter is — the server's reasoning,
+  /// mirrored. It marks a purpose, a method and a rate as well as a place,
+  /// and a capital separates those without a word list: *chakula* and
+  /// *mwezi* are never capitalised mid-sentence and *Tanesco* is.
   static const Set<String> _merchantLead = {
     'at',
     'from',
     'to',
+    'kwa',
     'kwenye',
     'kutoka',
     'dukani',
   };
+
+  /// How far past the marker a name may start, stepping only over words
+  /// that belong to nothing else. The server's `MERCHANT_LOOKAHEAD`.
+  static const int _merchantLookahead = 2;
 
   /// Words that end a name without being part of it.
   static const Set<String> _merchantStop = {
@@ -570,21 +596,62 @@ abstract final class TranscriptReader {
 
   /// Who the money went to, in the user's own words.
   ///
-  /// What is **left** after a marker, which is the only safe way to find
-  /// a proper noun in a lowercased transcript. Never invented: silence
-  /// gives an empty string.
-  static String _merchantIn(String text, List<String> words) {
+  /// Read only after a marker, from a word the speaker **capitalised**,
+  /// and only from words no other reading claimed. Never invented:
+  /// silence gives an empty string.
+  ///
+  /// The capital is risk R113's answer and it is the server's, measured
+  /// there on forty sentences — a word list cannot separate a name from a
+  /// noun, so "at the end of the month" produced a merchant called *end*.
+  /// Mirrored here because this reader decides what a build with no
+  /// backend shows, and a mock that reads a sentence differently from the
+  /// server makes every such screen reviewable against behaviour that
+  /// does not ship.
+  ///
+  /// [cased] must be [words] with the same slices removed — the payment
+  /// method leaves before this runs — or a capital points at the wrong
+  /// word. Different lengths read no name, which is the safe failure.
+  static String _merchantIn(
+    String text,
+    List<String> words,
+    List<String> cased,
+  ) {
+    if (cased.length != words.length) return '';
+
+    bool isName(int position) =>
+        cased[position].isNotEmpty &&
+        cased[position][0].toUpperCase() == cased[position][0] &&
+        cased[position][0].toLowerCase() != cased[position][0] &&
+        !_claimed(words[position]);
+
     for (var index = 0; index < words.length; index += 1) {
       if (!_merchantLead.contains(words[index])) continue;
-      final taken = <String>[];
-      var position = index + 1;
-      while (position < words.length &&
-          _methodFiller.contains(words[position])) {
-        position += 1;
+
+      var start = index + 1;
+      while (start < words.length && _methodFiller.contains(words[start])) {
+        start += 1;
       }
-      while (position < words.length &&
-          taken.length < 3 &&
-          !_claimed(words[position])) {
+
+      int? begin;
+      for (
+        var position = start;
+        position < words.length && position <= start + _merchantLookahead;
+        position += 1
+      ) {
+        // Only ever step over words that belong to nothing else: reaching
+        // past a claimed word is how a scan finds a capital somewhere
+        // unrelated.
+        if (position > start && _claimed(words[position - 1])) break;
+        if (isName(position)) {
+          begin = position;
+          break;
+        }
+      }
+      if (begin == null) continue;
+
+      final taken = <String>[];
+      var position = begin;
+      while (position < words.length && taken.length < 3 && isName(position)) {
         taken.add(words[position]);
         position += 1;
       }

@@ -477,3 +477,239 @@ class TestAGoalsNamedDeadline:
 
         assert voice.DEADLINE in goal.uncertain
         assert goal.target_date is None
+
+# --- the merchant corpus, measured ----------------------------------------
+#
+# Risk R113, answered the way decision D402 answered the goal name: forty
+# sentences somebody would actually say, in both languages, with the
+# merchant **a person would expect** written down beside each. The
+# expectations were written before the reader was run against them and
+# none was edited afterwards to agree with what came out.
+#
+# `docs/RELEASE_2_PHASE_G.md` §11 is the write-up. What the corpus is for
+# here is the thing a table of hand-picked cases cannot do: it fails if a
+# change to the reader starts naming a shop the speaker never mentioned.
+
+#: (sentence, the merchant a person would expect)
+#:
+#: An entry with an empty expectation is the **important** half. Those are
+#: the sentences the first run got wrong -- a marker followed by a common
+#: noun, which produced *end*, *time*, *work*, *town* and *nyumbani*.
+MERCHANT_CORPUS = [
+    # --- English, a merchant was named --------------------------------
+    ("I spent 15,000 on fuel at Puma", "Puma"),
+    ("I paid 50,000 for groceries at Shoppers Supermarket", "Shoppers Supermarket"),
+    ("I bought lunch at Mamboz for 12,000", "Mamboz"),
+    ("I paid 20,000 to Dr Mushi for medicine", "Dr Mushi"),
+    ("I received 300,000 from Juma", "Juma"),
+    ("I paid 85,000 to Tanesco for electricity", "Tanesco"),
+    ("I spent 30,000 at Game Supermarket on clothes", "Game Supermarket"),
+    ("I paid 25,000 for internet to Vodacom", "Vodacom"),
+    ("I sent 40,000 to my sister Neema", "Neema"),
+    ("I bought medicine at Shelys Pharmacy for 18,000", "Shelys Pharmacy"),
+    ("I paid school fees of 450,000 to Mlimani Primary", "Mlimani Primary"),
+    ("I got 60,000 from Asha for the chairs", "Asha"),
+    ("I spent 9,000 on breakfast at Chapati House", "Chapati House"),
+    ("I paid 150,000 rent to Mama Juma", "Mama Juma"),
+    # --- English, nobody named a merchant ------------------------------
+    ("I spent 20,000 on lunch", ""),
+    ("I spent 50,000 at the end of the month on food", ""),
+    ("I received 250,000 shillings from my business", ""),
+    ("I earned 100,000 shillings from freelance work", ""),
+    ("I get 5,000 from time to time", ""),
+    ("I spent 20,000 on lunch at work", ""),
+    ("I paid 80,000 for electricity by bank transfer", ""),
+    ("I received my monthly salary of 1,500,000 shillings", ""),
+    ("I spent 10,000 on transport to town", ""),
+    ("I bought groceries for 45,000 shillings", ""),
+    ("I paid 30,000 for water yesterday", ""),
+    ("I spent 12,000 on airtime", ""),
+    # --- Kiswahili, a merchant was named -------------------------------
+    ("Nimetumia elfu kumi na tano kwa mafuta kutoka Puma", "Puma"),
+    ("Nimelipa elfu hamsini kwa chakula kutoka Mama Ntilie", "Mama Ntilie"),
+    ("Nimepokea laki tatu kutoka Juma", "Juma"),
+    ("Nimelipa elfu themanini kwa umeme kwa Tanesco", "Tanesco"),
+    ("Nimetuma elfu thelathini kwa dada yangu Neema", "Neema"),
+    ("Nimepata elfu sabini kutoka Asha", "Asha"),
+    # --- Kiswahili, nobody named a merchant ----------------------------
+    ("Nimetumia elfu ishirini kwa chakula", ""),
+    ("Nimepokea mshahara wa milioni moja", ""),
+    ("Nimelipia umeme elfu kumi", ""),
+    ("Nimetumia elfu tano kwa nauli kutoka nyumbani", ""),
+    ("Nimenunua mboga elfu nane", ""),
+    ("Nimelipa kodi ya nyumba laki mbili mwezi huu", ""),
+]
+
+#: The two the reader still does not get, kept in the corpus rather than
+#: deleted from it.
+#:
+#: Both are a capitalised name behind a Kiswahili genitive particle --
+#: *duka **la** Kariakoo*, *shule **ya** Mlimani* — where the word in
+#: between belongs to something else (`la` to the name trimmer, `shule` to
+#: the education category), so the search for a capital letter stops there
+#: rather than reaching past it. Reaching past a claimed word is how a
+#: scan finds a capital somewhere unrelated, which is the defect this
+#: reader is built to avoid; a **missing** merchant is the safe failure
+#: and an invented one is not.
+MERCHANT_CORPUS_MISSES = [
+    ("Nimenunua nguo kwenye duka la Kariakoo elfu arobaini", "Kariakoo"),
+    ("Nimelipa ada laki nne kwenye shule ya Mlimani", "Mlimani"),
+]
+
+
+class TestTheMerchantCorpus:
+    def test_it_is_forty_sentences(self):
+        """The size D402's corpus was, and for the same reason: fewer is
+        a handful of cases and more was not needed to find the defect."""
+        assert len(MERCHANT_CORPUS) + len(MERCHANT_CORPUS_MISSES) == 40
+
+    def test_nothing_is_ever_invented(self):
+        """**The property that matters.**
+
+        A merchant where the speaker named none is a shop on somebody's
+        record that they did not mention — the one failure of this reader
+        that a user saves without noticing. The first run produced five.
+        """
+        invented = [
+            (sentence, read(sentence).merchant)
+            for sentence, expected in MERCHANT_CORPUS
+            if not expected and read(sentence).merchant
+        ]
+
+        assert invented == [], (
+            "a merchant was read out of a sentence that named none — "
+            f"{invented}"
+        )
+
+    def test_every_word_of_every_name_came_out_of_its_sentence(self):
+        for sentence, _ in MERCHANT_CORPUS:
+            merchant = read(sentence).merchant
+            for word in merchant.split():
+                assert word.lower() in sentence.lower(), (sentence, merchant)
+
+    def test_thirty_eight_of_forty_are_exactly_right(self):
+        """The measurement, held so it cannot quietly get worse.
+
+        A number rather than a per-sentence assertion, because what is
+        being protected is the **reader** and not these forty strings: a
+        change that trades one of these for another is a change somebody
+        should look at, and one that loses ground fails here.
+        """
+        exact = sum(
+            1
+            for sentence, expected in MERCHANT_CORPUS
+            if read(sentence).merchant.lower() == expected.lower()
+        )
+
+        assert exact == len(MERCHANT_CORPUS), exact
+        assert exact == 38
+
+    def test_the_two_it_misses_are_empty_rather_than_wrong(self):
+        """Still measured, and still the safe failure."""
+        for sentence, _ in MERCHANT_CORPUS_MISSES:
+            assert read(sentence).merchant == "", sentence
+
+    def test_the_two_tokenisers_line_up_on_every_sentence(self):
+        """The capitalisation rule reads `_tokenise_cased` by **index**.
+
+        If the two ever disagreed about how many tokens a sentence has,
+        every capital after the disagreement would be read off the wrong
+        word — so this is asserted rather than trusted. `_merchant_in`
+        returns nothing when they differ, which is the behaviour this
+        test exists to keep unreachable.
+        """
+        for sentence, _ in MERCHANT_CORPUS + MERCHANT_CORPUS_MISSES:
+            plain = voice._tokenise(sentence)
+            cased = voice._tokenise_cased(sentence)
+            assert len(plain) == len(cased), sentence
+            assert [word.lower() for word in cased] == plain, sentence
+
+    def test_a_lowercase_name_is_no_merchant_rather_than_a_wrong_one(self):
+        """What the capitalisation rule costs, stated.
+
+        A recogniser that returns no capitals reads **no merchant**. That
+        is the honest half of the trade and it is written down here so
+        that nobody has to rediscover it from an empty field.
+        """
+        assert read("I spent 15,000 on fuel at puma").merchant == ""
+        assert read("I spent 15,000 on fuel at Puma").merchant == "Puma"
+
+#: Sentences carrying a merchant **and** something else that gets removed
+#: before it is read.
+#:
+#: These are here because the corpus above did not have one, and that gap
+#: hid a defect for the length of a commit: `_merchant_in` reads capitals
+#: off a second token list, the reader removes a payment method and a date
+#: from the first one, and nothing was removing them from the second. The
+#: two came out different lengths, the length guard fired, and **every
+#: sentence with both a merchant and a payment method read no merchant at
+#: all** — including the one in `test_api_payment_details.py`, which is
+#: what caught it.
+#:
+#: Forty realistic sentences found the reader's defect and missed the
+#: plumbing's. The lesson is not that the corpus was too small; it is that
+#: a corpus of sentences people say will not cross two features on
+#: purpose, so the crossing needs its own table.
+MERCHANT_WITH_REMOVALS = [
+    ("I spent 15,000 on fuel at Puma using cash", "Puma", "cash", None),
+    (
+        "I paid 50,000 for groceries at Shoppers Supermarket by mpesa",
+        "Shoppers Supermarket",
+        "mobile",
+        None,
+    ),
+    (
+        "Nimelipa elfu hamsini kwa chakula kutoka Mama Ntilie kwa M-Pesa",
+        "Mama Ntilie",
+        "mobile",
+        None,
+    ),
+    (
+        "I paid 20,000 to Dr Mushi for medicine on 5 December",
+        "Dr Mushi",
+        "",
+        "2026-12-05",
+    ),
+    (
+        "I paid 85,000 to Tanesco for electricity by bank transfer on 3 December",
+        "Tanesco",
+        "bank",
+        "2026-12-03",
+    ),
+    (
+        "I spent 20,000 on lunch at the end of the month using cash",
+        "",
+        "cash",
+        None,
+    ),
+]
+
+
+class TestAMerchantBesideTheOtherReadings:
+    @pytest.mark.parametrize(
+        "sentence,merchant,method,when", MERCHANT_WITH_REMOVALS
+    )
+    def test_each_reading_survives_the_others(
+        self, sentence, merchant, method, when
+    ):
+        extraction = read(sentence)
+
+        assert extraction.merchant == merchant, sentence
+        assert extraction.payment_method == method, sentence
+        if when is not None:
+            assert extraction.date == when, sentence
+
+    def test_the_two_views_stay_the_same_length_through_the_removals(self):
+        """The property the defect broke, stated where it is true.
+
+        `_merchant_in` returns nothing when the lists disagree, which is
+        the safe failure — so a regression here is **silent** on screen
+        and only a test that names the combination catches it.
+        """
+        for sentence, merchant, _, _ in MERCHANT_WITH_REMOVALS:
+            if not merchant:
+                continue
+            assert read(sentence).merchant, (
+                f"a merchant went missing once something else was removed "
+                f"from the sentence — {sentence}"
+            )

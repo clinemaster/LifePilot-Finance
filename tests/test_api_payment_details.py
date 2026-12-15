@@ -305,3 +305,47 @@ def test_the_app_names_no_method_the_server_does_not_have():
 
     assert app, "no methods found in the app, so this proves nothing"
     assert {stored for _, stored in app} == payments.IDS
+
+def test_the_app_and_the_server_agree_about_merchant_markers():
+    """The third keyword map held to the server's.
+
+    `categoryWords` and `paymentWords` are the other two. This one decides
+    whether a build with no backend reads *Puma* out of "at Puma", and a
+    marker the server has and the app does not means a review screen that
+    is empty where the shipped one is filled.
+
+    `kwa` is the one worth watching: it was absent from both until the
+    merchant measurement showed that a capital letter separates its four
+    meanings, and a future edit that removes it from one side only would
+    be invisible without this.
+    """
+    source = READER.read_text(encoding="utf-8")
+
+    block = re.search(
+        r"static const Set<String> _merchantLead = \{(.*?)\};",
+        source,
+        re.DOTALL,
+    )
+    assert block is not None, "the app's merchant markers have moved"
+
+    app = set(re.findall(r"'([^']+)'", block.group(1)))
+
+    assert app, "no merchant markers found, so this proves nothing"
+    assert app == set(voice._MERCHANT_LEAD), (
+        "the app's merchant markers and the server's disagree — "
+        f"app-only {sorted(app - set(voice._MERCHANT_LEAD))}, "
+        f"server-only {sorted(set(voice._MERCHANT_LEAD) - app)}"
+    )
+
+
+def test_the_app_and_the_server_step_the_same_distance_past_a_marker():
+    """`MERCHANT_LOOKAHEAD`, which was measured rather than chosen.
+
+    One scores 37 of 40 and two scores 38, so a side that quietly went
+    back to one would read fewer names than the side it is playing.
+    """
+    source = READER.read_text(encoding="utf-8")
+
+    found = re.search(r"_merchantLookahead = (\d+)", source)
+    assert found is not None, "the app's lookahead has moved"
+    assert int(found.group(1)) == voice.MERCHANT_LOOKAHEAD

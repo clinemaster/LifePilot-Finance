@@ -182,10 +182,14 @@ merchant by hand.
 ### The merchant is D402's problem again
 
 Pulling a noun phrase out of free speech is not rule-reader work. So it
-gets the goal name's answer: read **only** after a marker (`at`, `from`,
-`to`, `kwenye`, `kutoka`, `dukani` — never `kwa`, which marks four
-different things), taken only from words no other reading claimed, capped
-at three, and reported as **placed** rather than certain.
+gets the goal name's answer, including the part of that answer that is a
+**measurement** — see §10, which is where the shipped rule comes from.
+
+It is read only after a marker (`at`, `from`, `to`, `kwa`, `kwenye`,
+`kutoka`, `dukani`), starting at a word the **speaker capitalised**, at
+most two words past the marker and stepping only over words that belong to
+nothing else, capped at three words, and reported as **placed** rather
+than certain.
 
 Two differences from a goal's name. Silence is **not** uncertainty — most
 sentences about money name no shop, so asking would invent a question the
@@ -282,20 +286,22 @@ scrolling content (§3).
 
 ## 8. Tests and gates
 
-`pytest`: **3191 passed, 22 skipped** (3117 before). `flutter analyze`: 0
+`pytest`: **3207 passed, 22 skipped** (3117 before). `flutter analyze`: 0
 issues.
 
 New:
 
-- `tests/test_voice_details.py` — 57 tests. The directive's eight
+- `tests/test_voice_details.py` — 71 tests. The directive's eight
   transaction examples and three goal examples as tables, the three
-  defects above each held by a test that names them, and the readings
-  themselves.
+  defects above each held by a test that names them, the readings
+  themselves, and §10's forty-sentence merchant corpus with the
+  combination table beside it.
 - `tests/test_api_payment_details.py` — the payload, the write, the edit
-  that must not wipe them, and **four gates**: the app's payment words
-  against the server's, the app's phrases against the server's, a word in
-  both languages for every method the server can send, and no method in
-  the app the server does not have.
+  that must not wipe them, and **six gates**: the app's payment words
+  against the server's, the app's phrases against the server's, the app's
+  merchant markers against the server's, the lookahead against the
+  server's, a word in both languages for every method the server can
+  send, and no method in the app the server does not have.
 - `mobile/test/voice/trusted_save_test.dart` — 13 tests, mostly about the
   **absence** of a save.
 - `mobile/test/transactions/transaction_crud_test.dart` — four tests for
@@ -323,12 +329,20 @@ name each other. A fifth word added to `_METHOD_WORDS` that also means
 something to `_kind_of` or `_is_transfer` would reopen it, and nothing
 reads the two vocabularies against each other.
 
-**R113** — *a merchant is read from what is left.* It is safe against
-every word this reader knows and defenceless against a sentence shape it
-does not: "at the end of the month" after a marker would be read as a
-merchant called *the end*. Measured on the sentences in
-`test_voice_details.py` and not on a corpus of forty, which is what D402
-earned for the goal name.
+**R113** — *a merchant is read from what is left.* **Measured and
+closed** — see §10. Forty sentences, five invented merchants on the first
+run, and a capital letter as the fix: 38 of 40 exactly right with none
+invented, none wrong and none approximate. What remains open is narrower
+and is recorded as **R114**.
+
+**R114** — *a capitalised name behind a Kiswahili genitive particle is
+missed.* *duka **la** Kariakoo*, *shule **ya** Mlimani* — the word in
+between belongs to something else, so the search for a capital stops
+there rather than reaching past it. Two of forty, and the failure is an
+**empty** merchant rather than a wrong one. Reaching past a claimed word
+is how a scan finds a capital somewhere unrelated, which is the defect
+the capital rule exists to prevent, so this is a cost rather than a bug
+to fix in passing.
 
 ### Updated
 
@@ -343,7 +357,90 @@ Two of the three vocabularies are now held to each other
 
 ---
 
-## 10. What was deliberately not built
+## 10. R113, measured
+
+Decision **D402** set the standard for this: when a reader is asked to
+pull a noun phrase out of free speech, the question is settled by
+**measurement**, not by argument. A goal's name got forty sentences in
+both languages with the expected name written down first. A merchant is
+the same kind of field and had been shipped on a table of hand-picked
+cases, which is what R113 said.
+
+So: forty sentences somebody would actually say, in both languages, with
+the merchant a person would expect written beside each — written before
+the reader was run against them, and none edited afterwards to agree with
+what came out. The corpus is in `tests/test_voice_details.py` and the
+sentences that name no merchant are deliberately half of it.
+
+| | Exactly right | Approximately | Wrong | **Invented** | Missed |
+|---|---|---|---|---|---|
+| First run | 30 | 1 | 1 | **5** | 3 |
+| Capital letter required | 36 | 0 | 0 | **0** | 4 |
+| `kwa` re-admitted | 37 | 0 | 0 | **0** | 3 |
+| Lookahead 2 | **38** | 0 | 0 | **0** | 2 |
+
+**Invented** is the column that matters. A merchant the speaker never
+mentioned is a shop on somebody's record that they will save without
+noticing; an empty optional field is not. Three things came out of the
+measurement, and all three are in the code.
+
+### All five invented merchants were one defect
+
+*end* from "at the end of the month", *time* from "from time to time",
+*work*, *town*, *nyumbani*. Every one is a marker followed by a **common
+noun**, which is the one shape a stop-list can never finish enumerating —
+and the reader was a stop-list. The same shape as D402's *"all four
+first-run failures were one defect"*.
+
+**Capitalisation is the only thing in the text that marks a proper noun**,
+and it is the *speaker's*, not the reader's: a recogniser capitalises what
+it heard as a name. The trade is deliberate and asymmetric — where the
+capital is absent this reads **no merchant** rather than a shop called
+*end*. That cost is written down in the code and in `VOICE.md` §15 rather
+than left for somebody to rediscover from an empty field.
+
+### The capital is what let `kwa` back in
+
+`kwa` was excluded from the markers with a good reason: it marks a
+purpose, a method and a rate as well as a place — *kwa chakula*, *kwa
+M-Pesa*, *kwa mwezi* — and the note in the code said a marker meaning four
+things cannot be used to recognise a name.
+
+That was true of a word list and is not true of a capital letter, because
+none of *chakula*, *mwezi* or *taslimu* is ever capitalised in the middle
+of a sentence and *Tanesco* is. Re-admitting it gained two Kiswahili
+sentences and invented nothing.
+
+### The lookahead was measured, not chosen
+
+A name often starts one common noun past the marker — *my **sister**
+Neema*, *dada **yangu** Neema*. One step scores 37, two scores **38**, and
+three scores 38 as well, so two is where it stops paying. It may only step
+over words that belong to nothing else.
+
+### And the corpus had a blind spot of its own
+
+Forty realistic sentences found the reader's defect and **missed the
+plumbing's**. `_merchant_in` reads capitals off a second token list; the
+reader removes a payment method and a date from the first one; nothing was
+removing them from the second. The two came out different lengths, the
+length guard fired, and **every sentence carrying both a merchant and a
+payment method read no merchant at all**.
+
+Not one of the forty had both, because sentences people say do not cross
+two features on purpose. What caught it was
+`test_api_payment_details.py`, which asserts on *"I spent 15,000 on fuel
+at Puma using cash"* — a sentence written to exercise three fields at once
+rather than to sound natural.
+
+The lesson is not that the corpus was too small. It is that **a corpus
+measures a reader and a table measures a seam**, and this feature needed
+both: `MERCHANT_WITH_REMOVALS` is now the second table, and the alignment
+is defended in `_Opening.cased` rather than re-derived where it is used.
+
+---
+
+## 11. What was deliberately not built
 
 - **No subcategory level.** §2 writes its examples as *Transport / Fuel*
   and *Food / Groceries*, which this taxonomy reads as a category and a
