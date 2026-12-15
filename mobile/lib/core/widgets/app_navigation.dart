@@ -2,11 +2,13 @@ import 'package:material_ui/material_ui.dart';
 
 import '../l10n/strings.dart';
 import '../design_system/theme/context_ext.dart';
+import '../design_system/tokens/app_icon_tone.dart';
 import '../design_system/tokens/app_icons.dart';
 import '../design_system/tokens/app_shape.dart';
 import '../design_system/tokens/app_spacing.dart';
 import '../design_system/tokens/app_typography.dart';
 import 'app_card.dart';
+import 'app_display.dart';
 
 /// The app bar.
 ///
@@ -198,10 +200,20 @@ class HubRow extends StatelessWidget {
     required this.why,
     required this.onTap,
     this.summary,
+    this.tone = AppIconTone.brand,
     super.key,
   });
 
   final IconData icon;
+
+  /// Which module this row leads to, as a colour.
+  ///
+  /// Defaulted to the brand so a row that does not care keeps the blue
+  /// every row had before tones existed. A hub whose rows are all one
+  /// colour is a list; a hub whose rows carry their module's colour is a
+  /// place somebody learns the shape of.
+  final AppIconTone tone;
+
   final String title;
 
   /// One line on what the section is for. Two lines at most on screen.
@@ -221,16 +233,10 @@ class HubRow extends StatelessWidget {
       onTap: onTap,
       child: Row(
         children: [
-          Container(
-            width: AppSpacing.minTouchTarget,
-            height: AppSpacing.minTouchTarget,
-            decoration: BoxDecoration(
-              color: finance.infoSurface,
-              borderRadius: AppRadius.smAll,
-            ),
-            alignment: Alignment.center,
-            child: Icon(icon, size: AppIconSize.md, color: finance.infoText),
-          ),
+          // Was a hand-rolled 48px square in `infoSurface` with an
+          // `infoText` glyph -- the same blue on every row of every hub.
+          // The bounding box is unchanged, so nothing reflows.
+          AppIconBadge(icon: icon, tone: tone, size: AppIconBadgeSize.lg),
           const SizedBox(width: AppSpacing.md),
           Expanded(
             child: Column(

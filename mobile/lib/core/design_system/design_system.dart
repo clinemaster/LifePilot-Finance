@@ -23,6 +23,7 @@ export 'theme/context_ext.dart';
 export 'theme/finance_colors.dart';
 export 'tokens/app_colors.dart';
 export 'tokens/app_elevation.dart';
+export 'tokens/app_icon_tone.dart';
 export 'tokens/app_icons.dart';
 export 'tokens/app_motion.dart';
 export 'tokens/app_shape.dart';

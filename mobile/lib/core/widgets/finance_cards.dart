@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../l10n/strings.dart';
 import '../l10n/category_labels.dart';
 import '../design_system/theme/context_ext.dart';
+import '../design_system/tokens/app_icon_tone.dart';
 import '../design_system/tokens/app_icons.dart';
 import '../design_system/tokens/app_shape.dart';
 import '../design_system/tokens/app_spacing.dart';
@@ -143,28 +144,17 @@ class FinanceSummaryCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final finance = context.finance;
 
-    final (Color tint, Color ink, IconData icon) = switch (kind) {
-      FinanceKind.income => (
-        finance.incomeSurface,
-        finance.incomeText,
-        AppIcons.income,
-      ),
-      FinanceKind.expense => (
-        finance.expenseSurface,
-        finance.expenseText,
-        AppIcons.expense,
-      ),
-      FinanceKind.savings => (
-        finance.savingsSurface,
-        finance.savingsText,
-        AppIcons.savings,
-      ),
-      FinanceKind.neutral => (
-        finance.surfaceMuted,
-        finance.textPrimary,
-        AppIcons.balance,
-      ),
+    final (AppIconTone badge, IconData icon) = switch (kind) {
+      FinanceKind.income => (AppIconTone.income, AppIcons.income),
+      FinanceKind.expense => (AppIconTone.expense, AppIcons.expense),
+      FinanceKind.savings => (AppIconTone.saving, AppIcons.savings),
+      FinanceKind.neutral => (AppIconTone.neutral, AppIcons.balance),
     };
+
+    // The amount takes the chip's own ink, so the figure and the mark
+    // beside it cannot drift apart -- they were two lookups into the same
+    // palette before, which is two chances to disagree.
+    final ink = badge.inkOn(Theme.of(context).brightness);
 
     return AppCard(
       onTap: onTap,
@@ -176,16 +166,13 @@ class FinanceSummaryCard extends StatelessWidget {
         children: [
           Row(
             children: [
-              Container(
-                width: 32,
-                height: 32,
-                decoration: BoxDecoration(color: tint, shape: BoxShape.circle),
-                alignment: Alignment.center,
-                // The icon sits on its own tint, where the mark colour has
-                // enough contrast; the arrow direction repeats the meaning
-                // so colour is not the only cue.
-                child: Icon(icon, size: AppIconSize.sm, color: ink),
-              ),
+              // Was a hand-rolled 32px circle with `width: 32` spelled as
+              // a literal rather than as `AppIconSize.xl` -- the drift the
+              // design system exists to absorb. The tone carries the same
+              // semantic colours it carried before, so the icon still
+              // matches the figure beside it, and the arrow direction
+              // still repeats the meaning so colour is not the only cue.
+              AppIconBadge(icon: icon, tone: badge, size: AppIconBadgeSize.sm),
               const SizedBox(width: AppSpacing.sm),
               Expanded(
                 child: Text(

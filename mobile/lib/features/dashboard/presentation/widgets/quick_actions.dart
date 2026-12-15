@@ -111,10 +111,13 @@ class _QuickAction extends StatelessWidget {
   Widget build(BuildContext context) {
     final finance = context.finance;
 
-    final (surface, foreground) = switch (tone) {
-      _ActionTone.income => (finance.incomeSurface, finance.incomeText),
-      _ActionTone.expense => (finance.expenseSurface, finance.expenseText),
-      _ActionTone.neutral => (finance.surfaceMuted, finance.textSecondary),
+    // The semantic tones, not the accent ones: the amount these actions
+    // record is coloured from its sign, so an income action has to be
+    // the same green the figure will be.
+    final badge = switch (tone) {
+      _ActionTone.income => AppIconTone.income,
+      _ActionTone.expense => AppIconTone.expense,
+      _ActionTone.neutral => AppIconTone.neutral,
     };
 
     return Semantics(
@@ -130,15 +133,13 @@ class _QuickAction extends StatelessWidget {
             padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
             child: Column(
               children: [
-                Container(
-                  width: AppSpacing.minTouchTarget,
-                  height: AppSpacing.minTouchTarget,
-                  decoration: BoxDecoration(
-                    color: surface,
-                    shape: BoxShape.circle,
-                  ),
-                  alignment: Alignment.center,
-                  child: Icon(icon, size: AppIconSize.md, color: foreground),
+                // `lg` is the minimum touch target, which is what this
+                // circle already was -- so the target is unchanged and
+                // only the shape and the gradient are new.
+                AppIconBadge(
+                  icon: icon,
+                  tone: badge,
+                  size: AppIconBadgeSize.lg,
                 ),
                 const SizedBox(height: AppSpacing.sm),
                 Text(

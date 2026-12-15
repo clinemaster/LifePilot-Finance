@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../design_system/theme/context_ext.dart';
+import '../design_system/tokens/app_icon_tone.dart';
 import '../design_system/tokens/app_icons.dart';
 import '../design_system/tokens/app_motion.dart';
 import '../design_system/tokens/app_shape.dart';
@@ -276,6 +277,112 @@ class StatusIndicator extends StatelessWidget {
 }
 
 /// A circular avatar with initials, for a person or an account.
+/// A glyph on a soft tinted shape — the app's module and category icon.
+///
+/// ## Why this exists
+///
+/// Ten files were drawing this by hand: a `Container` with a fixed pixel
+/// size, `BoxDecoration(color: tint, shape: BoxShape.circle)`, and an
+/// `Icon` inside. `finance_cards.dart` hard-codes `width: 32` rather than
+/// using `AppIconSize.xl`, which is the drift the design system exists to
+/// stop — so this is the component those ten should converge on, not a
+/// new decoration invented for its own sake.
+///
+/// ## Why a glyph on a chip rather than a colourful icon
+///
+/// Every icon in `AppIcons` is a Material Symbols font glyph, and a glyph
+/// is one shape in one colour: there is no way to put a gradient or a
+/// second colour **inside** an `IconData`. So colour arrives around the
+/// glyph instead of within it. That is also the style a phone's own
+/// Settings screen uses, and it keeps all 115 icons, their meanings,
+/// their tap targets and their semantics exactly as they were.
+///
+/// ## There is no label parameter, and that is the contrast rule
+///
+/// WCAG asks 3:1 of a mark and 4.5:1 of text. Four of the twelve
+/// tone-and-theme pairs clear 3:1 and not 4.5:1 — see [AppIconTone]. A
+/// label in the tone's ink would therefore be unreadable in four of them,
+/// so the API does not offer one; the text beside a chip is drawn by the
+/// row, in a text colour.
+class AppIconBadge extends StatelessWidget {
+  const AppIconBadge({
+    required this.icon,
+    super.key,
+    this.tone = AppIconTone.brand,
+    this.size = AppIconBadgeSize.md,
+  });
+
+  final IconData icon;
+  final AppIconTone tone;
+  final AppIconBadgeSize size;
+
+  @override
+  Widget build(BuildContext context) {
+    // The platform brightness the *theme* resolved, not the device's:
+    // the app has a three-state theme setting, so asking the device
+    // would draw a light chip on a dark card for anybody who has chosen
+    // dark while their phone is light.
+    final brightness = Theme.of(context).brightness;
+
+    return Container(
+      width: size.extent,
+      height: size.extent,
+      decoration: BoxDecoration(
+        gradient: tone.gradientOn(brightness),
+        // A squircle rather than a circle. It is the shape the cards,
+        // buttons and inputs already use, so a round chip is the one
+        // element on the screen disagreeing about the corner language --
+        // and the bounding box is identical, so nothing reflows.
+        borderRadius: BorderRadius.circular(size.radius),
+      ),
+      // Excluded from the semantics tree: the chip says nothing a screen
+      // reader needs, and the row it sits in already carries the label.
+      // An icon announced twice is worse than one announced once.
+      child: ExcludeSemantics(
+        child: Icon(icon, size: size.glyph, color: tone.inkOn(brightness)),
+      ),
+    );
+  }
+}
+
+/// How big a chip is, as a pair of numbers that belong together.
+///
+/// The glyph and the chip are not independent: a 20px glyph on a 28px
+/// chip is cramped and on a 56px chip is lost. Naming the pairs stops a
+/// screen inventing a third ratio.
+enum AppIconBadgeSize {
+  /// 28 around a 16px glyph — a list row's leading icon.
+  sm(extent: 28, glyph: AppIconSize.sm, radius: AppRadius.sm),
+
+  /// 40 around a 20px glyph — the default, for hub rows and settings.
+  md(extent: 40, glyph: AppIconSize.md, radius: AppRadius.md),
+
+  /// 48 around a 24px glyph — a quick action, and the minimum touch
+  /// target, so a chip that *is* the control can use this one.
+  lg(extent: AppSpacing.minTouchTarget, glyph: AppIconSize.lg,
+      radius: AppRadius.lg),
+
+  /// 72 around a 32px glyph — an empty state's illustration.
+  xl(extent: 72, glyph: AppIconSize.xl, radius: AppRadius.xl);
+
+  const AppIconBadgeSize({
+    required this.extent,
+    required this.glyph,
+    required this.radius,
+  });
+
+  /// The chip's width and height.
+  final double extent;
+
+  /// The glyph inside it.
+  final double glyph;
+
+  /// Corner radius, stepped with the extent so the silhouette keeps the
+  /// same squircle character at every size rather than reading as a
+  /// rounded box at 28 and a circle at 72.
+  final double radius;
+}
+
 class AppAvatar extends StatelessWidget {
   const AppAvatar({
     required this.label,

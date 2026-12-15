@@ -75,6 +75,7 @@ class FinanceScreen extends ConsumerWidget {
 
             HubRow(
               icon: AppIcons.transactions,
+              tone: AppIconTone.forModule('transactions'),
               title: strings.navActivity,
               why: strings.financeActivityWhy,
               onTap: () => context.push(Routes.transactions),
@@ -83,6 +84,7 @@ class FinanceScreen extends ConsumerWidget {
 
             HubRow(
               icon: AppIcons.budgets,
+              tone: AppIconTone.forModule('budgets'),
               title: strings.navBudgets,
               why: strings.financeBudgetsWhy,
               summary: _budgetSummary(ref, strings),
@@ -92,6 +94,7 @@ class FinanceScreen extends ConsumerWidget {
 
             HubRow(
               icon: AppIcons.goals,
+              tone: AppIconTone.forModule('goals'),
               title: strings.navGoals,
               why: strings.financeGoalsWhy,
               summary: _goalSummary(ref, strings),
@@ -101,6 +104,7 @@ class FinanceScreen extends ConsumerWidget {
 
             HubRow(
               icon: AppIcons.repeating,
+              tone: AppIconTone.forModule('recurring'),
               title: strings.recurringTitle,
               why: strings.recurringHubWhy,
               onTap: () => context.push(Routes.recurring),
@@ -109,6 +113,7 @@ class FinanceScreen extends ConsumerWidget {
 
             HubRow(
               icon: AppIcons.other,
+              tone: AppIconTone.neutral,
               title: strings.categoriesTitle,
               why: strings.categoriesWhy,
               onTap: () => context.push(Routes.categories),
@@ -117,6 +122,7 @@ class FinanceScreen extends ConsumerWidget {
 
             HubRow(
               icon: AppIcons.insights,
+              tone: AppIconTone.forModule('reports'),
               title: strings.navReports,
               why: strings.financeReportsWhy,
               // Pushed rather than `go`: reports are not in this branch,

@@ -240,13 +240,25 @@ class _CategoryTile extends StatelessWidget {
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Icon(
-                  AppIcons.forCategory(category.id),
-                  size: AppIconSize.lg,
-                  color: isSelected
-                      ? context.colors.onPrimary
-                      : finance.textSecondary,
-                ),
+                // Selected keeps the plain glyph on the accent fill, and
+                // that is deliberate rather than an omission: selection
+                // is already carried by the fill, and a toned chip on top
+                // of it would be two things competing to say "this one".
+                // Unselected, the chip carries the **group** -- which is
+                // the structure this picker already sorts by, so the
+                // colour is information somebody is navigating with
+                // rather than decoration.
+                if (isSelected)
+                  Icon(
+                    AppIcons.forCategory(category.id),
+                    size: AppIconSize.lg,
+                    color: context.colors.onPrimary,
+                  )
+                else
+                  AppIconBadge(
+                    icon: AppIcons.forCategory(category.id),
+                    tone: AppIconTone.forCategoryGroup(category.group),
+                  ),
                 const SizedBox(height: AppSpacing.sm),
                 Text(
                   category.label(context.strings),

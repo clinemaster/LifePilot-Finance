@@ -61,6 +61,7 @@ class OrganizeScreen extends ConsumerWidget {
 
             HubRow(
               icon: AppIcons.document,
+              tone: AppIconTone.forModule('documents'),
               title: strings.organizeWallet,
               why: strings.organizeWalletWhy,
               summary: _walletSummary(ref, strings),
@@ -70,6 +71,7 @@ class OrganizeScreen extends ConsumerWidget {
 
             HubRow(
               icon: AppIcons.note,
+              tone: AppIconTone.forModule('notes'),
               title: strings.organizeNotes,
               why: strings.organizeNotesWhy,
               summary: _notesSummary(ref, strings),
@@ -82,6 +84,7 @@ class OrganizeScreen extends ConsumerWidget {
             // opens them.
             HubRow(
               icon: AppIcons.meeting,
+              tone: AppIconTone.forModule('recordings'),
               title: strings.organizeMeetings,
               why: strings.organizeMeetingsWhy,
               summary: _meetingsSummary(ref, strings),
