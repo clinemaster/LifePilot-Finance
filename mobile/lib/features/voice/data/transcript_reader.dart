@@ -581,9 +581,39 @@ abstract final class TranscriptReader {
     'dukani',
   };
 
-  /// How far past the marker a name may start, stepping only over words
-  /// that belong to nothing else. The server's `MERCHANT_LOOKAHEAD`.
+  /// How far past the marker a name may start. The server's
+  /// `MERCHANT_LOOKAHEAD`, held to it by a test.
   static const int _merchantLookahead = 2;
+
+  /// Kiswahili's associative particles — "duka **la** Kariakoo", "shule
+  /// **ya** Mlimani", "mama **wa** Neema".
+  ///
+  /// They carry no meaning of their own: they join a common noun to a
+  /// name, which is the construction risk R114 named. Kiswahili only, as
+  /// on the server — English's *of* is left out, and it is what stops "at
+  /// the end **of** the month" reaching a capital further along.
+  static const Set<String> _genitive = {
+    'la',
+    'ya',
+    'wa',
+    'za',
+    'cha',
+    'vya',
+  };
+
+  /// Whether the scan for a name may step over the word at [position].
+  ///
+  /// Not "step over anything": reaching past a word that means something
+  /// is how a scan finds a capital belonging to a different clause. A
+  /// word may be stepped over when it belongs to nothing else, or when it
+  /// is part of the associative construction — a particle, or the noun
+  /// immediately in front of one.
+  static bool _steppable(List<String> words, int position) {
+    if (!_claimed(words[position])) return true;
+    if (_genitive.contains(words[position])) return true;
+    final following = position + 1 < words.length ? words[position + 1] : '';
+    return _genitive.contains(following);
+  }
 
   /// Words that end a name without being part of it.
   static const Set<String> _merchantStop = {
@@ -638,10 +668,8 @@ abstract final class TranscriptReader {
         position < words.length && position <= start + _merchantLookahead;
         position += 1
       ) {
-        // Only ever step over words that belong to nothing else: reaching
-        // past a claimed word is how a scan finds a capital somewhere
-        // unrelated.
-        if (position > start && _claimed(words[position - 1])) break;
+        // The words stepped over have to earn it -- see [_steppable].
+        if (position > start && !_steppable(words, position - 1)) break;
         if (isName(position)) {
           begin = position;
           break;

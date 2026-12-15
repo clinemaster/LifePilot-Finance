@@ -538,20 +538,12 @@ MERCHANT_CORPUS = [
     ("Nimetumia elfu tano kwa nauli kutoka nyumbani", ""),
     ("Nimenunua mboga elfu nane", ""),
     ("Nimelipa kodi ya nyumba laki mbili mwezi huu", ""),
-]
-
-#: The two the reader still does not get, kept in the corpus rather than
-#: deleted from it.
-#:
-#: Both are a capitalised name behind a Kiswahili genitive particle --
-#: *duka **la** Kariakoo*, *shule **ya** Mlimani* — where the word in
-#: between belongs to something else (`la` to the name trimmer, `shule` to
-#: the education category), so the search for a capital letter stops there
-#: rather than reaching past it. Reaching past a claimed word is how a
-#: scan finds a capital somewhere unrelated, which is the defect this
-#: reader is built to avoid; a **missing** merchant is the safe failure
-#: and an invented one is not.
-MERCHANT_CORPUS_MISSES = [
+    # --- the associative construction, R114 ----------------------------
+    #
+    # These two were the corpus's last misses. A capitalised name behind a
+    # Kiswahili associative particle was unreachable: `la` is claimed by
+    # the name trimmer and `shule` by the education category, and the scan
+    # refused to step over either.
     ("Nimenunua nguo kwenye duka la Kariakoo elfu arobaini", "Kariakoo"),
     ("Nimelipa ada laki nne kwenye shule ya Mlimani", "Mlimani"),
 ]
@@ -561,7 +553,7 @@ class TestTheMerchantCorpus:
     def test_it_is_forty_sentences(self):
         """The size D402's corpus was, and for the same reason: fewer is
         a handful of cases and more was not needed to find the defect."""
-        assert len(MERCHANT_CORPUS) + len(MERCHANT_CORPUS_MISSES) == 40
+        assert len(MERCHANT_CORPUS) == 40
 
     def test_nothing_is_ever_invented(self):
         """**The property that matters.**
@@ -587,27 +579,26 @@ class TestTheMerchantCorpus:
             for word in merchant.split():
                 assert word.lower() in sentence.lower(), (sentence, merchant)
 
-    def test_thirty_eight_of_forty_are_exactly_right(self):
+    def test_all_forty_are_exactly_right(self):
         """The measurement, held so it cannot quietly get worse.
 
-        A number rather than a per-sentence assertion, because what is
-        being protected is the **reader** and not these forty strings: a
-        change that trades one of these for another is a change somebody
-        should look at, and one that loses ground fails here.
+        A number rather than only a per-sentence assertion, because what
+        is being protected is the **reader** and not these forty strings:
+        a change that trades one of these for another is a change
+        somebody should look at, and one that loses ground fails here.
+
+        Thirty of forty on the first run, 38 once a capital letter was
+        required, and forty once the associative construction was
+        admitted (R114).
         """
-        exact = sum(
-            1
+        wrong = [
+            (sentence, expected, read(sentence).merchant)
             for sentence, expected in MERCHANT_CORPUS
-            if read(sentence).merchant.lower() == expected.lower()
-        )
+            if read(sentence).merchant.lower() != expected.lower()
+        ]
 
-        assert exact == len(MERCHANT_CORPUS), exact
-        assert exact == 38
-
-    def test_the_two_it_misses_are_empty_rather_than_wrong(self):
-        """Still measured, and still the safe failure."""
-        for sentence, _ in MERCHANT_CORPUS_MISSES:
-            assert read(sentence).merchant == "", sentence
+        assert wrong == [], wrong
+        assert len(MERCHANT_CORPUS) == 40
 
     def test_the_two_tokenisers_line_up_on_every_sentence(self):
         """The capitalisation rule reads `_tokenise_cased` by **index**.
@@ -618,11 +609,37 @@ class TestTheMerchantCorpus:
         returns nothing when they differ, which is the behaviour this
         test exists to keep unreachable.
         """
-        for sentence, _ in MERCHANT_CORPUS + MERCHANT_CORPUS_MISSES:
+        for sentence, _ in MERCHANT_CORPUS:
             plain = voice._tokenise(sentence)
             cased = voice._tokenise_cased(sentence)
             assert len(plain) == len(cased), sentence
             assert [word.lower() for word in cased] == plain, sentence
+
+    def test_a_name_behind_an_associative_particle_is_reached(self):
+        """R114, and the construction it is about.
+
+        *duka **la** Kariakoo*, *shule **ya** Mlimani* — a common noun, a
+        particle that carries no meaning of its own, and the name. Both
+        were unreachable while the scan refused to step over any word that
+        belonged to something else.
+        """
+        assert read("Nimenunua nguo kwenye duka la Kariakoo").merchant == "Kariakoo"
+        assert read("Nimelipa ada kwenye shule ya Mlimani").merchant == "Mlimani"
+        assert read("Nimetuma elfu tano kwa mama wa Neema").merchant == "Neema"
+
+    def test_the_step_does_not_reach_into_the_next_clause(self):
+        """What `_steppable` is careful about, and why `of` is not on it.
+
+        Stepping over a word that means something is how a scan finds a
+        capital letter belonging to somewhere else in the sentence. The
+        particles are Kiswahili's only — English's *of* is deliberately
+        absent, and it is what still stops "at the end **of** the month"
+        from reaching past it.
+        """
+        assert read("I spent 50,000 at the end of the month on food").merchant == ""
+        assert read("I get 5,000 from time to time").merchant == ""
+        # An amount is never stepped over to reach a name behind it.
+        assert read("Nimelipa kwa elfu tano Puma").merchant == ""
 
     def test_a_lowercase_name_is_no_merchant_rather_than_a_wrong_one(self):
         """What the capitalisation rule costs, stated.

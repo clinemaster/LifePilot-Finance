@@ -2213,6 +2213,43 @@ def _claimed(word: str) -> bool:
     )
 
 
+#: Kiswahili's associative particles — "duka **la** Kariakoo", "shule
+#: **ya** Mlimani", "mama **wa** Neema".
+#:
+#: They carry no meaning of their own: they join a common noun to a name,
+#: which is the construction risk **R114** named. Deliberately Kiswahili
+#: only — English's *of* is left out, and it is what still stops "at the
+#: end **of** the month" from reaching a capital letter further along.
+_GENITIVE = frozenset({"la", "ya", "wa", "za", "cha", "vya"})
+
+
+def _steppable(words: list[str], position: int) -> bool:
+    """Whether the scan for a name may step over the word here.
+
+    The rule is **not** "step over anything": reaching past a word that
+    means something is how a scan finds a capital letter belonging to a
+    different clause, which is the defect the capital rule exists to
+    prevent.
+
+    So a word may be stepped over when it belongs to nothing else, or
+    when it is part of the associative construction — an associative
+    particle, or the noun immediately in front of one. That shape is
+    `<noun> ya <Name>` and nothing else, which is why this asks about the
+    **next** word rather than loosening [_claimed].
+
+    R114 was the two sentences this fixes: *duka la Kariakoo* was blocked
+    by `la`, which the name trimmer claims, and *shule ya Mlimani* by
+    `shule`, which the education category claims. Measured: 38 of 40 to
+    **40 of 40**, with nothing invented either way.
+    """
+    if not _claimed(words[position]):
+        return True
+    if words[position] in _GENITIVE:
+        return True
+    following = words[position + 1] if position + 1 < len(words) else ""
+    return following in _GENITIVE
+
+
 def _merchant_in(text: str, words: list[str], cased: list[str]) -> str:
     """Who the money went to or came from, in the user's own words.
 
@@ -2269,8 +2306,9 @@ def _merchant_in(text: str, words: list[str], cased: list[str]) -> str:
         while start < len(words) and words[start] in _METHOD_FILLER:
             start += 1
 
-        # A name may start one common noun past the marker -- "my
-        # **sister** Neema" -- but the word it starts at is capitalised.
+        # A name may start a word or two past the marker -- "my **sister**
+        # Neema", "**duka la** Kariakoo" -- but the word it starts at is
+        # capitalised, and the words stepped over have to earn it.
         begin = next(
             (
                 position
@@ -2278,9 +2316,10 @@ def _merchant_in(text: str, words: list[str], cased: list[str]) -> str:
                     start, min(start + MERCHANT_LOOKAHEAD + 1, len(words))
                 )
                 if is_name(position)
-                # Stepping over a word is only allowed while the words in
-                # between belong to nothing else.
-                and all(not _claimed(words[earlier]) for earlier in range(start, position))
+                and all(
+                    _steppable(words, earlier)
+                    for earlier in range(start, position)
+                )
             ),
             None,
         )

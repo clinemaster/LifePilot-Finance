@@ -349,3 +349,26 @@ def test_the_app_and_the_server_step_the_same_distance_past_a_marker():
     found = re.search(r"_merchantLookahead = (\d+)", source)
     assert found is not None, "the app's lookahead has moved"
     assert int(found.group(1)) == voice.MERCHANT_LOOKAHEAD
+
+def test_the_app_and_the_server_agree_about_associative_particles():
+    """Risk R114's half of the merchant reader.
+
+    A particle on one side and not the other means a build with no
+    backend reads *duka la Kariakoo* differently from the shipped one —
+    which is the drift the other three keyword gates exist to stop.
+    """
+    source = READER.read_text(encoding="utf-8")
+
+    block = re.search(
+        r"static const Set<String> _genitive = \{(.*?)\};", source, re.DOTALL
+    )
+    assert block is not None, "the app's associative particles have moved"
+
+    app = set(re.findall(r"'([^']+)'", block.group(1)))
+
+    assert app, "no particles found, so this proves nothing"
+    assert app == set(voice._GENITIVE), (
+        "the app's associative particles and the server's disagree — "
+        f"app-only {sorted(app - set(voice._GENITIVE))}, "
+        f"server-only {sorted(set(voice._GENITIVE) - app)}"
+    )

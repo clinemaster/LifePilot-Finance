@@ -286,21 +286,21 @@ scrolling content (§3).
 
 ## 8. Tests and gates
 
-`pytest`: **3207 passed, 22 skipped** (3117 before). `flutter analyze`: 0
+`pytest`: **3209 passed, 22 skipped** (3117 before). `flutter analyze`: 0
 issues.
 
 New:
 
-- `tests/test_voice_details.py` — 71 tests. The directive's eight
+- `tests/test_voice_details.py` — 72 tests. The directive's eight
   transaction examples and three goal examples as tables, the three
   defects above each held by a test that names them, the readings
   themselves, and §10's forty-sentence merchant corpus with the
   combination table beside it.
 - `tests/test_api_payment_details.py` — the payload, the write, the edit
-  that must not wipe them, and **six gates**: the app's payment words
+  that must not wipe them, and **seven gates**: the app's payment words
   against the server's, the app's phrases against the server's, the app's
-  merchant markers against the server's, the lookahead against the
-  server's, a word in both languages for every method the server can
+  merchant markers against the server's, its associative particles
+  against the server's, the lookahead against the server's, a word in both languages for every method the server can
   send, and no method in the app the server does not have.
 - `mobile/test/voice/trusted_save_test.dart` — 13 tests, mostly about the
   **absence** of a save.
@@ -335,14 +335,13 @@ run, and a capital letter as the fix: 38 of 40 exactly right with none
 invented, none wrong and none approximate. What remains open is narrower
 and is recorded as **R114**.
 
-**R114** — *a capitalised name behind a Kiswahili genitive particle is
-missed.* *duka **la** Kariakoo*, *shule **ya** Mlimani* — the word in
-between belongs to something else, so the search for a capital stops
-there rather than reaching past it. Two of forty, and the failure is an
-**empty** merchant rather than a wrong one. Reaching past a claimed word
-is how a scan finds a capital somewhere unrelated, which is the defect
-the capital rule exists to prevent, so this is a cost rather than a bug
-to fix in passing.
+**R114** — *a capitalised name behind a Kiswahili associative particle is
+missed.* **Closed** — see §10. *duka **la** Kariakoo* and *shule **ya**
+Mlimani* were the corpus's last two, and the fix is the construction
+rather than a looser guard: a word may be stepped over when it belongs to
+nothing else, **or** when it is an associative particle or the noun
+immediately in front of one. 38 of 40 to **40 of 40**, with nothing
+invented either way.
 
 ### Updated
 
@@ -377,12 +376,13 @@ sentences that name no merchant are deliberately half of it.
 | First run | 30 | 1 | 1 | **5** | 3 |
 | Capital letter required | 36 | 0 | 0 | **0** | 4 |
 | `kwa` re-admitted | 37 | 0 | 0 | **0** | 3 |
-| Lookahead 2 | **38** | 0 | 0 | **0** | 2 |
+| Lookahead 2 | 38 | 0 | 0 | **0** | 2 |
+| Associative particles (R114) | **40** | 0 | 0 | **0** | 0 |
 
 **Invented** is the column that matters. A merchant the speaker never
 mentioned is a shop on somebody's record that they will save without
-noticing; an empty optional field is not. Three things came out of the
-measurement, and all three are in the code.
+noticing; an empty optional field is not. Four things came out of the
+measurement, and all four are in the code.
 
 ### All five invented merchants were one defect
 
@@ -417,6 +417,25 @@ A name often starts one common noun past the marker — *my **sister**
 Neema*, *dada **yangu** Neema*. One step scores 37, two scores **38**, and
 three scores 38 as well, so two is where it stops paying. It may only step
 over words that belong to nothing else.
+
+### A name can sit behind a particle that means nothing
+
+The last two were *duka **la** Kariakoo* and *shule **ya** Mlimani* — the
+Kiswahili associative construction, where a common noun, a particle and a
+name make one phrase. Both were unreachable, and for two different
+reasons: `la` is claimed by the name trimmer and `shule` by the education
+category, so the scan refused to step over either.
+
+The fix is **not** a looser guard. Stepping over a word that means
+something is how a scan finds a capital letter belonging to a different
+clause, which is the whole thing the capital rule exists to prevent. So
+`_steppable` admits the construction and nothing else: a word may be
+stepped over when it belongs to nothing else, **or** when it is an
+associative particle, **or** when the next word is one.
+
+English's *of* is deliberately not on that list, and it is what still
+stops "at the end **of** the month" from reaching past itself. That is
+risk R114 closed, and it took the corpus from 38 to **40 of 40**.
 
 ### And the corpus had a blind spot of its own
 

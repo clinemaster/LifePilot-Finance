@@ -190,10 +190,12 @@ Three further things Phase G reads, and one it refuses to:
   the thing they paid through does not.
 - **Who it was paid to**, after a marker (`at`, `from`, `to`, `kwa`,
   `kwenye`, `kutoka`, `dukani`), starting at a word the **speaker
-  capitalised**, and only from words no other reading claimed. This is
-  §14's problem again and gets §14's whole answer, measurement included —
-  forty sentences, five invented merchants on the first run, and a capital
-  letter as the fix. §17 has the table.
+  capitalised** — up to two words past the marker, stepping only over
+  words that belong to nothing else or that make up Kiswahili's
+  associative construction. This is §14's problem again and gets §14's
+  whole answer, measurement included: forty sentences, five invented
+  merchants on the first run, and **forty of forty** once a capital letter
+  was required. §17 has the table.
 - **A note**, which is the sentence verbatim. A rule reader cannot
   summarise, and the one thing it can write that is certainly not
   invented is what was said.
@@ -632,9 +634,10 @@ honest answer rather than a modest one.
   returns no capitals this reads **no merchant** — an empty optional
   field, which is what most sentences produce anyway, rather than a shop
   called *end*. That is the deliberate half of the trade §17 measures.
-- **A name behind a Kiswahili genitive particle is missed** — *duka **la**
-  Kariakoo*, *shule **ya** Mlimani*. Two of the forty, and the failure is
-  an empty merchant rather than a wrong one. Risk R114.
+- **A merchant is still read from a construction, not from meaning.** The
+  forty sentences §17 measures are all right; a shape none of them has may
+  not be. The failure is an empty field rather than a wrong name, which is
+  what the capital letter buys.
 - **No partial-result reading.** Only the final transcript is sent for
   extraction; interim words are shown but never acted on.
 - **Automatic language is the device's default**, not true detection —
@@ -696,7 +699,8 @@ mattered.
 | First run | 30 | 1 | 1 | **5** | 3 |
 | Capital letter required | 36 | 0 | 0 | **0** | 4 |
 | `kwa` re-admitted | 37 | 0 | 0 | **0** | 3 |
-| Lookahead 2 | **38** | 0 | 0 | **0** | 2 |
+| Lookahead 2 | 38 | 0 | 0 | **0** | 2 |
+| Associative particles | **40** | 0 | 0 | **0** | 0 |
 
 **Invented** is the column that matters: a merchant the speaker never
 mentioned is a shop on somebody's record that they save without noticing,
@@ -715,6 +719,12 @@ list, and not true of a capital letter, because none of *chakula*,
 
 **The lookahead was measured rather than chosen**: one step scores 37, two
 scores 38, three scores 38 as well.
+
+**A name can sit behind a particle that means nothing.** *duka **la**
+Kariakoo*, *shule **ya** Mlimani* — a common noun, an associative particle
+and a name, all one phrase. Admitting that construction, and nothing
+else, took it to forty. English's *of* is not a particle here, which is
+what stops "at the end **of** the month" reaching past itself.
 
 And the corpus had a blind spot of its own. Not one of the forty carried a
 merchant **and** a payment method, because sentences people say do not

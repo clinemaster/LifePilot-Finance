@@ -69,7 +69,7 @@ tests on PostgreSQL, `flutter analyze` + `flutter test`, and a job that installs
 migrates a fresh schema), so it runs nightly and on demand, not per push. That figure was
 "~36 minutes" until it was first observed, on run 17: a guess, replaced by a measurement.
 
-**Between the two engines, every test executes.** SQLite reports *3207 passed, 22 skipped*
+**Between the two engines, every test executes.** SQLite reports *3209 passed, 22 skipped*
 and PostgreSQL reports *3139 passed, 0 skipped* — the 22 are the dialect-dependent tests,
 so nothing in this suite is skipped everywhere. Worth knowing because a test skipped on
 both engines reads as covered and is not.
@@ -885,7 +885,10 @@ Forty sentences in both languages, and the first run produced **five
 merchants nobody had mentioned** — *end* from "at the end of the month",
 *time*, *work*, *town*, *nyumbani*. All five were one defect and it is the
 one a stop-list can never fix: a marker followed by a common noun. The
-rule went 30 exact to **38 of 40, with none invented**.
+rule went 30 exact to **40 of 40, with none invented** — the last two
+needing Kiswahili's associative construction (*duka **la** Kariakoo*),
+which is R114 and which `_steppable` admits without loosening the guard
+that keeps a scan out of the next clause.
 
 Three things to know before touching it:
 

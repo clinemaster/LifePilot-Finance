@@ -358,6 +358,29 @@ void main() {
       expect(extraction.draft.paymentMethodId, 'cash');
     });
 
+    test('a name behind an associative particle is reached', () {
+      // R114. A common noun, a particle that carries no meaning of its
+      // own, and the name -- "duka la Kariakoo", "shule ya Mlimani".
+      expect(
+        read('Nimenunua nguo kwenye duka la Kariakoo').draft.merchant,
+        'Kariakoo',
+      );
+      expect(
+        read('Nimelipa ada kwenye shule ya Mlimani').draft.merchant,
+        'Mlimani',
+      );
+    });
+
+    test('but the step does not reach into the next clause', () {
+      // English's "of" is deliberately not a particle, and it is what
+      // stops this reaching a capital further along.
+      expect(
+        read('I spent 50,000 at the end of the month on food').draft.merchant,
+        '',
+      );
+      expect(read('Nimelipa kwa elfu tano Puma').draft.merchant, '');
+    });
+
     test('a lowercase name reads as no merchant, not a wrong one', () {
       expect(read('I spent 15,000 on fuel at puma').draft.merchant, '');
     });
