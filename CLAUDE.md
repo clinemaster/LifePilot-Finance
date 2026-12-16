@@ -86,14 +86,26 @@ run 17, recorded by commit `95788c5`, whose subject says *"the nightly PostgreSQ
 observed at last"* and whose **body** says *"dispatched on demand"*. The evidence that
 the cron had never fired was inside the commit that first claimed it had.
 
-**Both causes are now gone**: `release-1/phase-1b` fast-forwarded into `main`, so the
-default branch carries the workflow *and* the `LIFEPILOT_TEST_DATABASE_URL` harness its
-Postgres jobs need — without that harness the job sets the variable, `conftest` ignores
-it, and a 22-minute "PostgreSQL" run is **SQLite wearing its name**, which is the false
-green run 17 went to the trouble of ruling out.
+**Both of those causes are gone**: `release-1/phase-1b` fast-forwarded into `main`, so
+the default branch carries the workflow *and* the `LIFEPILOT_TEST_DATABASE_URL` harness
+its Postgres jobs need — without that harness the job sets the variable, `conftest`
+ignores it, and a 22-minute "PostgreSQL" run is **SQLite wearing its name**, which is the
+false green run 17 went to the trouble of ruling out.
 
-**What has not happened yet is a scheduled run.** Do not write that it works until one
-has been seen; this paragraph exists because somebody wrote exactly that. Check with:
+**And the cron still did not fire.** The first slot after that fix — 02:00 UTC on
+2026-12-15 — produced nothing: at 05:15 the Actions API reported `event=schedule`
+`total_count: 0`, with a clean gap in the run list where the run should have been. Two
+necessary causes are not the same as all of them.
+
+The third suspect is **the minute**. GitHub queues `schedule` on a best-effort basis and
+documents that runs "can be delayed" and "may be dropped" under load, and `0 2 * * *` sits
+on the most contended minute there is. So the cron is now **`17 2 * * *`**, which costs a
+nightly job nothing. Whether that was the cause is **not yet known** — it needs a night to
+answer, and this paragraph gets updated with the observation and not with the hope.
+
+**No scheduled run has ever been seen.** Do not write that it works until one has been;
+this paragraph exists because somebody wrote exactly that, and then somebody else said
+"it's too early to tell" without checking the clock. Check with:
 
 ```bash
 curl -s "https://api.github.com/repos/clinemaster/LifePilot-Finance/actions/runs?event=schedule"

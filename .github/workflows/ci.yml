@@ -57,7 +57,26 @@ on:
   pull_request:
   schedule:
     # Nightly, for the full PostgreSQL run.
-    - cron: "0 2 * * *"
+    #
+    # **:17, not :00, and that is the whole point of this comment.**
+    # GitHub queues `schedule` on a best-effort basis and says so: runs
+    # "can be delayed during periods of high loads" and "may be dropped".
+    # On the hour is the most contended minute there is, because every
+    # cron anybody writes lands on it.
+    #
+    # Measured rather than assumed. `main` got this workflow and the
+    # PostgreSQL harness at 20:23 UTC on 2026-12-15, which fixed the two
+    # reasons the cron could not fire at all -- a schedule runs only on
+    # the default branch, and the default branch had no workflow. The
+    # 02:00 slot that night still produced nothing: at 05:15 UTC the
+    # Actions API reported `event=schedule` `total_count: 0`, with a
+    # clean gap in the run list between 23:04 and the next push.
+    #
+    # Seventeen minutes is nothing to a nightly job and moves it off the
+    # stampede. If a `total_count` of 0 outlives this change, the cause
+    # is something else again and `workflow_dispatch` is the way to get
+    # the run in the meantime.
+    - cron: "17 2 * * *"
   workflow_dispatch:
 
 # A second push to the same branch cancels the first: the only run anybody
