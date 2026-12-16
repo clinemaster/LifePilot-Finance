@@ -15,9 +15,29 @@ import 'features/onboarding/presentation/providers/auth_providers.dart';
 /// to their dashboard instead of watching the welcome screen appear and
 /// then vanish.
 ///
-/// The cost is a slightly longer gap before the first frame. Reading one
-/// preferences file is a few milliseconds, which is cheaper than a visible
-/// flash of the wrong screen.
+/// The cost is a longer gap before the first frame, and **it is not a few
+/// milliseconds.** That is what this comment said until somebody measured
+/// it: on the x86 emulator this project is reviewed on,
+/// `SharedPreferences.getInstance()` takes **840–1100 ms**, reproducibly,
+/// across five cold starts — against a total cold start of 2.3–4.5 s. It
+/// is roughly a third of the time before anything appears.
+///
+/// Two things keep that from being a verdict. The emulator is slow at I/O
+/// in general: Clock and Settings, two trivial native apps, cold-start in
+/// ~800–1000 ms on it, which is far more than such apps take on real
+/// hardware — so the figure here is likely several times the figure on a
+/// phone. By how much is **not measured**, because nobody has run this on
+/// a device; that sentence is the honest shape of what is known. And the
+/// first `getInstance()` pays for plugin channel registration as well as
+/// for the file.
+///
+/// The trade itself is still the right one *as stated*: a flash of the
+/// welcome screen for a signed-in user is worse than a longer splash.
+/// What was wrong was the price tag. Making the first frame independent of
+/// storage is not a tweak to this function — controllers restore
+/// themselves synchronously in `build()`, which is exactly why the await
+/// is here — so it is an architectural change to session restore, and it
+/// should be costed on a real device before anybody starts it.
 ///
 /// ## Two stores, on purpose
 ///
