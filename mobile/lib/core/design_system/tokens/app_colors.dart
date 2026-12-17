@@ -166,65 +166,100 @@ abstract final class AppColors {
 
   // ----------------------------------------------------------- accents
   //
-  // The app's single accent, as a choice. Each family carries the same
-  // four slots the blue above does, and every one was measured rather
-  // than picked: the figures below are WCAG ratios, not estimates.
+  // The app's accent, as a choice: six named colours, each family
+  // carrying **six** slots rather than five. The sixth exists because
+  // this palette had to answer a question the old one did not.
   //
-  // ## Why some hues use a darker step than others
+  // ## Why there is a `Mark` as well as a colour
   //
-  // `primary` is used as text as well as a fill, and the ratio is
-  // symmetric — the same measurement says "accent on white" and "white
-  // ink on accent". At the step the blue uses, green, orange and teal
-  // land at 3.30, 3.56 and 3.74 on white, all short of 4.5:1. They are
-  // one step darker here for that reason, which is why the green reads
-  // slightly deeper than a green picker swatch usually does. Correct
-  // beats expected.
+  // The six hues arrived specified by name and by hex. Measured against
+  // white, four do not clear 4.5:1 — Emerald Green 4.48, Rose Pink 3.97,
+  // Teal 4.13, and Sunset Orange **3.00**, which misses even the 3:1 a
+  // non-text mark needs. `primary` is an ink as much as a fill: white
+  // ink sits on it in every filled button and it is the colour of every
+  // link, so shipping those values as `accentX` would have put button
+  // labels and links under AA across the whole app.
   //
-  // ## What is checked
+  // So each family splits the way the finance semantics above already
+  // split. **`Mark` is the specified hue** — the balance ring and its
+  // glow, a chart series, a progress bar, an indicator: anything
+  // carrying no words — and `accentX` is a step darker, derived to clear
+  // 4.5:1. Five of the six marks are the exact specified value; only the
+  // orange moved, and by one step (#E87525 -> #E57425), to clear 3:1.
+  // Orange keeps its exact specified value in the dark theme, where it
+  // measures 4.88:1 and needs no help.
   //
-  // `accent_contrast_test.dart` recomputes every ratio in this block and
-  // fails the build on anything under 4.5:1, so none of this depends on
-  // the comments staying true.
+  // ## The ground that binds is the tint, not white
+  //
+  // `accentX` is derived against `accentXTint` rather than against
+  // white, and that is the lesson the red above already records in its
+  // own words. Deriving against white first produced six colours that
+  // passed on white and then measured **4.07-4.19** on their own tints —
+  // which is where every selected chip, badge and filled container puts
+  // them. The validator caught it; nobody's eye would have.
+  //
+  // `accent_contrast_test.dart` recomputes every figure here and fails
+  // the build under its floor, so none of this depends on the comments
+  // staying true.
 
-  /// Blue — the default, and the one the rest of the palette was built
-  /// around. 5.17:1 on white.
-  static const Color accentBlue = Color(0xFF2563EB);
-  static const Color accentBlueDark = Color(0xFF1D4ED8);
-  static const Color accentBlueTint = Color(0xFFEFF6FF);
-  static const Color accentBlueOnDark = Color(0xFF60A5FA);
-  static const Color accentBlueDarkTint = Color(0xFF1E3A8A);
+  /// Emerald Green — the LifePilot default.
+  /// Mark #168A20 as specified; ink clears 4.5:1 on its own tint.
+  static const Color accentGreen = Color(0xFF15831E);
+  static const Color accentGreenMark = Color(0xFF168A20);
+  static const Color accentGreenDark = Color(0xFF12711A);
+  static const Color accentGreenTint = Color(0xFFF1F8F2);
+  static const Color accentGreenOnDark = Color(0xFF45A24D);
+  static const Color accentGreenDarkTint = Color(0xFF062709);
 
-  /// Green. 5.02:1 on white at this step; 3.30:1 one step lighter.
-  static const Color accentGreen = Color(0xFF15803D);
-  static const Color accentGreenDark = Color(0xFF166534);
-  static const Color accentGreenTint = Color(0xFFF0FDF4);
-  static const Color accentGreenOnDark = Color(0xFF4ADE80);
-  static const Color accentGreenDarkTint = Color(0xFF14532D);
+  /// Ocean Blue — and the hue the neutral palette was built around.
+  /// Mark #1976D2 as specified; ink clears 4.5:1 on its own tint.
+  static const Color accentBlue = Color(0xFF1872CC);
+  static const Color accentBlueMark = Color(0xFF1976D2);
+  static const Color accentBlueDark = Color(0xFF1563B1);
+  static const Color accentBlueTint = Color(0xFFF1F7FC);
+  static const Color accentBlueOnDark = Color(0xFF4993DB);
+  static const Color accentBlueDarkTint = Color(0xFF07213B);
 
-  /// Orange. 5.18:1 on white at this step; 3.56:1 one step lighter.
-  static const Color accentOrange = Color(0xFFC2410C);
-  static const Color accentOrangeDark = Color(0xFF9A3412);
-  static const Color accentOrangeTint = Color(0xFFFFF7ED);
-  static const Color accentOrangeOnDark = Color(0xFFFB923C);
-  static const Color accentOrangeDarkTint = Color(0xFF7C2D12);
+  /// Royal Purple — the only one of the six that needed no darkening at all.
+  /// Mark #7546B8 as specified; ink clears 4.5:1 on its own tint.
+  static const Color accentPurple = Color(0xFF7546B8);
+  static const Color accentPurpleMark = Color(0xFF7546B8);
+  static const Color accentPurpleDark = Color(0xFF633B9C);
+  static const Color accentPurpleTint = Color(0xFFF7F4FB);
+  static const Color accentPurpleOnDark = Color(0xFFA080CE);
+  static const Color accentPurpleDarkTint = Color(0xFF211434);
 
-  /// Teal. 5.47:1 on white at this step; 3.74:1 one step lighter.
-  static const Color accentTeal = Color(0xFF0F766E);
-  static const Color accentTealDark = Color(0xFF115E59);
-  static const Color accentTealTint = Color(0xFFF0FDFA);
-  static const Color accentTealOnDark = Color(0xFF2DD4BF);
-  static const Color accentTealDarkTint = Color(0xFF134E4A);
+  /// Sunset Orange — the one whose specified value cannot carry text.
+  /// Mark #E87525 as specified; ink clears 4.5:1 on its own tint.
+  static const Color accentOrange = Color(0xFFB35A1D);
+  static const Color accentOrangeMark = Color(0xFFE57425);
+  static const Color accentOrangeDark = Color(0xFF9C4E19);
+  static const Color accentOrangeTint = Color(0xFFFEF7F2);
+  static const Color accentOrangeOnDark = Color(0xFFE87525);
+  static const Color accentOrangeDarkTint = Color(0xFF41210A);
 
-  /// Purple. 5.38:1 on white.
-  static const Color accentPurple = Color(0xFF9333EA);
-  static const Color accentPurpleDark = Color(0xFF7E22CE);
-  static const Color accentPurpleTint = Color(0xFFFAF5FF);
-  static const Color accentPurpleOnDark = Color(0xFFC084FC);
-  static const Color accentPurpleDarkTint = Color(0xFF581C87);
+  /// Rose Pink — new in this palette.
+  /// Mark #D94D78 as specified; ink clears 4.5:1 on its own tint.
+  static const Color accentPink = Color(0xFFC1446B);
+  static const Color accentPinkMark = Color(0xFFD94D78);
+  static const Color accentPinkDark = Color(0xFFA73B5D);
+  static const Color accentPinkTint = Color(0xFFFDF4F7);
+  static const Color accentPinkOnDark = Color(0xFFDF688C);
+  static const Color accentPinkDarkTint = Color(0xFF3D1622);
 
-  /// Red. 4.83:1 on white — the slimmest margin of the six, and still
-  /// over the bar. Kept because a red accent is a real preference, and
-  /// because `expense` is a different red used for a different purpose.
+  /// Teal — distinct from the savings teal, which is a semantic.
+  /// Mark #008C83 as specified; ink clears 4.5:1 on its own tint.
+  static const Color accentTeal = Color(0xFF007F77);
+  static const Color accentTealMark = Color(0xFF008C83);
+  static const Color accentTealDark = Color(0xFF006E68);
+  static const Color accentTealTint = Color(0xFFF0F8F8);
+  static const Color accentTealOnDark = Color(0xFF299F97);
+  static const Color accentTealDarkTint = Color(0xFF002725);
+
+  /// Red — **not an offered accent.** It is the swatch `AppIconTone.critical`
+  /// wears, and it stays because a tone is fixed wayfinding rather than the
+  /// user's choice. Rose Pink replaced red in the picker; nothing replaced
+  /// red as the colour of something going wrong.
   static const Color accentRed = Color(0xFFDC2626);
   static const Color accentRedDark = Color(0xFFB91C1C);
   static const Color accentRedTint = Color(0xFFFEF2F2);
@@ -239,6 +274,15 @@ abstract final class AppColors {
   // brand hue rather than a new colour: the lightest is barely off-white,
   // and the cards keep their full-strength `surface` on top, so nothing
   // that carries text changes contrast at all.
+  //
+  // **These are the blue ones, and they are now the fallback rather than
+  // what ships.** "A wash of the brand hue" is a rule, and spelling a
+  // rule as three constants only works while the hue is fixed — the
+  // accent is chosen from six, so `AppAccent.canvasTop` and its two
+  // neighbours derive the wash from whichever is in force, and
+  // `AppTheme` overrides these. They stay because `context.finance`
+  // falls back to `FinanceColors.light` outside a theme, and because
+  // they are what the derivation was calibrated against.
 
   /// Top of the tinted canvas — the lightest step.
   static const Color canvasTintTop = Color(0xFFEFF5FE);

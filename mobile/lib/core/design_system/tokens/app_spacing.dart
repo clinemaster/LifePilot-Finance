@@ -47,13 +47,33 @@ abstract final class AppSpacing {
   static const double screenV = lg;
 
   /// Default padding inside a card.
-  static const double cardPadding = lg;
+  ///
+  /// **12, down from 16.** Every card in the app reads this unless it
+  /// overrides it, so a step here is the one change that reaches the
+  /// whole product at once — which is what makes it the right lever and
+  /// also the dangerous one. It was taken with a measurement either
+  /// side: 51 cards across 14 destinations totalled 8,093 logical
+  /// pixels before, and `probe_density_test` was how that was known
+  /// rather than guessed.
+  ///
+  /// It is a padding, not a target. Nothing that can be pressed got
+  /// smaller: [minTouchTarget] is unchanged and the rows that enforce it
+  /// do so with their own constraints.
+  static const double cardPadding = md;
 
   /// Gap between stacked cards in a list.
-  static const double cardGap = md;
+  ///
+  /// 8, down from 12. Tighter than the padding inside a card on
+  /// purpose: cards that sit closer to each other than their own
+  /// contents read as one list rather than as a scatter of separate
+  /// objects.
+  static const double cardGap = sm;
 
   /// Gap between a section header and its content.
-  static const double sectionGap = xxl;
+  ///
+  /// 20, down from 24. Still the largest gap on a screen, because it is
+  /// the only one doing the work of saying "a new thing starts here".
+  static const double sectionGap = xl;
 
   /// Minimum touch target. Material and WCAG both ask for 48; anything
   /// smaller is a bug, no matter how it looks.

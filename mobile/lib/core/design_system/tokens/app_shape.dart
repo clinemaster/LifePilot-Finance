@@ -20,6 +20,16 @@ abstract final class AppRadius {
   static const double pill = 999;
 
   // Settled decisions.
+  /// Shared with [button] and [input], and `theme_test.dart` holds all
+  /// three equal: swapping a component must not change the silhouette
+  /// of a screen.
+  ///
+  /// This was briefly 14 during the density pass, on the reasoning that
+  /// a card wants to read softer than its controls. The invariant is
+  /// worth more: two points is below the threshold anybody notices on
+  /// a card edge, and it bought that by making a button inside a card
+  /// a different shape from the card. 12 is inside the band this
+  /// design works in anyway.
   static const double card = md;
   static const double button = md;
   static const double input = md;

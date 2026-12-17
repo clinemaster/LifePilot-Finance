@@ -63,7 +63,10 @@ class SettingsRow extends StatelessWidget {
         : finance.textPrimary;
 
     final content = Padding(
-      padding: const EdgeInsets.symmetric(vertical: AppSpacing.md),
+      // `sm`, like every other list row since the density pass. A
+      // settings row carries a title and often a subtitle, so it is
+      // already taller than the touch minimum without the padding.
+      padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
       child: Row(
         children: [
           if (icon != null) ...[
@@ -167,8 +170,10 @@ class _IconTile extends StatelessWidget {
     final colors = context.colors;
 
     return Container(
-      width: AppIconSize.xl + AppSpacing.sm,
-      height: AppIconSize.xl + AppSpacing.sm,
+      // 36 rather than 40: the glyph inside is unchanged, so this is
+      // the ring around it getting thinner, not the icon shrinking.
+      width: AppIconSize.xl + AppSpacing.xs,
+      height: AppIconSize.xl + AppSpacing.xs,
       alignment: Alignment.center,
       decoration: BoxDecoration(
         color: isDestructive

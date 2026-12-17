@@ -119,19 +119,28 @@ class _LoadingSkeleton extends StatelessWidget {
     return const Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Skeleton(height: 112, radius: AppRadius.card),
+        // **These track the real cards, and they had stopped.**
+        //
+        // The hero said 112 — the height of the flat balance card it
+        // used to stand in for — while the ring that replaced it
+        // measures 282. So the page grew by about 170 points the
+        // instant the figures arrived, which is the exact jump a
+        // skeleton exists to prevent. Measured with
+        // `probe_density_test`, not estimated; if the hero changes
+        // shape again, these are the numbers that have to move with it.
+        Skeleton(height: 280, radius: AppRadius.card),
         SizedBox(height: AppSpacing.cardGap),
         Row(
           children: [
-            Expanded(child: Skeleton(height: 96, radius: AppRadius.card)),
+            Expanded(child: Skeleton(height: 116, radius: AppRadius.card)),
             SizedBox(width: AppSpacing.cardGap),
-            Expanded(child: Skeleton(height: 96, radius: AppRadius.card)),
+            Expanded(child: Skeleton(height: 116, radius: AppRadius.card)),
           ],
         ),
         SizedBox(height: AppSpacing.sectionGap),
-        Skeleton(height: 240, radius: AppRadius.card),
+        Skeleton(height: 120, radius: AppRadius.card),
         SizedBox(height: AppSpacing.sectionGap),
-        Skeleton(height: 180, radius: AppRadius.card),
+        Skeleton(height: 312, radius: AppRadius.card),
       ],
     );
   }

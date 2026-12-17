@@ -25,7 +25,14 @@ abstract final class AppTheme {
   /// screen.
   static ThemeData light({AppAccent accent = AppAccent.initial}) => _build(
     brightness: Brightness.light,
-    finance: FinanceColors.light,
+    // The canvas wash follows the accent; see `AppAccent.canvasTop` for
+    // why those three are derived rather than listed.
+    finance: FinanceColors.light.copyWith(
+      canvasTintTop: accent.canvasTop,
+      canvasTintBottom: accent.canvasBottom,
+      canvasBloom: accent.canvasBloom,
+      accentMark: accent.mark,
+    ),
     scheme: ColorScheme.light(
       primary: accent.color,
       onPrimary: AppColors.onPrimary,
@@ -57,7 +64,14 @@ abstract final class AppTheme {
   /// enabling dark mode later is a switch, not a redesign.
   static ThemeData dark({AppAccent accent = AppAccent.initial}) => _build(
     brightness: Brightness.dark,
-    finance: FinanceColors.dark,
+    // The dark bloom is deliberately not accented: it is white at 8%,
+    // and tinting it would make the circles read as a second accent on
+    // the one theme that has least contrast to spare.
+    finance: FinanceColors.dark.copyWith(
+      canvasTintTop: accent.darkCanvasTop,
+      canvasTintBottom: accent.darkCanvasBottom,
+      accentMark: accent.markOnDark,
+    ),
     scheme: ColorScheme.dark(
       primary: accent.onDark,
       onPrimary: AppColors.darkBackground,

@@ -543,6 +543,9 @@
   "dashNetThisMonth": "Net this month",
   "dashNetThisYear": "Net this year",
   "dashNetThisPeriod": "Net this period",
+  "dashHideAmounts": "Hide amounts",
+  "dashRevealAmounts": "Show amounts",
+  "dashAmountsHidden": "••••••",
   "dashNetCaption": "Income minus expenses · not an account balance",
   "@dashNetCaption": {
     "description": "Keeps the headline honest: the app knows what was recorded, not what is in a bank account."
@@ -2774,12 +2777,12 @@
   "settingsVersionSubtitle": "The build running on this phone",
   "settingsAccent": "Accent colour",
   "settingsAccentSubtitle": "The colour of buttons, links and anything selected",
-  "accentBlue": "Blue",
-  "accentGreen": "Green",
-  "accentOrange": "Orange",
+  "accentBlue": "Ocean Blue",
+  "accentGreen": "Emerald Green",
+  "accentOrange": "Sunset Orange",
   "accentTeal": "Teal",
-  "accentPurple": "Purple",
-  "accentRed": "Red",
+  "accentPink": "Rose Pink",
+  "accentPurple": "Royal Purple",
   "accentSelected": "{colour}, selected",
   "@accentSelected": {
     "placeholders": {

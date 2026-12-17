@@ -20,8 +20,17 @@ import 'app_display.dart';
 ///
 /// Rendered on the brand fill rather than white: it is the one surface in the
 /// app that should feel like a statement, and it anchors the colour identity
-/// on an otherwise restrained screen. White ink on `#2563EB` measures 5.17:1,
-/// so the figure stays AA at every size used here.
+/// on an otherwise restrained screen. The fill is whichever accent is in
+/// force, and every one of the six clears 4.5:1 against white ink — that is
+/// the bar `accent_contrast_test.dart` holds them all to, and the reason the
+/// green, orange and teal swatches sit a step darker than a picker's usually
+/// would. (It read "white ink on `#2563EB` measures 5.17:1" while blue was
+/// the only default; the measurement was right and the constant stopped
+/// being the one on screen.)
+///
+/// **No longer the home screen's hero** — that is [CircularBalanceWidget]
+/// since the ring landed. This is still a design-system component and in the
+/// showcase; a screen wanting one figure on a brand fill should use it.
 class BalanceCard extends StatelessWidget {
   const BalanceCard({
     required this.label,
@@ -46,7 +55,13 @@ class BalanceCard extends StatelessWidget {
       onTap: onTap,
       background: colors.primary,
       borderColor: colors.primary,
-      padding: const EdgeInsets.all(AppSpacing.xl),
+      // `cardPadding`, like every other card. This was `xl` — the
+      // most generous padding in the app — and it survived the
+      // density pass only because nothing on the dashboard draws
+      // this widget any more. A component still in the showcase and
+      // still offered to screens is not exempt from the rules the
+      // rest of the system follows.
+      padding: const EdgeInsets.all(AppSpacing.cardPadding),
       semanticLabel:
           '$label: ${balance.semanticLabel}'
           '${caption == null ? '' : '. $caption'}',
@@ -59,8 +74,9 @@ class BalanceCard extends StatelessWidget {
                 child: Text(
                   label,
                   style: AppTypography.label.copyWith(
-                    // 80% white on the brand blue still clears 3:1; the label
-                    // is deliberately quieter than the figure.
+                    // 85% white still clears 3:1 on every accent — 4.10:1 on
+                    // the green, the narrowest of the six — and the label is
+                    // deliberately quieter than the figure.
                     color: colors.onPrimary.withValues(alpha: 0.85),
                   ),
                 ),
@@ -430,10 +446,16 @@ class TransactionTile extends StatelessWidget {
             '${date == null ? '' : ', $date'}, ${amount.semanticLabel}',
         button: onTap != null,
         excludeSemantics: true,
+          // Vertical padding is `sm`, not `md`. The row is still well
+          // clear of the 48pt target — the two lines of text alone are
+          // about 42, so this lands near 58 — and eight points a row is
+          // forty on a five-row card, which is the difference between
+          // the dashboard's recent activity showing four entries and
+          // showing five.
         child: Padding(
           padding: const EdgeInsets.symmetric(
-            horizontal: AppSpacing.lg,
-            vertical: AppSpacing.md,
+            horizontal: AppSpacing.md,
+            vertical: AppSpacing.sm,
           ),
           child: LayoutBuilder(
             builder: (context, constraints) => Row(

@@ -189,7 +189,19 @@ void main() {
   /// microphone: this is the route somebody takes when they would rather
   /// type, and it is the one these tests want — they are about what
   /// reaches storage, not about speaking.
+  ///
+  /// **And an `ensureVisible` first**, here and at every other dashboard
+  /// quick-action tap in the suite. The hero is a ring since the home
+  /// screen took the dial layout, which costs about 208 points, so the
+  /// actions sit near or past the fold. `tester.tap` aims at a widget's
+  /// centre and does not care whether that point is on screen: a tap
+  /// below the viewport hits nothing, raises nothing, and leaves the
+  /// test failing several lines later on something unrelated. That cost
+  /// eight tests across three files, and none of their messages
+  /// mentioned a coordinate.
   Future<void> openTheForm(WidgetTester tester) async {
+    await tester.ensureVisible(find.text('Add expense'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Add expense'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Enter transaction manually'));

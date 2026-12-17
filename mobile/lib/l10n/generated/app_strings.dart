@@ -1658,6 +1658,24 @@ abstract class AppStrings {
   /// **'Net this period'**
   String get dashNetThisPeriod;
 
+  /// No description provided for @dashHideAmounts.
+  ///
+  /// In en, this message translates to:
+  /// **'Hide amounts'**
+  String get dashHideAmounts;
+
+  /// No description provided for @dashRevealAmounts.
+  ///
+  /// In en, this message translates to:
+  /// **'Show amounts'**
+  String get dashRevealAmounts;
+
+  /// No description provided for @dashAmountsHidden.
+  ///
+  /// In en, this message translates to:
+  /// **'••••••'**
+  String get dashAmountsHidden;
+
   /// Keeps the headline honest: the app knows what was recorded, not what is in a bank account.
   ///
   /// In en, this message translates to:
@@ -7148,19 +7166,19 @@ abstract class AppStrings {
   /// No description provided for @accentBlue.
   ///
   /// In en, this message translates to:
-  /// **'Blue'**
+  /// **'Ocean Blue'**
   String get accentBlue;
 
   /// No description provided for @accentGreen.
   ///
   /// In en, this message translates to:
-  /// **'Green'**
+  /// **'Emerald Green'**
   String get accentGreen;
 
   /// No description provided for @accentOrange.
   ///
   /// In en, this message translates to:
-  /// **'Orange'**
+  /// **'Sunset Orange'**
   String get accentOrange;
 
   /// No description provided for @accentTeal.
@@ -7169,17 +7187,17 @@ abstract class AppStrings {
   /// **'Teal'**
   String get accentTeal;
 
+  /// No description provided for @accentPink.
+  ///
+  /// In en, this message translates to:
+  /// **'Rose Pink'**
+  String get accentPink;
+
   /// No description provided for @accentPurple.
   ///
   /// In en, this message translates to:
-  /// **'Purple'**
+  /// **'Royal Purple'**
   String get accentPurple;
-
-  /// No description provided for @accentRed.
-  ///
-  /// In en, this message translates to:
-  /// **'Red'**
-  String get accentRed;
 
   /// No description provided for @accentSelected.
   ///

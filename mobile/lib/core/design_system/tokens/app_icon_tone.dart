@@ -19,8 +19,19 @@ import 'app_colors.dart';
 /// looking for.
 ///
 /// Tones read their swatches from the accent palette rather than adding
-/// colours, which is what keeps the blue-and-white identity intact and
-/// means nothing here owes the contrast tests a new measurement.
+/// colours, which is what means nothing here owes the contrast tests a
+/// new measurement.
+///
+/// ## [brand] is the blue, and the blue is no longer the brand
+///
+/// That name is historical and the colour behind it is deliberate. The
+/// app's accent moved to green; this tone did **not** follow, and must
+/// not. A tone is wayfinding — it says which module a row belongs to —
+/// so it has to be fixed. Were it to track the accent, choosing orange
+/// would paint Money the same orange as [warm], and the hub would stop
+/// reading as several things. Renaming it is the honest tidy-up and it
+/// is a rename across every call site, so what is written down instead
+/// is why it stayed: the swatch is right, the word is stale.
 ///
 /// ## An icon chip carries a mark, never text
 ///
@@ -160,8 +171,8 @@ enum AppIconTone {
   ///
   /// One map rather than a tone named at each call site, so the spread
   /// of colour across the app is a thing somebody can read in one place
-  /// and judge. Money keeps the brand blue; the three Organize modules
-  /// take three different families so the hub reads as three things.
+  /// and judge. Money keeps the blue; the three Organize modules take
+  /// three different families so the hub reads as three things.
   static const Map<String, AppIconTone> byModule = {
     'home': AppIconTone.brand,
     'finance': AppIconTone.brand,
@@ -193,7 +204,7 @@ enum AppIconTone {
   ///
   /// A picker shows **one side of the ledger at a time**, so the four
   /// expense groups are never on screen with the three income ones.
-  /// `everyday` and `mine` share the brand blue and are never adjacent —
+  /// `everyday` and `mine` share the blue and are never adjacent —
   /// `mine` is last in `GROUPS`, deliberately — and each side reads as a
   /// set of distinct colours.
   static const Map<String, AppIconTone> byCategoryGroup = {

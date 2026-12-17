@@ -947,6 +947,15 @@ class AppStringsEn extends AppStrings {
   String get dashNetThisPeriod => 'Net this period';
 
   @override
+  String get dashHideAmounts => 'Hide amounts';
+
+  @override
+  String get dashRevealAmounts => 'Show amounts';
+
+  @override
+  String get dashAmountsHidden => '••••••';
+
+  @override
   String get dashNetCaption => 'Income minus expenses · not an account balance';
 
   @override
@@ -4320,22 +4329,22 @@ class AppStringsEn extends AppStrings {
       'The colour of buttons, links and anything selected';
 
   @override
-  String get accentBlue => 'Blue';
+  String get accentBlue => 'Ocean Blue';
 
   @override
-  String get accentGreen => 'Green';
+  String get accentGreen => 'Emerald Green';
 
   @override
-  String get accentOrange => 'Orange';
+  String get accentOrange => 'Sunset Orange';
 
   @override
   String get accentTeal => 'Teal';
 
   @override
-  String get accentPurple => 'Purple';
+  String get accentPink => 'Rose Pink';
 
   @override
-  String get accentRed => 'Red';
+  String get accentPurple => 'Royal Purple';
 
   @override
   String accentSelected(String colour) {

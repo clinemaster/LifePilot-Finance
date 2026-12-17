@@ -165,6 +165,7 @@ void main() {
 
     testWidgets('the figures are reachable as a table', (tester) async {
       final harness = await DashboardHarness.pump(tester);
+      await DashboardHarness.scrollTo(tester, find.text('Table'));
       await tester.tap(find.text('Table'));
       await tester.pumpAndSettle();
 
@@ -272,7 +273,13 @@ void main() {
   });
 
   group('quick actions', () {
-    testWidgets('offers all three, high on the screen', (tester) async {
+    // **Named for what it checks.** This was "offers all three, high on
+    // the screen" and it never looked at a position — only that the
+    // three were in the widget tree. So when the dial hero pushed the
+    // actions past the fold it went on passing, while four of the taps
+    // below it silently hit nothing. Placement is measured in
+    // `layout_test.dart`, not asserted by a finder that cannot see it.
+    testWidgets('offers all three', (tester) async {
       await DashboardHarness.pump(tester);
 
       expect(find.byType(QuickActions), findsOneWidget);
@@ -296,6 +303,14 @@ void main() {
       testWidgets('$label opens its screen and comes back', (tester) async {
         await DashboardHarness.pump(tester);
 
+        // Scroll first. The hero is a ring now and the actions sit lower
+        // than they did, so tapping a finder that resolves is not the
+        // same as tapping something on screen: `tester.tap` takes the
+        // widget's centre, and a centre below the viewport hits nothing
+        // and raises nothing. That is D418's failure, and it cost four
+        // tests here before anybody looked at a coordinate.
+        await DashboardHarness.scrollTo(tester, find.text(label));
+
         await tester.tap(find.text(label));
         await tester.pumpAndSettle();
         expect(find.text(destination), findsWidgets);
@@ -303,6 +318,16 @@ void main() {
         // Pushed over the shell, so it dismisses back to the dashboard.
         await tester.pageBack();
         await tester.pumpAndSettle();
+
+        // Scroll back up before looking for the greeting. The list had to
+        // be scrolled to reach the action, and a `ListView` builds
+        // lazily — so the greeting is not merely off screen on the way
+        // back, it is **out of the widget tree**, and `findsOneWidget`
+        // cannot tell that from having navigated somewhere else.
+        await DashboardHarness.scrollBackTo(
+          tester,
+          find.textContaining('Good morning, Amina'),
+        );
         expect(find.textContaining('Good morning, Amina'), findsOneWidget);
       });
     }
@@ -319,6 +344,7 @@ void main() {
       // helper under the amount is the visible proof.
       await DashboardHarness.pump(tester);
 
+      await DashboardHarness.scrollTo(tester, find.text('Add income'));
       await tester.tap(find.text('Add income'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Enter transaction manually'));
@@ -328,6 +354,7 @@ void main() {
       await tester.pageBack();
       await tester.pumpAndSettle();
 
+      await DashboardHarness.scrollTo(tester, find.text('Add expense'));
       await tester.tap(find.text('Add expense'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Enter transaction manually'));
@@ -345,6 +372,7 @@ void main() {
       // change that.
       await DashboardHarness.pump(tester);
 
+      await DashboardHarness.scrollTo(tester, find.text('Add expense'));
       await tester.tap(find.text('Add expense'));
       await tester.pumpAndSettle();
 

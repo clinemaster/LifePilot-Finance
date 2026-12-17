@@ -942,6 +942,15 @@ class AppStringsSw extends AppStrings {
   String get dashNetThisPeriod => 'Salio la kipindi hiki';
 
   @override
+  String get dashHideAmounts => 'Ficha kiasi';
+
+  @override
+  String get dashRevealAmounts => 'Onyesha kiasi';
+
+  @override
+  String get dashAmountsHidden => '••••••';
+
+  @override
   String get dashNetCaption => 'Mapato kuondoa matumizi · si salio la akaunti';
 
   @override
@@ -4319,22 +4328,22 @@ class AppStringsSw extends AppStrings {
       'Rangi ya vitufe, viungo na chochote kilichochaguliwa';
 
   @override
-  String get accentBlue => 'Bluu';
+  String get accentBlue => 'Bluu ya bahari';
 
   @override
-  String get accentGreen => 'Kijani';
+  String get accentGreen => 'Kijani zumaridi';
 
   @override
-  String get accentOrange => 'Chungwa';
+  String get accentOrange => 'Chungwa cha machweo';
 
   @override
   String get accentTeal => 'Kijani-bluu';
 
   @override
-  String get accentPurple => 'Zambarau';
+  String get accentPink => 'Waridi';
 
   @override
-  String get accentRed => 'Nyekundu';
+  String get accentPurple => 'Zambarau ya kifalme';
 
   @override
   String accentSelected(String colour) {

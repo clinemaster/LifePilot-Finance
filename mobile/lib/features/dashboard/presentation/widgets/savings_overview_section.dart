@@ -97,11 +97,15 @@ class SavingsOverviewSection extends StatelessWidget {
                     color: finance.textTertiary,
                   ),
                 ),
-                const SizedBox(height: AppSpacing.lg),
+                const SizedBox(height: AppSpacing.md),
                 for (final goal in current.previews) ...[
                   _GoalRow(goal: goal),
+                  // `md` between goals rather than `lg`. This is the
+                  // gap that multiplies — it appears once per goal, so
+                  // it costs four points times however many somebody is
+                  // saving toward, where the gap above it is paid once.
                   if (goal != current.previews.last)
-                    const SizedBox(height: AppSpacing.lg),
+                    const SizedBox(height: AppSpacing.md),
                 ],
               ],
             ),

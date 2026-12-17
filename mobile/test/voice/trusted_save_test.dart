@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:lifepilot_finance/core/router/routes.dart';
 import 'package:lifepilot_finance/features/settings/presentation/providers/settings_providers.dart';
 import 'package:lifepilot_finance/features/transactions/domain/payment_method.dart';
@@ -64,6 +65,8 @@ void main() {
       );
       harness.container.read(trustedVoiceSaveProvider.notifier).set(true);
 
+      await tester.ensureVisible(find.text('Add expense'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Add expense'));
       await tester.pumpAndSettle();
       await VoiceHarness.speakAndContinue(tester);
@@ -72,6 +75,16 @@ void main() {
       // outlives the pop because `ScaffoldMessenger` sits above the
       // navigator, which is the whole reason the undo can be offered
       // after the screen that saved the record has gone.
+      //
+      // Scroll up before looking for the greeting: reaching the quick
+      // action scrolled the list, and the dashboard builds lazily, so
+      // the greeting is out of the tree rather than off screen.
+      await tester.scrollUntilVisible(
+        find.textContaining('Good afternoon, Amina'),
+        -240,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
       expect(find.textContaining('Good afternoon, Amina'), findsOneWidget);
       expect(find.text('Undo'), findsOneWidget);
     });

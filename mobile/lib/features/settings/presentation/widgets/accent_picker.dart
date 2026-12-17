@@ -60,12 +60,12 @@ class AccentPicker extends ConsumerWidget {
 
   static String _name(AppAccent accent, AppStrings strings) =>
       switch (accent) {
-        AppAccent.blue => strings.accentBlue,
         AppAccent.green => strings.accentGreen,
-        AppAccent.orange => strings.accentOrange,
-        AppAccent.teal => strings.accentTeal,
+        AppAccent.blue => strings.accentBlue,
         AppAccent.purple => strings.accentPurple,
-        AppAccent.red => strings.accentRed,
+        AppAccent.orange => strings.accentOrange,
+        AppAccent.pink => strings.accentPink,
+        AppAccent.teal => strings.accentTeal,
       };
 }
 
@@ -102,7 +102,11 @@ class _Swatch extends StatelessWidget {
               width: AppIconSize.xl + AppSpacing.xs,
               height: AppIconSize.xl + AppSpacing.xs,
               decoration: BoxDecoration(
-                color: accent.color,
+                // The **mark**, not the ink. The swatch is a dot with a
+                // tick on it, so it is the specified hue the user is
+                // picking; the tick's legibility is held by
+                // `accent_contrast_test.dart` against `color`.
+                color: accent.mark,
                 shape: BoxShape.circle,
                 // A ring in the canvas colour, so the selected swatch
                 // reads as lifted rather than merely bigger.
@@ -114,7 +118,7 @@ class _Swatch extends StatelessWidget {
                   ? Icon(
                       AppIcons.check,
                       size: AppIconSize.sm,
-                      color: AppColors.onPrimary,
+                      color: context.colors.onPrimary,
                     )
                   : null,
             ),

@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../l10n/strings.dart';
 import '../design_system/theme/context_ext.dart';
 import '../design_system/tokens/app_icon_tone.dart';
 import '../design_system/tokens/app_icons.dart';
@@ -8,6 +9,7 @@ import '../design_system/tokens/app_shape.dart';
 import '../design_system/tokens/app_spacing.dart';
 import '../design_system/tokens/app_typography.dart';
 import '../money/money.dart';
+import 'obscure_amounts.dart';
 
 /// How prominent an amount is.
 enum MoneySize { hero, large, medium, small }
@@ -88,11 +90,40 @@ class MoneyText extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final finance = context.finance;
+    final hidden = ObscureAmounts.of(context);
     final resolved =
         color ??
-        (colorBySign
+        (hidden
+            // Neutral **only where the call site did not name a
+            // colour**, which `color ?? ...` above already decides: an
+            // explicit colour usually means the amount sits on a
+            // coloured fill, where grey dots would be the one thing
+            // less readable than the figure.
+            //
+            // So the summary cards keep green and red dots while the
+            // ring's go grey. That leaks nothing: "Money in" and
+            // "Money out" are written beside them in words, so the
+            // direction was never what hiding covered — the figure was.
+            ? finance.textSecondary
+            : colorBySign
             ? finance.amountColor(money.minorUnits)
             : finance.textPrimary);
+
+    if (hidden) {
+      return Semantics(
+        label: context.strings.dashAmountsHidden,
+        excludeSemantics: true,
+        child: Align(
+          alignment: alignment,
+          child: Text(
+            context.strings.dashAmountsHidden,
+            style: _style.copyWith(color: resolved),
+            maxLines: 1,
+            softWrap: false,
+          ),
+        ),
+      );
+    }
 
     return Semantics(
       label: money.semanticLabel,

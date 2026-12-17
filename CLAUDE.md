@@ -1371,6 +1371,41 @@ adds it to the system. Secrets go to `CredentialStore` (keystore); everything el
 `KeyValueStore` (`shared_preferences`), which has no "secure" flag so nothing in the app can
 write a credential to the wrong place by mistake.
 
+**An accent has two halves, and which one you reach for is a measurement
+rather than a taste.** The six accents are named colours — Emerald Green
+(the default), Ocean Blue, Royal Purple, Sunset Orange, Rose Pink, Teal —
+and each family carries a `Mark` as well as the colour. `AppAccent.color`
+(reached as `colors.primary`) is the **ink**: every button, link, focus
+ring and selected state, derived to clear 4.5:1. `AppAccent.mark`
+(reached as `finance.accentMark`, so it travels on the theme and a ring
+repaints with no screen subscribing to anything) is the **specified
+hue**, for strokes and fills carrying no words.
+
+The split is not decoration-versus-text, it is **per ground**, and that
+is the part that bites. Measured against white, four of the six
+specified hues miss 4.5:1 — green 4.48, pink 3.97, teal 4.13 — and
+Sunset Orange is **3.00**, missing even the 3:1 a non-text mark needs.
+Deriving the inks against white then produced six colours measuring
+**4.07-4.19 on their own tints**, which is where every selected chip and
+badge puts them; they are derived against the tint for that reason, the
+same lesson `app_colors.dart` already records for the red.
+
+And a mark is validated against `surface` and nowhere else. The balance
+ring is drawn on a card, so all six clear 3:1 there. `AppProgressBar`
+sits in `chartTrack` instead and was measured before it was moved:
+orange comes out at **2.80** and five of six pass, which is the shape of
+a bug that ships — right for the default accent, wrong for one choice in
+the picker. Progress bars stay on `colors.primary`. Measure before
+moving anything else onto the mark.
+
+Two deviations worth knowing. **Red was retired as an accent** when Rose
+Pink arrived, so a stored `'red'` falls back to the default — it
+survives only as the fixed swatch `AppIconTone.critical` wears, because
+a tone is wayfinding and must not follow the user's choice. And **the
+financial charts do not follow the accent**: they colour from
+`finance.income` and `finance.expense`, and an accent that repainted
+those would stop money-in being green and money-out being red.
+
 A note's unsaved typing **is** "everything else", and the difference from a
 scan is worth stating because the store is the same one: a note's body is in
 the clear on the server by design (D128, so search can work), so a local

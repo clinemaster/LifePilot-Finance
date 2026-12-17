@@ -93,7 +93,7 @@ class BudgetOverviewSection extends StatelessWidget {
                     ),
                   ],
                 ),
-                const SizedBox(height: AppSpacing.lg),
+                const SizedBox(height: AppSpacing.md),
                 // Stacked, not side by side. Two seven-digit shilling
                 // amounts on one line overflow a phone by about 200px, and
                 // at a large text scale they would overflow any phone.

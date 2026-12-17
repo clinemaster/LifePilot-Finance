@@ -64,7 +64,12 @@ class TrendChartSection extends StatelessWidget {
     return ChartContainer(
       title: strings.dashTrendTitle,
       subtitle: window,
-      height: 220,
+      // 180, down from 220. A chart does need a height — it has no
+      // intrinsic one in a scroll view — so this is not the
+      // "unnecessarily fixed" kind. It is simply bigger than the
+      // six axis labels and a two-series plot require, and it is
+      // the tallest single element on two screens.
+      height: 180,
       semanticLabel: strings.dashTrendSemantics(
         window,
         data.income.semanticLabel,

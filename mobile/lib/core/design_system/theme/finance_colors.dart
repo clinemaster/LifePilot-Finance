@@ -55,6 +55,7 @@ class FinanceColors extends ThemeExtension<FinanceColors> {
     required this.canvasTintTop,
     required this.canvasTintBottom,
     required this.canvasBloom,
+    required this.accentMark,
     required this.chartSeries,
     required this.chartSeriesAllPairs,
     required this.chartSequential,
@@ -111,6 +112,17 @@ class FinanceColors extends ThemeExtension<FinanceColors> {
   final Color canvasTintTop;
   final Color canvasTintBottom;
   final Color canvasBloom;
+
+  /// The accent's **mark**: its specified hue, for strokes and fills
+  /// that carry no words — the balance ring and its glow, a progress
+  /// bar, an indicator.
+  ///
+  /// It lives on the theme rather than being passed down because that
+  /// is what makes "the ring repaints the moment the accent changes"
+  /// true without a single screen subscribing to anything. Four of the
+  /// six accents cannot clear 4.5:1, so this is never an ink: use
+  /// `colors.primary` for anything with text on or in it.
+  final Color accentMark;
 
   /// Validated series palette for bars and lines. Assigned in order, never
   /// cycled: a seventh series folds into "Other" rather than reusing slot 1.
@@ -175,6 +187,8 @@ class FinanceColors extends ThemeExtension<FinanceColors> {
     canvasTintTop: AppColors.canvasTintTop,
     canvasTintBottom: AppColors.canvasTintBottom,
     canvasBloom: AppColors.canvasBloom,
+    // Overridden per accent by `AppTheme`; this is the default's.
+    accentMark: AppColors.accentGreenMark,
     chartSeries: AppColors.chartSeries,
     chartSeriesAllPairs: AppColors.chartSeriesAllPairs,
     chartSequential: AppColors.chartSequential,
@@ -217,6 +231,7 @@ class FinanceColors extends ThemeExtension<FinanceColors> {
     canvasTintTop: AppColors.darkCanvasTintTop,
     canvasTintBottom: AppColors.darkCanvasTintBottom,
     canvasBloom: AppColors.darkCanvasBloom,
+    accentMark: AppColors.accentGreenOnDark,
     chartSeries: AppColors.chartSeriesDark,
     chartSeriesAllPairs: AppColors.chartSeriesAllPairs,
     chartSequential: AppColors.chartSequential,
@@ -257,6 +272,7 @@ class FinanceColors extends ThemeExtension<FinanceColors> {
     Color? canvasTintTop,
     Color? canvasTintBottom,
     Color? canvasBloom,
+    Color? accentMark,
     List<Color>? chartSeries,
     List<Color>? chartSeriesAllPairs,
     List<Color>? chartSequential,
@@ -295,6 +311,7 @@ class FinanceColors extends ThemeExtension<FinanceColors> {
       canvasTintTop: canvasTintTop ?? this.canvasTintTop,
       canvasTintBottom: canvasTintBottom ?? this.canvasTintBottom,
       canvasBloom: canvasBloom ?? this.canvasBloom,
+      accentMark: accentMark ?? this.accentMark,
       chartSeries: chartSeries ?? this.chartSeries,
       chartSeriesAllPairs: chartSeriesAllPairs ?? this.chartSeriesAllPairs,
       chartSequential: chartSequential ?? this.chartSequential,
@@ -344,6 +361,7 @@ class FinanceColors extends ThemeExtension<FinanceColors> {
       canvasTintTop: c(canvasTintTop, other.canvasTintTop),
       canvasTintBottom: c(canvasTintBottom, other.canvasTintBottom),
       canvasBloom: c(canvasBloom, other.canvasBloom),
+      accentMark: c(accentMark, other.accentMark),
       chartSeries: l(chartSeries, other.chartSeries),
       chartSeriesAllPairs: l(chartSeriesAllPairs, other.chartSeriesAllPairs),
       chartSequential: l(chartSequential, other.chartSequential),

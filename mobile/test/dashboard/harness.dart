@@ -154,6 +154,24 @@ class DashboardHarness {
     );
     await tester.pumpAndSettle();
   }
+
+  /// Scrolls back **up** to [finder].
+  ///
+  /// The twin of [scrollTo], and it exists because a `ListView` builds
+  /// lazily: once a test has scrolled down to reach something, anything
+  /// near the top of the dashboard is out of the widget tree rather than
+  /// merely off screen. `findsNothing` then means "not built", which
+  /// reads exactly like "we are on a different screen" — so a test that
+  /// returns from a push and looks for the greeting has to come back up
+  /// first or it is asserting the wrong thing.
+  static Future<void> scrollBackTo(WidgetTester tester, Finder finder) async {
+    await tester.scrollUntilVisible(
+      finder,
+      -240,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+  }
 }
 
 /// An [AuthController] that is already authenticated when built.

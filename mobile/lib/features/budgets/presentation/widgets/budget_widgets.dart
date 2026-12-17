@@ -136,7 +136,7 @@ class OverallBudgetCard extends StatelessWidget {
               Flexible(child: BudgetStatusChip(status: progress.status)),
             ],
           ),
-          const SizedBox(height: AppSpacing.lg),
+          const SizedBox(height: AppSpacing.md),
 
           Text(
             progress.isOver
@@ -153,7 +153,7 @@ class OverallBudgetCard extends StatelessWidget {
             colorBySign: false,
             color: progress.isOver ? paint.text : finance.textPrimary,
           ),
-          const SizedBox(height: AppSpacing.lg),
+          const SizedBox(height: AppSpacing.md),
 
           // Coloured from the budget's own status, not left to the
           // component's default thresholds.
@@ -228,7 +228,11 @@ class CategoryBudgetRow extends StatelessWidget {
         onTap: onTap,
         borderRadius: AppRadius.cardAll,
         child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: AppSpacing.md),
+          // `sm`, matching every other list row since the density
+          // pass. This card is the tallest single surface in the
+          // app — a row per budgeted category — so it is where a
+          // step in row padding is worth the most.
+          padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
           child: Column(
             children: [
               Row(

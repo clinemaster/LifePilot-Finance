@@ -107,18 +107,74 @@ void main() {
     }
   });
 
+  /// The mark is the half that carries no words.
+  ///
+  /// Four of the six specified hues cannot clear 4.5:1, so they live
+  /// here instead of in [AppAccent.color] — see `app_colors.dart`. A
+  /// mark still has a floor: WCAG 1.4.11 asks 3:1 of a non-text mark,
+  /// and the orange arrived at **3.00** against white, which is why it
+  /// is the one hue that moved.
+  group('each accent mark', () {
+    const markBar = 3.0;
+
+    for (final accent in AppAccent.values) {
+      test('${accent.name}: the mark clears $markBar:1 on white', () {
+        expect(
+          contrast(accent.mark, white),
+          greaterThanOrEqualTo(markBar),
+          reason: '${accent.name} mark is invisible on a white card',
+        );
+      });
+
+      test('${accent.name}: the mark clears $markBar:1 on the dark card', () {
+        expect(
+          contrast(accent.markOnDark, darkSurface),
+          greaterThanOrEqualTo(markBar),
+          reason: '${accent.name} mark is invisible on a dark card',
+        );
+      });
+
+      test('${accent.name}: the ink is at least as dark as the mark', () {
+        // The split only buys anything if `color` is the darker of the
+        // two. An accent whose ink is lighter than its mark would be a
+        // family that got the two the wrong way round.
+        expect(
+          contrast(accent.color, white),
+          greaterThanOrEqualTo(contrast(accent.mark, white) - 0.001),
+          reason: '${accent.name} ink is lighter than its own mark',
+        );
+      });
+    }
+  });
+
   group('the measurement itself', () {
-    test('reproduces the figure the palette documents for the blue', () {
-      // app_colors.dart says 5.17:1. If this drifts, the method is
-      // wrong and every other figure here is suspect.
-      expect(
-        contrast(AppColors.accentBlue, white),
-        closeTo(5.17, 0.01),
-      );
+    // **Literals, not palette constants.**
+    //
+    // These two read `AppColors.accentBlue` and `accentBlueDark` until
+    // the palette moved to Ocean Blue, at which point they failed — and
+    // they were right to fail, but for the wrong reason: a check on the
+    // *method* that reads the thing being measured is a palette test
+    // wearing a method test's name. It cannot tell "the maths broke"
+    // from "the colour changed", which is the one distinction it exists
+    // to make. Fixed values only from here.
+
+    test('black on white is 21:1, the maximum the scale allows', () {
+      expect(contrast(const Color(0xFF000000), white), closeTo(21.0, 0.01));
     });
 
-    test('and the one it documents for the pressed blue', () {
-      expect(contrast(AppColors.accentBlueDark, white), closeTo(6.70, 0.01));
+    test('#767676 on white is 4.54:1, the canonical AA boundary grey', () {
+      expect(contrast(const Color(0xFF767676), white), closeTo(4.54, 0.01));
+    });
+
+    test('#2563EB on white is 5.17:1', () {
+      // The blue this palette used to be built around. Kept as a
+      // literal because it is a known-good figure, not because the app
+      // still uses it.
+      expect(contrast(const Color(0xFF2563EB), white), closeTo(5.17, 0.01));
+    });
+
+    test('a colour against itself is 1:1', () {
+      expect(contrast(white, white), closeTo(1.0, 0.0001));
     });
   });
 }

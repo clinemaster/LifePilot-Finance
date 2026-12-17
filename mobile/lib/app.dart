@@ -67,6 +67,43 @@ final accentProvider = NotifierProvider<AccentController, AppAccent>(
   AccentController.new,
 );
 
+/// Whether figures are covered.
+///
+/// Somebody checking their balance on a daladala is the case this is
+/// for: one tap hides every amount on the dashboard without signing
+/// out or closing the app.
+///
+/// **It is a presentation flag and nothing else.** Hiding does not
+/// stop a figure being fetched, computed or stored — it is a curtain,
+/// not a lock, and anybody who can open the app can lift it. Treating
+/// it as a security control would be the mistake it invites, which is
+/// why it is a sibling of the theme settings rather than anything near
+/// `CredentialStore`.
+///
+/// Stored as a word rather than a flag for the reason the accent is
+/// stored by name: `KeyValueStore` holds strings only, and a key that
+/// reads `true` in a dump is easier to recognise than one that reads
+/// `1`.
+class AmountsHiddenController extends Notifier<bool> {
+  static const String _key = 'settings.amountsHidden';
+
+  @override
+  bool build() =>
+      ref.read(keyValueStoreProvider).getString(_key) == 'true';
+
+  void set(bool hidden) {
+    state = hidden;
+    ref.read(keyValueStoreProvider).setString(_key, hidden ? 'true' : 'false');
+  }
+
+  void toggle() => set(!state);
+}
+
+final amountsHiddenProvider =
+    NotifierProvider<AmountsHiddenController, bool>(
+      AmountsHiddenController.new,
+    );
+
 /// The application root.
 ///
 /// Deliberately thin: themes come from [AppTheme], routing from
@@ -176,10 +213,17 @@ class _LifePilotAppState extends ConsumerState<LifePilotApp>
 
   Widget _app(BuildContext context) {
     final accent = ref.watch(accentProvider);
+    final amountsHidden = ref.watch(amountsHiddenProvider);
 
     return MaterialApp.router(
       onGenerateTitle: (context) => context.strings.appTitle,
       debugShowCheckedModeBanner: false,
+      // One of these at the root is what makes "Hide amounts" mean
+      // every amount: `MoneyText` asks the tree rather than taking a
+      // parameter, so a card added later is covered without its author
+      // doing anything. See `ObscureAmounts`.
+      builder: (context, child) =>
+          ObscureAmounts(hidden: amountsHidden, child: child!),
       theme: AppTheme.light(accent: accent),
       darkTheme: AppTheme.dark(accent: accent),
       themeMode: ref.watch(themeModeProvider),

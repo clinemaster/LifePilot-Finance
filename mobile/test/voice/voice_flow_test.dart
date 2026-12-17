@@ -456,6 +456,8 @@ void main() {
     ) async {
       await VoiceHarness.pump(tester, route: Routes.home, seed: null);
 
+      await tester.ensureVisible(find.text('Add expense'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Add expense'));
       await tester.pumpAndSettle();
       await VoiceHarness.speakAndContinue(tester);
@@ -463,12 +465,18 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Transaction saved'), findsOneWidget);
+      await _scrollBackTo(
+        tester,
+        find.textContaining('Good afternoon, Amina'),
+      );
       expect(find.textContaining('Good afternoon, Amina'), findsOneWidget);
     });
 
     testWidgets('the saved transaction shows up in the list', (tester) async {
       await VoiceHarness.pump(tester, route: Routes.home, seed: null);
 
+      await tester.ensureVisible(find.text('Add expense'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Add expense'));
       await tester.pumpAndSettle();
       await VoiceHarness.speakAndContinue(tester);
@@ -540,6 +548,8 @@ void main() {
         seed: null,
       );
 
+      await tester.ensureVisible(find.text('Add expense'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Add expense'));
       await tester.pumpAndSettle();
       await VoiceHarness.speakAndContinue(tester);
@@ -559,6 +569,10 @@ void main() {
           .toList();
       expect(spoken, hasLength(1));
       expect(spoken.single.amount.minorUnits, -12500);
+      await _scrollBackTo(
+        tester,
+        find.textContaining('Good afternoon, Amina'),
+      );
       expect(find.textContaining('Good afternoon, Amina'), findsOneWidget);
     });
   });
@@ -567,6 +581,8 @@ void main() {
     testWidgets('the dashboard quick action opens it', (tester) async {
       await VoiceHarness.pump(tester, route: Routes.home, seed: null);
 
+      await tester.ensureVisible(find.text('Add expense'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Add expense'));
       await tester.pumpAndSettle();
 
@@ -589,6 +605,8 @@ void main() {
       tester,
     ) async {
       await VoiceHarness.pump(tester, route: Routes.home, seed: null);
+      await tester.ensureVisible(find.text('Add expense'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Add expense'));
       await tester.pumpAndSettle();
       await VoiceHarness.speak(tester);
@@ -596,6 +614,8 @@ void main() {
       await tester.tap(find.byTooltip('Back'));
       await tester.pumpAndSettle();
 
+      await tester.ensureVisible(find.text('Add expense'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Add expense'));
       await tester.pumpAndSettle();
 
@@ -643,4 +663,21 @@ void main() {
       });
     }
   });
+}
+
+/// Scrolls the dashboard back up to [finder].
+///
+/// Needed since the home screen's hero became a ring: reaching a quick
+/// action means scrolling down, and a `ListView` builds lazily, so the
+/// greeting at the top is **out of the tree** on the way back rather
+/// than merely off screen. `findsNothing` then reads exactly like
+/// "we never returned to the dashboard", which is the wrong conclusion
+/// and the one these tests drew.
+Future<void> _scrollBackTo(WidgetTester tester, Finder finder) async {
+  await tester.scrollUntilVisible(
+    finder,
+    -240,
+    scrollable: find.byType(Scrollable).first,
+  );
+  await tester.pumpAndSettle();
 }

@@ -650,17 +650,31 @@ void main() {
   });
 
   group('the accent colour', () {
-    testWidgets('starts on blue', (tester) async {
+    testWidgets('starts on green', (tester) async {
       final app = await SettingsHarness.pump(tester);
 
-      expect(app.container.read(accentProvider), AppAccent.blue);
+      // Spelled out rather than compared against `AppAccent.initial`,
+      // which would pass whatever the default became. Moving the brand
+      // should cost somebody a deliberate edit here.
+      expect(app.container.read(accentProvider), AppAccent.green);
     });
 
     testWidgets('every accent is offered', (tester) async {
       await SettingsHarness.pump(tester);
       await SettingsHarness.scrollTo(tester, find.text('Accent colour'));
 
-      for (final name in ['Blue', 'Green', 'Orange', 'Teal', 'Purple', 'Red']) {
+      // The six named colours, in the order the picker offers them.
+      // Red is deliberately absent: it was retired as an accent when
+      // Rose Pink arrived, and it survives only as the fixed swatch
+      // `AppIconTone.critical` wears.
+      for (final name in [
+        'Emerald Green',
+        'Ocean Blue',
+        'Royal Purple',
+        'Sunset Orange',
+        'Rose Pink',
+        'Teal',
+      ]) {
         // Spoken labels, because the colours convey nothing to a screen
         // reader and nothing to somebody who cannot separate them.
         expect(
@@ -675,10 +689,15 @@ void main() {
       final app = await SettingsHarness.pump(tester);
       await SettingsHarness.scrollTo(tester, find.text('Accent colour'));
 
-      await tester.tap(find.bySemanticsLabel('Green'));
+      // **Orange, not green.** This tapped green until green became the
+      // default, at which point it asserted that tapping the colour
+      // already in force leaves it in force — green before, green after,
+      // passing without the tap doing anything at all. A test that picks
+      // the default cannot see a picker that is wired to nothing.
+      await tester.tap(find.bySemanticsLabel('Sunset Orange'));
       await tester.pumpAndSettle();
 
-      expect(app.container.read(accentProvider), AppAccent.green);
+      expect(app.container.read(accentProvider), AppAccent.orange);
     });
 
     testWidgets('and repaints the app', (tester) async {
@@ -689,14 +708,14 @@ void main() {
         tester.element(find.byType(AccentPicker)),
       ).colorScheme.primary;
 
-      await tester.tap(find.bySemanticsLabel('Purple'));
+      await tester.tap(find.bySemanticsLabel('Royal Purple'));
       await tester.pumpAndSettle();
 
       final after = Theme.of(
         tester.element(find.byType(AccentPicker)),
       ).colorScheme.primary;
 
-      expect(before, AppAccent.blue.color);
+      expect(before, AppAccent.green.color);
       expect(after, AppAccent.purple.color);
     });
 
@@ -706,13 +725,13 @@ void main() {
 
       // Selection is conveyed by more than colour, which is the only
       // reason a row of coloured circles is an acceptable control.
-      expect(find.bySemanticsLabel('Blue, selected'), findsOneWidget);
+      expect(find.bySemanticsLabel('Emerald Green, selected'), findsOneWidget);
 
-      await tester.tap(find.bySemanticsLabel('Red'));
+      await tester.tap(find.bySemanticsLabel('Rose Pink'));
       await tester.pumpAndSettle();
 
-      expect(find.bySemanticsLabel('Red, selected'), findsOneWidget);
-      expect(find.bySemanticsLabel('Blue, selected'), findsNothing);
+      expect(find.bySemanticsLabel('Rose Pink, selected'), findsOneWidget);
+      expect(find.bySemanticsLabel('Emerald Green, selected'), findsNothing);
     });
 
     testWidgets('survives a relaunch', (tester) async {
@@ -739,14 +758,27 @@ void main() {
 
       // A renamed or removed accent must not leave the app with no
       // colour at all.
-      expect(app.container.read(accentProvider), AppAccent.blue);
+      expect(app.container.read(accentProvider), AppAccent.green);
+    });
+
+    testWidgets('a retired accent falls back to the default', (tester) async {
+      final store = InMemoryKeyValueStore();
+      // Not a nonsense value: 'red' was a real choice somebody could
+      // have saved before Rose Pink replaced it. The fallback matters
+      // more for a retired colour than for a typo, because a retired
+      // one is in real installs.
+      store.setString('settings.accent', 'red');
+
+      final app = await SettingsHarness.pump(tester, store: store);
+
+      expect(app.container.read(accentProvider), AppAccent.green);
     });
 
     testWidgets('the swatches are big enough to hit', (tester) async {
       await SettingsHarness.pump(tester);
       await SettingsHarness.scrollTo(tester, find.text('Accent colour'));
 
-      for (final name in ['Blue', 'Green', 'Red']) {
+      for (final name in ['Emerald Green', 'Ocean Blue', 'Rose Pink']) {
         final size = tester.getSize(find.bySemanticsLabel(RegExp('^$name')));
         expect(size.width, greaterThanOrEqualTo(44));
         expect(size.height, greaterThanOrEqualTo(44));

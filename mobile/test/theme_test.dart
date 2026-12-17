@@ -50,7 +50,16 @@ void main() {
       );
 
       expect(finance.income, AppColors.income);
-      expect(colors.primary, AppColors.primary);
+      // Against the **accent**, not `AppColors.primary`.
+      //
+      // Those two were the same constant, so this line passed on a
+      // coincidence: the default accent was blue and `AppColors.primary`
+      // is the blue. What this test is for is that `context.colors`
+      // resolves through the theme rather than reaching for a constant —
+      // and comparing it to a constant is the one way to write it that
+      // cannot tell the difference. It said nothing at all until the
+      // default moved off blue, which is when it finally failed.
+      expect(colors.primary, AppAccent.initial.color);
     });
 
     testWidgets('isDarkMode reflects the active theme', (tester) async {
