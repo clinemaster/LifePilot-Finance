@@ -93,11 +93,16 @@ abstract final class AppColors {
 
   // --------------------------------------------------------------- text
 
-  /// Body copy, headings, and every monetary amount. 17.85:1 — AAA.
-  static const Color textPrimary = Color(0xFF0F172A);
+  /// Body copy, headings, and every monetary amount. 17.66:1 — AAA.
+  ///
+  /// Warm, like every other neutral in the light theme. It was
+  /// `#0F172A`, a blue-black, which at this darkness nobody would call
+  /// blue — and that is exactly why it sat unnoticed on a warm page
+  /// while the borders and shadows around it were corrected.
+  static const Color textPrimary = Color(0xFF1C1712);
 
   /// Labels and supporting copy. AA at any size on **every** surface:
-  /// 7.58:1 on [surface], 7.24:1 on [background], 6.92:1 on
+  /// 7.49:1 on [surface], 7.21:1 on [background], 6.91:1 on
   /// [surfaceMuted].
   ///
   /// It was `#64748B` until Phase 2 Stage 39, where its own promise —
@@ -106,10 +111,14 @@ abstract final class AppColors {
   /// under the floor, and `surfaceMuted` is where input fills and table
   /// stripes are: a label on a form field was the most common text in
   /// the product and the one pairing nothing had measured.
-  static const Color textSecondary = Color(0xFF475569);
+  ///
+  /// `#475569` until the surfaces went warm. At this lightness the hue
+  /// is visible — it was a blue-leaning grey — so it is the ink that
+  /// most needed to come along.
+  static const Color textSecondary = Color(0xFF5B534B);
 
-  /// Captions and metadata. AA at any size: 5.43:1 on [surface], 5.19:1
-  /// on [background], 4.95:1 on [surfaceMuted].
+  /// Captions and metadata. AA at any size: 5.42:1 on [surface], 5.21:1
+  /// on [background], 5.00:1 on [surfaceMuted].
   ///
   /// It was `#7C8BA1` and documented as **large text only** (>=18pt) —
   /// and then used at `AppTypography.caption`, which is 12pt, in a
@@ -119,13 +128,14 @@ abstract final class AppColors {
   /// Stage 39).
   ///
   /// The **gap** between this tier and [textSecondary] is what the
-  /// design depends on, and it is unchanged: 1.37:1 before, 1.40:1 now.
-  /// Both tiers moved one step down the same scale.
-  static const Color textTertiary = Color(0xFF5B6B82);
+  /// design depends on, and it has survived two moves now: 1.37:1
+  /// originally, 1.40:1 after Stage 39, 1.38:1 since the inks went
+  /// warm. Each time both tiers moved together along the same scale.
+  static const Color textTertiary = Color(0xFF71685F);
 
-  /// Disabled labels and controls only. 2.56:1 — fails AA by design; WCAG
+  /// Disabled labels and controls only. 2.55:1 — fails AA by design; WCAG
   /// exempts inactive controls, and nothing essential may rely on it.
-  static const Color textDisabled = Color(0xFF94A3B8);
+  static const Color textDisabled = Color(0xFFA9A097);
 
   /// Ink on a dark or saturated fill.
   static const Color textOnDark = Color(0xFFFFFFFF);
@@ -395,8 +405,17 @@ abstract final class AppColors {
 
   /// Context series: last period, target, or baseline. Deliberately
   /// chroma-free — it is context, not a competing series, so it must not
-  /// look like one.
-  static const Color chartContext = Color(0xFF94A3B8);
+  /// look like one. Warm, because chroma-free in a warm theme means warm
+  /// grey; it was `#94A3B8`, a cool one.
+  ///
+  /// **It measures 2.55:1 on [surface] and that is too low.** A line on
+  /// a chart is a non-text mark and WCAG 1.4.11 asks 3:1 of one. This
+  /// predates the warm palette — the cool value measured 2.55 too — and
+  /// is left alone here deliberately, because darkening it is a
+  /// legibility fix rather than a hue fix and deserves its own change
+  /// with its own measurement of how it then sits beside the series
+  /// colours it must not compete with.
+  static const Color chartContext = Color(0xFFA9A097);
 
   /// Chart chrome — gridlines, the axis, and the unfilled part of a
   /// track. Structure, not data.
