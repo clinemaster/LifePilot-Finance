@@ -40,8 +40,25 @@ void main() {
     return (math.max(la, lb) + 0.05) / (math.min(la, lb) + 0.05);
   }
 
-  const white = Color(0xFFFFFFFF);
+  /// **The card an accent is actually drawn on**, not an idealised
+  /// white. It was `0xFFFFFFFF`, which was the card colour until the
+  /// surfaces went warm; measuring against pure white now would
+  /// overstate every ratio below, and a gate reporting better numbers
+  /// than the screen can deliver is the one error a contrast gate must
+  /// not make.
+  const white = AppColors.surface;
   const darkSurface = AppColors.darkSurface;
+
+  /// Literal white, for the method self-checks only.
+  ///
+  /// These two must not be the same constant, and conflating them is a
+  /// mistake this file has now made twice. The self-checks exist to
+  /// prove the **arithmetic** — black on white is 21:1 by definition —
+  /// so they need a fixed value that no palette change can move. The
+  /// ground above is whatever ships. Point the self-checks at the
+  /// palette and they stop testing the maths and start testing the
+  /// design, which is the one thing they are not for.
+  const pureWhite = Color(0xFFFFFFFF);
 
   /// Normal text. Every accent is used as text somewhere.
   const textBar = 4.5;
@@ -159,22 +176,22 @@ void main() {
     // to make. Fixed values only from here.
 
     test('black on white is 21:1, the maximum the scale allows', () {
-      expect(contrast(const Color(0xFF000000), white), closeTo(21.0, 0.01));
+      expect(contrast(const Color(0xFF000000), pureWhite), closeTo(21.0, 0.01));
     });
 
     test('#767676 on white is 4.54:1, the canonical AA boundary grey', () {
-      expect(contrast(const Color(0xFF767676), white), closeTo(4.54, 0.01));
+      expect(contrast(const Color(0xFF767676), pureWhite), closeTo(4.54, 0.01));
     });
 
     test('#2563EB on white is 5.17:1', () {
       // The blue this palette used to be built around. Kept as a
       // literal because it is a known-good figure, not because the app
       // still uses it.
-      expect(contrast(const Color(0xFF2563EB), white), closeTo(5.17, 0.01));
+      expect(contrast(const Color(0xFF2563EB), pureWhite), closeTo(5.17, 0.01));
     });
 
     test('a colour against itself is 1:1', () {
-      expect(contrast(white, white), closeTo(1.0, 0.0001));
+      expect(contrast(pureWhite, pureWhite), closeTo(1.0, 0.0001));
     });
   });
 }

@@ -24,15 +24,15 @@ abstract final class AppRadius {
   /// three equal: swapping a component must not change the silhouette
   /// of a screen.
   ///
-  /// This was briefly 14 during the density pass, on the reasoning that
-  /// a card wants to read softer than its controls. The invariant is
-  /// worth more: two points is below the threshold anybody notices on
-  /// a card edge, and it bought that by making a button inside a card
-  /// a different shape from the card. 12 is inside the band this
-  /// design works in anyway.
-  static const double card = md;
-  static const double button = md;
-  static const double input = md;
+  /// **14, and all three moved together.** This went 12 -> 14 -> 12
+  /// during the density pass, because moving the card alone broke that
+  /// invariant for two points nobody would notice. The surface redesign
+  /// asks for softer corners across the board, which is a different
+  /// request: the whole family rounds, the invariant holds, and a
+  /// button inside a card still matches the card.
+  static const double card = 14;
+  static const double button = card;
+  static const double input = card;
   static const double sheet = xxl;
   static const double dialog = lg;
   static const double badge = pill;

@@ -48,21 +48,48 @@ abstract final class AppColors {
   static const Color onPrimary = Color(0xFFFFFFFF);
 
   // ----------------------------------------------------------- surfaces
+  //
+  // **Warm, and the warmth is the whole point.** These five were a cool
+  // blue-grey ramp (`#F8FAFC`, `#F1F5F9`, `#E2E8F0`, `#CBD5E1`) — every
+  // one with blue exceeding red. The reference this design follows is
+  // the opposite: sampled across its page and its tiles, red exceeds
+  // blue by 8 to 15 points everywhere. A cool ramp under a warm design
+  // is the thing that reads as "almost right" and never resolves.
+  //
+  // ## Same lightness, different hue
+  //
+  // Each value below has the luminance of the cool one it replaces, to
+  // within 0.004, and that constraint is doing real work rather than
+  // being tidy. The entire palette — three text tiers, four semantic
+  // inks, six accent inks and six accent marks — was measured against
+  // the old surfaces. Matching lightness means every one of those
+  // ratios survives the change: nothing was re-derived, and nothing had
+  // to be.
+  //
+  // Picked by eye instead, the first attempt landed a few points darker
+  // and put five of the six accents at 4.39-4.50 on the background,
+  // under the 4.5 floor. The fix was not to darken the accents; it was
+  // to stop changing two variables at once.
 
-  /// The app canvas. Deliberately not pure white, so white cards lift off it.
-  static const Color background = Color(0xFFF8FAFC);
+  /// The app canvas. Deliberately not pure white, so cards lift off it —
+  /// and deliberately warm, which is what separates this from a grey UI.
+  static const Color background = Color(0xFFFDF9F6);
 
-  /// Card and sheet surface.
-  static const Color surface = Color(0xFFFFFFFF);
+  /// Card and sheet surface. A hair off pure white and a hair warm, so a
+  /// card reads as a clean surface rather than as a hole punched in the
+  /// page. 1.039:1 against [background] — the same whisper of separation
+  /// white-on-`#F8FAFC` gave (1.046:1), which is as subtle as it can be
+  /// and still be seen.
+  static const Color surface = Color(0xFFFFFEFD);
 
   /// A recessed surface: input fills, skeletons, table stripes.
-  static const Color surfaceMuted = Color(0xFFF1F5F9);
+  static const Color surfaceMuted = Color(0xFFF9F4F0);
 
   /// Hairline borders and dividers. Non-text, decorative.
-  static const Color border = Color(0xFFE2E8F0);
+  static const Color border = Color(0xFFEDE6DF);
 
   /// A stronger border for focus rings and selected outlines.
-  static const Color borderStrong = Color(0xFFCBD5E1);
+  static const Color borderStrong = Color(0xFFDCD3CA);
 
   // --------------------------------------------------------------- text
 
@@ -371,10 +398,27 @@ abstract final class AppColors {
   /// look like one.
   static const Color chartContext = Color(0xFF94A3B8);
 
-  /// Chart chrome.
-  static const Color chartGrid = Color(0xFFE2E8F0);
-  static const Color chartAxis = Color(0xFFCBD5E1);
-  static const Color chartTrack = Color(0xFFF1F5F9);
+  /// Chart chrome — gridlines, the axis, and the unfilled part of a
+  /// track. Structure, not data.
+  ///
+  /// **These are the surface ramp wearing different names**, and that
+  /// is why they had to move with it. Before the surfaces went warm,
+  /// `chartGrid` was `#E2E8F0` — [border] exactly — `chartAxis` was
+  /// `#CBD5E1`, which was [borderStrong] exactly, and `chartTrack` was
+  /// `#F1F5F9`, [surfaceMuted] exactly. Three aliases nobody had
+  /// written down as aliases, so warming the ramp left them behind.
+  ///
+  /// It showed on the device before it showed anywhere else: the
+  /// balance ring's unfilled arc was 3,316 pixels of cool blue-grey
+  /// sitting on a warm card. No test could have caught it — every
+  /// contrast pairing still passed, because being the wrong *hue* is
+  /// not being the wrong *luminance*.
+  ///
+  /// They now point at the ramp rather than repeating its values, so
+  /// the next change to a surface reaches the charts for free.
+  static const Color chartGrid = border;
+  static const Color chartAxis = borderStrong;
+  static const Color chartTrack = surfaceMuted;
 
   // ------------------------------------------------------ dark foundation
   //
@@ -423,6 +467,7 @@ abstract final class AppColors {
   static const Color darkIncomeSurface = Color(0xFF14532D);
 
   static const Color darkExpense = Color(0xFFEF4444);
+
   /// 7.71:1 on [darkSurface] and — the pairing Stage 39 added, and the
   /// one that moved it off `#F87171` — **5.28:1 on
   /// [darkExpenseSurface]**, its own tint, where it measured 3.62:1. The
