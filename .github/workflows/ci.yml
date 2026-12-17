@@ -73,9 +73,22 @@ on:
     # clean gap in the run list between 23:04 and the next push.
     #
     # Seventeen minutes is nothing to a nightly job and moves it off the
-    # stampede. If a `total_count` of 0 outlives this change, the cause
-    # is something else again and `workflow_dispatch` is the way to get
-    # the run in the meantime.
+    # stampede.
+    #
+    # **It fired.** Run 50011577813, 2026-12-17, every job green
+    # including the full PostgreSQL suite at 18.7 minutes -- the first
+    # scheduled run in this repository's history.
+    #
+    # But it was created at **08:35 UTC**, six hours and eighteen
+    # minutes after the slot it asks for, so this comment does not get
+    # to claim the minute was the fix: a contended minute costs minutes,
+    # not a third of a day. What the evidence supports is that scheduled
+    # runs here are queued very late rather than dropped -- which also
+    # means the 05:15 check that pronounced the 02:00 slot dead was
+    # taken three hours in and proved nothing.
+    #
+    # So the nightly works and its timing is not dependable. Anything
+    # that needs the full suite at a known moment should dispatch it.
     - cron: "17 2 * * *"
   workflow_dispatch:
 

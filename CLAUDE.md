@@ -65,10 +65,12 @@ There is no linter or formatter configured. `pytest` is the gate, and since Phas
 step 7 `.github/workflows/ci.yml` enforces it: the suite on SQLite, the dialect-dependent
 tests on PostgreSQL, `flutter analyze` + `flutter test`, and a job that installs
 `pip install -e .` and drives the CLI to prove the core install still needs nothing. The
-*whole* suite on PostgreSQL takes **22 minutes** (every test touching Django's tables
+*whole* suite on PostgreSQL takes **19-22 minutes** (every test touching Django's tables
 migrates a fresh schema), so it is gated on `schedule || workflow_dispatch` rather than
 run per push. That figure was "~36 minutes" until it was first observed, on run 17: a
-guess, replaced by a measurement.
+guess, replaced by a measurement. It has now been observed **twice** — 22 minutes on run
+17, **18.7** on the first scheduled run — so it is quoted as a range, which is what two
+samples support and a single number never did.
 
 **The cron was inert for the whole of Phase 1B and Phase 2, and nobody knew**, because
 this line said *"it runs nightly and on demand"* and only the second half was ever true.
@@ -97,15 +99,42 @@ false green run 17 went to the trouble of ruling out.
 `total_count: 0`, with a clean gap in the run list where the run should have been. Two
 necessary causes are not the same as all of them.
 
-The third suspect is **the minute**. GitHub queues `schedule` on a best-effort basis and
+The third suspect was **the minute**. GitHub queues `schedule` on a best-effort basis and
 documents that runs "can be delayed" and "may be dropped" under load, and `0 2 * * *` sits
-on the most contended minute there is. So the cron is now **`17 2 * * *`**, which costs a
-nightly job nothing. Whether that was the cause is **not yet known** — it needs a night to
-answer, and this paragraph gets updated with the observation and not with the hope.
+on the most contended minute there is. So the cron became **`17 2 * * *`**, which costs a
+nightly job nothing.
 
-**No scheduled run has ever been seen.** Do not write that it works until one has been;
-this paragraph exists because somebody wrote exactly that, and then somebody else said
-"it's too early to tell" without checking the clock. Check with:
+**A scheduled run has now been seen — one, and it is worth reading carefully.**
+
+```
+scheduled runs ever: 1
+id=50011577813  branch=main  conclusion=success  created=2026-12-17T08:35:21Z
+```
+
+Every job in it passed, and the one that matters passed too: **`pytest (PostgreSQL,
+everything)`, 18.7 minutes** — the full suite against a freshly migrated schema, which
+`RELEASE_1_PHASE_2_CLOSE_OUT.md` lists among the things nobody had watched run. It had
+not, until this run. The other four: flutter 9.3 min, the engine suite on PostgreSQL 6.5
+min, SQLite 1.1 min, the bare install 0.1 min.
+
+**What this does not establish is why.** The cron asks for 02:17 UTC and the run was
+created at **08:35** — six hours and eighteen minutes late. That is not what "moved off
+the stampede" predicts; a contended minute delays a job by minutes, not by a third of a
+day. The honest reading is that scheduled runs on this repository are being queued very
+late rather than dropped, and that the 02:00 slot which produced nothing on 2026-12-15
+may have been the same lateness observed at 05:15 — three hours in, and too early to
+conclude anything. Two things follow:
+
+- **Check for the run before concluding it did not happen**, and check late in the day,
+  not three hours after the slot. The 05:15 reading that declared the 02:00 slot dead is
+  the mistake this paragraph now exists to prevent, and it was made here.
+- **Do not credit the minute change.** It may have helped, it may be unrelated, and one
+  firing cannot separate the two. If somebody wants the answer, the experiment is to move
+  it back to `0 2 * * *` for a few nights and watch — which nobody has a reason to do.
+
+So: the nightly works, it is hours late, and its timeliness is **not** something to rely
+on. Anything that needs the full PostgreSQL suite at a known moment should dispatch it.
+Check with:
 
 ```bash
 curl -s "https://api.github.com/repos/clinemaster/LifePilot-Finance/actions/runs?event=schedule"
