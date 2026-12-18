@@ -65,12 +65,18 @@ There is no linter or formatter configured. `pytest` is the gate, and since Phas
 step 7 `.github/workflows/ci.yml` enforces it: the suite on SQLite, the dialect-dependent
 tests on PostgreSQL, `flutter analyze` + `flutter test`, and a job that installs
 `pip install -e .` and drives the CLI to prove the core install still needs nothing. The
-*whole* suite on PostgreSQL takes **19-22 minutes** (every test touching Django's tables
+*whole* suite on PostgreSQL takes **19-29 minutes** (every test touching Django's tables
 migrates a fresh schema), so it is gated on `schedule || workflow_dispatch` rather than
 run per push. That figure was "~36 minutes" until it was first observed, on run 17: a
-guess, replaced by a measurement. It has now been observed **twice** — 22 minutes on run
-17, **18.7** on the first scheduled run — so it is quoted as a range, which is what two
-samples support and a single number never did.
+guess, replaced by a measurement. Three observations now: **22** on run 17, **18.7** on
+the first scheduled run, **28.9** on the second.
+
+The spread is the point, and it is why this is not quoted as a single number. The
+**19-22** written here this morning was obsolete by that evening — two samples that
+happened to sit close together, read as a range they did not earn. A runner's speed is
+not a property of this suite, so do not treat any of these as a budget; if something
+needs to know whether the suite is getting slower, it needs more than three points and a
+note of which runner each came from.
 
 **The cron was inert for the whole of Phase 1B and Phase 2, and nobody knew**, because
 this line said *"it runs nightly and on demand"* and only the second half was ever true.
@@ -107,18 +113,25 @@ nightly job nothing.
 **A scheduled run has now been seen — one, and it is worth reading carefully.**
 
 ```
-scheduled runs ever: 1
-id=50011577813  branch=main  conclusion=success  created=2026-12-17T08:35:21Z
+scheduled runs ever: 2
+id=50011577813  sha=faf6596  success  created=2026-12-17T08:35:21Z
+id=50256873237  sha=a51c90f  success  created=2026-12-18T08:26:57Z
 ```
 
-Every job in it passed, and the one that matters passed too: **`pytest (PostgreSQL,
-everything)`, 18.7 minutes** — the full suite against a freshly migrated schema, which
+Every job in both passed, and the one that matters passed too: **`pytest (PostgreSQL,
+everything)`** — the full suite against a freshly migrated schema, which
 `RELEASE_1_PHASE_2_CLOSE_OUT.md` lists among the things nobody had watched run. It had
-not, until this run. The other four: flutter 9.3 min, the engine suite on PostgreSQL 6.5
-min, SQLite 1.1 min, the bare install 0.1 min.
+not, until the first of these. 18.7 minutes on the first, **28.9** on the second.
 
-**What this does not establish is why.** The cron asks for 02:17 UTC and the run was
-created at **08:35** — six hours and eighteen minutes late. That is not what "moved off
+The second one matters for a reason beyond the count: it ran on `a51c90f`, the tip of
+`main`, so it is the first scheduled run to have covered the Release 2 UI work. Before
+it, four merges had landed whose push runs all passed while skipping that job by design —
+which is the gap the gating creates and the nightly is the only thing that closes.
+
+**What this does not establish is why.** The cron asks for 02:17 UTC and the runs were
+created at **08:35** and **08:26** — six hours eighteen and six hours nine minutes late.
+Two samples, strikingly consistent, which makes lateness look like a property of this
+repository's scheduling rather than a one-off. That is not what "moved off
 the stampede" predicts; a contended minute delays a job by minutes, not by a third of a
 day. The honest reading is that scheduled runs on this repository are being queued very
 late rather than dropped, and that the 02:00 slot which produced nothing on 2026-12-15
