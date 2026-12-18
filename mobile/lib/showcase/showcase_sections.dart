@@ -145,13 +145,13 @@ class ColourSection extends StatelessWidget {
               _Swatch(
                 color: finance.expense,
                 name: 'expense (mark)',
-                note: '4.83:1 on white, 4.41:1 on its tint — mark only',
+                note: '4.79:1 on the card, 4.41:1 on its tint — mark only',
               ),
               const AppDivider(),
               _Swatch(
                 color: finance.expenseText,
                 name: 'expenseText',
-                note: '6.01:1 — AA on white and on the tint',
+                note: '6.42:1 — AA on the card and on the tint',
               ),
               const AppDivider(),
               _Swatch(
@@ -182,7 +182,8 @@ class ColourSection extends StatelessWidget {
         ),
         const SectionHeader(
           title: 'Ink',
-          subtitle: 'Four tiers. The fourth is for disabled controls only.',
+          subtitle: 'Four tiers, all AA at any size. The fourth is for '
+              'disabled controls only, and is the one exemption.',
         ),
         AppCard(
           child: Column(
@@ -190,19 +191,19 @@ class ColourSection extends StatelessWidget {
               _Swatch(
                 color: finance.textPrimary,
                 name: 'textPrimary',
-                note: '17.85:1 — AAA',
+                note: '17.66:1 — AAA',
               ),
               const AppDivider(),
               _Swatch(
                 color: finance.textSecondary,
                 name: 'textSecondary',
-                note: '4.76:1 — AA any size',
+                note: '7.49:1 — AA any size',
               ),
               const AppDivider(),
               _Swatch(
                 color: finance.textTertiary,
                 name: 'textTertiary',
-                note: '3.46:1 — large text only',
+                note: '5.42:1 — AA any size',
               ),
               const AppDivider(),
               _Swatch(
