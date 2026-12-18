@@ -222,6 +222,53 @@ void main() {
       }
     });
 
+    /// The context series was missing from this group entirely, which is
+    /// how it sat at 2.55:1 through two palette changes. It is a mark
+    /// like any other slot — `FinanceColors.series` returns it for every
+    /// series past the palette — so it belongs in the same matrix.
+    test('the context series clears 3:1 on every light ground', () {
+      for (final ground in {
+        'surface': AppColors.surface,
+        'background': AppColors.background,
+        'surfaceMuted': AppColors.surfaceMuted,
+      }.entries) {
+        expect(
+          contrastRatio(AppColors.chartContext, ground.value),
+          greaterThan(3.0),
+          reason:
+              'chartContext is invisible on ${ground.key}; it is drawn '
+              'as a baseline and as the overflow series, not as chrome',
+        );
+      }
+    });
+
+    test('the context series clears 3:1 on the dark card', () {
+      expect(
+        contrastRatio(AppColors.darkChartContext, AppColors.darkSurface),
+        greaterThan(3.0),
+      );
+    });
+
+    test('the context series stays the quietest hue on the chart', () {
+      // Its job is to be read as background, and chroma is what does
+      // that — not luminance. Every series must be far more saturated.
+      int chroma(Color c) {
+        final r = (c.r * 255).round();
+        final g = (c.g * 255).round();
+        final b = (c.b * 255).round();
+        return [r, g, b].reduce((a, v) => a > v ? a : v) -
+            [r, g, b].reduce((a, v) => a < v ? a : v);
+      }
+
+      for (final series in AppColors.chartSeries) {
+        expect(
+          chroma(series),
+          greaterThan(chroma(AppColors.chartContext) * 4),
+          reason: 'a series this grey would read as context',
+        );
+      }
+    });
+
     test('dark theme ink is readable on the dark surface', () {
       expect(
         contrastRatio(AppColors.darkTextPrimary, AppColors.darkSurface),

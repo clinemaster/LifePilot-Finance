@@ -408,14 +408,38 @@ abstract final class AppColors {
   /// look like one. Warm, because chroma-free in a warm theme means warm
   /// grey; it was `#94A3B8`, a cool one.
   ///
-  /// **It measures 2.55:1 on [surface] and that is too low.** A line on
-  /// a chart is a non-text mark and WCAG 1.4.11 asks 3:1 of one. This
-  /// predates the warm palette — the cool value measured 2.55 too — and
-  /// is left alone here deliberately, because darkening it is a
-  /// legibility fix rather than a hue fix and deserves its own change
-  /// with its own measurement of how it then sits beside the series
-  /// colours it must not compete with.
-  static const Color chartContext = Color(0xFFA9A097);
+  /// **3.32:1 on [surface]**, 3.20 on [background], 3.06 on
+  /// [surfaceMuted]. It was `#94A3B8` and then `#A9A097`, both of which
+  /// measured **2.55** — under the 3:1 WCAG 1.4.11 asks of a non-text
+  /// mark, and this is a mark: `FinanceColors.series` folds every
+  /// overflow series into it, so it is drawn as data and not only as
+  /// chrome.
+  ///
+  /// This is the *lightest* warm grey that clears the floor on all
+  /// three grounds, which is the property to preserve. Going darker
+  /// buys nothing and costs the quietness the role depends on — the
+  /// first attempt at this landed on `#6C635A` at 5.84:1, darker than
+  /// two of the six series colours it exists to sit behind.
+  ///
+  /// ## Why it may now out-contrast a series without competing
+  ///
+  /// At 3.32 it is above `lime` (3.07), the weakest series slot, and
+  /// that is fine: **what makes this read as context is the absence of
+  /// hue, not faintness.** Chroma 18 against 150-222 for the series.
+  /// A grey line among coloured ones is background whatever its
+  /// luminance, and a contrast comparison was the wrong axis to judge
+  /// it on.
+  ///
+  /// `lime` sitting at 3.07 is its own marginal case, left untouched
+  /// here: the series palette is ordered by a colour-vision audit, and
+  /// moving a slot means re-running it.
+  ///
+  /// It no longer shares a value with [textDisabled]. They were the
+  /// same colour by coincidence and have opposite requirements — one is
+  /// WCAG-exempt for inactive controls, the other must clear 3:1 — so
+  /// the coincidence was a trap, the same shape as the chart chrome
+  /// that silently aliased the surface ramp.
+  static const Color chartContext = Color(0xFF948B82);
 
   /// Chart chrome — gridlines, the axis, and the unfilled part of a
   /// track. Structure, not data.
