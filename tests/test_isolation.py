@@ -1432,6 +1432,65 @@ def test_a_file_id_from_another_account_is_not_found_on_your_own_document(
     ).json()["count"] == 1
 
 
+def test_two_accounts_can_mint_the_same_idempotency_key(two_accounts):
+    """The uniqueness is per owner, and that is both halves of the point.
+
+    The app mints a key from the device's clock, so two phones saving a scan
+    in the same microsecond produce the same string — and a global
+    `unique=True` would make the second one an integrity error on somebody
+    else's account. It would also be a way to learn that another account had
+    saved something.
+
+    The same shape `test_two_accounts_can_record_the_same_transaction` holds
+    for the ledger, where the owner is part of the fingerprint.
+    """
+    amina, juma = two_accounts
+    body = {
+        "kind": "passport",
+        "title": "Passport",
+        "idempotency_key": "scan:1764241200000",
+    }
+
+    mine = amina.post("/api/v1/documents/", body, format="json")
+    theirs = juma.post("/api/v1/documents/", body, format="json")
+
+    assert mine.status_code == 201, mine.json()
+    assert theirs.status_code == 201, theirs.json()
+    assert mine.json()["id"] != theirs.json()["id"]
+
+    # And each sees one document, which is what makes the two rows separate
+    # rather than shared.
+    for client in (amina, juma):
+        assert client.get("/api/v1/documents/").json()["total_count"] == 1
+
+
+def test_a_key_does_not_answer_with_another_accounts_document(two_accounts):
+    """The lookup is scoped before it is filtered.
+
+    Without that, replaying somebody else's key would hand back their
+    document — the shape of the defect `OwnedManager` exists to prevent, on
+    the one lookup in this module that happens before any ownership check
+    a reader would notice.
+    """
+    amina, juma = two_accounts
+
+    mine = amina.post(
+        "/api/v1/documents/",
+        {"kind": "nida", "title": "Amina ID", "idempotency_key": "scan:5"},
+        format="json",
+    )
+    assert mine.status_code == 201, mine.json()
+
+    theirs = juma.post(
+        "/api/v1/documents/",
+        {"kind": "nida", "title": "Juma ID", "idempotency_key": "scan:5"},
+        format="json",
+    )
+
+    assert theirs.status_code == 201, theirs.json()
+    assert theirs.json()["title"] == "Juma ID"
+
+
 def test_each_account_sees_only_its_own_documents(both_have_documents):
     amina, juma, documents, _ = both_have_documents
 

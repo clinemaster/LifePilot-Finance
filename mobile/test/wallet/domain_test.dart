@@ -9,7 +9,7 @@ import 'package:lifepilot_finance/features/wallet/domain/document.dart';
 import 'package:lifepilot_finance/features/wallet/domain/document_file.dart';
 import 'package:lifepilot_finance/features/wallet/domain/document_kind_labels.dart';
 import 'package:lifepilot_finance/features/wallet/domain/document_picker.dart';
-import 'package:lifepilot_finance/features/wallet/domain/document_share.dart';
+import 'package:lifepilot_finance/features/wallet/domain/scanned_page.dart';
 import 'package:lifepilot_finance/features/wallet/domain/education_levels.dart';
 import 'package:lifepilot_finance/features/wallet/presentation/widgets/wallet_widgets.dart';
 import 'package:lifepilot_finance/features/wallet/domain/expiry.dart';
@@ -125,34 +125,45 @@ void main() {
     });
   });
 
-  group('a share', () {
-    test('carries its token exactly once', () {
-      final made = aShare(token: 'abc/def', path: '/api/v1/shares/abc/def/');
-      expect(made.carriesToken, isTrue);
+  group('a scanned page', () {
+    test('two of the same bytes have the same fingerprint', () {
+      final one = aPage(marker: 1);
+      final same = ScannedPage(
+        // A different local id, because the ids are minted per append and
+        // two scans of one side are two entries until this says otherwise.
+        id: 'p99',
+        bytes: one.bytes,
+        contentType: one.contentType,
+      );
 
-      // Everything the owner lists afterwards has none, because the server
-      // stores a hash and cannot produce it again.
-      expect(made.copyWith(clearToken: true).carriesToken, isFalse);
-      expect(made.copyWith(clearToken: true).path, isNull);
+      expect(same.fingerprint, one.fingerprint);
     });
 
-    test('every duration is inside the servers ceiling by construction', () {
-      for (final duration in ShareDuration.values) {
-        expect(duration.hours, greaterThan(0));
-        // A week, which is `shares.valid_hours`'s cap.
-        expect(duration.hours, lessThanOrEqualTo(168));
-      }
+    test('and two different pages do not', () {
+      expect(aPage(marker: 1).fingerprint, isNot(aPage(marker: 2).fingerprint));
     });
 
-    test('states and durations are worded in both languages', () {
-      for (final state in ShareState.values) {
-        expect(state.label(en), isNotEmpty);
-        expect(state.label(sw), isNotEmpty);
-      }
-      for (final duration in ShareDuration.values) {
-        expect(duration.label(en), isNotEmpty);
-        expect(duration.label(sw), isNotEmpty);
-      }
+    test('length alone changes it', () {
+      final short = ScannedPage(
+        id: 'p1',
+        bytes: Uint8List.fromList(const [1, 2, 3]),
+        contentType: 'image/jpeg',
+      );
+      final long = ScannedPage(
+        id: 'p2',
+        bytes: Uint8List.fromList(const [1, 2, 3, 0]),
+        contentType: 'image/jpeg',
+      );
+
+      expect(short.fingerprint, isNot(long.fingerprint));
+    });
+
+    test('goes back into the shape the upload queue takes', () {
+      final page = aPage();
+      final picked = page.picked;
+
+      expect(picked.bytes, page.bytes);
+      expect(picked.contentType, page.contentType);
     });
   });
 
@@ -441,13 +452,11 @@ DocumentFile aFile({String contentType = 'image/jpeg'}) => DocumentFile(
   ocrState: OcrState.none,
 );
 
-DocumentShare aShare({String? token, String? path}) => DocumentShare(
-  id: 's1',
-  state: ShareState.active,
-  expiresAt: DateTime(2026, 12, 10),
-  createdAt: DateTime(2026, 12, 9),
-  token: token,
-  path: path,
+ScannedPage aPage({int marker = 0}) => ScannedPage(
+  id: 'p$marker',
+  bytes: FakeDocumentPicker.aSmallJpeg(marker: marker),
+  contentType: 'image/jpeg',
+  name: 'page.jpg',
 );
 
 QueuedUpload anUpload({UploadState state = UploadState.waiting}) => QueuedUpload(

@@ -20,10 +20,21 @@ import '../../domain/queued_upload.dart';
 import '../providers/upload_queue.dart';
 import '../providers/wallet_providers.dart';
 import '../widgets/capture_sheet.dart';
-import '../widgets/share_sheet.dart';
 import '../widgets/wallet_widgets.dart';
 
-/// One document: what it is, when it runs out, its scans, and its links.
+/// One document: what it is, when it runs out, and its scans.
+///
+/// ## It had a fourth section, and the Link functionality went with it
+///
+/// *Links you have made* sat between the scans and the activity, with a
+/// *Create link* button under it. It is gone, along with `share_sheet.dart`
+/// and the repository's three share methods. The server's half is
+/// deliberately untouched — the endpoints, the table, the retention sweep
+/// that kills dead links and the three `share_*` audit events — so a link
+/// somebody made before this change still resolves, still expires on its
+/// own, and still appears on the trail below when a stranger opens it.
+/// Which is the point of keeping the trail: the one thing an owner can no
+/// longer do from here is make another.
 ///
 /// ## The number is hidden, and showing it is an event
 ///
@@ -194,17 +205,21 @@ class _Detail extends ConsumerWidget {
 
         SectionHeader(
           title: strings.walletFilesTitle,
-          actionLabel: strings.walletAddScan,
-          onAction: () => CaptureSheet.show(context, document: document),
+          // **Show** rather than *Add a scan*, when there is something to
+          // show. The scan list below still opens one page at a time, and
+          // the empty state below still offers the scanner — but the
+          // commonest thing somebody comes to this screen to do is look at
+          // their document, and that was four taps and a browser away.
+          actionLabel: document.fileCount > 0
+              ? strings.walletViewOpen
+              : strings.walletAddScan,
+          onAction: () => document.fileCount > 0
+              ? context.push(Routes.documentView(document.id))
+              : CaptureSheet.show(context, document: document),
           padding: EdgeInsets.zero,
         ),
         const SizedBox(height: AppSpacing.md),
         _Files(document: document),
-
-        const SizedBox(height: AppSpacing.sectionGap),
-        SectionHeader(title: strings.walletSharesTitle, padding: EdgeInsets.zero),
-        const SizedBox(height: AppSpacing.md),
-        _Shares(document: document),
 
         const SizedBox(height: AppSpacing.sectionGap),
         SectionHeader(
@@ -511,7 +526,7 @@ class _Files extends ConsumerWidget {
                     const SizedBox(height: AppSpacing.md),
                     AppButton.outlined(
                       label: strings.walletAddScan,
-                      icon: AppIcons.camera,
+                      icon: AppIcons.documentScan,
                       onPressed: () =>
                           CaptureSheet.show(context, document: document),
                     ),
@@ -702,50 +717,6 @@ class _Event extends StatelessWidget {
                 color: finance.textTertiary,
               ),
             ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// The links made for this document, and the button that makes another.
-class _Shares extends ConsumerWidget {
-  const _Shares({required this.document});
-
-  final Document document;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final finance = context.finance;
-    final strings = context.strings;
-    final shares = ref.watch(documentSharesProvider(document.id));
-
-    return AppCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (shares case AsyncData(:final value)) ...[
-            if (value.isEmpty)
-              Padding(
-                padding: const EdgeInsets.only(bottom: AppSpacing.md),
-                child: Text(
-                  strings.walletSharesEmpty,
-                  style: AppTypography.bodySmall.copyWith(
-                    color: finance.textSecondary,
-                  ),
-                ),
-              )
-            else
-              for (final share in value)
-                ShareRow(document: document, share: share),
-          ],
-
-          const SizedBox(height: AppSpacing.sm),
-          AppButton.outlined(
-            label: strings.walletShareCreate,
-            icon: AppIcons.share,
-            onPressed: () => ShareSheet.show(context, document: document),
           ),
         ],
       ),

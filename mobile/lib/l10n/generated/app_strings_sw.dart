@@ -4652,88 +4652,6 @@ class AppStringsSw extends AppStrings {
       'Hakuna nafasi iliyobaki. Ondoa picha ili uongeze nyingine.';
 
   @override
-  String get walletShareTitle => 'Shiriki hati hii';
-
-  @override
-  String get walletShareExplain =>
-      'Mtu yeyote aliye na kiungo anaweza kuona hati hii hadi muda wake uishe. Namba iliyomo haionyeshwi kamwe.';
-
-  @override
-  String get walletShareFor => 'Kwa muda gani?';
-
-  @override
-  String get walletShareForAnHour => 'Saa moja';
-
-  @override
-  String get walletShareForADay => 'Siku moja';
-
-  @override
-  String get walletShareForThreeDays => 'Siku tatu';
-
-  @override
-  String get walletShareForAWeek => 'Wiki moja';
-
-  @override
-  String get walletShareOnce => 'Inaweza kufunguliwa mara moja tu';
-
-  @override
-  String get walletShareCreate => 'Tengeneza kiungo';
-
-  @override
-  String get walletShareCreated => 'Kiungo ki tayari';
-
-  @override
-  String get walletShareCopyNow =>
-      'Nakili sasa. LifePilot haiwezi kukuonyesha tena.';
-
-  @override
-  String get walletShareCopy => 'Nakili kiungo';
-
-  @override
-  String get walletShareCopied => 'Kiungo kimenakiliwa';
-
-  @override
-  String get walletShareActive => 'Inatumika';
-
-  @override
-  String get walletShareExpired => 'Muda umeisha';
-
-  @override
-  String get walletShareRevoked => 'Imesitishwa';
-
-  @override
-  String get walletShareExhausted => 'Imetumika yote';
-
-  @override
-  String get walletShareRevoke => 'Sitisha kiungo hiki';
-
-  @override
-  String get walletShareRevoked2 => 'Kiungo kimesitishwa';
-
-  @override
-  String get walletSharesTitle => 'Viungo ulivyotengeneza';
-
-  @override
-  String get walletSharesEmpty => 'Hakuna viungo bado';
-
-  @override
-  String walletShareOpenedCount(int count) {
-    String _temp0 = intl.Intl.pluralLogic(
-      count,
-      locale: localeName,
-      other: 'Imefunguliwa mara $count',
-      one: 'Imefunguliwa mara moja',
-      zero: 'Haijafunguliwa bado',
-    );
-    return '$_temp0';
-  }
-
-  @override
-  String walletShareExpiresAt(String when) {
-    return 'Hadi $when';
-  }
-
-  @override
   String get walletScanNotUploaded => 'Haijapakiwa';
 
   @override
@@ -4859,7 +4777,7 @@ class AppStringsSw extends AppStrings {
 
   @override
   String get walletPreviewUnavailable =>
-      'Picha hufunguliwa nje ya LifePilot. Tumia Fungua kupata kiungo chake.';
+      'Aina hii ya faili haiwezi kuchorwa hapa. Tumia Fungua kuiona nje ya LifePilot.';
 
   @override
   String get linkOpen => 'Fungua';
@@ -4899,6 +4817,167 @@ class AppStringsSw extends AppStrings {
 
   @override
   String get walletActivityEmpty => 'Hakuna lililotokea kwa hati hii bado.';
+
+  @override
+  String get walletScanStart => 'Changanua hati';
+
+  @override
+  String get walletScanKindTitle => 'Unachanganua nini?';
+
+  @override
+  String get walletScanKindHint =>
+      'Chagua aina, kisha LifePilot inaipanga, inaipa jina na inaweza kukukumbusha kabla muda wake haujaisha.';
+
+  @override
+  String get walletScanOpenScanner => 'Fungua kichanganuzi';
+
+  @override
+  String get walletScanGuidance =>
+      'Iweke tambarare kwenye mwanga mzuri. Kamera inatafuta kingo na kupiga picha yenyewe, au unaweza kubonyeza kitufe.';
+
+  @override
+  String get walletScanUnavailable =>
+      'Simu hii haina kichanganuzi cha hati, kwa hiyo kamera inafunguka badala yake. Ukurasa mmoja kwa wakati.';
+
+  @override
+  String get walletScanReviewTitle => 'Kagua kurasa';
+
+  @override
+  String get walletScanReviewHint =>
+      'Kila jina, namba na tarehe lazima visomeke. Ondoa ukurasa au uchanganue tena kabla ya kuhifadhi.';
+
+  @override
+  String walletScanPageNumber(int number) {
+    return 'Ukurasa $number';
+  }
+
+  @override
+  String walletScanPageCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Kurasa $count',
+      one: 'Ukurasa 1',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get walletScanAddPage => 'Ongeza ukurasa';
+
+  @override
+  String get walletScanAddBack => 'Changanua upande wa pili';
+
+  @override
+  String get walletScanRemovePage => 'Ondoa ukurasa huu';
+
+  @override
+  String get walletScanMoveEarlier => 'Sogeza mbele';
+
+  @override
+  String get walletScanMoveLater => 'Sogeza nyuma';
+
+  @override
+  String get walletScanDetailsTitle => 'Thibitisha maelezo';
+
+  @override
+  String get walletScanDetailsHint =>
+      'Rekebisha chochote kisicho sahihi. Unaweza kubadilisha yote baadaye.';
+
+  @override
+  String get walletScanSave => 'Hifadhi kwenye Pochi Yangu';
+
+  @override
+  String get walletScanSavedTitle => 'Imehifadhiwa kwenye Pochi Yangu';
+
+  @override
+  String walletScanSavedBody(String title) {
+    return '$title imepangwa, pamoja na kila ukurasa uliouchanganua.';
+  }
+
+  @override
+  String get walletScanShowIt => 'Onyesha hati';
+
+  @override
+  String get walletScanDone => 'Rudi kwenye Pochi Yangu';
+
+  @override
+  String walletScanStep(int number, int total) {
+    return 'Hatua $number kati ya $total';
+  }
+
+  @override
+  String get walletScanDuplicatePage =>
+      'Ukurasa huo ulikwisha changanuliwa, kwa hiyo haukuongezwa mara mbili.';
+
+  @override
+  String get walletScanDiscardTitle => 'Uondoke bila kuhifadhi?';
+
+  @override
+  String get walletScanDiscardBody => 'Kurasa ulizochanganua hazitahifadhiwa.';
+
+  @override
+  String get walletScanDiscard => 'Tupa uchanganuzi';
+
+  @override
+  String walletScanSendingPages(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Inatuma kurasa $count',
+      one: 'Inatuma ukurasa 1',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get walletViewOpen => 'Onyesha';
+
+  @override
+  String get walletViewTitle => 'Hati';
+
+  @override
+  String walletViewerPageOf(int current, int total) {
+    return '$current kati ya $total';
+  }
+
+  @override
+  String get walletViewerRotate => 'Zungusha';
+
+  @override
+  String get walletViewerFit => 'Lingana na skrini';
+
+  @override
+  String get walletViewerFullScreen => 'Skrini nzima';
+
+  @override
+  String get walletViewerLeaveFullScreen => 'Ondoka skrini nzima';
+
+  @override
+  String get walletViewerNext => 'Ukurasa unaofuata';
+
+  @override
+  String get walletViewerPrevious => 'Ukurasa uliotangulia';
+
+  @override
+  String get walletViewerZoomHint =>
+      'Finya ili kukuza. Gonga mara mbili ili kulingana.';
+
+  @override
+  String get walletViewerFailed => 'Uchanganuzi huo haukuweza kufunguliwa.';
+
+  @override
+  String get walletViewerEmptyTitle => 'Bado hakuna cha kuonyesha';
+
+  @override
+  String get walletViewerEmptyBody =>
+      'Changanua hati hii na kurasa zitaonekana hapa.';
+
+  @override
+  String get walletViewerNotStored => 'Ukurasa huu bado haujamaliza kutumwa.';
+
+  @override
+  String get walletViewerOpenOutside => 'Fungua nje ya LifePilot';
 
   @override
   String get eventSignedIn => 'Umeingia';

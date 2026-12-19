@@ -60,18 +60,15 @@ class RecordingTile extends StatelessWidget {
       onTap: onTap,
       child: Row(
         children: [
-          Container(
-            width: 44,
-            height: 44,
-            decoration: BoxDecoration(
-              color: finance.infoSurface,
-              borderRadius: BorderRadius.circular(AppRadius.md),
-            ),
-            child: Icon(
-              AppIcons.meeting,
-              size: 22,
-              color: finance.info,
-            ),
+          // **The design system's badge**, which this row predates. It was
+          // a hand-rolled 44x44 square with a literal `size: 22` glyph in
+          // it — two numbers invented in a feature widget, which is the
+          // thing `AppIconSize` exists to stop, and four points taller
+          // than the badge every other hub and list row uses.
+          AppIconBadge(
+            icon: AppIcons.meeting,
+            tone: AppIconTone.forModule('recordings'),
+            size: AppIconBadgeSize.md,
           ),
           const SizedBox(width: AppSpacing.md),
           Expanded(
@@ -81,7 +78,10 @@ class RecordingTile extends StatelessWidget {
                 Text(
                   recording.title,
                   style: AppTypography.label,
-                  maxLines: 2,
+                  // One line. A meeting's title is a name, and a name
+                  // that needs two lines on a list row needs the detail
+                  // screen it opens.
+                  maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
                 const SizedBox(height: AppSpacing.xxs),

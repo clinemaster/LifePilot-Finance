@@ -7,7 +7,6 @@ import 'package:lifepilot_finance/features/wallet/data/mock_wallet_repository.da
 import 'package:lifepilot_finance/features/wallet/domain/document_file.dart';
 import 'package:lifepilot_finance/features/wallet/domain/document_kind_labels.dart';
 import 'package:lifepilot_finance/features/wallet/domain/document_picker.dart';
-import 'package:lifepilot_finance/features/wallet/domain/document_share.dart';
 import 'package:lifepilot_finance/features/wallet/domain/queued_upload.dart';
 import 'package:lifepilot_finance/features/wallet/presentation/providers/upload_queue.dart';
 import 'package:lifepilot_finance/features/wallet/presentation/widgets/wallet_widgets.dart';
@@ -25,6 +24,24 @@ void main() {
       // The seeded licence expired seven weeks ago, and the list is ordered
       // by what needs doing rather than alphabetically.
       expect(find.text('Driving licence'), findsWidgets);
+      expect(find.text(en.walletExpiryExpired), findsWidgets);
+    });
+
+    testWidgets('and the sentence behind the badge is one tap away', (
+      tester,
+    ) async {
+      // **The list says the state and the document says the sentence**,
+      // which is the trade the compact card makes and the one thing worth
+      // holding a test to: *Expired* is on the row, *Expired 47 days ago*
+      // is on the screen it opens, and the figure is the server's in both
+      // places.
+      //
+      // Measured rather than asserted blind: the six seeded rows totalled
+      // 556 logical pixels with the sentence on a line of its own and 466
+      // with the state beside the kind — 90 pixels, which is a seventh row
+      // on a phone.
+      await WalletHarness.pump(tester, route: Routes.documentDetail('2'));
+
       expect(find.text('Expired 47 days ago'), findsOneWidget);
     });
 
@@ -126,11 +143,15 @@ void main() {
       }
     });
 
-    testWidgets('invites a first document when there are none', (tester) async {
+    testWidgets('invites a first scan when there are none', (tester) async {
       await WalletHarness.pump(tester, seed: []);
 
       expect(find.text(en.walletEmptyTitle), findsOneWidget);
-      expect(find.text(en.walletAdd), findsWidgets);
+      // The scanner, not the form. An empty wallet is the one screen where
+      // the next step is unambiguous, and it used to lead to a text field.
+      expect(find.text(en.walletScanStart), findsWidgets);
+      // And the form is still there, one tap along the app bar.
+      expect(find.byTooltip(en.walletAdd), findsOneWidget);
     });
 
     testWidgets('narrows to what needs renewing, and back', (tester) async {
@@ -312,7 +333,7 @@ void main() {
   });
 
   group('capturing', () {
-    testWidgets('offers three sources and opens the one that was tapped', (
+    testWidgets('leads with the scanner and keeps the three sources', (
       tester,
     ) async {
       final harness = await WalletHarness.pump(
@@ -324,6 +345,10 @@ void main() {
       await tester.tap(find.text(en.walletAddScan).first);
       await tester.pumpAndSettle();
 
+      // Four rows now. The scanner is first because it is what somebody
+      // means by "add a scan"; the three sources stay because a PDF
+      // somebody was emailed is not something a camera can produce.
+      expect(find.text(en.walletScanStart), findsOneWidget);
       expect(find.text(en.walletFromCamera), findsOneWidget);
       expect(find.text(en.walletFromGallery), findsOneWidget);
       expect(find.text(en.walletFromFiles), findsOneWidget);
@@ -332,6 +357,28 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(harness.picker.asked, [DocumentSource.camera]);
+    });
+
+    testWidgets('the scanner queues every page it hands back, in order', (
+      tester,
+    ) async {
+      final picker = FakeDocumentPicker()..pages = 3;
+      final harness = await WalletHarness.pump(
+        tester,
+        route: Routes.documentDetail('1'),
+        seed: [document(id: '1')],
+        picker: picker,
+      );
+
+      await tester.tap(find.text(en.walletAddScan).first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(en.walletScanStart));
+      await tester.pumpAndSettle();
+
+      // Three pages, one scanning session, and the ceiling it was given is
+      // what the document has room for rather than a constant.
+      expect(picker.scannedWith, [10]);
+      expect((await harness.wallet.files('1')).length, 3);
     });
 
     testWidgets('a captured scan goes through the queue and arrives', (
@@ -552,93 +599,275 @@ void main() {
     });
   });
 
-  group('sharing', () {
-    testWidgets('explains what a link does before making one', (tester) async {
+  group('the viewer', () {
+    testWidgets('opens from the list and draws the page', (tester) async {
       await WalletHarness.pump(
         tester,
-        route: Routes.documentDetail('1'),
         seed: [document(id: '1', files: [scan(id: 'f1')])],
       );
 
-      await WalletHarness.scrollTo(tester, find.text(en.walletShareCreate));
-      await tester.tap(find.text(en.walletShareCreate));
+      // **Show**, on the card, which is the half of the brief this screen
+      // exists for: looking at a document used to mean the detail screen,
+      // then a scan row, then a signed URL in a browser.
+      await tester.tap(find.byTooltip(en.walletViewOpen).first);
       await tester.pumpAndSettle();
 
-      expect(find.text(en.walletShareExplain), findsOneWidget);
-      expect(find.text(en.walletShareForADay), findsOneWidget);
-      expect(find.text(en.walletShareOnce), findsOneWidget);
+      expect(find.byType(Image), findsWidgets);
+      expect(find.byTooltip(en.walletViewerRotate), findsOneWidget);
+      expect(find.byTooltip(en.walletViewerFullScreen), findsOneWidget);
     });
 
-    testWidgets('shows the link once, and says it cannot be shown again', (
+    testWidgets('pages through the two sides of a card', (tester) async {
+      await WalletHarness.pump(
+        tester,
+        route: Routes.documentView('1'),
+        seed: [
+          document(id: '1', files: [scan(id: 'f1'), scan(id: 'f2')]),
+        ],
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text(en.walletViewerPageOf(1, 2)), findsOneWidget);
+
+      await tester.tap(find.byTooltip(en.walletViewerNext));
+      await tester.pumpAndSettle();
+
+      expect(find.text(en.walletViewerPageOf(2, 2)), findsOneWidget);
+    });
+
+    testWidgets('opens on the page it was asked for', (tester) async {
+      await WalletHarness.pump(
+        tester,
+        route: Routes.documentView('1', fileId: 'f2'),
+        seed: [
+          document(id: '1', files: [scan(id: 'f1'), scan(id: 'f2')]),
+        ],
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text(en.walletViewerPageOf(2, 2)), findsOneWidget);
+    });
+
+    testWidgets('a document with no scans says so rather than drawing', (
       tester,
     ) async {
-      final harness = await WalletHarness.pump(
+      await WalletHarness.pump(
         tester,
-        route: Routes.documentDetail('1'),
+        route: Routes.documentView('1'),
+        seed: [document(id: '1')],
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text(en.walletViewerEmptyTitle), findsOneWidget);
+    });
+
+    testWidgets('a read that fails offers another go', (tester) async {
+      await WalletHarness.pump(
+        tester,
+        route: Routes.documentView('1'),
+        seed: [document(id: '1', files: [scan(id: 'f1')])],
+        brokenReads: true,
+      );
+      await tester.pumpAndSettle();
+
+      // The error state the switch exists to make reachable (R72). A
+      // download link is a five-minute capability, so being refused on a
+      // screen somebody left open is the ordinary case.
+      expect(find.text(en.walletViewerFailed), findsWidgets);
+    });
+
+    testWidgets('full screen hides the chrome, and tapping brings it back', (
+      tester,
+    ) async {
+      await WalletHarness.pump(
+        tester,
+        route: Routes.documentView('1'),
         seed: [document(id: '1', files: [scan(id: 'f1')])],
       );
-
-      await WalletHarness.scrollTo(tester, find.text(en.walletShareCreate));
-      await tester.tap(find.text(en.walletShareCreate));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text(en.walletShareForAnHour));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text(en.walletShareCreate).last);
       await tester.pumpAndSettle();
 
-      expect(find.text(en.walletShareCreated), findsOneWidget);
-      expect(find.text(en.walletShareCopyNow), findsOneWidget);
+      await tester.tap(find.byTooltip(en.walletViewerFullScreen));
+      await tester.pumpAndSettle();
 
-      final made = harness.wallet.all.first.shares.single;
-      expect(find.text(made.path!), findsOneWidget);
+      expect(find.byTooltip(en.walletViewerFullScreen), findsNothing);
+      expect(find.byTooltip(en.walletViewerLeaveFullScreen), findsOneWidget);
+
+      await tester.tap(find.byTooltip(en.walletViewerLeaveFullScreen));
+      await tester.pumpAndSettle();
+
+      expect(find.byTooltip(en.walletViewerFullScreen), findsOneWidget);
     });
+  });
 
-    testWidgets('an expired link reads as expired, with no way to stop it', (
-      tester,
-    ) async {
-      final earlier = WalletHarness.now.subtract(const Duration(days: 2));
-      final seeded = document(id: '1', files: [scan(id: 'f1')]);
-      seeded.shares.add(
-        DocumentShare(
-          id: 's1',
-          state: ShareState.active,
-          expiresAt: earlier.add(const Duration(hours: 1)),
-          createdAt: earlier,
-        ),
-      );
-
-      await WalletHarness.pump(tester, route: Routes.documentDetail('1'), seed: [seeded]);
-      await WalletHarness.scrollTo(tester, find.text(en.walletSharesTitle));
-
-      // Re-stated on read: a link that was live when it was made is not
-      // live now, and the owner is entitled to see which of theirs work.
-      expect(find.text(en.walletShareExpired), findsOneWidget);
-      expect(find.byTooltip(en.walletShareRevoke), findsNothing);
-    });
-
-    testWidgets('an active link can be stopped', (tester) async {
-      final seeded = document(id: '1', files: [scan(id: 'f1')]);
-      seeded.shares.add(
-        DocumentShare(
-          id: 's1',
-          state: ShareState.active,
-          expiresAt: WalletHarness.now.add(const Duration(days: 2)),
-          createdAt: WalletHarness.now,
-        ),
-      );
-
+  group('scanning into the wallet', () {
+    testWidgets('goes kind, pages, details, saved', (tester) async {
       final harness = await WalletHarness.pump(
         tester,
-        route: Routes.documentDetail('1'),
-        seed: [seeded],
+        route: Routes.documentScan,
+        seed: const [],
       );
-      await WalletHarness.scrollTo(tester, find.text(en.walletSharesTitle));
-
-      await tester.tap(find.byTooltip(en.walletShareRevoke));
       await tester.pumpAndSettle();
 
-      expect(harness.wallet.all.first.shares.single.state, ShareState.revoked);
-      expect(find.text(en.walletShareRevoked), findsOneWidget);
+      // 1 — what is it.
+      expect(find.text(en.walletScanKindTitle), findsOneWidget);
+      await tester.tap(find.text(en.walletKindPassport));
+      await tester.pumpAndSettle();
+
+      // 2 — the pages.
+      await tester.tap(find.text(en.walletScanOpenScanner));
+      await tester.pumpAndSettle();
+      expect(find.text(en.walletScanReviewTitle), findsOneWidget);
+      expect(find.text(en.walletScanPageNumber(1)), findsOneWidget);
+
+      await tester.tap(find.text(en.actionContinue));
+      await tester.pumpAndSettle();
+
+      // 3 — the details, named from the kind rather than left blank.
+      expect(find.text(en.walletScanDetailsTitle), findsOneWidget);
+      expect(find.text(en.walletKindPassport), findsWidgets);
+
+      await tester.tap(find.text(en.walletScanSave));
+      await tester.pumpAndSettle();
+
+      // 4 — filed, with the page sent through the queue.
+      expect(find.text(en.walletScanSavedTitle), findsOneWidget);
+      expect(harness.wallet.all, hasLength(1));
+      expect(harness.wallet.all.single.kind, 'passport');
+      expect(harness.wallet.all.single.files, hasLength(1));
+    });
+
+    testWidgets('a two-page scan files both sides', (tester) async {
+      final picker = FakeDocumentPicker()..pages = 2;
+      final harness = await WalletHarness.pump(
+        tester,
+        route: Routes.documentScan,
+        seed: const [],
+        picker: picker,
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text(en.walletScanOpenScanner));
+      await tester.pumpAndSettle();
+
+      expect(find.text(en.walletScanPageNumber(1)), findsOneWidget);
+      expect(find.text(en.walletScanPageNumber(2)), findsOneWidget);
+
+      await tester.tap(find.text(en.actionContinue));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(en.walletScanSave));
+      await tester.pumpAndSettle();
+
+      expect(harness.wallet.all.single.files, hasLength(2));
+    });
+
+    testWidgets('a page can be removed before saving', (tester) async {
+      final picker = FakeDocumentPicker()..pages = 2;
+      final harness = await WalletHarness.pump(
+        tester,
+        route: Routes.documentScan,
+        seed: const [],
+        picker: picker,
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text(en.walletScanOpenScanner));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byTooltip(en.walletScanRemovePage).last);
+      await tester.pumpAndSettle();
+
+      expect(find.text(en.walletScanPageNumber(2)), findsNothing);
+
+      await tester.tap(find.text(en.actionContinue));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(en.walletScanSave));
+      await tester.pumpAndSettle();
+
+      expect(harness.wallet.all.single.files, hasLength(1));
+    });
+
+    testWidgets('the same page is not scanned in twice', (tester) async {
+      // Two sessions handing back the identical first page, which is what
+      // *Add a page* followed by scanning the side you already did
+      // produces.
+      final picker = FakeDocumentPicker()..pages = 1;
+      await WalletHarness.pump(
+        tester,
+        route: Routes.documentScan,
+        seed: const [],
+        picker: picker,
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text(en.walletScanOpenScanner));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(en.walletScanAddBack));
+      await tester.pumpAndSettle();
+
+      expect(find.text(en.walletScanPageNumber(2)), findsNothing);
+      expect(find.text(en.walletScanDuplicatePage), findsOneWidget);
+    });
+
+    testWidgets('backing out of the scanner leaves no trace and no error', (
+      tester,
+    ) async {
+      final picker = FakeDocumentPicker()..pages = 0;
+      await WalletHarness.pump(
+        tester,
+        route: Routes.documentScan,
+        seed: const [],
+        picker: picker,
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text(en.walletScanOpenScanner));
+      await tester.pumpAndSettle();
+
+      // Still on step one, with nothing said: changing your mind is not a
+      // failure.
+      expect(find.text(en.walletScanKindTitle), findsOneWidget);
+      expect(find.text(en.walletCaptureFailed), findsNothing);
+    });
+
+    testWidgets('a phone with no scanner is offered the camera, not an error', (
+      tester,
+    ) async {
+      final picker = FakeDocumentPicker()..hasNoScanner = true;
+      await WalletHarness.pump(
+        tester,
+        route: Routes.documentScan,
+        seed: const [],
+        picker: picker,
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text(en.walletScanOpenScanner));
+      await tester.pumpAndSettle();
+
+      expect(find.text(en.walletScanUnavailable), findsOneWidget);
+      expect(find.text(en.walletCaptureFailed), findsNothing);
+    });
+
+    testWidgets('and the saved document opens in the viewer', (tester) async {
+      await WalletHarness.pump(
+        tester,
+        route: Routes.documentScan,
+        seed: const [],
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text(en.walletScanOpenScanner));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(en.actionContinue));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(en.walletScanSave));
+      await tester.pumpAndSettle();
+
+      // Step 8 of the workflow, from step 7's own screen.
+      await tester.tap(find.text(en.walletScanShowIt));
+      await tester.pumpAndSettle();
+
+      expect(find.byTooltip(en.walletViewerFullScreen), findsOneWidget);
     });
   });
 

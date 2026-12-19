@@ -112,10 +112,15 @@ class NoteCard extends StatelessWidget {
           // The excerpt only when it is not already the heading, which it
           // is for a note with no title.
           if (note.hasTitle && note.excerpt.isNotEmpty) ...[
-            const SizedBox(height: AppSpacing.xs),
+            const SizedBox(height: AppSpacing.xxs),
             Text(
               note.excerpt,
-              maxLines: 2,
+              // **One line, not two.** An excerpt on a list row is a hint
+              // that there are words and roughly what they are, which is
+              // the rule `DocumentCard`'s note line already follows — the
+              // note itself is one tap away, and a second line of it cost
+              // sixteen points on every row of the list.
+              maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: AppTypography.bodySmall.copyWith(
                 color: finance.textSecondary,
@@ -124,7 +129,9 @@ class NoteCard extends StatelessWidget {
           ],
 
           if (_hasAnythingToSay(note)) ...[
-            const SizedBox(height: AppSpacing.sm),
+            // `xs` rather than `sm`: these marks are more of the row,
+            // not a control under it.
+            const SizedBox(height: AppSpacing.xs),
             // A wrap rather than a row: four marks and a Kiswahili
             // reminder sentence do not share a line on a narrow phone.
             Wrap(

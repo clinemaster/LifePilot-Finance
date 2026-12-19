@@ -7679,144 +7679,6 @@ abstract class AppStrings {
   /// **'There is no space left. Remove a scan to add another.'**
   String get walletStorageFull;
 
-  /// No description provided for @walletShareTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Share this document'**
-  String get walletShareTitle;
-
-  /// No description provided for @walletShareExplain.
-  ///
-  /// In en, this message translates to:
-  /// **'Anyone with the link can see this document until it expires. The number on it is never shown.'**
-  String get walletShareExplain;
-
-  /// No description provided for @walletShareFor.
-  ///
-  /// In en, this message translates to:
-  /// **'How long?'**
-  String get walletShareFor;
-
-  /// No description provided for @walletShareForAnHour.
-  ///
-  /// In en, this message translates to:
-  /// **'An hour'**
-  String get walletShareForAnHour;
-
-  /// No description provided for @walletShareForADay.
-  ///
-  /// In en, this message translates to:
-  /// **'A day'**
-  String get walletShareForADay;
-
-  /// No description provided for @walletShareForThreeDays.
-  ///
-  /// In en, this message translates to:
-  /// **'Three days'**
-  String get walletShareForThreeDays;
-
-  /// No description provided for @walletShareForAWeek.
-  ///
-  /// In en, this message translates to:
-  /// **'A week'**
-  String get walletShareForAWeek;
-
-  /// No description provided for @walletShareOnce.
-  ///
-  /// In en, this message translates to:
-  /// **'Can be opened once only'**
-  String get walletShareOnce;
-
-  /// No description provided for @walletShareCreate.
-  ///
-  /// In en, this message translates to:
-  /// **'Create link'**
-  String get walletShareCreate;
-
-  /// No description provided for @walletShareCreated.
-  ///
-  /// In en, this message translates to:
-  /// **'Link ready'**
-  String get walletShareCreated;
-
-  /// The token exists once; the server keeps only a hash.
-  ///
-  /// In en, this message translates to:
-  /// **'Copy it now. LifePilot cannot show it to you again.'**
-  String get walletShareCopyNow;
-
-  /// No description provided for @walletShareCopy.
-  ///
-  /// In en, this message translates to:
-  /// **'Copy link'**
-  String get walletShareCopy;
-
-  /// No description provided for @walletShareCopied.
-  ///
-  /// In en, this message translates to:
-  /// **'Link copied'**
-  String get walletShareCopied;
-
-  /// No description provided for @walletShareActive.
-  ///
-  /// In en, this message translates to:
-  /// **'Active'**
-  String get walletShareActive;
-
-  /// No description provided for @walletShareExpired.
-  ///
-  /// In en, this message translates to:
-  /// **'Expired'**
-  String get walletShareExpired;
-
-  /// No description provided for @walletShareRevoked.
-  ///
-  /// In en, this message translates to:
-  /// **'Stopped'**
-  String get walletShareRevoked;
-
-  /// No description provided for @walletShareExhausted.
-  ///
-  /// In en, this message translates to:
-  /// **'Used up'**
-  String get walletShareExhausted;
-
-  /// No description provided for @walletShareRevoke.
-  ///
-  /// In en, this message translates to:
-  /// **'Stop this link'**
-  String get walletShareRevoke;
-
-  /// No description provided for @walletShareRevoked2.
-  ///
-  /// In en, this message translates to:
-  /// **'Link stopped'**
-  String get walletShareRevoked2;
-
-  /// No description provided for @walletSharesTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Links you have made'**
-  String get walletSharesTitle;
-
-  /// No description provided for @walletSharesEmpty.
-  ///
-  /// In en, this message translates to:
-  /// **'No links yet'**
-  String get walletSharesEmpty;
-
-  /// No description provided for @walletShareOpenedCount.
-  ///
-  /// In en, this message translates to:
-  /// **'{count, plural, =0{Not opened yet} =1{Opened once} other{Opened {count} times}}'**
-  String walletShareOpenedCount(int count);
-
-  /// An already-formatted date and time.
-  ///
-  /// In en, this message translates to:
-  /// **'Until {when}'**
-  String walletShareExpiresAt(String when);
-
   /// Shown where a scan's size would go, when the bytes never arrived. The size on such a row is the one the client declared when it asked for the upload, not a measurement.
   ///
   /// In en, this message translates to:
@@ -8048,7 +7910,7 @@ abstract class AppStrings {
   /// No description provided for @walletPreviewUnavailable.
   ///
   /// In en, this message translates to:
-  /// **'The scan opens outside LifePilot. Use Open to get a link to it.'**
+  /// **'This kind of file cannot be drawn here. Use Open to see it outside LifePilot.'**
   String get walletPreviewUnavailable;
 
   /// No description provided for @linkOpen.
@@ -8122,6 +7984,264 @@ abstract class AppStrings {
   /// In en, this message translates to:
   /// **'Nothing has happened to this document yet.'**
   String get walletActivityEmpty;
+
+  /// No description provided for @walletScanStart.
+  ///
+  /// In en, this message translates to:
+  /// **'Scan a document'**
+  String get walletScanStart;
+
+  /// No description provided for @walletScanKindTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'What are you scanning?'**
+  String get walletScanKindTitle;
+
+  /// No description provided for @walletScanKindHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Pick the type and LifePilot files it, names it and can remind you before it runs out.'**
+  String get walletScanKindHint;
+
+  /// No description provided for @walletScanOpenScanner.
+  ///
+  /// In en, this message translates to:
+  /// **'Open the scanner'**
+  String get walletScanOpenScanner;
+
+  /// No description provided for @walletScanGuidance.
+  ///
+  /// In en, this message translates to:
+  /// **'Lay it flat in good light. The camera finds the edges and takes the picture itself, or you can tap the shutter.'**
+  String get walletScanGuidance;
+
+  /// No description provided for @walletScanUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'This phone has no document scanner, so the camera opens instead. One page at a time.'**
+  String get walletScanUnavailable;
+
+  /// No description provided for @walletScanReviewTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Check the pages'**
+  String get walletScanReviewTitle;
+
+  /// No description provided for @walletScanReviewHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Every name, number and date has to be readable. Remove a page or scan it again before saving.'**
+  String get walletScanReviewHint;
+
+  /// No description provided for @walletScanPageNumber.
+  ///
+  /// In en, this message translates to:
+  /// **'Page {number}'**
+  String walletScanPageNumber(int number);
+
+  /// No description provided for @walletScanPageCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 page} other{{count} pages}}'**
+  String walletScanPageCount(int count);
+
+  /// No description provided for @walletScanAddPage.
+  ///
+  /// In en, this message translates to:
+  /// **'Add a page'**
+  String get walletScanAddPage;
+
+  /// No description provided for @walletScanAddBack.
+  ///
+  /// In en, this message translates to:
+  /// **'Scan the other side'**
+  String get walletScanAddBack;
+
+  /// No description provided for @walletScanRemovePage.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove this page'**
+  String get walletScanRemovePage;
+
+  /// No description provided for @walletScanMoveEarlier.
+  ///
+  /// In en, this message translates to:
+  /// **'Move earlier'**
+  String get walletScanMoveEarlier;
+
+  /// No description provided for @walletScanMoveLater.
+  ///
+  /// In en, this message translates to:
+  /// **'Move later'**
+  String get walletScanMoveLater;
+
+  /// No description provided for @walletScanDetailsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm the details'**
+  String get walletScanDetailsTitle;
+
+  /// No description provided for @walletScanDetailsHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Correct anything that is wrong. You can change all of it later.'**
+  String get walletScanDetailsHint;
+
+  /// No description provided for @walletScanSave.
+  ///
+  /// In en, this message translates to:
+  /// **'Save to My Wallet'**
+  String get walletScanSave;
+
+  /// No description provided for @walletScanSavedTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Saved to My Wallet'**
+  String get walletScanSavedTitle;
+
+  /// No description provided for @walletScanSavedBody.
+  ///
+  /// In en, this message translates to:
+  /// **'{title} is filed, with every page you scanned.'**
+  String walletScanSavedBody(String title);
+
+  /// No description provided for @walletScanShowIt.
+  ///
+  /// In en, this message translates to:
+  /// **'Show the document'**
+  String get walletScanShowIt;
+
+  /// No description provided for @walletScanDone.
+  ///
+  /// In en, this message translates to:
+  /// **'Back to My Wallet'**
+  String get walletScanDone;
+
+  /// No description provided for @walletScanStep.
+  ///
+  /// In en, this message translates to:
+  /// **'Step {number} of {total}'**
+  String walletScanStep(int number, int total);
+
+  /// No description provided for @walletScanDuplicatePage.
+  ///
+  /// In en, this message translates to:
+  /// **'That page was already scanned, so it was not added twice.'**
+  String get walletScanDuplicatePage;
+
+  /// No description provided for @walletScanDiscardTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Leave without saving?'**
+  String get walletScanDiscardTitle;
+
+  /// No description provided for @walletScanDiscardBody.
+  ///
+  /// In en, this message translates to:
+  /// **'The pages you scanned are not kept.'**
+  String get walletScanDiscardBody;
+
+  /// No description provided for @walletScanDiscard.
+  ///
+  /// In en, this message translates to:
+  /// **'Discard the scan'**
+  String get walletScanDiscard;
+
+  /// No description provided for @walletScanSendingPages.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Sending 1 page} other{Sending {count} pages}}'**
+  String walletScanSendingPages(int count);
+
+  /// Opens the document viewer. Distinct from walletNumberReveal, which uncovers the number.
+  ///
+  /// In en, this message translates to:
+  /// **'Show'**
+  String get walletViewOpen;
+
+  /// No description provided for @walletViewTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Document'**
+  String get walletViewTitle;
+
+  /// No description provided for @walletViewerPageOf.
+  ///
+  /// In en, this message translates to:
+  /// **'{current} of {total}'**
+  String walletViewerPageOf(int current, int total);
+
+  /// No description provided for @walletViewerRotate.
+  ///
+  /// In en, this message translates to:
+  /// **'Rotate'**
+  String get walletViewerRotate;
+
+  /// No description provided for @walletViewerFit.
+  ///
+  /// In en, this message translates to:
+  /// **'Fit to screen'**
+  String get walletViewerFit;
+
+  /// No description provided for @walletViewerFullScreen.
+  ///
+  /// In en, this message translates to:
+  /// **'Full screen'**
+  String get walletViewerFullScreen;
+
+  /// No description provided for @walletViewerLeaveFullScreen.
+  ///
+  /// In en, this message translates to:
+  /// **'Leave full screen'**
+  String get walletViewerLeaveFullScreen;
+
+  /// No description provided for @walletViewerNext.
+  ///
+  /// In en, this message translates to:
+  /// **'Next page'**
+  String get walletViewerNext;
+
+  /// No description provided for @walletViewerPrevious.
+  ///
+  /// In en, this message translates to:
+  /// **'Previous page'**
+  String get walletViewerPrevious;
+
+  /// No description provided for @walletViewerZoomHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Pinch to zoom. Double-tap to fit.'**
+  String get walletViewerZoomHint;
+
+  /// No description provided for @walletViewerFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'That scan could not be opened.'**
+  String get walletViewerFailed;
+
+  /// No description provided for @walletViewerEmptyTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing to show yet'**
+  String get walletViewerEmptyTitle;
+
+  /// No description provided for @walletViewerEmptyBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Scan this document and the pages appear here.'**
+  String get walletViewerEmptyBody;
+
+  /// No description provided for @walletViewerNotStored.
+  ///
+  /// In en, this message translates to:
+  /// **'This page has not finished sending.'**
+  String get walletViewerNotStored;
+
+  /// No description provided for @walletViewerOpenOutside.
+  ///
+  /// In en, this message translates to:
+  /// **'Open outside LifePilot'**
+  String get walletViewerOpenOutside;
 
   /// No description provided for @eventSignedIn.
   ///

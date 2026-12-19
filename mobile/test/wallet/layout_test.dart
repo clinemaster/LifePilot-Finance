@@ -2,7 +2,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:lifepilot_finance/core/router/routes.dart';
 import 'package:lifepilot_finance/features/wallet/data/mock_wallet_repository.dart';
 import 'package:lifepilot_finance/features/wallet/domain/document_file.dart';
-import 'package:lifepilot_finance/features/wallet/domain/document_share.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'harness.dart';
@@ -62,18 +61,6 @@ void main() {
       texts: {'f1': 'TANZANIA REVENUE AUTHORITY\nNo. 4001123456'},
     );
 
-    held.shares.add(
-      DocumentShare(
-        id: 's1',
-        state: ShareState.active,
-        expiresAt: now.add(const Duration(days: 2)),
-        createdAt: now,
-        maxViews: 1,
-        viewCount: 1,
-        viewsLeft: 0,
-      ),
-    );
-
     return [held];
   }
 
@@ -109,6 +96,29 @@ void main() {
         );
 
         testWidgets('the form', (tester) => check(tester, Routes.documentNew));
+
+        // The scan flow opens on its first step, which is the kind list —
+        // a column of one card per kind, and the longest list of tappable
+        // rows this module draws.
+        testWidgets(
+          'the scan flow',
+          (tester) => check(tester, Routes.documentScan),
+        );
+
+        // And with the kind carried in from the wallet's filter, which is
+        // the same screen with a card already selected.
+        testWidgets(
+          'the scan flow for a chosen kind',
+          (tester) => check(tester, Routes.documentScanOfKind('passport')),
+        );
+
+        // The viewer, whose chrome is a counter and two arrows over the
+        // page. It draws the mock's own page, so this is the only sweep in
+        // the app that lays out a decoded image.
+        testWidgets(
+          'the viewer',
+          (tester) => check(tester, Routes.documentView('1')),
+        );
 
         testWidgets(
           'the edit form',

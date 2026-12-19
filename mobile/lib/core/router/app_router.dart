@@ -40,6 +40,8 @@ import '../../features/voice/presentation/screens/voice_entry_screen.dart';
 import '../../features/wallet/presentation/screens/document_detail_screen.dart';
 import '../../features/wallet/presentation/screens/document_file_screen.dart';
 import '../../features/wallet/presentation/screens/document_form_screen.dart';
+import '../../features/wallet/presentation/screens/document_scan_screen.dart';
+import '../../features/wallet/presentation/screens/document_viewer_screen.dart';
 import '../../features/wallet/presentation/screens/documents_screen.dart';
 import '../../features/onboarding/presentation/providers/auth_providers.dart';
 import '../../features/onboarding/presentation/providers/onboarding_providers.dart';
@@ -425,6 +427,21 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: Routes.documentNew,
         builder: (context, state) => const DocumentFormScreen(),
       ),
+      // Before the detail pattern, for the reason `/documents/new` is:
+      // `:id` would otherwise match `scan` and open a document called
+      // "scan".
+      GoRoute(
+        path: Routes.documentScan,
+        builder: (context, state) =>
+            DocumentScanScreen(kind: state.uri.queryParameters['kind']),
+      ),
+      GoRoute(
+        path: Routes.documentViewPattern,
+        builder: (context, state) => DocumentViewerScreen(
+          documentId: state.pathParameters['id']!,
+          initialFileId: state.uri.queryParameters['file'],
+        ),
+      ),
       GoRoute(
         path: Routes.documentEditPattern,
         builder: (context, state) =>
@@ -437,7 +454,8 @@ final routerProvider = Provider<GoRouter>((ref) {
           fileId: state.pathParameters['fileId']!,
         ),
       ),
-      // Last of the four, because `:id` would otherwise swallow `/new`.
+      // Last of the wallet's paths, because `:id` would otherwise
+      // swallow `/new` and `/scan`.
       GoRoute(
         path: Routes.documentDetailPattern,
         builder: (context, state) =>

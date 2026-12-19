@@ -2987,47 +2987,6 @@
   },
   "walletStorageNearlyFull": "Nearly full. Remove a scan you no longer need before adding more.",
   "walletStorageFull": "There is no space left. Remove a scan to add another.",
-  "walletShareTitle": "Share this document",
-  "walletShareExplain": "Anyone with the link can see this document until it expires. The number on it is never shown.",
-  "walletShareFor": "How long?",
-  "walletShareForAnHour": "An hour",
-  "walletShareForADay": "A day",
-  "walletShareForThreeDays": "Three days",
-  "walletShareForAWeek": "A week",
-  "walletShareOnce": "Can be opened once only",
-  "walletShareCreate": "Create link",
-  "walletShareCreated": "Link ready",
-  "walletShareCopyNow": "Copy it now. LifePilot cannot show it to you again.",
-  "@walletShareCopyNow": {
-    "description": "The token exists once; the server keeps only a hash."
-  },
-  "walletShareCopy": "Copy link",
-  "walletShareCopied": "Link copied",
-  "walletShareActive": "Active",
-  "walletShareExpired": "Expired",
-  "walletShareRevoked": "Stopped",
-  "walletShareExhausted": "Used up",
-  "walletShareRevoke": "Stop this link",
-  "walletShareRevoked2": "Link stopped",
-  "walletSharesTitle": "Links you have made",
-  "walletSharesEmpty": "No links yet",
-  "walletShareOpenedCount": "{count, plural, =0{Not opened yet} =1{Opened once} other{Opened {count} times}}",
-  "@walletShareOpenedCount": {
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
-  "walletShareExpiresAt": "Until {when}",
-  "@walletShareExpiresAt": {
-    "description": "An already-formatted date and time.",
-    "placeholders": {
-      "when": {
-        "type": "String"
-      }
-    }
-  },
   "walletScanNotUploaded": "Not uploaded",
   "@walletScanNotUploaded": {
     "description": "Shown where a scan's size would go, when the bytes never arrived. The size on such a row is the one the client declared when it asked for the upload, not a measurement."
@@ -3147,7 +3106,7 @@
   "walletCaptureNoCamera": "This phone has no camera. Choose a photo or a file instead.",
   "walletCaptureUnreadable": "That file could not be read. Try another one.",
   "walletCaptureFailed": "That did not work. Please try again.",
-  "walletPreviewUnavailable": "The scan opens outside LifePilot. Use Open to get a link to it.",
+  "walletPreviewUnavailable": "This kind of file cannot be drawn here. Use Open to see it outside LifePilot.",
   "linkOpen": "Open",
   "linkCannotOpen": "Nothing on this phone could open that link.",
   "linkCopiedInstead": "Nothing here could open that link, so we copied it instead.",
@@ -3160,6 +3119,100 @@
   "settingsWalletScenarioOcrFails": "Reading fails once",
   "walletActivityTitle": "Activity",
   "walletActivityEmpty": "Nothing has happened to this document yet.",
+  "walletScanStart": "Scan a document",
+  "walletScanKindTitle": "What are you scanning?",
+  "walletScanKindHint": "Pick the type and LifePilot files it, names it and can remind you before it runs out.",
+  "walletScanOpenScanner": "Open the scanner",
+  "walletScanGuidance": "Lay it flat in good light. The camera finds the edges and takes the picture itself, or you can tap the shutter.",
+  "walletScanUnavailable": "This phone has no document scanner, so the camera opens instead. One page at a time.",
+  "walletScanReviewTitle": "Check the pages",
+  "walletScanReviewHint": "Every name, number and date has to be readable. Remove a page or scan it again before saving.",
+  "walletScanPageNumber": "Page {number}",
+  "@walletScanPageNumber": {
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
+  },
+  "walletScanPageCount": "{count, plural, =1{1 page} other{{count} pages}}",
+  "@walletScanPageCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "walletScanAddPage": "Add a page",
+  "walletScanAddBack": "Scan the other side",
+  "walletScanRemovePage": "Remove this page",
+  "walletScanMoveEarlier": "Move earlier",
+  "walletScanMoveLater": "Move later",
+  "walletScanDetailsTitle": "Confirm the details",
+  "walletScanDetailsHint": "Correct anything that is wrong. You can change all of it later.",
+  "walletScanSave": "Save to My Wallet",
+  "walletScanSavedTitle": "Saved to My Wallet",
+  "walletScanSavedBody": "{title} is filed, with every page you scanned.",
+  "@walletScanSavedBody": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "walletScanShowIt": "Show the document",
+  "walletScanDone": "Back to My Wallet",
+  "walletScanStep": "Step {number} of {total}",
+  "@walletScanStep": {
+    "placeholders": {
+      "number": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "walletScanDuplicatePage": "That page was already scanned, so it was not added twice.",
+  "walletScanDiscardTitle": "Leave without saving?",
+  "walletScanDiscardBody": "The pages you scanned are not kept.",
+  "walletScanDiscard": "Discard the scan",
+  "walletScanSendingPages": "{count, plural, =1{Sending 1 page} other{Sending {count} pages}}",
+  "@walletScanSendingPages": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "walletViewOpen": "Show",
+  "@walletViewOpen": {
+    "description": "Opens the document viewer. Distinct from walletNumberReveal, which uncovers the number."
+  },
+  "walletViewTitle": "Document",
+  "walletViewerPageOf": "{current} of {total}",
+  "@walletViewerPageOf": {
+    "placeholders": {
+      "current": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "walletViewerRotate": "Rotate",
+  "walletViewerFit": "Fit to screen",
+  "walletViewerFullScreen": "Full screen",
+  "walletViewerLeaveFullScreen": "Leave full screen",
+  "walletViewerNext": "Next page",
+  "walletViewerPrevious": "Previous page",
+  "walletViewerZoomHint": "Pinch to zoom. Double-tap to fit.",
+  "walletViewerFailed": "That scan could not be opened.",
+  "walletViewerEmptyTitle": "Nothing to show yet",
+  "walletViewerEmptyBody": "Scan this document and the pages appear here.",
+  "walletViewerNotStored": "This page has not finished sending.",
+  "walletViewerOpenOutside": "Open outside LifePilot",
   "eventSignedIn": "You signed in",
   "eventSignInRefused": "A sign-in was refused",
   "eventAccountCreated": "Account created",

@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:math';
+import 'dart:typed_data';
 
 import '../../../core/api/api_client.dart';
 import '../../../core/review/broken_reads.dart';
@@ -8,7 +9,7 @@ import '../domain/document.dart';
 import '../domain/document_event.dart';
 import '../domain/document_file.dart';
 import '../domain/document_kind_labels.dart';
-import '../domain/document_share.dart';
+import 'page_image.dart';
 import '../domain/expiry.dart';
 import '../domain/wallet_repository.dart';
 
@@ -82,7 +83,13 @@ class MockWalletRepository implements WalletRepository {
     this.readingTime = const Duration(milliseconds: 1500),
     List<HeldDocument>? seed,
     this.readsFail = readsWork,
-  }) : _held = seed ?? seeded(now());
+  }) : // **Copied**, and the copy is load-bearing. A caller handing in
+       // `const []` or `repository.all` — which is `List.unmodifiable` —
+       // used to become `_held` itself, so the next `create` failed with
+       // *Cannot add to an unmodifiable list*: a Dart runtime message,
+       // from inside a save, about a list the caller never knew it owned.
+       // Found by a scan flow test seeding an empty wallet.
+       _held = seed == null ? seeded(now()) : [...seed];
 
   /// Whether a read should fail, asked **at the moment of the read**.
   ///
@@ -235,9 +242,20 @@ class MockWalletRepository implements WalletRepository {
   }
 
   @override
-  Future<Document> create(DocumentDraft draft) async {
+  Future<Document> create(DocumentDraft draft, {String? idempotencyKey}) async {
     await _wait();
     _check(draft);
+
+    // A retry answers with what the first attempt filed, which is what
+    // `DocumentList.post` does. Without it the mock would file a second
+    // copy, and the duplicate guard would be a thing only a real server
+    // could demonstrate.
+    final key = (idempotencyKey ?? '').trim();
+    if (key.isNotEmpty) {
+      for (final existing in _held) {
+        if (existing.idempotencyKey == key) return _asDocument(existing);
+      }
+    }
 
     final held = HeldDocument(
       id: '${_next++}',
@@ -250,7 +268,7 @@ class MockWalletRepository implements WalletRepository {
       expiresOn: draft.expiresOn,
       remindDaysBefore: draft.remindDaysBefore,
       notes: draft.notes.trim(),
-    );
+    )..idempotencyKey = key;
 
     _held.add(held);
     _record(held, 'document_created', 'Document created');
@@ -310,6 +328,38 @@ class MockWalletRepository implements WalletRepository {
     // Shaped like the real signed URL and pointing nowhere. A preview in a
     // mock build draws a placeholder rather than fetching this.
     return 'mock://wallet/$documentId/$fileId?expires_in=600';
+  }
+
+  @override
+  Future<Uint8List> fileBytes(String documentId, String fileId) async {
+    // Asked before the wait and before anything else, because this is a
+    // read like the rest of them: *Break every read* must reach the
+    // viewer, which has an error state of its own and is exactly the kind
+    // of screen R72 found nine of nobody had looked at.
+    _refuseIfReadsAreBroken();
+    await _wait();
+
+    final held = _found(documentId);
+    final file = _fileOf(held, fileId);
+
+    // The server's own refusal for a row whose bytes never arrived
+    // (`wallet.file.not_stored`, a 409). A ticketed row is a file somebody
+    // was promised, not one they have.
+    if (!file.isStored) {
+      throw const ApiRejected('That scan has not finished sending.');
+    }
+
+    // A drawn page rather than the bytes anybody uploaded. The mock keeps
+    // nothing — see the class docstring — so there is nothing to hand
+    // back, and a placeholder is the one thing this screen must not show:
+    // its whole purpose is proving the document is readable. The page is
+    // generated from the document and the file, so the two sides of a card
+    // differ and paging through them is visible.
+    return mockPageImage(
+      seed: '$documentId/$fileId',
+      page: held.files.indexWhere((candidate) => candidate.id == fileId),
+      kind: held.kind,
+    );
   }
 
   @override
@@ -469,70 +519,6 @@ class MockWalletRepository implements WalletRepository {
     held.events.add(
       DocumentEvent(event: event, label: label, at: now(), sourceAddress: ''),
     );
-  }
-
-  // --- sharing ------------------------------------------------------------
-
-  @override
-  Future<List<DocumentShare>> shares(String documentId) async {
-    await _wait();
-
-    // Re-stated on read, because a share that was live when it was made may
-    // be expired by the time somebody looks at the list again.
-    return [for (final share in _found(documentId).shares) _restate(share)];
-  }
-
-  @override
-  Future<DocumentShare> share(
-    String documentId, {
-    required ShareDuration duration,
-    int? maxViews,
-  }) async {
-    await _wait();
-
-    final held = _found(documentId);
-    if (held.files.isEmpty) {
-      throw const ApiRejected(
-        'There is nothing to share yet. Add a photo or a PDF first.',
-      );
-    }
-    if (maxViews != null && maxViews < 1) {
-      throw const ApiRejected('A link has to allow at least one view.');
-    }
-
-    final token = _token();
-    final share = DocumentShare(
-      id: 's${_next++}',
-      state: ShareState.active,
-      expiresAt: now().add(Duration(hours: duration.hours)),
-      createdAt: now(),
-      // The only time a token exists outside the server.
-      token: token,
-      path: '/api/v1/shares/$token/',
-      maxViews: maxViews,
-      viewCount: 0,
-      viewsLeft: maxViews,
-    );
-
-    held.shares.insert(0, share);
-    _record(held, 'share_created', 'Share link created');
-    return share;
-  }
-
-  @override
-  Future<void> revokeShare(String documentId, String shareId) async {
-    await _wait();
-
-    final held = _found(documentId);
-    final index = held.shares.indexWhere((share) => share.id == shareId);
-    if (index == -1) throw const ApiNotFound();
-
-    held.shares[index] = held.shares[index].copyWith(
-      state: ShareState.revoked,
-      revokedAt: now(),
-      clearToken: true,
-    );
-    _record(held, 'share_revoked', 'Share link revoked');
   }
 
   /// How many bytes of scans this wallet is holding, for the account's
@@ -697,22 +683,6 @@ class MockWalletRepository implements WalletRepository {
     }
   }
 
-  /// What the server says about a share now, rather than when it was made.
-  ///
-  /// The token is dropped from every one of these: it existed in the reply
-  /// that created the share and the server never sends it again.
-  DocumentShare _restate(DocumentShare share) {
-    if (share.state == ShareState.revoked) return share;
-    if (now().isAfter(share.expiresAt)) {
-      return share.copyWith(state: ShareState.expired, clearToken: true);
-    }
-    final cap = share.maxViews;
-    if (cap != null && share.viewCount >= cap) {
-      return share.copyWith(state: ShareState.exhausted, clearToken: true);
-    }
-    return share.copyWith(clearToken: true);
-  }
-
   // --- odds and ends ------------------------------------------------------
 
   /// What the store accepts, which is the keys of `storage.MAX_BYTES`.
@@ -729,7 +699,8 @@ class MockWalletRepository implements WalletRepository {
   /// problem, and the error state a screen shows for it is the one worth
   /// being able to look at.
   ///
-  /// On the two **reads** only. An upload or a reveal that failed is a
+  /// On the **reads** only — the list, one document, and since the viewer
+  /// existed the bytes of a page. An upload or a reveal that failed is a
   /// different screen and already has its own scenario, and a mock that
   /// refused everything would make the demo unusable rather than
   /// reviewable.
@@ -772,22 +743,6 @@ class MockWalletRepository implements WalletRepository {
 
   String _checksum() =>
       List.generate(64, (_) => '0123456789abcdef'[_random.nextInt(16)]).join();
-
-  /// Shaped like `secrets.token_urlsafe(32)`: 43 characters of URL-safe
-  /// base64, and **no slash**.
-  ///
-  /// The shape matters because the route that resolves one is
-  /// `<str:token>` rather than `<path:token>`, deliberately — a greedy
-  /// pattern there would swallow anything. A mock handing out a token with
-  /// a `/` in it would be a mock whose links cannot be resolved by the
-  /// server it claims to play.
-  String _token() => List.generate(
-    43,
-    (_) => _tokenAlphabet[_random.nextInt(_tokenAlphabet.length)],
-  ).join();
-
-  static const String _tokenAlphabet =
-      'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
 
   /// What a reading of this document would say.
   ///
@@ -979,11 +934,9 @@ class HeldDocument {
     this.deletedAt,
     List<DocumentFile>? files,
     Map<String, String>? texts,
-    List<DocumentShare>? shares,
     List<DocumentEvent>? events,
   }) : files = files ?? [],
        texts = texts ?? {},
-       shares = shares ?? [],
        events = events ?? [];
 
   final String id;
@@ -1000,7 +953,6 @@ class HeldDocument {
 
   final List<DocumentFile> files;
   final Map<String, String> texts;
-  final List<DocumentShare> shares;
 
   /// This document's own trail, oldest first. The server keeps one per
   /// account in `audit_auditentry`; this is the stand-in.
@@ -1013,4 +965,11 @@ class HeldDocument {
   /// How many readings have been asked for, so the `ocrFails` scenario can
   /// fail the first and succeed the second.
   int readAttempts = 0;
+
+  /// The key the save that created this carried, if it carried one.
+  ///
+  /// The server keeps it on the row, indexed per owner. A mock that threw
+  /// it away would answer a retry with a second document, which is the one
+  /// thing the key exists to prevent.
+  String idempotencyKey = '';
 }

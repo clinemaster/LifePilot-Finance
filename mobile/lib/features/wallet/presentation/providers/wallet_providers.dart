@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/api/api_client.dart';
@@ -11,7 +13,6 @@ import '../../domain/document.dart';
 import '../../domain/document_event.dart';
 import '../../domain/document_file.dart';
 import '../../domain/document_picker.dart';
-import '../../domain/document_share.dart';
 import '../../domain/wallet_repository.dart';
 
 /// Lets a build swap the camera out, the same way `SPEECH_PROVIDER` does for
@@ -198,6 +199,27 @@ class FileRef {
   int get hashCode => Object.hash(documentId, fileId);
 }
 
+/// The bytes of one scan, for the viewer to draw.
+///
+/// ## Why it is a provider and not a field on a screen
+///
+/// Two reasons, and the second is the one that matters. A `FutureProvider`
+/// gives the viewer the loading, error and data states it has to show
+/// anyway; and keyed by [FileRef] it **holds one page at a time per file**,
+/// so paging back to the front of a card does not fetch it again while the
+/// screen is open.
+///
+/// `autoDispose`, which is the half worth stating: the bytes are somebody's
+/// identity document and this is the only place in the app that holds them
+/// after a read. Leaving the screen drops them, which is decision D123's
+/// rule applied to reading — the same reason `document_detail_screen` drops
+/// a revealed number when it is disposed.
+final documentPageBytesProvider = FutureProvider.autoDispose
+    .family<Uint8List, FileRef>(
+      (ref, file) =>
+          ref.read(walletRepositoryProvider).fileBytes(file.documentId, file.fileId),
+    );
+
 /// What was read out of one scan, or null while there is nothing to show.
 final ocrTextProvider = FutureProvider.family<OcrText?, FileRef>((ref, file) {
   ref.watch(documentFilesProvider(file.documentId));
@@ -208,19 +230,17 @@ final ocrTextProvider = FutureProvider.family<OcrText?, FileRef>((ref, file) {
 final documentActivityProvider =
     FutureProvider.family<List<DocumentEvent>, String>(
       (ref, documentId) {
-        // Watched rather than read once: revealing a number or making a
-        // link adds to this, and a trail that needed a reopen to catch up
-        // would be a trail somebody checked and believed.
+        // Watched rather than read once: revealing a number adds to this,
+        // and a trail that needed a reopen to catch up would be a trail
+        // somebody checked and believed.
+        //
+        // It used to watch the share list too, which is gone with the Link
+        // section. Nothing is lost: the server still records a share being
+        // opened by whoever holds an old link, and that arrives on the next
+        // read of the trail like any other event this app did not cause.
         ref.watch(documentListProvider);
-        ref.watch(documentSharesProvider(documentId));
         return ref.read(walletRepositoryProvider).activity(documentId);
       },
-    );
-
-final documentSharesProvider =
-    FutureProvider.family<List<DocumentShare>, String>(
-      (ref, documentId) =>
-          ref.read(walletRepositoryProvider).shares(documentId),
     );
 
 /// Writes, plus the rebuild every write needs.
@@ -235,8 +255,11 @@ class WalletActions {
 
   WalletRepository get _repository => _ref.read(walletRepositoryProvider);
 
-  Future<Document> create(DocumentDraft draft) async {
-    final saved = await _repository.create(draft);
+  Future<Document> create(DocumentDraft draft, {String? idempotencyKey}) async {
+    final saved = await _repository.create(
+      draft,
+      idempotencyKey: idempotencyKey,
+    );
     _reload();
     return saved;
   }
@@ -279,25 +302,6 @@ class WalletActions {
 
   Future<String> downloadUrl(String documentId, String fileId) =>
       _repository.downloadUrl(documentId, fileId);
-
-  Future<DocumentShare> share(
-    String documentId, {
-    required ShareDuration duration,
-    int? maxViews,
-  }) async {
-    final share = await _repository.share(
-      documentId,
-      duration: duration,
-      maxViews: maxViews,
-    );
-    _ref.invalidate(documentSharesProvider(documentId));
-    return share;
-  }
-
-  Future<void> revokeShare(String documentId, String shareId) async {
-    await _repository.revokeShare(documentId, shareId);
-    _ref.invalidate(documentSharesProvider(documentId));
-  }
 
   /// The list is what everything else hangs off, so invalidating it is
   /// enough: the detail, the files and the meter all watch it.

@@ -77,6 +77,15 @@ abstract final class AppIcons {
   static const IconData calendar = Icons.calendar_today_rounded;
   static const IconData chevronDown = Icons.expand_more_rounded;
   static const IconData chevronRight = Icons.chevron_right_rounded;
+
+  /// The other direction. Paging backwards through a document needs it,
+  /// and a mirrored [chevronRight] would be a `Transform` in a screen.
+  static const IconData chevronLeft = Icons.chevron_left_rounded;
+
+  /// Up, for the pair of buttons that reorder a list one place at a time.
+  /// [chevronDown] is already the one that means "expand", and it means
+  /// "move later" here for the same visual reason.
+  static const IconData chevronUp = Icons.expand_less_rounded;
   static const IconData check = Icons.check_rounded;
   static const IconData visible = Icons.visibility_rounded;
   static const IconData hidden = Icons.visibility_off_rounded;
@@ -224,6 +233,16 @@ abstract final class AppIcons {
   static const IconData linkOff = Icons.link_off_rounded;
   static const IconData textRead = Icons.text_snippet_rounded;
   static const IconData copy = Icons.content_copy_rounded;
+
+  // Looking at one. The viewer turns a page, fills the screen with it and
+  // gives the screen back, and all three are controls somebody has to
+  // find in an app bar.
+  static const IconData rotate = Icons.rotate_90_degrees_cw_rounded;
+  static const IconData fullScreen = Icons.fullscreen_rounded;
+  static const IconData fullScreenExit = Icons.fullscreen_exit_rounded;
+
+  /// Back to the whole page inside the screen, after a zoom.
+  static const IconData fit = Icons.fit_screen_rounded;
   static const IconData idCard = Icons.badge_rounded;
   static const IconData car = Icons.directions_car_rounded;
   static const IconData certificate = Icons.workspace_premium_rounded;

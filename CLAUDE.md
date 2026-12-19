@@ -866,6 +866,28 @@ computes a figure.
   once. See `docs/WALLET.md`; sharing is the most security-bearing thing in the
   product.
 
+  **`Document.idempotency_key` is what makes filing one scan twice file it
+  once** (Release 2 Phase H, schema `wallet/0006`). The scan flow saves a
+  document and queues its pages in one action, so the request most likely to be
+  pressed twice in this module is also the one that creates a record — and the
+  mechanism is `services.create_transaction`'s, which has taken a key since
+  Phase 1 for exactly that. `DocumentList.post` looks the key up **before every
+  refusal**, because a retry is not a new request to validate, and answers
+  **200 rather than 201**, which is the same distinction `POST /transactions/`
+  draws. Uniqueness is per owner and skips the blank: two phones mint the same
+  clock-derived key and must not collide, and every row filed before the phase
+  holds `""`, which a global `unique=True` would have made an integrity error.
+
+  **The Link section is gone from the app and the server's half is not.**
+  Release 2 Phase H removed `share_sheet.dart`, `document_share.dart`, the
+  repository's three share methods and 23 ARB keys. `backend/api/shares.py`,
+  `wallet_documentshare`, the retention sweep that kills dead links, the public
+  resolver and the three `share_*` audit events are all untouched, so a link
+  made before the change still resolves, still expires, and still appears on
+  the owner's trail when a stranger opens it. `EventLabels` keeps all three
+  sentences in both languages for that reason — the events are the server's to
+  record (risk R78).
+
 - **The `notes` tables** — `Folder`, `Note`, `Tag`, `NoteDocument` (Phase 2
   Stage 6). What somebody writes down and where they keep it. **It is a
   notepad and deliberately not a diary**: there is no entry date, no "one
@@ -1377,6 +1399,43 @@ button** (D418). In the footer it pushed `Create budget`'s text to y=799.5 of an
 800px viewport, so `tester.tap` hit nothing and the save silently never ran — no
 exception, no failed tap, two budget tests failing for reasons that looked
 unrelated. Measured with a probe, not reasoned.
+
+**Smart Wallet scans first and shows the document** (Release 2 Phase H,
+`docs/RELEASE_2_PHASE_H.md`). Two screens arrived and one section left.
+
+`/documents/scan` is four steps on one screen — the kind, the pages, the
+details, the confirmation — and it is what the wallet's primary button and its
+empty state now point at. **No path changed**: `/documents/new` is the form it
+always was and is one tap away, which is the arrangement Phase G made for a
+transaction. `DocumentPicker` grew a `scan({pageLimit})` beside `pick`, and
+`DeviceDocumentPicker` opens **ML Kit's document scanner** — edge detection,
+auto-capture, perspective correction, and its own crop/rotate/retake/reorder
+editor, on the device with no network call. It is not a fourth
+`DocumentSource`: the three sources answer *where did one file come from* and
+this is a session returning several pages in order. Cancelling arrives as a
+`PlatformException` whose **message** says so, because the plugin has one error
+code for everything; a device with no Play Services module raises
+`PickBlocker.noScanner`, which the screen answers by offering the camera.
+
+`/documents/:id/view` is the viewer, and it draws **the document rather than
+one file**: the front and the back of a card are two rows in `document_file`
+and one thing somebody came to look at. Zoom is `InteractiveViewer`, rotation
+is a `RotatedBox` and therefore **layout rather than pixels** — no re-encode,
+no second copy of a NIDA card in memory, and deliberately not saved. PDFs are
+`pdfrx`, whose own error banner is replaced because an English sentence from a
+package on a Kiswahili screen is R78 arriving through a dependency.
+
+**`WalletRepository.fileBytes` is why the viewer works in a mock build.**
+Handing the signed URL to `Image.network` would make the same request and would
+draw a broken glyph where there is no server, and would turn an expired
+five-minute link into a rendering failure with nothing to say. Through the
+repository it is an `ApiFailure` the screen offers *try again* for, and
+`page_image.dart` lets the mock draw a plausible card so zoom, rotation and
+paging are reviewable. The link is still signed and still expires;
+`ApiClient.getBytes` carries **no credential** when fetching it, which is the
+read half of `putBytes`'s argument. `documentPageBytesProvider` is
+`autoDispose`: leaving the screen drops the bytes, which is D123 applied to
+reading.
 
 A **mock also needs a scenario for every state a screen can show**, including the ones a
 working server never produces. Every list in this app has an error state, and **one switch

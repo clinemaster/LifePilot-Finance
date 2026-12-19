@@ -1,7 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lifepilot_finance/features/wallet/data/api_wallet_repository.dart';
 import 'package:lifepilot_finance/features/wallet/domain/document_file.dart';
-import 'package:lifepilot_finance/features/wallet/domain/document_share.dart';
 import 'package:lifepilot_finance/features/wallet/domain/expiry.dart';
 import 'package:lifepilot_finance/features/wallet/domain/wallet_repository.dart';
 
@@ -378,74 +377,24 @@ void main() {
     });
   });
 
-  group('sharing', () {
-    test('asks in hours and omits a cap nobody set', () async {
+  group('saving twice', () {
+    test('sends the key it was given, and omits one it was not', () async {
       final backend = FakeBackend()
-        ..write({
-          'id': 's1',
-          'state': 'active',
-          'token': 'abc/def',
-          'path': '/api/v1/shares/abc/def/',
-          'expires_at': '2026-12-10T11:00:00Z',
-          'created_at': '2026-12-09T11:00:00Z',
-          'view_count': 0,
-        });
+        ..write({'id': '1', 'kind': 'passport', 'title': 'Passport'});
+      final repository = repositoryOver(backend);
 
-      final share = await repositoryOver(backend).share(
-        '1',
-        duration: ShareDuration.aDay,
+      await repository.create(
+        const DocumentDraft(kind: 'passport', title: 'Passport'),
+        idempotencyKey: 'scan:1764241200000',
       );
+      expect(backend.lastWriteBody['idempotency_key'], 'scan:1764241200000');
 
-      expect(backend.lastWriteBody['expires_in_hours'], 24);
-      expect(backend.lastWriteBody.containsKey('max_views'), isFalse);
-      expect(share.carriesToken, isTrue);
-      expect(share.state, ShareState.active);
-    });
-
-    test('sends a cap when one was chosen', () async {
-      final backend = FakeBackend()
-        ..write({
-          'id': 's1',
-          'state': 'active',
-          'token': 'abc/def',
-          'path': '/api/v1/shares/abc/def/',
-          'expires_at': '2026-12-10T11:00:00Z',
-          'created_at': '2026-12-09T11:00:00Z',
-          'max_views': 1,
-          'view_count': 0,
-          'views_left': 1,
-        });
-
-      final share = await repositoryOver(backend).share(
-        '1',
-        duration: ShareDuration.anHour,
-        maxViews: 1,
+      await repository.create(
+        const DocumentDraft(kind: 'passport', title: 'Passport'),
       );
-
-      expect(backend.lastWriteBody['max_views'], 1);
-      expect(share.maxViews, 1);
-      expect(share.viewsLeft, 1);
-    });
-
-    test('a listed share has no token, which is the servers behaviour', () async {
-      final backend = FakeBackend()
-        ..endpoint('documents/1/shares/', {
-          'results': [
-            {
-              'id': 's1',
-              'state': 'expired',
-              'expires_at': '2026-12-08T11:00:00Z',
-              'created_at': '2026-12-07T11:00:00Z',
-              'view_count': 3,
-            },
-          ],
-        });
-
-      final share = (await repositoryOver(backend).shares('1')).single;
-
-      expect(share.carriesToken, isFalse);
-      expect(share.state, ShareState.expired);
-      expect(share.hasBeenOpened, isTrue);
+      // Absent rather than empty: the server reads an absent key as "this
+      // is not a retry", which is what an ordinary save is.
+      expect(backend.lastWriteBody.containsKey('idempotency_key'), isFalse);
     });
   });
 

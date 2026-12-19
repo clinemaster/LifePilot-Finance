@@ -229,6 +229,23 @@ abstract final class Routes {
   /// `/documents/new` would otherwise match `:id`.
   static const String documentNew = '/documents/new';
 
+  /// Scanning one, which is the way in this module is actually used.
+  ///
+  /// An errand over the shell and a sibling of [documentNew] rather than a
+  /// step inside it: the camera, the page review and the details are one
+  /// flow that wants the whole screen, and it ends on a document that
+  /// already exists. Declared before the detail pattern for the reason
+  /// `/documents/new` is.
+  ///
+  /// `?kind=` carries the type through, so the *Scan* on a kind filter or
+  /// on an empty wallet can land on a flow that already knows what is
+  /// being scanned. It decides the first step and nothing else — the
+  /// confirm step still shows the kind and still lets somebody change it.
+  static const String documentScan = '/documents/scan';
+
+  static String documentScanOfKind(String kind) =>
+      kind.isEmpty ? documentScan : '$documentScan?kind=$kind';
+
   static const String documentDetailPattern = '/documents/:id';
 
   static String documentDetail(String id) => '/documents/$id';
@@ -237,11 +254,28 @@ abstract final class Routes {
 
   static String documentEdit(String id) => '/documents/$id/edit';
 
-  /// One scan, full screen.
+  /// One scan's details and its text, full screen.
   static const String documentFilePattern = '/documents/:id/files/:fileId';
 
   static String documentFile(String id, String fileId) =>
       '/documents/$id/files/$fileId';
+
+  /// The document itself, drawn.
+  ///
+  /// Every page of it, in one pager, which is why the route takes a
+  /// document and not a file: the front and the back of a card are two
+  /// rows in `document_file` and one thing to look at. `?file=` opens on a
+  /// particular page, for the scan list that leads here.
+  ///
+  /// Over the shell and full screen, with no bottom bar: a document being
+  /// read wants every pixel, and a bar underneath a pinch gesture is
+  /// somewhere to lose a tap.
+  static const String documentViewPattern = '/documents/:id/view';
+
+  static String documentView(String id, {String? fileId}) =>
+      fileId == null || fileId.isEmpty
+      ? '/documents/$id/view'
+      : '/documents/$id/view?file=$fileId';
 
   // ------------------------------------------------------------- Notepad
   //

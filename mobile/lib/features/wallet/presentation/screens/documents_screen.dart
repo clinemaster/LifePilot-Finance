@@ -45,6 +45,22 @@ class DocumentsScreen extends ConsumerWidget {
         showBack: true,
         actions: [
           const _QueueButton(),
+          // **Scanning first, typing second.** The thing somebody comes to
+          // My Wallet to do is put a card in it, and until this existed
+          // that meant filling in a form and then attaching a photograph
+          // to the record it made. The form is still here and is still one
+          // tap away — the same arrangement voice-first made for a
+          // transaction, where `/transactions/new` did not move and simply
+          // stopped being what the button pointed at.
+          AppIconButton(
+            icon: AppIcons.documentScan,
+            tooltip: strings.walletScanStart,
+            onPressed: () => context.push(
+              Routes.documentScanOfKind(
+                ref.read(walletFilterProvider).kind ?? '',
+              ),
+            ),
+          ),
           AppIconButton(
             icon: AppIcons.add,
             tooltip: strings.walletAdd,
@@ -133,8 +149,14 @@ class _List extends ConsumerWidget {
             DocumentCard(
               document: document,
               onTap: () => context.push(Routes.documentDetail(document.id)),
+              // **Show** goes straight to the pages, skipping the detail
+              // screen. Only when there is something to show: a document
+              // with no scans would offer a viewer of nothing.
+              onShow: document.fileCount == 0
+                  ? null
+                  : () => context.push(Routes.documentView(document.id)),
             ),
-            const SizedBox(height: AppSpacing.md),
+            const SizedBox(height: AppSpacing.cardGap),
           ],
 
           // Last, not first. The meter matters when somebody is nearly out
@@ -190,8 +212,11 @@ class _Empty extends StatelessWidget {
                 icon: AppIcons.documentScan,
                 title: context.strings.walletEmptyTitle,
                 message: context.strings.walletEmptyBody,
-                actionLabel: context.strings.walletAdd,
-                onAction: () => context.push(Routes.documentNew),
+                // The scanner, not the form. An empty wallet is the one
+                // screen where the next step is unambiguous, and it used
+                // to lead to a text field.
+                actionLabel: context.strings.walletScanStart,
+                onAction: () => context.push(Routes.documentScan),
               ),
             ),
           ),

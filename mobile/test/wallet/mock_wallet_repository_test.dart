@@ -5,7 +5,6 @@ import 'package:lifepilot_finance/core/l10n/strings.dart';
 import 'package:lifepilot_finance/features/wallet/data/fake_document_picker.dart';
 import 'package:lifepilot_finance/features/wallet/data/mock_wallet_repository.dart';
 import 'package:lifepilot_finance/features/wallet/domain/document_file.dart';
-import 'package:lifepilot_finance/features/wallet/domain/document_share.dart';
 import 'package:lifepilot_finance/features/wallet/domain/expiry.dart';
 import 'package:lifepilot_finance/features/wallet/domain/wallet_repository.dart';
 
@@ -594,111 +593,37 @@ void main() {
     });
   });
 
-  group('sharing', () {
-    test('a new link carries its token exactly once', () async {
-      final repository = mock(seed: [held(id: '1', files: [file(id: 'f1')])]);
+  group('saving twice', () {
+    test('the same key files one document', () async {
+      final repository = mock(seed: []);
+      const draft = DocumentDraft(kind: 'passport', title: 'Passport');
 
-      final made = await repository.share('1', duration: ShareDuration.aDay);
-      expect(made.carriesToken, isTrue);
-      expect(made.path, contains(made.token!));
+      final first = await repository.create(draft, idempotencyKey: 'scan:1');
+      final again = await repository.create(draft, idempotencyKey: 'scan:1');
 
-      // And never again, because the server keeps only a hash.
-      final listed = await repository.shares('1');
-      expect(listed.single.carriesToken, isFalse);
-      expect(listed.single.path, isNull);
+      // The record the first attempt made, not a second copy of it —
+      // which is what `DocumentList.post` answers and what makes a save
+      // retried after a timeout safe.
+      expect(again.id, first.id);
+      expect(repository.all, hasLength(1));
     });
 
-    test('the token is shaped like the one the server makes', () async {
-      final repository = mock(seed: [held(id: '1', files: [file(id: 'f1')])]);
+    test('and no key files two', () async {
+      final repository = mock(seed: []);
+      const draft = DocumentDraft(kind: 'passport', title: 'Passport');
 
-      // `secrets.token_urlsafe(32)`: 43 URL-safe base64 characters and no
-      // slash, because the route that resolves one is `<str:token>`. A
-      // mock handing out a slash would be a mock whose links the server
-      // could not resolve.
-      final made = await repository.share('1', duration: ShareDuration.anHour);
-      expect(made.token, hasLength(43));
-      expect(made.token, isNot(contains('/')));
-      expect(made.token, matches(RegExp(r'^[A-Za-z0-9_-]+$')));
-    });
+      await repository.create(draft);
+      await repository.create(draft);
 
-    test('a document with no scans cannot be shared', () async {
-      final repository = mock(seed: [held(id: '1')]);
-
-      await expectLater(
-        repository.share('1', duration: ShareDuration.aDay),
-        throwsA(isA<ApiRejected>()),
-      );
-    });
-
-    test('a cap below one is refused', () async {
-      final repository = mock(seed: [held(id: '1', files: [file(id: 'f1')])]);
-
-      await expectLater(
-        repository.share('1', duration: ShareDuration.aDay, maxViews: 0),
-        throwsA(isA<ApiRejected>()),
-      );
-    });
-
-    test('a link reads as expired once its hour has passed', () async {
-      final repository = MockWalletRepository(
-        now: () => now,
-        strings: en,
-        delay: Duration.zero,
-        seed: [held(id: '1', files: [file(id: 'f1')])],
-      );
-      await repository.share('1', duration: ShareDuration.anHour);
-
-      // The same share, looked at two hours later. The state is re-stated
-      // on read rather than frozen at creation.
-      final later = MockWalletRepository(
-        now: () => now.add(const Duration(hours: 2)),
-        strings: en,
-        delay: Duration.zero,
-        seed: repository.all,
-      );
-
-      expect((await later.shares('1')).single.state, ShareState.expired);
-    });
-
-    test('a used-up link reads as exhausted', () async {
-      final repository = mock(seed: [held(id: '1', files: [file(id: 'f1')])]);
-      final made = await repository.share(
-        '1',
-        duration: ShareDuration.aDay,
-        maxViews: 1,
-      );
-
-      // As if somebody had opened it.
-      final held0 = repository.all.first;
-      held0.shares[0] = made.copyWith(viewCount: 1, viewsLeft: 0);
-
-      expect((await repository.shares('1')).single.state, ShareState.exhausted);
-    });
-
-    test('revoking stops it and drops the token for good', () async {
-      final repository = mock(seed: [held(id: '1', files: [file(id: 'f1')])]);
-      final made = await repository.share('1', duration: ShareDuration.aWeek);
-
-      await repository.revokeShare('1', made.id);
-
-      final listed = (await repository.shares('1')).single;
-      expect(listed.state, ShareState.revoked);
-      expect(listed.carriesToken, isFalse);
-      expect(listed.revokedAt, isNotNull);
-    });
-
-    test('revoking something that is not there is a 404', () async {
-      final repository = mock(seed: [held(id: '1')]);
-
-      await expectLater(
-        repository.revokeShare('1', 'nope'),
-        throwsA(isA<ApiNotFound>()),
-      );
+      // Deliberate: two documents of the same kind with the same name is
+      // a thing somebody is allowed to have, and only a key says "this is
+      // the same save".
+      expect(repository.all, hasLength(2));
     });
   });
 
   group('what happened', () {
-    test("records filing, revealing and sharing, in the server's words", () async {
+    test("records filing and revealing, in the server's words", () async {
       final repository = mock();
 
       final saved = await repository.create(
@@ -710,7 +635,6 @@ void main() {
         bytes: FakeDocumentPicker.aSmallJpeg(),
         contentType: 'image/jpeg',
       );
-      await repository.share(saved.id, duration: ShareDuration.aDay);
 
       final history = await repository.activity(saved.id);
 
@@ -721,7 +645,7 @@ void main() {
       // this used to assert was one no real account can have.
       expect(
         history.map((event) => event.event),
-        ['share_created', 'document_revealed', 'document_created'],
+        ['document_revealed', 'document_created'],
       );
     });
 

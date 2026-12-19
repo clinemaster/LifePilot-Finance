@@ -82,11 +82,52 @@ class OcrBadge extends StatelessWidget {
 /// here, masked or otherwise — a list of cards showing even the last four
 /// digits of nine identity numbers is a list worth stealing, and the reveal
 /// is one document at a time and recorded.
+///
+/// ## Two targets, and the second one is the point of the card
+///
+/// The card opens the document's details; [onShow] opens its **pages**. A
+/// wallet is looked at far more often than it is edited, and the detail
+/// screen was standing between somebody and their own passport.
+///
+/// ## Why the badge moved onto the second line, and what left with it
+///
+/// The badge was a third line of its own with an eight-pixel gap above it,
+/// so every document with an expiry date was a three-line card — which in a
+/// wallet is most of them. It now sits beside the file count, in
+/// [ExpiryBadge.compact], and six seeded rows went from 556 logical pixels
+/// to 466.
+///
+/// **The kind label left that line**, which was not the plan and is the
+/// better card. It was measured on a device: *Driving licence · 2 files*
+/// beside *Expired* does not fit 237 points, so the kind truncated and took
+/// the file count with it — and the screenshot showed the real problem,
+/// which is that the line read *Driving licence* directly under a title
+/// reading **Driving licence**. The scan flow names a new document after
+/// its kind, so that duplication is the default case rather than an odd
+/// one. The kind is still the icon, still the filter chip above the list,
+/// and still a row on the screen this card opens.
+///
+/// The sentence behind the badge went the same way and is the one real
+/// loss: the row says *Expired* where it used to say *Expired 47 days ago*.
+/// The detail screen draws the non-compact badge, and
+/// `wallet_screens_test.dart` holds that it does.
+///
+/// The note keeps a line of its own, because it is the only thing on the
+/// card that is a sentence somebody wrote.
 class DocumentCard extends StatelessWidget {
-  const DocumentCard({required this.document, required this.onTap, super.key});
+  const DocumentCard({
+    required this.document,
+    required this.onTap,
+    super.key,
+    this.onShow,
+  });
 
   final Document document;
   final VoidCallback onTap;
+
+  /// Opens the viewer. Null when the document holds no scan, which is the
+  /// one case where there would be nothing to open.
+  final VoidCallback? onShow;
 
   @override
   Widget build(BuildContext context) {
@@ -102,9 +143,14 @@ class DocumentCard extends StatelessWidget {
       onTap: onTap,
       child: Row(
         children: [
+          // 40 rather than 48. It is decoration behind an icon and not
+          // something anybody presses — the whole card is the target — so
+          // the touch-target floor does not apply to it, and a tile as
+          // tall as the two lines beside it is what made the card taller
+          // than its own contents.
           Container(
-            width: AppSpacing.minTouchTarget,
-            height: AppSpacing.minTouchTarget,
+            width: 40,
+            height: 40,
             decoration: BoxDecoration(
               color: finance.surfaceMuted,
               borderRadius: AppRadius.smAll,
@@ -131,16 +177,30 @@ class DocumentCard extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: AppSpacing.xxs),
-                Text(
-                  // The kind, then how many scans: the two facts that tell
-                  // somebody whether this row is the one they wanted.
-                  '${DocumentKindLabels.of(context.strings, document.kind, fallback: document.kindLabel)}'
-                  ' · ${strings.walletFileCount(document.fileCount)}',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: AppTypography.bodySmall.copyWith(
-                    color: finance.textSecondary,
-                  ),
+                Row(
+                  children: [
+                    // `Flexible` and not `Expanded`: the badge beside it is
+                    // intrinsic, and a Row with one Expanded child and one
+                    // intrinsic child overflows the moment the intrinsic
+                    // one is wider than the row — which is Stage 32's
+                    // lesson and its stated remedy.
+                    Flexible(
+                      child: Text(
+                        strings.walletFileCount(document.fileCount),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTypography.bodySmall.copyWith(
+                          color: finance.textSecondary,
+                        ),
+                      ),
+                    ),
+                    if (document.expiryState != ExpiryState.unknown) ...[
+                      const SizedBox(width: AppSpacing.sm),
+                      Flexible(
+                        child: ExpiryBadge(document: document, compact: true),
+                      ),
+                    ],
+                  ],
                 ),
                 // **What the owner wrote**, when they wrote anything.
                 //
@@ -177,20 +237,25 @@ class DocumentCard extends StatelessWidget {
                     ],
                   ),
                 ],
-
-                if (document.expiryState != ExpiryState.unknown) ...[
-                  const SizedBox(height: AppSpacing.sm),
-                  ExpiryBadge(document: document),
-                ],
               ],
             ),
           ),
 
-          Icon(
-            AppIcons.chevronRight,
-            size: AppIconSize.sm,
-            color: finance.textTertiary,
-          ),
+          // The viewer, where there is one — and the chevron otherwise, so
+          // a card with no scans still reads as a thing that opens.
+          if (onShow != null)
+            AppIconButton(
+              icon: AppIcons.visible,
+              tooltip: strings.walletViewOpen,
+              size: AppIconSize.sm,
+              onPressed: onShow,
+            )
+          else
+            Icon(
+              AppIcons.chevronRight,
+              size: AppIconSize.sm,
+              color: finance.textTertiary,
+            ),
         ],
       ),
     );

@@ -4653,88 +4653,6 @@ class AppStringsEn extends AppStrings {
       'There is no space left. Remove a scan to add another.';
 
   @override
-  String get walletShareTitle => 'Share this document';
-
-  @override
-  String get walletShareExplain =>
-      'Anyone with the link can see this document until it expires. The number on it is never shown.';
-
-  @override
-  String get walletShareFor => 'How long?';
-
-  @override
-  String get walletShareForAnHour => 'An hour';
-
-  @override
-  String get walletShareForADay => 'A day';
-
-  @override
-  String get walletShareForThreeDays => 'Three days';
-
-  @override
-  String get walletShareForAWeek => 'A week';
-
-  @override
-  String get walletShareOnce => 'Can be opened once only';
-
-  @override
-  String get walletShareCreate => 'Create link';
-
-  @override
-  String get walletShareCreated => 'Link ready';
-
-  @override
-  String get walletShareCopyNow =>
-      'Copy it now. LifePilot cannot show it to you again.';
-
-  @override
-  String get walletShareCopy => 'Copy link';
-
-  @override
-  String get walletShareCopied => 'Link copied';
-
-  @override
-  String get walletShareActive => 'Active';
-
-  @override
-  String get walletShareExpired => 'Expired';
-
-  @override
-  String get walletShareRevoked => 'Stopped';
-
-  @override
-  String get walletShareExhausted => 'Used up';
-
-  @override
-  String get walletShareRevoke => 'Stop this link';
-
-  @override
-  String get walletShareRevoked2 => 'Link stopped';
-
-  @override
-  String get walletSharesTitle => 'Links you have made';
-
-  @override
-  String get walletSharesEmpty => 'No links yet';
-
-  @override
-  String walletShareOpenedCount(int count) {
-    String _temp0 = intl.Intl.pluralLogic(
-      count,
-      locale: localeName,
-      other: 'Opened $count times',
-      one: 'Opened once',
-      zero: 'Not opened yet',
-    );
-    return '$_temp0';
-  }
-
-  @override
-  String walletShareExpiresAt(String when) {
-    return 'Until $when';
-  }
-
-  @override
   String get walletScanNotUploaded => 'Not uploaded';
 
   @override
@@ -4860,7 +4778,7 @@ class AppStringsEn extends AppStrings {
 
   @override
   String get walletPreviewUnavailable =>
-      'The scan opens outside LifePilot. Use Open to get a link to it.';
+      'This kind of file cannot be drawn here. Use Open to see it outside LifePilot.';
 
   @override
   String get linkOpen => 'Open';
@@ -4899,6 +4817,166 @@ class AppStringsEn extends AppStrings {
   @override
   String get walletActivityEmpty =>
       'Nothing has happened to this document yet.';
+
+  @override
+  String get walletScanStart => 'Scan a document';
+
+  @override
+  String get walletScanKindTitle => 'What are you scanning?';
+
+  @override
+  String get walletScanKindHint =>
+      'Pick the type and LifePilot files it, names it and can remind you before it runs out.';
+
+  @override
+  String get walletScanOpenScanner => 'Open the scanner';
+
+  @override
+  String get walletScanGuidance =>
+      'Lay it flat in good light. The camera finds the edges and takes the picture itself, or you can tap the shutter.';
+
+  @override
+  String get walletScanUnavailable =>
+      'This phone has no document scanner, so the camera opens instead. One page at a time.';
+
+  @override
+  String get walletScanReviewTitle => 'Check the pages';
+
+  @override
+  String get walletScanReviewHint =>
+      'Every name, number and date has to be readable. Remove a page or scan it again before saving.';
+
+  @override
+  String walletScanPageNumber(int number) {
+    return 'Page $number';
+  }
+
+  @override
+  String walletScanPageCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count pages',
+      one: '1 page',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get walletScanAddPage => 'Add a page';
+
+  @override
+  String get walletScanAddBack => 'Scan the other side';
+
+  @override
+  String get walletScanRemovePage => 'Remove this page';
+
+  @override
+  String get walletScanMoveEarlier => 'Move earlier';
+
+  @override
+  String get walletScanMoveLater => 'Move later';
+
+  @override
+  String get walletScanDetailsTitle => 'Confirm the details';
+
+  @override
+  String get walletScanDetailsHint =>
+      'Correct anything that is wrong. You can change all of it later.';
+
+  @override
+  String get walletScanSave => 'Save to My Wallet';
+
+  @override
+  String get walletScanSavedTitle => 'Saved to My Wallet';
+
+  @override
+  String walletScanSavedBody(String title) {
+    return '$title is filed, with every page you scanned.';
+  }
+
+  @override
+  String get walletScanShowIt => 'Show the document';
+
+  @override
+  String get walletScanDone => 'Back to My Wallet';
+
+  @override
+  String walletScanStep(int number, int total) {
+    return 'Step $number of $total';
+  }
+
+  @override
+  String get walletScanDuplicatePage =>
+      'That page was already scanned, so it was not added twice.';
+
+  @override
+  String get walletScanDiscardTitle => 'Leave without saving?';
+
+  @override
+  String get walletScanDiscardBody => 'The pages you scanned are not kept.';
+
+  @override
+  String get walletScanDiscard => 'Discard the scan';
+
+  @override
+  String walletScanSendingPages(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Sending $count pages',
+      one: 'Sending 1 page',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get walletViewOpen => 'Show';
+
+  @override
+  String get walletViewTitle => 'Document';
+
+  @override
+  String walletViewerPageOf(int current, int total) {
+    return '$current of $total';
+  }
+
+  @override
+  String get walletViewerRotate => 'Rotate';
+
+  @override
+  String get walletViewerFit => 'Fit to screen';
+
+  @override
+  String get walletViewerFullScreen => 'Full screen';
+
+  @override
+  String get walletViewerLeaveFullScreen => 'Leave full screen';
+
+  @override
+  String get walletViewerNext => 'Next page';
+
+  @override
+  String get walletViewerPrevious => 'Previous page';
+
+  @override
+  String get walletViewerZoomHint => 'Pinch to zoom. Double-tap to fit.';
+
+  @override
+  String get walletViewerFailed => 'That scan could not be opened.';
+
+  @override
+  String get walletViewerEmptyTitle => 'Nothing to show yet';
+
+  @override
+  String get walletViewerEmptyBody =>
+      'Scan this document and the pages appear here.';
+
+  @override
+  String get walletViewerNotStored => 'This page has not finished sending.';
+
+  @override
+  String get walletViewerOpenOutside => 'Open outside LifePilot';
 
   @override
   String get eventSignedIn => 'You signed in';

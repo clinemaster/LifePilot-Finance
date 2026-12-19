@@ -1270,29 +1270,6 @@
   "walletStorageUsed": "{used} kati ya {total}",
   "walletStorageNearlyFull": "Karibu imejaa. Ondoa picha usiyoihitaji kabla ya kuongeza nyingine.",
   "walletStorageFull": "Hakuna nafasi iliyobaki. Ondoa picha ili uongeze nyingine.",
-  "walletShareTitle": "Shiriki hati hii",
-  "walletShareExplain": "Mtu yeyote aliye na kiungo anaweza kuona hati hii hadi muda wake uishe. Namba iliyomo haionyeshwi kamwe.",
-  "walletShareFor": "Kwa muda gani?",
-  "walletShareForAnHour": "Saa moja",
-  "walletShareForADay": "Siku moja",
-  "walletShareForThreeDays": "Siku tatu",
-  "walletShareForAWeek": "Wiki moja",
-  "walletShareOnce": "Inaweza kufunguliwa mara moja tu",
-  "walletShareCreate": "Tengeneza kiungo",
-  "walletShareCreated": "Kiungo ki tayari",
-  "walletShareCopyNow": "Nakili sasa. LifePilot haiwezi kukuonyesha tena.",
-  "walletShareCopy": "Nakili kiungo",
-  "walletShareCopied": "Kiungo kimenakiliwa",
-  "walletShareActive": "Inatumika",
-  "walletShareExpired": "Muda umeisha",
-  "walletShareRevoked": "Imesitishwa",
-  "walletShareExhausted": "Imetumika yote",
-  "walletShareRevoke": "Sitisha kiungo hiki",
-  "walletShareRevoked2": "Kiungo kimesitishwa",
-  "walletSharesTitle": "Viungo ulivyotengeneza",
-  "walletSharesEmpty": "Hakuna viungo bado",
-  "walletShareOpenedCount": "{count, plural, =0{Haijafunguliwa bado} =1{Imefunguliwa mara moja} other{Imefunguliwa mara {count}}}",
-  "walletShareExpiresAt": "Hadi {when}",
   "walletScanNotUploaded": "Haijapakiwa",
   "walletEducationLevel": "Kiwango cha elimu",
   "walletEducationLevelNone": "Hakijatajwa",
@@ -1331,7 +1308,7 @@
   "walletCaptureNoCamera": "Simu hii haina kamera. Chagua picha au faili badala yake.",
   "walletCaptureUnreadable": "Faili hilo haliwezi kusomwa. Jaribu lingine.",
   "walletCaptureFailed": "Haikufanya kazi. Tafadhali jaribu tena.",
-  "walletPreviewUnavailable": "Picha hufunguliwa nje ya LifePilot. Tumia Fungua kupata kiungo chake.",
+  "walletPreviewUnavailable": "Aina hii ya faili haiwezi kuchorwa hapa. Tumia Fungua kuiona nje ya LifePilot.",
   "linkOpen": "Fungua",
   "linkCannotOpen": "Hakuna kitu kwenye simu hii kilichoweza kufungua kiungo hicho.",
   "linkCopiedInstead": "Hakuna kilichoweza kufungua kiungo hicho, hivyo tumekinakili.",
@@ -1344,6 +1321,100 @@
   "settingsWalletScenarioOcrFails": "Kusoma kunashindikana mara moja",
   "walletActivityTitle": "Matukio",
   "walletActivityEmpty": "Hakuna lililotokea kwa hati hii bado.",
+  "walletScanStart": "Changanua hati",
+  "walletScanKindTitle": "Unachanganua nini?",
+  "walletScanKindHint": "Chagua aina, kisha LifePilot inaipanga, inaipa jina na inaweza kukukumbusha kabla muda wake haujaisha.",
+  "walletScanOpenScanner": "Fungua kichanganuzi",
+  "walletScanGuidance": "Iweke tambarare kwenye mwanga mzuri. Kamera inatafuta kingo na kupiga picha yenyewe, au unaweza kubonyeza kitufe.",
+  "walletScanUnavailable": "Simu hii haina kichanganuzi cha hati, kwa hiyo kamera inafunguka badala yake. Ukurasa mmoja kwa wakati.",
+  "walletScanReviewTitle": "Kagua kurasa",
+  "walletScanReviewHint": "Kila jina, namba na tarehe lazima visomeke. Ondoa ukurasa au uchanganue tena kabla ya kuhifadhi.",
+  "walletScanPageNumber": "Ukurasa {number}",
+  "@walletScanPageNumber": {
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
+  },
+  "walletScanPageCount": "{count, plural, =1{Ukurasa 1} other{Kurasa {count}}}",
+  "@walletScanPageCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "walletScanAddPage": "Ongeza ukurasa",
+  "walletScanAddBack": "Changanua upande wa pili",
+  "walletScanRemovePage": "Ondoa ukurasa huu",
+  "walletScanMoveEarlier": "Sogeza mbele",
+  "walletScanMoveLater": "Sogeza nyuma",
+  "walletScanDetailsTitle": "Thibitisha maelezo",
+  "walletScanDetailsHint": "Rekebisha chochote kisicho sahihi. Unaweza kubadilisha yote baadaye.",
+  "walletScanSave": "Hifadhi kwenye Pochi Yangu",
+  "walletScanSavedTitle": "Imehifadhiwa kwenye Pochi Yangu",
+  "walletScanSavedBody": "{title} imepangwa, pamoja na kila ukurasa uliouchanganua.",
+  "@walletScanSavedBody": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "walletScanShowIt": "Onyesha hati",
+  "walletScanDone": "Rudi kwenye Pochi Yangu",
+  "walletScanStep": "Hatua {number} kati ya {total}",
+  "@walletScanStep": {
+    "placeholders": {
+      "number": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "walletScanDuplicatePage": "Ukurasa huo ulikwisha changanuliwa, kwa hiyo haukuongezwa mara mbili.",
+  "walletScanDiscardTitle": "Uondoke bila kuhifadhi?",
+  "walletScanDiscardBody": "Kurasa ulizochanganua hazitahifadhiwa.",
+  "walletScanDiscard": "Tupa uchanganuzi",
+  "walletScanSendingPages": "{count, plural, =1{Inatuma ukurasa 1} other{Inatuma kurasa {count}}}",
+  "@walletScanSendingPages": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "walletViewOpen": "Onyesha",
+  "@walletViewOpen": {
+    "description": "Opens the document viewer. Distinct from walletNumberReveal, which uncovers the number."
+  },
+  "walletViewTitle": "Hati",
+  "walletViewerPageOf": "{current} kati ya {total}",
+  "@walletViewerPageOf": {
+    "placeholders": {
+      "current": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "walletViewerRotate": "Zungusha",
+  "walletViewerFit": "Lingana na skrini",
+  "walletViewerFullScreen": "Skrini nzima",
+  "walletViewerLeaveFullScreen": "Ondoka skrini nzima",
+  "walletViewerNext": "Ukurasa unaofuata",
+  "walletViewerPrevious": "Ukurasa uliotangulia",
+  "walletViewerZoomHint": "Finya ili kukuza. Gonga mara mbili ili kulingana.",
+  "walletViewerFailed": "Uchanganuzi huo haukuweza kufunguliwa.",
+  "walletViewerEmptyTitle": "Bado hakuna cha kuonyesha",
+  "walletViewerEmptyBody": "Changanua hati hii na kurasa zitaonekana hapa.",
+  "walletViewerNotStored": "Ukurasa huu bado haujamaliza kutumwa.",
+  "walletViewerOpenOutside": "Fungua nje ya LifePilot",
   "eventSignedIn": "Umeingia",
   "eventSignInRefused": "Jaribio la kuingia limekataliwa",
   "eventAccountCreated": "Akaunti imeundwa",

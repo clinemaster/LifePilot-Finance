@@ -235,18 +235,55 @@ class HubRow extends StatelessWidget {
         children: [
           // Was a hand-rolled 48px square in `infoSurface` with an
           // `infoText` glyph -- the same blue on every row of every hub.
-          // The bounding box is unchanged, so nothing reflows.
-          AppIconBadge(icon: icon, tone: tone, size: AppIconBadgeSize.lg),
+          //
+          // **40 and not 48**, which is what `AppIconBadgeSize.md`'s own
+          // doc comment has always said this is for: *"the default, for
+          // hub rows and settings"*. `lg` is 48 because it is the minimum
+          // touch target, and that matters for a badge that **is** the
+          // control; here the whole card is the target and the badge is a
+          // decoration, so the larger size bought nothing but height.
+          AppIconBadge(icon: icon, tone: tone, size: AppIconBadgeSize.md),
           const SizedBox(width: AppSpacing.md),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  title,
-                  style: AppTypography.titleCard.copyWith(
-                    color: finance.textPrimary,
-                  ),
+                // **The count sits beside the name, not under the
+                // explanation.** It was a third line of its own, which
+                // made every hub row 106 points where a row without a
+                // count was 86 — and the count is the one fact on the row
+                // that changes, so it belongs where the eye already is.
+                Row(
+                  children: [
+                    Flexible(
+                      child: Text(
+                        title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTypography.titleCard.copyWith(
+                          color: finance.textPrimary,
+                        ),
+                      ),
+                    ),
+                    if (summary != null) ...[
+                      const SizedBox(width: AppSpacing.sm),
+                      // `Flexible` on both, because the badge-and-text
+                      // shape is the one Stage 32 found nine overflows
+                      // of: a Row with one Expanded child and one
+                      // intrinsic child overflows as soon as the
+                      // intrinsic one is wider than the row.
+                      Flexible(
+                        child: Text(
+                          summary!,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppTypography.caption.copyWith(
+                            color: finance.textTertiary,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
                 ),
                 const SizedBox(height: AppSpacing.xxs),
                 Text(
@@ -257,15 +294,6 @@ class HubRow extends StatelessWidget {
                     color: finance.textSecondary,
                   ),
                 ),
-                if (summary != null) ...[
-                  const SizedBox(height: AppSpacing.xs),
-                  Text(
-                    summary!,
-                    style: AppTypography.caption.copyWith(
-                      color: finance.textTertiary,
-                    ),
-                  ),
-                ],
               ],
             ),
           ),

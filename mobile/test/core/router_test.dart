@@ -103,6 +103,10 @@ void main() {
     'addVoiceBudget': overShell,
     'addVoiceGoal': overShell,
     'documentNew': overShell,
+    // Scanning is a flow with a camera in the middle of it, and the
+    // viewer is a document being read. Both want every pixel.
+    'documentScan': overShell,
+    'documentViewPattern': overShell,
     'documentDetailPattern': overShell,
     'documentEditPattern': overShell,
     'documentFilePattern': overShell,
@@ -202,6 +206,7 @@ void main() {
     // site, so it is asserted here.
     for (final (path, literal) in [
       (Routes.documentNew, 'documents'),
+      (Routes.documentScan, 'documents'),
       (Routes.recorder, 'recordings'),
       (Routes.goalNew, 'goals'),
       (Routes.recurringNew, 'recurring'),

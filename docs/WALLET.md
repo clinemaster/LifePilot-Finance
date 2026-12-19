@@ -425,6 +425,18 @@ it bounds a loop in a client rather than a person.
 
 ## Sharing one document with somebody who has no account
 
+> **The app no longer offers this** (Release 2 Phase H). *Links you have
+> made* and *Create link* are gone from the detail screen, along with
+> `share_sheet.dart`, `document_share.dart`, the repository's three share
+> methods and 23 ARB keys in both languages.
+>
+> **Everything below still exists and still runs.** The endpoints, the
+> table, the retention sweep that removes dead links, the public resolver
+> and the three `share_*` audit events are untouched, so a link made before
+> the change still resolves, still expires on its own, and still appears on
+> the owner's activity trail when a stranger opens it. What an owner can no
+> longer do from the app is make another.
+
 The one feature in this product that **deliberately gives access away**, and
 `RELEASE_1_PHASE_1_REVIEW.md` §11.5 calls it *"the security-bearing part of
 Smart Wallet"* for that reason. `GET /api/v1/shares/{token}/` takes no
@@ -492,16 +504,21 @@ Stage 5. Everything above is the server; this is what a person touches.
 Dart), `data/`, `presentation/{providers,screens,widgets}` — and has the two
 repositories every feature here has.
 
-### Four screens and three sheets
+### Six screens and two sheets
+
+Six screens and two sheets since Release 2 Phase H, which added the two that
+answer *"I want to put this card in my wallet"* and *"I want to look at
+it"* — and removed the share sheet with the Link section.
 
 | Where | What it is for |
 |---|---|
-| **The list** (`/documents`) | Soonest to expire first, search, kind chips, a *needs renewing* chip, the space meter last |
-| **The detail screen** (`/documents/:id`) | The kind, the expiry badge, the masked number with its reveal, the dates, the scans, the links, the history |
-| **The form** (`/documents/new`, `/:id/edit`) | Filing and correcting. One screen for both |
-| **One scan** (`/:id/files/:fileId`) | The file, and whatever was read out of it |
-| *Capture sheet* | Camera, gallery, file — three sources because they are three permissions |
-| *Share sheet* | How long, how many views, and the link shown once |
+| **The list** (`/documents`) | Soonest to expire first, search, kind chips, a *needs renewing* chip, the space meter last. *Show* on each card opens the viewer |
+| **The detail screen** (`/documents/:id`) | The kind, the expiry badge, the masked number with its reveal, the dates, the scans, the history |
+| **Scanning** (`/documents/scan`) | Kind, pages, details, saved — the way in, and what the wallet's primary button points at |
+| **The viewer** (`/documents/:id/view`) | Every stored page, zoomed, rotated, fitted, paged |
+| **The form** (`/documents/new`, `/:id/edit`) | Filing and correcting by hand. One screen for both |
+| **One scan** (`/:id/files/:fileId`) | The page, and whatever was read out of it |
+| *Capture sheet* | The scanner, then camera, gallery and file — three sources because they are three permissions |
 | *Queue sheet* | What is still going up, and what went wrong with what did not |
 
 The way in is **one button in the dashboard header**, until the Organize tab

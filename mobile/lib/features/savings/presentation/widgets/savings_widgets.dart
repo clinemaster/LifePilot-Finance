@@ -137,6 +137,13 @@ class GoalCard extends StatelessWidget {
           children: [
             Row(
               children: [
+                // Stays at `xl`. Shrinking it further was tried and
+                // reverted: `CategoryIcon.size` is the **circle**, not the
+                // glyph — the default is 40 and the glyph is half of it —
+                // so `lg` would have drawn a 24pt circle around a 12pt
+                // icon, and bought four points for an icon nobody can
+                // read. The row's height is set by its two lines of text,
+                // which is where the gaps below went instead.
                 CategoryIcon(category: goal.iconKey, size: AppIconSize.xl),
                 const SizedBox(width: AppSpacing.md),
                 Expanded(
@@ -173,13 +180,17 @@ class GoalCard extends StatelessWidget {
                 ),
               ],
             ),
-            const SizedBox(height: AppSpacing.md),
+            // `sm` above the bar and `xs` below it. The bar and the line
+            // under it are two halves of one statement — how far along,
+            // and how much is left — so the tighter gap is the one that
+            // says they belong together.
+            const SizedBox(height: AppSpacing.sm),
             AppProgressBar(
               value: progress.barValue,
               color: accent,
               semanticLabel: goal.name,
             ),
-            const SizedBox(height: AppSpacing.sm),
+            const SizedBox(height: AppSpacing.xs),
             Row(
               children: [
                 Expanded(

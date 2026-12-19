@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
@@ -323,6 +324,56 @@ class ApiClient {
       body: bytes,
     );
   });
+
+  /// Fetches the bytes a signed link points at, carrying no credential.
+  ///
+  /// The read half of [putBytes], and the same argument applies in the same
+  /// direction: a download link is a **capability** - signed, expiring,
+  /// naming one key - and in production it points at an object store that
+  /// has never heard of a LifePilot session. Attaching the bearer header
+  /// would send somebody's ID token to a third party for no benefit.
+  ///
+  /// It takes whatever the server put in `url`, which is why both shapes
+  /// are handled: the `local` storage provider answers with a path under
+  /// this service (`/api/v1/files/{token}/`) and `s3` answers with an
+  /// absolute presigned URL. Second-guessing either would be the app
+  /// rewriting an address it was given.
+  ///
+  /// ## Why the app fetches rather than handing the URL to an `Image`
+  ///
+  /// `Image.network` would make the same request. What it would not do is
+  /// turn a 404 on an expired link into this project's failures, so a link
+  /// that aged out would render as a broken-image glyph with nothing to say
+  /// about it - and a mock build, which has no server at all, could not
+  /// draw a document at any point.
+  ///
+  /// The bytes are returned and **never written down**: a scan of an
+  /// identity document lives in memory for as long as a screen is showing
+  /// it, which is decision D123 applied to reading rather than to
+  /// uploading.
+  Future<Uint8List> getBytes(String url) async {
+    final target = Uri.parse(url);
+    final address = target.hasScheme
+        ? target
+        : () {
+            final base = Uri.parse(config.normalizedBaseUrl);
+            return base.replace(
+              path: '${base.path}$url',
+              query: target.query.isEmpty ? null : target.query,
+            );
+          }();
+
+    final response = await _attempt(
+      () async => _client.get(address, headers: const {}),
+    );
+
+    if (response.statusCode >= 400) {
+      // The refusal body is JSON in the usual shape - an expired or
+      // tampered link is a 404 with a code - so the shared path words it.
+      _resultOf(response);
+    }
+    return response.bodyBytes;
+  }
 
   /// Runs one request and turns whatever comes back into data or a failure.
   ///

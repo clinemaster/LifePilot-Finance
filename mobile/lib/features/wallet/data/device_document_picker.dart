@@ -2,8 +2,10 @@ import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/services.dart';
+import 'package:google_mlkit_document_scanner/google_mlkit_document_scanner.dart';
 import 'package:image_picker/image_picker.dart';
 
+import '../../../core/platform/diagnostics.dart';
 import '../domain/document_picker.dart';
 
 /// The real camera, gallery and file browser.
@@ -35,6 +37,27 @@ import '../domain/document_picker.dart';
 /// user has asked for the thing the permission is for. A prompt at launch is
 /// how people learn to tap Deny by reflex — the same reasoning as
 /// `SpeechService.prepare`.
+///
+/// ## The third package is a scanner, which is not a camera
+///
+/// `pickImage(source: camera)` hands back whatever was in frame: a card on a
+/// desk, photographed at an angle, with half a tabletop around it and the
+/// room's shadow across the number. Every requirement that matters for
+/// *reading* one afterwards — finding the edges, correcting the perspective,
+/// taking the picture when the frame is steady, flattening the lighting — is
+/// computer vision, and writing it in Dart over a raw camera preview is not
+/// the small undertaking it sounds like.
+///
+/// ML Kit's document scanner is that work, on the device, with no network
+/// call and no account: it draws the detected border live, captures when the
+/// frame settles, rectifies the page, and offers crop, rotate, retake,
+/// reorder and delete over the captured set before handing anything back. So
+/// [scan] opens it, and [pick] keeps the plain camera for the phone that
+/// cannot run it and for the photograph somebody already has.
+///
+/// It **may be absent on a device that otherwise supports it** — the module
+/// arrives through Play Services and its download can fail — which is why
+/// [PickBlocker.noScanner] is a state rather than an assumption.
 class DeviceDocumentPicker implements DocumentPicker {
   DeviceDocumentPicker({ImagePicker? images}) : _images = images ?? ImagePicker();
 
@@ -53,6 +76,135 @@ class DeviceDocumentPicker implements DocumentPicker {
         DocumentSource.gallery => _photo(ImageSource.gallery),
         DocumentSource.files => _file(),
       };
+
+  @override
+  Future<List<PickedDocument>> scan({int pageLimit = 1}) async {
+    // JPEG and not PDF, though the scanner offers both. A *page* is what
+    // the wallet stores, what OCR reads and what the viewer draws; asking
+    // for a PDF would hand back one opaque file whose pages this app could
+    // then neither reorder nor remove.
+    final scanner = DocumentScanner(
+      options: DocumentScannerOptions(
+        documentFormats: const {DocumentFormat.jpeg},
+        pageLimit: pageLimit < 1 ? 1 : pageLimit,
+        // `full` is the mode that includes the editing step - crop,
+        // rotate, retake, reorder, delete - which is the half of the brief
+        // this app would otherwise have to draw itself, over bytes it is
+        // not allowed to write down.
+        mode: ScannerMode.full,
+        // A photograph somebody already took of their certificate is a
+        // legitimate page, and an imported image is rectified the same way
+        // a captured one is.
+        isGalleryImport: true,
+      ),
+    );
+
+    final List<String> paths;
+    try {
+      final result = await scanner.scanDocument();
+      paths = result.images ?? const [];
+    } on PlatformException catch (error) {
+      // The plugin reports **everything** on one error code and
+      // distinguishes in the message, cancellation included - so backing
+      // out of the scanner arrives here as an exception rather than as an
+      // empty result. Treating that as a failure would show somebody an
+      // error for changing their mind, which is the one thing `pick`'s own
+      // contract is careful about.
+      if (_wasCancelled(error)) return const [];
+      throw PickFailed(_scanBlockerFor(error), detail: error.code);
+    } finally {
+      // Releases the native client. Outside the `try`, because a scanner
+      // left open outlives the screen that asked for it.
+      await _close(scanner);
+    }
+
+    final pages = <PickedDocument>[];
+    for (final path in paths) {
+      final page = await _pageAt(path);
+      if (page != null) pages.add(page);
+    }
+
+    // Every page unreadable is a failure: the scanner said it captured
+    // something and none of it arrived.
+    if (pages.isEmpty && paths.isNotEmpty) {
+      throw const PickFailed(PickBlocker.unreadable, detail: 'empty scan');
+    }
+    return pages;
+  }
+
+  /// One captured page, read into memory and then taken off the disk.
+  ///
+  /// The scanner writes each page into the app's cache, which is exactly
+  /// the unencrypted copy of somebody's identity document that decision
+  /// D123 keeps out of this app's storage. It lives for as long as it
+  /// takes to read - the same bargain `DeviceAudioRecorder` strikes with
+  /// the recording plugin's temporary file, and for the same reason.
+  ///
+  /// Null rather than a throw for one bad page: a four-page scan whose
+  /// third page the platform lost is better delivered with three pages and
+  /// a visible gap than refused outright.
+  Future<PickedDocument?> _pageAt(String path) async {
+    final file = File(path);
+    try {
+      final bytes = await file.readAsBytes();
+      if (bytes.isEmpty) return null;
+
+      final type = PickedDocument.sniff(bytes);
+      if (type.isEmpty) return null;
+
+      return PickedDocument(
+        bytes: bytes,
+        contentType: type,
+        name: file.uri.pathSegments.last,
+      );
+    } on FileSystemException catch (error) {
+      noteFailure('reading a scanned page', error);
+      return null;
+    } finally {
+      await _forget(file);
+    }
+  }
+
+  /// Removes the scanner's copy, and does not fail a scan if it cannot.
+  Future<void> _forget(File file) async {
+    try {
+      if (file.existsSync()) await file.delete();
+    } on FileSystemException catch (error) {
+      // Worth knowing, not worth failing a scan over: the page is already
+      // in memory and on its way to the store.
+      noteFailure('removing a scanned page', error);
+    }
+  }
+
+  Future<void> _close(DocumentScanner scanner) async {
+    try {
+      await scanner.close();
+    } on PlatformException catch (error) {
+      noteFailure('closing the document scanner', error);
+    }
+  }
+
+  /// Whether the person backed out rather than something going wrong.
+  ///
+  /// Matched on the message because the plugin has exactly one error code
+  /// - `DocumentScanner` - for cancelling, for failing to start and for
+  /// everything else. A substring and case-insensitive, because the only
+  /// thing holding this wording steady is the plugin's own source.
+  static bool _wasCancelled(PlatformException error) =>
+      (error.message ?? '').toLowerCase().contains('cancel');
+
+  /// What a scanner failure means to somebody who can still take a photo.
+  ///
+  /// *Failed to start* is the module not being there - an old Play
+  /// Services, a device without it, a download that could not finish - and
+  /// the useful answer is that the plain camera still works.
+  static PickBlocker _scanBlockerFor(PlatformException error) {
+    final said = (error.message ?? '').toLowerCase();
+    if (said.contains('failed to start') || said.contains('invalid options')) {
+      return PickBlocker.noScanner;
+    }
+    return PickBlocker.unknown;
+  }
 
   Future<PickedDocument?> _photo(ImageSource source) async {
     try {

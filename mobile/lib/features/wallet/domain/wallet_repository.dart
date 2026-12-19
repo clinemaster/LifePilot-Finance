@@ -1,7 +1,8 @@
+import 'dart:typed_data';
+
 import 'document.dart';
 import 'document_event.dart';
 import 'document_file.dart';
-import 'document_share.dart';
 
 /// What was read out of one file.
 class OcrText {
@@ -88,6 +89,19 @@ class DocumentDraft {
 /// owner's activity trail one document at a time, and a screen that
 /// pre-fetched numbers "in case" would fill that trail with openings nobody
 /// made.
+///
+/// ## And a third it no longer offers
+///
+/// `shares`, `share` and `revokeShare` were here. The Link section they
+/// served is gone from Smart Wallet, so the methods went with it rather
+/// than sitting unused above two implementations — a repository method
+/// nothing calls is a feature the next reader believes is shipped.
+///
+/// **The server's half is untouched**: `backend/api/shares.py`, the
+/// `wallet_documentshare` table, the retention sweep that removes dead
+/// links and the three `share_*` audit events all still exist, and the
+/// activity list still names them, because the events are the server's to
+/// record and an account may hold a link made before this change.
 abstract interface class WalletRepository {
   /// The kinds this server accepts, already named in the reader's language.
   Future<List<DocumentKind>> kinds();
@@ -110,7 +124,18 @@ abstract interface class WalletRepository {
   /// invite a screen to do it on build.
   Future<Document?> reveal(String id);
 
-  Future<Document> create(DocumentDraft draft);
+  /// Files a new document.
+  ///
+  /// [idempotencyKey], when given, makes a retried save return the document
+  /// the first attempt created instead of filing a second copy of somebody's
+  /// passport. The mechanism is `services.create_transaction`'s, which has
+  /// taken one since Phase 1 for exactly the case that matters here: a save
+  /// whose reply was lost to a dropped connection and pressed again.
+  ///
+  /// It is **not** a field of the document, which is why it is an argument
+  /// and not something on [DocumentDraft]: a draft is what a person filled
+  /// in, and this is a fact about one attempt to send it.
+  Future<Document> create(DocumentDraft draft, {String? idempotencyKey});
 
   Future<Document> update(String id, DocumentDraft draft);
 
@@ -120,7 +145,33 @@ abstract interface class WalletRepository {
   Future<List<DocumentFile>> files(String documentId);
 
   /// A link to one file's bytes, good for a few minutes.
+  ///
+  /// Still the only way out of the store: the link is signed, it expires,
+  /// and nothing anywhere holds a permanent address for somebody's scan.
+  /// [fileBytes] fetches through one; this returns the link itself, for
+  /// handing to a browser.
   Future<String> downloadUrl(String documentId, String fileId);
+
+  /// The bytes of one scan, for drawing.
+  ///
+  /// ## Why the viewer does not just take the URL
+  ///
+  /// It would work in production and nowhere else. A mock build has no
+  /// server, so `Image.network` over a `mock://` address draws a broken
+  /// glyph — which is the state Smart Wallet shipped in: a *Scans* list
+  /// that opened a screen saying the scan could not be previewed here.
+  /// Going through the repository means the mock plays the server for the
+  /// viewer as it does for every other screen.
+  ///
+  /// It also puts a dead link into this project's own failures rather than
+  /// into a rendering glyph: an expiring capability being refused is the
+  /// ordinary case on a document somebody has had open for ten minutes,
+  /// and a screen can only offer *try again* if it is told.
+  ///
+  /// The bytes are **never written down** — decision D123 for reading
+  /// rather than for uploading. They live for as long as a screen is
+  /// showing them.
+  Future<Uint8List> fileBytes(String documentId, String fileId);
 
   Future<void> deleteFile(String documentId, String fileId);
 
@@ -135,18 +186,6 @@ abstract interface class WalletRepository {
   /// Worth a screen of its own eventually and worth a section now: an
   /// activity trail nobody can read is a trail that protects nobody.
   Future<List<DocumentEvent>> activity(String documentId);
-
-  Future<List<DocumentShare>> shares(String documentId);
-
-  /// Create a link. The returned share is the **only** time its token
-  /// exists outside the server.
-  Future<DocumentShare> share(
-    String documentId, {
-    required ShareDuration duration,
-    int? maxViews,
-  });
-
-  Future<void> revokeShare(String documentId, String shareId);
 
   /// The two-step upload, as one call from a screen's point of view.
   ///

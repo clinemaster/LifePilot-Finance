@@ -783,6 +783,89 @@ def test_one_documents_history_is_not_anothers(wallet):
     assert [row["event"] for row in history["results"]] == ["document_created"]
 
 
+# --- filing the same scan twice -------------------------------------------
+#
+# The scan flow saves a document and queues its pages in one action, so the
+# request most likely to be pressed twice in this module is also the one that
+# creates a record. `services.create_transaction` has taken an idempotency
+# key since Phase 1 for exactly that; this is the same mechanism on the
+# wallet's own table.
+
+
+def test_the_same_key_files_one_document(wallet):
+    first = make(wallet, idempotency_key="scan:1764241200000")
+    again = make(wallet, idempotency_key="scan:1764241200000")
+
+    assert first.status_code == 201, first.json()
+    # 200 and not 201: the request succeeded and this is the record, and
+    # nothing was created this time. `POST /transactions/` draws the same
+    # distinction for the same reason.
+    assert again.status_code == 200, again.json()
+    assert again.json()["id"] == first.json()["id"]
+
+    listed = wallet.get(DOCUMENTS)
+    assert listed.json()["total_count"] == 1
+
+
+def test_a_retry_answers_with_the_record_rather_than_re_validating(wallet):
+    """The lookup comes before every refusal, deliberately.
+
+    A client retrying after a timeout is sending the same body, so it would
+    pass validation again — but a retry whose first attempt succeeded should
+    not be able to fail for a reason the first attempt did not meet. The
+    answer is the row.
+    """
+    first = make(wallet, idempotency_key="scan:7", title="Passport")
+    assert first.status_code == 201
+
+    # The second attempt carries a title the server would refuse, which is
+    # what a client with a half-reset form sends. The key wins.
+    again = make(wallet, idempotency_key="scan:7", title="")
+
+    assert again.status_code == 200, again.json()
+    assert again.json()["title"] == "Passport"
+
+
+def test_without_a_key_two_saves_are_two_documents(wallet):
+    """Deliberate: two documents of one kind with one name is a thing
+    somebody is allowed to have, and only a key says *this is the same
+    save*."""
+    assert make(wallet).status_code == 201
+    assert make(wallet).status_code == 201
+
+    assert wallet.get(DOCUMENTS).json()["total_count"] == 2
+
+
+def test_a_key_is_recorded_on_the_row_and_never_sent_back(wallet):
+    """It identifies an attempt, not the document.
+
+    A client that could read another client's key back would be able to
+    replay its save; and nothing on a screen has any use for it.
+    """
+    created = make(wallet, idempotency_key="scan:9")
+
+    assert "idempotency_key" not in created.json()
+    assert wallet.get(f"{DOCUMENTS}{created.json()['id']}/").json().keys() == (
+        created.json().keys()
+    )
+
+
+def test_an_edit_takes_a_key_and_ignores_it(wallet):
+    """A `PATCH` is addressed at a row that already exists, so there is
+    nothing for a key to deduplicate — and refusing one would fail a client
+    that puts a key in every request body."""
+    document = a_document(wallet)
+
+    changed = wallet.patch(
+        f"{DOCUMENTS}{document}/",
+        {"title": "Renewed licence", "idempotency_key": "scan:11"},
+        format="json",
+    )
+
+    assert changed.status_code == 200, changed.json()
+    assert changed.json()["title"] == "Renewed licence"
+
+
 # --- the Flutter half, kept in step ---------------------------------------
 #
 # `test_api_categories.py` already reads Dart to hold the category labels in
@@ -796,6 +879,10 @@ def test_one_documents_history_is_not_anothers(wallet):
 DART_MOCK = (
     Path(__file__).resolve().parent.parent
     / "mobile/lib/features/wallet/data/mock_wallet_repository.dart"
+)
+DART_SCAN = (
+    Path(__file__).resolve().parent.parent
+    / "mobile/lib/features/wallet/presentation/providers/scan_session.dart"
 )
 DART_KINDS = (
     Path(__file__).resolve().parent.parent
@@ -850,6 +937,19 @@ class TestTheAppAgreesWithTheServer:
             _dart_int(source, "maxFilesPerDocument")
             == limits.MAX_FILES_PER_DOCUMENT
         )
+
+    def test_the_scanner_is_not_offered_more_pages_than_a_document_holds(self):
+        """The one limit the app has to know **before** any request.
+
+        `ScanController.maxPages` is handed to the device's scanner as its
+        page ceiling, so a person is stopped by a viewfinder rather than by
+        a refusal after the work — which means it cannot be read off a
+        payload and is the one place in this module a server limit is
+        spelled twice. This is what holds the two equal.
+        """
+        source = DART_SCAN.read_text(encoding="utf-8")
+
+        assert _dart_int(source, "maxPages") == limits.MAX_FILES_PER_DOCUMENT
 
     def test_the_mock_accepts_exactly_what_the_store_accepts(self):
         """Including the ceilings, which differ by type: a scanned PDF is

@@ -45,6 +45,12 @@ enum PickBlocker {
   /// change.
   noCamera,
 
+  /// There is a camera but no **document scanner** — the edge-finding,
+  /// auto-capturing one. A separate blocker from [noCamera] because the
+  /// answer is different and useful: the plain camera still works, so the
+  /// screen says so and offers it rather than giving up.
+  noScanner,
+
   /// Something was chosen and could not be read — a file on a cloud
   /// provider that is not downloaded, most often.
   unreadable,
@@ -157,4 +163,25 @@ abstract interface class DocumentPicker {
   /// Null when the person backed out, which is ordinary and not an error.
   /// Throws [PickFailed] when they could not get that far.
   Future<PickedDocument?> pick(DocumentSource source);
+
+  /// Opens the device's **document scanner** and returns one entry per page.
+  ///
+  /// ## Why this is not a fourth [DocumentSource]
+  ///
+  /// The three sources all answer "where did one file come from". This
+  /// answers a different question and has a different shape: it is a
+  /// session, it finds the edges of a card on a table, it corrects the
+  /// perspective, and it comes back with *several* pages in the order the
+  /// person accepted them. A source returning a list would have made every
+  /// existing caller handle a list it can never receive.
+  ///
+  /// Empty when the person backed out, which is ordinary — the same
+  /// meaning `pick` gives a null. Throws [PickFailed] with
+  /// [PickBlocker.noScanner] where the device has no scanner at all, which
+  /// is a state a caller is expected to recover from by offering the
+  /// camera.
+  ///
+  /// [pageLimit] is a ceiling the scanner enforces itself, so the session
+  /// cannot come back with more pages than the document is allowed to hold.
+  Future<List<PickedDocument>> scan({int pageLimit});
 }

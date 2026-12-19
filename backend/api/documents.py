@@ -197,6 +197,19 @@ class DocumentWrite(Refusing):
     remind_days_before = serializers.IntegerField(required=False, min_value=0)
     notes = serializers.CharField(required=False, allow_blank=True)
 
+    #: Makes a retried save idempotent, the way `TransactionSerializer`'s
+    #: does. The app mints one per save attempt, so a request that times
+    #: out and is pressed again returns the document the first attempt
+    #: filed instead of a second copy of somebody's passport.
+    #:
+    #: Accepted on `PATCH` as well and ignored there: an edit is addressed
+    #: at a row that already exists, so there is nothing for a key to
+    #: deduplicate. Refusing it would make a client that sends one key per
+    #: request body fail for no reason.
+    idempotency_key = serializers.CharField(
+        max_length=128, required=False, allow_blank=True
+    )
+
 
 class FileTicketWrite(Refusing):
     """Asking for somewhere to put one file."""
@@ -426,6 +439,30 @@ class DocumentList(APIView):
 
     def post(self, request):
         sent = dict(validated(DocumentWrite, request))
+
+        # Before anything else, including the refusals. A retry is not a
+        # new request to validate: it is the same one arriving twice, and
+        # the answer is the row the first one made.
+        #
+        # 200 rather than 201 on a repeat, which is `POST /transactions/`'s
+        # own distinction: the request succeeded and this is the record,
+        # but nothing was created this time.
+        key = (sent.get("idempotency_key") or "").strip()
+        if key:
+            already = (
+                Document.objects.owned_by(request.user)
+                .filter(idempotency_key=key)
+                .first()
+            )
+            if already is not None:
+                return Response(
+                    document_payload(
+                        already,
+                        today=_today(request),
+                        tongue=language.requested(request),
+                    )
+                )
+
         title = (sent.get("title") or "").strip()
         if not title:
             return refusal(request, "title", "wallet.document.title.required")
@@ -489,6 +526,7 @@ class DocumentList(APIView):
             expires_on=expires_on,
             remind_days_before=expiry.valid_window(window),
             notes=sent.get("notes") or "",
+            idempotency_key=key,
         )
         _audit(Event.DOCUMENT_CREATED, request, document.pk)
 

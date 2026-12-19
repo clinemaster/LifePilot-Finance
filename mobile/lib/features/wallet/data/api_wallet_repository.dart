@@ -1,8 +1,9 @@
+import 'dart:typed_data';
+
 import '../../../core/api/api_client.dart';
 import '../domain/document.dart';
 import '../domain/document_event.dart';
 import '../domain/document_file.dart';
-import '../domain/document_share.dart';
 import '../domain/expiry.dart';
 import '../domain/wallet_repository.dart';
 
@@ -100,8 +101,17 @@ class ApiWalletRepository implements WalletRepository {
   }
 
   @override
-  Future<Document> create(DocumentDraft draft) async =>
-      _documentFrom(await client.post(_documents, _draftBody(draft)));
+  Future<Document> create(DocumentDraft draft, {String? idempotencyKey}) async =>
+      _documentFrom(
+        await client.post(_documents, {
+          ..._draftBody(draft),
+          // Omitted rather than sent empty, the way every other optional
+          // key here is: the server reads an absent one as "this is not a
+          // retry", which is what an ordinary save is.
+          if (idempotencyKey != null && idempotencyKey.isNotEmpty)
+            'idempotency_key': idempotencyKey,
+        }),
+      );
 
   @override
   Future<Document> update(String id, DocumentDraft draft) async =>
@@ -126,6 +136,19 @@ class ApiWalletRepository implements WalletRepository {
     );
 
     return '${body['url'] ?? ''}';
+  }
+
+  @override
+  Future<Uint8List> fileBytes(String documentId, String fileId) async {
+    // Two requests, and both of them matter. The first is authenticated
+    // and is what proves the caller owns the document — the server checks
+    // ownership, records the issue on the owner's trail and only then
+    // signs a key. The second carries no credential, because the
+    // signature is the capability and the address may belong to an object
+    // store (see `ApiClient.getBytes`).
+    final url = await downloadUrl(documentId, fileId);
+
+    return client.getBytes(url);
   }
 
   @override
@@ -229,37 +252,6 @@ class ApiWalletRepository implements WalletRepository {
     ];
   }
 
-  // --- sharing ------------------------------------------------------------
-
-  @override
-  Future<List<DocumentShare>> shares(String documentId) async {
-    final body = await client.get('$_documents$documentId/shares/');
-
-    return [for (final row in _rows(body['results'])) _shareFrom(row)];
-  }
-
-  @override
-  Future<DocumentShare> share(
-    String documentId, {
-    required ShareDuration duration,
-    int? maxViews,
-  }) async {
-    final body = await client.post('$_documents$documentId/shares/', {
-      'expires_in_hours': duration.hours,
-      // Omitted rather than sent as null: the server reads an absent
-      // `max_views` as "no cap", which is the ordinary case.
-      'max_views': ?maxViews,
-    });
-
-    return _shareFrom(body);
-  }
-
-  @override
-  Future<void> revokeShare(String documentId, String shareId) =>
-      client.delete('$_documents$documentId/shares/$shareId/');
-
-  // --- the allowance ------------------------------------------------------
-
 
 
   // --- turning JSON into objects -----------------------------------------
@@ -316,20 +308,6 @@ class ApiWalletRepository implements WalletRepository {
     ocrState: OcrState.parse(row['ocr_state'] as String?),
     pageCount: row['page_count'] is int ? row['page_count'] as int : null,
     checksum: '${row['checksum_sha256'] ?? ''}',
-  );
-
-  DocumentShare _shareFrom(Map<String, dynamic> row) => DocumentShare(
-    id: '${row['id']}',
-    state: ShareState.parse(row['state'] as String?),
-    expiresAt: _parseDate(row['expires_at']) ?? DateTime.now(),
-    createdAt: _parseDate(row['created_at']) ?? DateTime.now(),
-    // Present on creation and never again.
-    token: row['token'] as String?,
-    path: row['path'] as String?,
-    maxViews: row['max_views'] is int ? row['max_views'] as int : null,
-    viewCount: _int(row['view_count']),
-    viewsLeft: row['views_left'] is int ? row['views_left'] as int : null,
-    revokedAt: _parseDate(row['revoked_at']),
   );
 
   static Iterable<Map<String, dynamic>> _rows(Object? value) =>

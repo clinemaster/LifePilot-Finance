@@ -160,6 +160,26 @@ class Document(models.Model):
 
     notes = models.TextField(blank=True)
 
+    #: What makes filing the same scan twice file it once.
+    #:
+    #: Blank for everything filed before the scan flow existed and for
+    #: everything the form files, because an ordinary save is not a retry
+    #: and should not claim to be one. A client that sends one is saying
+    #: *this is the same save as the last attempt*, which is what a phone
+    #: whose reply was lost to a dropped connection needs to be able to say.
+    #:
+    #: The mechanism is `services.create_transaction`'s, which has taken a
+    #: key since Phase 1 for the same case. It is **not** on the engine's
+    #: side here because a document is not a financial record, so the key
+    #: lives where the row does.
+    #:
+    #: Uniqueness is per owner and skips the blank, which is both halves of
+    #: the point: two accounts may mint the same key and never collide, and
+    #: the thousands of rows with no key are not all the same row. A
+    #: `unique=True` here would have made the second keyless document in any
+    #: account an integrity error.
+    idempotency_key = models.CharField(max_length=128, blank=True, default="")
+
     created_at = models.DateTimeField(default=timezone.now)
     updated_at = models.DateTimeField(default=timezone.now)
     deleted_at = models.DateTimeField(null=True, blank=True)
@@ -176,6 +196,14 @@ class Document(models.Model):
             # is for, and the sweep's query in Stage 8.
             models.Index(fields=["owner", "expires_on"]),
             models.Index(fields=["owner", "-created_at"]),
+        ]
+        constraints = [
+            # Per owner, and only where there is a key — see the field.
+            models.UniqueConstraint(
+                fields=["owner", "idempotency_key"],
+                condition=models.Q(idempotency_key__gt=""),
+                name="wallet_document_one_per_idempotency_key",
+            ),
         ]
 
     def __str__(self) -> str:

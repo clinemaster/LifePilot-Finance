@@ -9,21 +9,25 @@ import '../../../../core/api/failure_message.dart';
 import '../../../../core/platform/open_link.dart';
 import '../../../../core/design_system/design_system.dart';
 import '../../../../core/l10n/strings.dart';
+import '../../../../core/router/routes.dart';
 import '../../domain/document_file.dart';
 import '../providers/wallet_providers.dart';
 import '../widgets/wallet_widgets.dart';
 
 /// One scan: the file itself, and whatever was read out of it.
 ///
-/// ## Nothing is fetched from the store by this screen
+/// ## The preview is the page, and tapping it opens the viewer
 ///
-/// A stored file is reached through a signed URL that is good for a few
-/// minutes, and asking for one is a request of its own. This screen asks
-/// when somebody opens it and hands the URL to the platform — it does not
-/// stream bytes through the app, and it does not keep a copy.
+/// It was an icon and the sentence *"The scan opens outside LifePilot. Use
+/// Open to get a link to it."* — on the screen whose whole subject is one
+/// scan. Since Release 2 Phase H it draws the page, through the same
+/// `documentPageBytesProvider` the viewer uses, so the bytes are fetched
+/// once and shared between the two screens while both are mounted.
 ///
-/// In a mock build the URL points nowhere, so what shows is a placeholder
-/// saying as much rather than a broken image.
+/// Bounded in height rather than fitted to the screen, because this screen
+/// is about the *text* of the scan and the image is the thing you tap to
+/// see properly. `/documents/:id/view` is where zoom, rotation and paging
+/// live, and sending somebody there is better than a second copy of them.
 ///
 /// ## Reading the text is a button, never automatic
 ///
@@ -110,6 +114,13 @@ class _DocumentFileScreenState extends ConsumerState<DocumentFileScreen> {
         actions: [
           if (file != null) ...[
             AppIconButton(
+              icon: AppIcons.visible,
+              tooltip: strings.walletViewOpen,
+              onPressed: () => context.push(
+                Routes.documentView(documentId, fileId: fileId),
+              ),
+            ),
+            AppIconButton(
               icon: AppIcons.download,
               tooltip: strings.walletOpenFile,
               onPressed: () => _open(context, ref),
@@ -147,7 +158,7 @@ class _DocumentFileScreenState extends ConsumerState<DocumentFileScreen> {
               AppSpacing.xxxl,
             ),
             children: [
-              _Preview(file: file!),
+              _Preview(documentId: documentId, file: file!),
               const SizedBox(height: AppSpacing.sectionGap),
               _Reading(documentId: documentId, file: file),
             ],
@@ -204,47 +215,37 @@ class _DocumentFileScreenState extends ConsumerState<DocumentFileScreen> {
   }
 }
 
-class _Preview extends StatelessWidget {
-  const _Preview({required this.file});
+class _Preview extends ConsumerWidget {
+  const _Preview({required this.documentId, required this.file});
 
+  final String documentId;
   final DocumentFile file;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final finance = context.finance;
     final strings = context.strings;
 
     return AppCard(
       child: Column(
         children: [
-          Container(
-            // A floor rather than a fixed height: at twice the text size
-            // the words under the icon are taller than 220 and a fixed box
-            // cuts them off.
-            constraints: const BoxConstraints(minHeight: 220),
-            padding: const EdgeInsets.all(AppSpacing.lg),
-            decoration: BoxDecoration(
-              color: finance.surfaceMuted,
-              borderRadius: AppRadius.smAll,
+          InkWell(
+            onTap: () => context.push(
+              Routes.documentView(documentId, fileId: file.id),
             ),
-            alignment: Alignment.center,
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Icon(
-                  file.isPdf ? AppIcons.pdf : AppIcons.documentScan,
-                  size: AppIconSize.huge,
-                  color: finance.textTertiary,
-                ),
-                const SizedBox(height: AppSpacing.sm),
-                Text(
-                  strings.walletPreviewUnavailable,
-                  textAlign: TextAlign.center,
-                  style: AppTypography.caption.copyWith(
-                    color: finance.textTertiary,
-                  ),
-                ),
-              ],
+            borderRadius: AppRadius.smAll,
+            child: Container(
+              // A floor rather than a fixed height: at twice the text size
+              // the words under the icon are taller than 220 and a fixed
+              // box cuts them off.
+              constraints: const BoxConstraints(minHeight: 220, maxHeight: 320),
+              decoration: BoxDecoration(
+                color: finance.surfaceMuted,
+                borderRadius: AppRadius.smAll,
+              ),
+              clipBehavior: Clip.antiAlias,
+              alignment: Alignment.center,
+              child: _Page(documentId: documentId, file: file),
             ),
           ),
           const SizedBox(height: AppSpacing.md),
@@ -260,6 +261,74 @@ class _Preview extends StatelessWidget {
               ),
               OcrBadge(state: file.ocrState),
             ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The page, or what to say instead.
+///
+/// A PDF is not drawn here. `pdfrx` renders one inside the viewer, which is
+/// a screen that gives it the whole display; a renderer inside a 320pt box
+/// on a screen whose subject is the OCR text would be weight for a thumbnail.
+class _Page extends ConsumerWidget {
+  const _Page({required this.documentId, required this.file});
+
+  final String documentId;
+  final DocumentFile file;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final finance = context.finance;
+    final strings = context.strings;
+
+    if (!file.isImage || !file.isStored) return _instead(context);
+
+    final bytes = ref.watch(
+      documentPageBytesProvider(FileRef(documentId, file.id)),
+    );
+
+    return switch (bytes) {
+      AsyncData(:final Uint8List value) => Image.memory(
+        value,
+        fit: BoxFit.cover,
+        width: double.infinity,
+        filterQuality: FilterQuality.medium,
+        errorBuilder: (context, error, stack) => _instead(context),
+      ),
+      AsyncError() => _instead(context),
+      _ => Padding(
+        padding: const EdgeInsets.all(AppSpacing.lg),
+        child: Text(
+          strings.walletViewerPageOf(1, 1),
+          style: AppTypography.caption.copyWith(color: finance.textTertiary),
+        ),
+      ),
+    };
+  }
+
+  Widget _instead(BuildContext context) {
+    final finance = context.finance;
+
+    return Padding(
+      padding: const EdgeInsets.all(AppSpacing.lg),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Icon(
+            file.isPdf ? AppIcons.pdf : AppIcons.documentScan,
+            size: AppIconSize.huge,
+            color: finance.textTertiary,
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          Text(
+            file.isStored
+                ? context.strings.walletPreviewUnavailable
+                : context.strings.walletViewerNotStored,
+            textAlign: TextAlign.center,
+            style: AppTypography.caption.copyWith(color: finance.textTertiary),
           ),
         ],
       ),
