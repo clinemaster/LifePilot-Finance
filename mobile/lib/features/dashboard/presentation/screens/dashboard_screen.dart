@@ -85,9 +85,23 @@ class _Loaded extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        SummarySection(data: data, period: period),
-        const SizedBox(height: AppSpacing.sectionGap),
+        // Hero, then what to do about it, then the detail.
+        //
+        // The quick actions sit **between** the ring and the two
+        // figures rather than after both. That is this screen's own
+        // reading order — where do I stand, what can I do about it,
+        // what happened — and it is what keeps the actions on the
+        // first screenful: with the ring as hero and the actions below
+        // the figures they measured y=773 of an 800pt viewport, and
+        // were off-screen entirely at 320x640. `quick_actions.dart`
+        // asks to be placed high because "a habit does not survive
+        // being four taps deep", and that had quietly stopped being
+        // honoured.
+        SummaryHero(data: data, period: period),
+        const SizedBox(height: AppSpacing.cardGap),
         const QuickActions(),
+        const SizedBox(height: AppSpacing.cardGap),
+        SummaryFigures(data: data, period: period),
         const SizedBox(height: AppSpacing.sectionGap),
         TrendChartSection(data: data, period: period),
         const SizedBox(height: AppSpacing.sectionGap),

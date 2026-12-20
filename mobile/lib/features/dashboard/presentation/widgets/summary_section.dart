@@ -27,17 +27,26 @@ import '../../domain/dashboard_period.dart';
 /// its own doc comment because the design it came from does the opposite
 /// — an account number and a balance, inside the ring.
 ///
-/// ## The two cards below are what the ring's arcs mean
+/// ## Split in two, with the quick actions between them
 ///
-/// The ring is a *proportion*: how much of the period's movement was in
-/// and how much was out. The cards are the same two semantics as
-/// figures, in the same two colours, immediately underneath — so they
-/// are the dial's key as well as its detail. The dial carried a legend
-/// of its own for about an hour; it repeated these two labels verbatim,
-/// and `dashboard_screen_test.dart` failed on finding "Money in" twice.
-/// Keep them adjacent: separating them would leave the arcs unexplained.
-class SummarySection extends ConsumerWidget {
-  const SummarySection({required this.data, required this.period, super.key});
+/// [SummaryHero] is the ring; [SummaryFigures] is the pair of cards.
+/// The dashboard puts *Add expense / Add income / Type it* between
+/// them, which is its own stated reading order — where do I stand,
+/// what can I do about it, what happened — and which keeps the actions
+/// on the first screenful. With the ring as hero they had been pushed
+/// to the fold: measured at y=773 of an 800pt viewport, and off-screen
+/// entirely at 320x640.
+///
+/// **This replaces a rule that had stopped being true.** The comment
+/// here used to say "keep them adjacent: separating them would leave
+/// the arcs unexplained", and that was right when the ring drew *two*
+/// arcs, income and spending, with the two cards as its legend. The
+/// ring has drawn a single arc since — `|net| / max(income, |net|)` —
+/// so there is no colour left to decode, and the cards are detail
+/// rather than key. A rule written for a design that has since changed
+/// reads exactly like a rule that still applies.
+class SummaryHero extends ConsumerWidget {
+  const SummaryHero({required this.data, required this.period, super.key});
 
   final DashboardData data;
   final DashboardPeriod period;
@@ -52,7 +61,6 @@ class SummarySection extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final strings = context.strings;
     final hidden = ref.watch(amountsHiddenProvider);
-    final window = period.describe(DateLabels.of(context));
 
     return Column(
       children: [
@@ -67,7 +75,29 @@ class SummarySection extends ConsumerWidget {
           revealTooltip: strings.dashRevealAmounts,
           hideTooltip: strings.dashHideAmounts,
         ),
-        const SizedBox(height: AppSpacing.cardGap),
+      ],
+    );
+  }
+}
+
+/// Money in and money out, side by side.
+///
+/// Separated from [SummaryHero] so the quick actions can sit between
+/// them; see that widget's doc for why that is not the separation the
+/// old "keep them adjacent" note was warning about.
+class SummaryFigures extends StatelessWidget {
+  const SummaryFigures({required this.data, required this.period, super.key});
+
+  final DashboardData data;
+  final DashboardPeriod period;
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = context.strings;
+    final window = period.describe(DateLabels.of(context));
+
+    return Column(
+      children: [
         // IntrinsicHeight so the two cards match whichever is taller.
         // `stretch` alone cannot do it here: the Row sits in a scroll view,
         // where its height is unbounded, and stretching to infinity is not
