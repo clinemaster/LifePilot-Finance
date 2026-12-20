@@ -245,6 +245,17 @@ def a_whole_ledger(conn, owner: int) -> None:
         effective_on="2026-11-01",
         owner_id=owner,
     )
+    # Release 2 Phase K. A statement somebody issued holds the figures it
+    # said at the time, so a purge that left one behind would leave a
+    # deleted account's net worth readable.
+    db.add_saved_statement(
+        conn,
+        kind="position",
+        title="As at 30 June",
+        as_of="2026-06-30",
+        figures='{"TZS":{"net_worth_minor":1}}',
+        owner_id=owner,
+    )
     conversation_id = db.add_conversation(conn, title="Hello", owner_id=owner)
     db.add_message(
         conn,

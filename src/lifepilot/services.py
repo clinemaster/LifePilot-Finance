@@ -16,6 +16,7 @@ status codes at the edge.
 from __future__ import annotations
 
 import hashlib
+import json
 import uuid
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
@@ -25,6 +26,7 @@ from . import budgets, categories, currencies, db, money, notifications
 from . import exchange
 from . import payments
 from . import positions
+from . import statements
 from . import periods, recurrence, refusals, reports, savings
 from .filters import CurrencyTotals, TransactionQuery
 from . import models
@@ -4039,6 +4041,707 @@ def _opened_after(opened_on: str, cutoff: Date | None) -> bool:
         return parse_date(opened_on) > cutoff
     except Exception:  # pragma: no cover - a stored date is already valid
         return False
+
+
+# --- financial statements (Release 2 Phase K) -----------------------------
+#
+# §14 asks for no competing balance calculation engine, so there is none
+# here: every figure below comes out of `db.ledger_balances`, the function
+# Phase I established and Phase 2 gave a second window. What this section
+# adds is which account belongs on which line, and that is
+# `statements.py`'s job -- a module with no database in it at all.
+#
+# The division of labour is worth stating because it is the whole defence
+# against §14: `db` sums, `statements` shapes, and `services` is the only
+# thing that knows both. A figure can be wrong in exactly one place.
+
+
+def _chart_by_id(conn, *, owner_id: int) -> dict[int, dict]:
+    return {
+        row["id"]: row
+        for row in db.list_ledger_accounts(conn, owner_id=owner_id)
+    }
+
+
+def _valid_statement_period(period: periods.Period) -> periods.Period:
+    """A window a statement can sensibly cover.
+
+    §2 asks for an Income Statement, which is a document people recognise
+    — and an income statement for a Tuesday is a thing the arithmetic
+    allows and nobody wants. `periods.STATEMENT_KINDS` is the closed list
+    and this is where it is enforced, rather than at the edge, because
+    the CLI and any future caller get the same answer.
+
+    A **custom range** is allowed at any length, deliberately: somebody
+    asking for the 3rd of March to the 19th of April has said exactly
+    what they mean, and refusing it would be refusing a question with a
+    real answer. What is refused is a *kind* that cannot head a
+    statement.
+    """
+    if period.kind not in periods.STATEMENT_KINDS:
+        raise statements.InvalidStatement(
+            "period", "statement.period.unsuitable"
+        )
+    return period
+
+
+def income_statement(
+    conn,
+    *,
+    owner_id: int,
+    period: periods.Period,
+    currency: str | None = None,
+    today: Date | str | None = None,
+) -> dict:
+    """What was earned and spent over a period, per currency.
+
+    §3. Built from the **income and expense ledger accounts**, which is
+    what makes its three exclusions structural rather than a filter:
+    a transfer moves between two assets, a loan between an asset and a
+    liability, and a principal repayment reduces a liability — none of
+    them touches an account this reads. Only the interest part of a
+    repayment does, which is what §3 asks for in the same breath.
+
+    A **list, one entry per currency**, the way `financial_position`
+    returns totals: there is no sum across currencies without a rate, and
+    [currency] is what asks for one.
+    """
+    _valid_statement_period(period)
+    horizon = parse_date(today) if isinstance(today, str) else today
+    chart = _chart_by_id(conn, owner_id=owner_id)
+
+    # The period window -- `since` and `as_of` together, which is the
+    # distinction §4 warns about from the other side: a result account is
+    # a period and a position account is a moment.
+    moved = db.ledger_balances(
+        conn, owner_id=owner_id, since=period.start, as_of=period.end
+    )
+    counts = db.line_counts(
+        conn, owner_id=owner_id, since=period.start, as_of=period.end
+    )
+
+    # Seeded from the **chart**, so every currency the owner holds gets a
+    # statement even when nothing moved in it. A person who made one
+    # transfer and earned nothing has an income statement reading nil,
+    # and that is a true statement -- where an empty list would make a
+    # screen say *no data* about a period it knows all about.
+    #
+    # Nil activity is not missing information, which is the distinction
+    # §10 turns on: zeros here are measured, and the things that are
+    # genuinely absent are in `disclosures`.
+    by_currency: dict[str, dict[str, list]] = {
+        ledger["currency"]: {"income": [], "expense": []}
+        for ledger in chart.values()
+    }
+    for ledger_id, amount in moved.items():
+        ledger = chart.get(ledger_id)
+        if ledger is None:
+            continue
+        if ledger["classification"] not in positions.RESULT_CLASSIFICATIONS:
+            continue
+        # A category with nothing in the period is not a line. Zero rows
+        # on a statement are noise, and §11 asks for a document somebody
+        # would recognise as a financial statement.
+        if amount == 0 and not counts.get(ledger_id):
+            continue
+
+        held = by_currency.setdefault(
+            ledger["currency"], {"income": [], "expense": []}
+        )
+        held[ledger["classification"]].append(
+            statements.Line(
+                key=positions.category_of_key(ledger["system_key"])
+                or ledger["name"],
+                minor=amount,
+                count=counts.get(ledger_id, 0),
+                ledger_account_id=ledger_id,
+            )
+        )
+
+    made = []
+    for code in sorted(by_currency):
+        held = by_currency[code]
+        made.append(
+            statements.IncomeStatement(
+                currency=code,
+                income=statements.grouped(
+                    held["income"], statements.INCOME_GROUPS, of_kind="income"
+                ),
+                expenses=statements.grouped(
+                    held["expense"], statements.EXPENSE_GROUPS, of_kind="expense"
+                ),
+            )
+        )
+
+    return {
+        "period": period,
+        "statements": made,
+        "disclosures": statement_disclosures(
+            conn, owner_id=owner_id, as_of=period.end, today=horizon
+        ),
+        "reporting": _reporting(
+            conn,
+            owner_id=owner_id,
+            currency=currency,
+            on=period.end,
+            figures=[
+                (
+                    one.currency,
+                    {
+                        "total_income_minor": one.total_income,
+                        "total_expenses_minor": one.total_expenses,
+                        "net_minor": one.net_minor,
+                    },
+                )
+                for one in made
+            ],
+        ),
+    }
+
+
+def position_statement(
+    conn,
+    *,
+    owner_id: int,
+    as_of: Date | str,
+    currency: str | None = None,
+    today: Date | str | None = None,
+) -> dict:
+    """What was held and owed on one date, per currency.
+
+    §4, and the sentence that shapes it: *"do not calculate asset and
+    liability balances by simply summing transactions inside the selected
+    reporting period"*. Every figure here is **cumulative** — the opening
+    balance, every posting since, every dated valuation — which is
+    `db.ledger_balances` with `as_of` and no `since`.
+
+    A record's **kind** decides its section (§4 lists eight kinds of asset
+    and five of liability), so the chart is joined back to the domain rows
+    to find it. The chart knows a ledger account is an asset; only the
+    asset row knows it is a vehicle.
+    """
+    cutoff = parse_date(as_of) if isinstance(as_of, str) else as_of
+    horizon = parse_date(today) if isinstance(today, str) else today
+    if horizon is not None and cutoff > horizon:
+        raise positions.InvalidPosition("as_of", "position.as_of.in_future")
+
+    chart = _chart_by_id(conn, owner_id=owner_id)
+    held = db.ledger_balances(conn, owner_id=owner_id, as_of=cutoff)
+
+    # Which section each record's own ledger account belongs on, by kind.
+    kinds: dict[int, tuple[str, bool]] = {}
+    for row in list_financial_accounts(conn, owner_id=owner_id, include_inactive=True):
+        kinds[row["ledger_account_id"]] = (row["account_type"], False)
+    for row in list_assets(conn, owner_id=owner_id, include_inactive=True):
+        kinds[row["ledger_account_id"]] = (row["category"], False)
+    for row in list_liabilities(conn, owner_id=owner_id, include_inactive=True):
+        kinds[row["ledger_account_id"]] = (row["category"], True)
+
+    by_currency: dict[str, dict[str, list]] = {}
+    results: dict[str, dict[str, int]] = {}
+
+    for ledger_id, amount in held.items():
+        ledger = chart.get(ledger_id)
+        if ledger is None:
+            continue
+
+        classification = ledger["classification"]
+        tally = results.setdefault(
+            ledger["currency"], {"equity": 0, "income": 0, "expense": 0}
+        )
+        if classification == positions.EQUITY:
+            tally["equity"] += amount
+            continue
+        if classification in positions.RESULT_CLASSIFICATIONS:
+            tally[classification] += amount
+            continue
+
+        # A record with nothing in it is still on the statement: an
+        # account somebody holds at zero is a fact about their position,
+        # unlike a category nobody spent in.
+        kind, is_liability = kinds.get(ledger_id, ("", classification == positions.LIABILITY))
+        side = "liabilities" if is_liability else "assets"
+        by_currency.setdefault(ledger["currency"], {"assets": [], "liabilities": []})[
+            side
+        ].append(
+            statements.Line(
+                key=statements.section_for(kind, liability=is_liability),
+                minor=amount,
+                ledger_account_id=ledger_id,
+            )
+        )
+
+    made = []
+    for code in sorted(by_currency):
+        rows = by_currency[code]
+        made.append(
+            statements.PositionStatement(
+                currency=code,
+                assets=_sectioned(rows["assets"]),
+                liabilities=_sectioned(rows["liabilities"]),
+            )
+        )
+
+    disclosures = statement_disclosures(
+        conn, owner_id=owner_id, as_of=cutoff, today=horizon
+    )
+    for one in made:
+        tally = results.get(one.currency, {"equity": 0, "income": 0, "expense": 0})
+        if not one.balances(
+            equity_minor=tally["equity"],
+            income_minor=tally["income"],
+            expense_minor=tally["expense"],
+        ):
+            disclosures.append(
+                statements.Disclosure(
+                    kind=statements.OUT_OF_BALANCE, code=one.currency
+                )
+            )
+
+    return {
+        "as_of": cutoff,
+        "statements": made,
+        "results": results,
+        "disclosures": disclosures,
+        "reporting": _reporting(
+            conn,
+            owner_id=owner_id,
+            currency=currency,
+            on=cutoff,
+            figures=[
+                (
+                    one.currency,
+                    {
+                        "total_assets_minor": one.total_assets,
+                        "total_liabilities_minor": one.total_liabilities,
+                        "net_worth_minor": one.net_worth_minor,
+                    },
+                )
+                for one in made
+            ],
+        ),
+    }
+
+
+def _sectioned(lines: list) -> list:
+    """Lines merged into their sections, in the statement's own order.
+
+    Unlike an income statement, this groups by a key the line already
+    carries -- `statements.section_for` decided it from the record's kind
+    -- so there is no category catalogue to consult and the sections come
+    out in the order §4 lists them.
+    """
+    order = [name for name, _ in statements.ASSET_SECTIONS] + [
+        name for name, _ in statements.LIABILITY_SECTIONS
+    ]
+    by_section: dict[str, list] = {}
+    for line in lines:
+        by_section.setdefault(line.key, []).append(line)
+
+    return [
+        statements.Section(key=name, lines=by_section[name])
+        for name in order
+        if name in by_section
+    ]
+
+
+def comparative_statement(
+    conn,
+    *,
+    owner_id: int,
+    period: periods.Period,
+    against: periods.Period | None = None,
+    currency: str | None = None,
+    today: Date | str | None = None,
+) -> dict:
+    """Two periods, and what the later one has to say about the earlier.
+
+    §6. [against] defaults to `periods.previous`, which is the comparison
+    people mean by *versus last time* — the same calendar unit one step
+    back, and for a span of whole months the same number of whole months
+    immediately before.
+
+    Both statements are produced in full rather than only their totals,
+    because §6 asks for income and expense **trends** and a trend needs
+    the sections. The position figures are read at each period's **end
+    date**, which is the only reading of "net worth at two selected
+    reporting dates" that is not a period sum.
+    """
+    earlier = against or periods.previous(period)
+
+    now = income_statement(
+        conn, owner_id=owner_id, period=period, currency=currency, today=today
+    )
+    was = income_statement(
+        conn, owner_id=owner_id, period=earlier, currency=currency, today=today
+    )
+    # **Clamped to today where a period is still running.** §5 lets
+    # somebody select *July to December* in November, and an income
+    # statement for it is a true statement of what has moved so far --
+    # but a *position* on the 31st of December is a date that has not
+    # happened, and `position_statement` refuses one for the reason §4
+    # exists. So the position is read on the last day that has, and
+    # `now_position["as_of"]` says which day that was: a reader comparing
+    # net worth at two dates has to know the second one.
+    horizon = parse_date(today) if isinstance(today, str) else (today or Date.today())
+
+    now_position = position_statement(
+        conn,
+        owner_id=owner_id,
+        as_of=min(period.end, horizon),
+        currency=currency,
+        today=today,
+    )
+    was_position = position_statement(
+        conn,
+        owner_id=owner_id,
+        as_of=min(earlier.end, horizon),
+        currency=currency,
+        today=today,
+    )
+
+    return {
+        "period": period,
+        "against": earlier,
+        "now": now,
+        "was": was,
+        "now_position": now_position,
+        "was_position": was_position,
+        "changes": _changes(now, was, now_position, was_position),
+    }
+
+
+def _changes(now: dict, was: dict, now_position: dict, was_position: dict) -> list[dict]:
+    """The figures §6 names, per currency, each as a before and an after.
+
+    A currency present in only one period still appears, with zero on the
+    side it is missing from: *you had no dollars last year and $1,200 this
+    year* is the most interesting row a comparison can hold.
+    """
+    income_now = {one.currency: one for one in now["statements"]}
+    income_was = {one.currency: one for one in was["statements"]}
+    position_now = {one.currency: one for one in now_position["statements"]}
+    position_was = {one.currency: one for one in was_position["statements"]}
+
+    codes = sorted(
+        set(income_now) | set(income_was) | set(position_now) | set(position_was)
+    )
+    made = []
+
+    for code in codes:
+        this_income = income_now.get(code)
+        last_income = income_was.get(code)
+        this_position = position_now.get(code)
+        last_position = position_was.get(code)
+
+        made.append(
+            {
+                "currency": code,
+                "income": statements.change(
+                    last_income.total_income if last_income else 0,
+                    this_income.total_income if this_income else 0,
+                ),
+                "expenses": statements.change(
+                    last_income.total_expenses if last_income else 0,
+                    this_income.total_expenses if this_income else 0,
+                ),
+                "net": statements.change(
+                    last_income.net_minor if last_income else 0,
+                    this_income.net_minor if this_income else 0,
+                ),
+                "assets": statements.change(
+                    last_position.total_assets if last_position else 0,
+                    this_position.total_assets if this_position else 0,
+                ),
+                "liabilities": statements.change(
+                    last_position.total_liabilities if last_position else 0,
+                    this_position.total_liabilities if this_position else 0,
+                ),
+                "net_worth": statements.change(
+                    last_position.net_worth_minor if last_position else 0,
+                    this_position.net_worth_minor if this_position else 0,
+                ),
+                # The section-by-section trends §6 asks for.
+                "income_sections": statements.compared(
+                    last_income.income if last_income else [],
+                    this_income.income if this_income else [],
+                ),
+                "expense_sections": statements.compared(
+                    last_income.expenses if last_income else [],
+                    this_income.expenses if this_income else [],
+                ),
+            }
+        )
+
+    return made
+
+
+#: What a saved statement can be.
+INCOME_STATEMENT = "income"
+POSITION_STATEMENT = "position"
+COMPARATIVE_STATEMENT = "comparative"
+
+STATEMENT_KINDS = (INCOME_STATEMENT, POSITION_STATEMENT, COMPARATIVE_STATEMENT)
+
+
+def save_statement(
+    conn,
+    *,
+    owner_id: int,
+    kind: str,
+    title: str = "",
+    period: periods.Period | None = None,
+    as_of: Date | None = None,
+    currency: str | None = None,
+    figures: dict,
+    now: str | None = None,
+) -> dict:
+    """Keep a statement as it was issued, with what produced it (§9).
+
+    `figures` is the **totals as they stood**, which is the half that
+    makes §9's second sentence true. The parameters beside them are what
+    makes its first sentence true: the same window asked again gives
+    today's answer, and the two can be compared.
+    """
+    if kind not in STATEMENT_KINDS:
+        raise statements.InvalidStatement("kind", "statement.kind.unknown")
+
+    made = db.add_saved_statement(
+        conn,
+        kind=kind,
+        title=positions.valid_text(
+            title, field="title", limit=positions.MAX_NAME
+        ),
+        period_kind=period.kind if period else "",
+        period_start=period.start.isoformat() if period else "",
+        period_end=period.end.isoformat() if period else "",
+        as_of=as_of.isoformat() if as_of else "",
+        currency=_valid_currency(currency) if currency else "",
+        figures=json.dumps(figures, separators=(",", ":"), sort_keys=True),
+        owner_id=owner_id,
+        now=now,
+    )
+    found = db.get_saved_statement(conn, made, owner_id=owner_id)
+    assert found is not None  # just inserted, same connection
+    return _saved_payload(found)
+
+
+def list_statements(conn, *, owner_id: int) -> list[dict]:
+    return [
+        _saved_payload(row)
+        for row in db.list_saved_statements(conn, owner_id=owner_id)
+    ]
+
+
+def saved_statement(conn, statement_id: int, *, owner_id: int) -> dict | None:
+    found = db.get_saved_statement(conn, statement_id, owner_id=owner_id)
+    return _saved_payload(found) if found else None
+
+
+def forget_statement(conn, statement_id: int, *, owner_id: int) -> bool:
+    return db.delete_saved_statement(conn, statement_id, owner_id=owner_id)
+
+
+def _saved_payload(row: dict) -> dict:
+    """A stored statement, with its figures read back as figures.
+
+    A statement saved by an older build whose JSON this one cannot read
+    comes back with empty figures rather than raising: the parameters are
+    still there, so it can still be re-run, and a filing cabinet that
+    throws on one bad row is worse than one that says *this copy is
+    unreadable*.
+    """
+    try:
+        figures = json.loads(row["figures"]) if row["figures"] else {}
+    except ValueError:
+        figures = {}
+
+    return {**row, "figures": figures}
+
+
+def restated(conn, statement_id: int, *, owner_id: int, today=None) -> dict | None:
+    """A saved statement beside what the same parameters say now (§9).
+
+    This is the whole of *"do not allow later financial activity to
+    silently change an already issued report"*. Nothing is frozen and
+    nothing is hidden: the copy somebody issued is returned as it was,
+    the same window is asked again, and `differs` says whether the two
+    disagree.
+
+    A correction posted after the fact is the ordinary reason they would
+    — a reversal is dated at the *original* entry's date, so putting a
+    March mistake right in July genuinely changes what a March statement
+    says. That is correct bookkeeping and it is exactly what a reader of
+    the earlier copy needs telling about.
+    """
+    saved = db.get_saved_statement(conn, statement_id, owner_id=owner_id)
+    if saved is None:
+        return None
+
+    payload = _saved_payload(saved)
+    now_figures: dict = {}
+
+    if saved["kind"] == INCOME_STATEMENT and saved["period_kind"]:
+        window = periods.Period(
+            saved["period_kind"],
+            parse_date(saved["period_start"]),
+            parse_date(saved["period_end"]),
+        )
+        found = income_statement(
+            conn,
+            owner_id=owner_id,
+            period=window,
+            currency=saved["currency"] or None,
+            today=today,
+        )
+        now_figures = {
+            one.currency: {
+                "total_income_minor": one.total_income,
+                "total_expenses_minor": one.total_expenses,
+                "net_minor": one.net_minor,
+            }
+            for one in found["statements"]
+        }
+    elif saved["kind"] == POSITION_STATEMENT and saved["as_of"]:
+        found = position_statement(
+            conn,
+            owner_id=owner_id,
+            as_of=parse_date(saved["as_of"]),
+            currency=saved["currency"] or None,
+            today=today,
+        )
+        now_figures = {
+            one.currency: {
+                "total_assets_minor": one.total_assets,
+                "total_liabilities_minor": one.total_liabilities,
+                "net_worth_minor": one.net_worth_minor,
+            }
+            for one in found["statements"]
+        }
+
+    return {
+        "saved": payload,
+        "now": now_figures,
+        # Compared as figures rather than as rendered text: a title or a
+        # label changing between builds is not a statement changing.
+        "differs": bool(now_figures) and now_figures != payload["figures"],
+    }
+
+
+def statement_disclosures(
+    conn, *, owner_id: int, as_of: Date, today: Date | None = None
+) -> list:
+    """What a reader has to be told before trusting the totals (§10).
+
+    Three of the four are found here; the fourth — a ledger that does not
+    balance — is added by `position_statement`, because only that function
+    has summed both sides.
+
+    Nothing here refuses. §10 asks for missing information to be
+    *identified*, not for a statement to be withheld: a person with one
+    unposted transaction still wants their statement, and what they must
+    not get is one that looks complete.
+    """
+    found = []
+
+    # Transactions nobody said an account for. §10's "identify incomplete
+    # records", and the most actionable of the four: each one is a row
+    # somebody can open and finish.
+    unposted = 0
+    for tx in db.list_transactions(conn, owner_id=owner_id):
+        if tx.date > as_of or tx.status != models.CONFIRMED:
+            continue
+        if tx.financial_account_id == UNPOSTED and tx.amount_cents != 0:
+            unposted += 1
+    if unposted:
+        found.append(
+            statements.Disclosure(
+                kind=statements.UNPOSTED_TRANSACTIONS, count=unposted
+            )
+        )
+
+    # Valuations old enough to be worth doubting. Every valuation in this
+    # product is an estimate; what the note is about is how old one is.
+    stale = 0
+    for row in list_assets(conn, owner_id=owner_id):
+        valued = parse_date(row["valued_on"]) if row["valued_on"] else None
+        if valued is None:
+            continue
+        if (as_of - valued).days > statements.STALE_AFTER_DAYS:
+            stale += 1
+    if stale:
+        found.append(
+            statements.Disclosure(kind=statements.STALE_VALUATION, count=stale)
+        )
+
+    return found
+
+
+def _reporting(
+    conn,
+    *,
+    owner_id: int,
+    currency: str | None,
+    on: Date,
+    figures: list[tuple[str, dict[str, int]]],
+) -> dict | None:
+    """The same figures in one currency, or None when none was asked for.
+
+    §8's *reporting currency*, and Phase 2's rule unchanged: a rate
+    converts a figure somebody **reads** and never reaches a journal line.
+    A currency with no rate is named rather than dropped, and the combined
+    total is withheld rather than being a smaller number that looks like
+    an answer.
+    """
+    if currency is None:
+        return None
+
+    code = _valid_currency(currency)
+    converted = []
+    unconvertible = []
+    combined: dict[str, int] = {}
+
+    for source, amounts in figures:
+        if source == code:
+            converted.append({"from_currency": source, "rate": None, **amounts})
+            for key, value in amounts.items():
+                combined[key] = combined.get(key, 0) + value
+            continue
+
+        row = db.rate_on(conn, source=source, target=code, on=on, owner_id=owner_id)
+        if row is None:
+            unconvertible.append(source)
+            continue
+
+        rate = exchange.Rate(
+            source=row["source"],
+            target=row["target"],
+            from_minor=row["from_minor"],
+            to_minor=row["to_minor"],
+        )
+        turned = {
+            key: exchange.convert(value, rate=rate) for key, value in amounts.items()
+        }
+        converted.append(
+            {
+                "from_currency": source,
+                "rate": {
+                    "from_minor": rate.from_minor,
+                    "to_minor": rate.to_minor,
+                    "effective_on": row["effective_on"],
+                },
+                **turned,
+            }
+        )
+        for key, value in turned.items():
+            combined[key] = combined.get(key, 0) + value
+
+    return {
+        "currency": code,
+        "converted": converted,
+        "combined": None if unconvertible else combined,
+        "unconvertible": unconvertible,
+    }
 
 
 # --- reconciliation (§7) --------------------------------------------------

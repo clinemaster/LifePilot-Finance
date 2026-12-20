@@ -70,6 +70,7 @@ from meetings.models import (
 )
 
 from . import language
+from .negotiation import IgnoreTheFormatQuery
 from .errors import detail, refusal, refused
 from .jobs_views import payload as jobs_payload
 from .serializers import Refusing, validated as _read
@@ -701,28 +702,6 @@ def _line_of(item: MinutesItem) -> exporter.Line:
 # --- export ---------------------------------------------------------------
 
 
-class _IgnoreTheFormatQuery(DefaultContentNegotiation):
-    """Let `?format=` mean the export's format and not DRF's renderer.
-
-    DRF's `URL_FORMAT_OVERRIDE` is `"format"`, so it reads that query
-    parameter before a view runs and raises **404** for a value that is
-    not one of its renderers. `?format=pdf` therefore answered *"that
-    recording does not exist"* — a worse answer than the refusal this
-    endpoint exists to give — and `?format=json` selected DRF's JSON
-    renderer and never reached the view at all.
-
-    Overridden here and **not** globally: turning the setting off would
-    change how every other endpoint negotiates, and this is the one view
-    in the product that answers with a raw `HttpResponse` and uses no
-    renderer, so there is nothing for negotiation to decide.
-
-    Found by `tests/test_api_minutes.py`, which asserted a 400 for five
-    formats that are not supported and got a 404 for four of them.
-    """
-
-    def select_renderer(self, request, renderers, format_suffix=None):
-        return renderers[0], renderers[0].media_type
-
 
 class RecordingExport(APIView):
     """`GET /api/v1/recordings/{id}/export/?format=md|txt&transcript=true`.
@@ -741,9 +720,9 @@ class RecordingExport(APIView):
     the room.
     """
 
-    #: See `_IgnoreTheFormatQuery`. `?format=` is this endpoint's
+    #: See `IgnoreTheFormatQuery`. `?format=` is this endpoint's
     #: parameter, not DRF's.
-    content_negotiation_class = _IgnoreTheFormatQuery
+    content_negotiation_class = IgnoreTheFormatQuery
 
     def get(self, request, pk: int):
         from django.http import HttpResponse

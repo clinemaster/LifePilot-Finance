@@ -46,6 +46,8 @@ from lifepilot.assistant import InvalidQuestion
 from lifepilot.notifications import InvalidPreference
 from lifepilot.exchange import InvalidRate
 from lifepilot.positions import InvalidPosition
+from lifepilot.statements import InvalidStatement
+from lifepilot_api.documents import ExportUnavailable
 from lifepilot.voice import InvalidTranscription
 from lifepilot.services import InvalidTransaction
 
@@ -84,6 +86,15 @@ FIELD_ERRORS = (
     # `InvalidSchedule` taught it to do: a refusal the handler does not
     # know about answers 500.
     InvalidRate,
+    # Release 2 Phase K. A statement is not a position and not a rate --
+    # the same refusal shape about a third subject, so it is named here
+    # too. A refusal the handler does not know about answers 500.
+    InvalidStatement,
+    # A writer this server does not have. The remedy is an operator's
+    # rather than a user's, which is why it is its own class -- and it is
+    # named here so the answer is a sentence in the reader's language
+    # rather than a 500 from the middle of a render.
+    ExportUnavailable,
 )
 
 #: What DRF calls its own refusals, and what this project calls them.

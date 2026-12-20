@@ -120,6 +120,13 @@ class Event(models.TextChoices):
     # the kind this column exists to remember.
     POSITION_RATE_RECORDED = "position_rate_recorded", "Exchange rate recorded"
     POSITION_RATE_REMOVED = "position_rate_removed", "Exchange rate removed"
+    # Release 2 Phase K. Exporting a statement hands a document holding
+    # every figure at once to whoever receives it, which is the same
+    # reason `export_downloaded` is on the trail -- and saving one is the
+    # act §9 is about.
+    STATEMENT_EXPORTED = "statement_exported", "Statement exported"
+    STATEMENT_SAVED = "statement_saved", "Statement saved"
+    STATEMENT_REMOVED = "statement_removed", "Saved statement removed"
     SHARE_CREATED = "share_created", "Share link created"
     SHARE_RESOLVED = "share_resolved", "Share link opened"
     SHARE_REVOKED = "share_revoked", "Share link revoked"

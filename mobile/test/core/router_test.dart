@@ -105,6 +105,17 @@ void main() {
     'reports': overShell,
     'reportsAnnual': overShell,
     'reportsCompare': overShell,
+    // Release 2 Phase K. Reports' precedent, for the same reason: a
+    // statement is opened, read and come back from, and it wants the
+    // whole screen to be read on. The hub is over the shell too -- it
+    // is reached from the Finance hub and from the position hub both,
+    // which is the condition `/reports` already states.
+    'statements': overShell,
+    'statementsIncome': overShell,
+    'statementsPosition': overShell,
+    'statementsComparative': overShell,
+    'statementsSaved': overShell,
+    'statementsSavedDetailPattern': overShell,
     'addVoice': overShell,
     // Each wants the whole screen and a keyboard, like the
     // transaction one and like every form.

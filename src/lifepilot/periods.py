@@ -47,7 +47,37 @@ MONTH = "month"
 YEAR = "year"
 CUSTOM = "custom"
 
-KINDS = (DAY, WEEK, MONTH, YEAR, CUSTOM)
+#: The three Release 2 Phase K added, for §5 of the statements directive.
+#:
+#: `quarter` and `half` are calendar units like `month` and `year`: they
+#: take an anchor anywhere inside the window and resolve to the whole of
+#: it, so nobody has to send the 1st of April to mean Q2.
+#:
+#: **`months` is the one worth reading twice.** It is a span of *whole
+#: months* — the first of one to the last of another — which is what §5
+#: means by "custom month-to-month periods" and by its own examples:
+#: *January to June 2026*, *November 2025 to February 2026*. It is not
+#: `custom` with tidier edges: a reader of a statement headed *Jan–Jun
+#: 2026* is entitled to assume it covers whole months, and `custom` makes
+#: no such promise. Keeping them separate is what lets a comparison know
+#: that the window before *Jan–Jun 2026* is *Jul–Dec 2025* rather than
+#: "the preceding 181 days".
+#:
+#: It also carries §5's *multiple consecutive years*: January 2024 to
+#: December 2026 is thirty-six whole months, and needs no fourth kind.
+QUARTER = "quarter"
+HALF = "half"
+MONTHS = "months"
+
+KINDS = (DAY, WEEK, MONTH, QUARTER, HALF, YEAR, MONTHS, CUSTOM)
+
+#: Which kinds a **statement** may be asked for.
+#:
+#: A day and a week are dashboard windows: an income statement for a
+#: Tuesday is a thing the arithmetic allows and nobody wants, and offering
+#: it would put two entries in a document headed *Income Statement*. The
+#: statements endpoints read this rather than `KINDS`.
+STATEMENT_KINDS = (MONTH, QUARTER, HALF, YEAR, MONTHS, CUSTOM)
 
 #: The longest custom range the API will answer.
 #:
@@ -130,7 +160,52 @@ def resolve(
         last = calendar.monthrange(on.year, on.month)[1]
         return Period(MONTH, Date(on.year, on.month, 1), Date(on.year, on.month, last))
 
+    if kind == QUARTER:
+        first = ((on.month - 1) // 3) * 3 + 1
+        return Period(QUARTER, Date(on.year, first, 1), _end_of(on.year, first + 2))
+
+    if kind == HALF:
+        first = 1 if on.month <= 6 else 7
+        return Period(HALF, Date(on.year, first, 1), _end_of(on.year, first + 5))
+
+    if kind == MONTHS:
+        return _months(start, end)
+
     return Period(YEAR, Date(on.year, 1, 1), Date(on.year, 12, 31))
+
+
+def _end_of(year: int, month: int) -> Date:
+    """The last day of that month, with the month allowed to run past 12.
+
+    So a quarter starting in October ends in month 12 and a half starting
+    in July ends in month 12, without either caller doing the arithmetic.
+    """
+    year, month = year + (month - 1) // 12, (month - 1) % 12 + 1
+    return Date(year, month, calendar.monthrange(year, month)[1])
+
+
+def _months(start: Date | None, end: Date | None) -> Period:
+    """A span of whole months, from the first of one to the last of another.
+
+    Both edges are **widened** rather than refused: a caller that sends
+    the 17th of March and the 3rd of September means March to September,
+    which is what a month-to-month selector produces and what the heading
+    on the statement will say. Refusing a date that is not the 1st would
+    be refusing the thing the selector cannot avoid sending.
+    """
+    if start is None or end is None:
+        raise InvalidPeriod("from", "period.custom.incomplete")
+
+    first = Date(start.year, start.month, 1)
+    last = _end_of(end.year, end.month)
+    if first > last:
+        raise InvalidPeriod("to", "period.range.backwards")
+
+    span = (last - first).days + 1
+    if span > MAX_CUSTOM_DAYS:
+        raise InvalidPeriod("to", "period.range.too_long", days=MAX_CUSTOM_DAYS)
+
+    return Period(MONTHS, first, last)
 
 
 def _custom(start: Date | None, end: Date | None) -> Period:
@@ -170,12 +245,44 @@ def previous(period: Period) -> Period:
         last = calendar.monthrange(year, month)[1]
         return Period(MONTH, Date(year, month, 1), Date(year, month, last))
 
+    if period.kind == QUARTER:
+        return _shifted(period, months=3)
+
+    if period.kind == HALF:
+        return _shifted(period, months=6)
+
     if period.kind == YEAR:
         year = period.start.year - 1
         return Period(YEAR, Date(year, 1, 1), Date(year, 12, 31))
 
+    if period.kind == MONTHS:
+        # The same number of whole months, immediately before. *Jan–Jun
+        # 2026* compares against *Jul–Dec 2025*, which is the comparison
+        # §6 asks for by name — and is **not** what counting days back
+        # would give, because half-years differ in length by a day or
+        # two and the edges would stop being month edges.
+        return _shifted(period, months=_months_in(period))
+
     end = period.start - timedelta(days=1)
     return Period(CUSTOM, end - timedelta(days=period.days - 1), end)
+
+
+def _months_in(period: Period) -> int:
+    return (
+        (period.end.year - period.start.year) * 12
+        + period.end.month
+        - period.start.month
+        + 1
+    )
+
+
+def _shifted(period: Period, *, months: int) -> Period:
+    """The same window, that many whole months earlier."""
+    total = period.start.year * 12 + (period.start.month - 1) - months
+    year, month = divmod(total, 12)
+    first = Date(year, month + 1, 1)
+
+    return Period(period.kind, first, _end_of(year, month + 1 + months - 1))
 
 
 @dataclass(frozen=True, slots=True)

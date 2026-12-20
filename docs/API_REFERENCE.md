@@ -812,6 +812,192 @@ dates a schedule owes, how a month-end is handled, what pausing means)
 are in `src/lifepilot/recurrence.py` and
 `docs/RELEASE_2_PHASE_A_AND_B.md`; this is the wire format.
 
+## Financial statements
+
+Release 2 Phase K. An income statement, a statement of financial
+position, a comparison of two periods, the postings behind any line, two
+export formats and a small filing cabinet.
+
+The rules are in `src/lifepilot/statements.py`, the rendering in
+`backend/lifepilot_api/documents.py`, and the design record is
+`docs/RELEASE_2_PHASE_K.md`.
+
+| Method | Path |
+|---|---|
+| GET | `/api/v1/statements/income/` |
+| GET | `/api/v1/statements/position/` |
+| GET | `/api/v1/statements/comparative/` |
+| GET | `/api/v1/statements/lines/{ledger_account_id}/` |
+| GET | `/api/v1/statements/formats/` |
+| GET | `/api/v1/statements/{kind}/export/` |
+| GET, POST | `/api/v1/statements/saved/` |
+| GET, DELETE | `/api/v1/statements/saved/{id}/` |
+
+**Every figure is derived from the ledger**, which is what makes the
+three exclusions §3 asks for structural rather than a filter: a transfer
+moves between two assets, a loan between an asset and a liability, and a
+principal repayment reduces a liability — none of them touches an income
+or expense account. Only the **interest** part of a repayment does.
+
+That also means a statement is **not** `reports.py`. Those endpoints
+count transaction rows and are the dashboard's; these count journal
+lines and are the accountant's. The interest inside a repayment is
+visible to the second and invisible to the first.
+
+### Choosing a window
+
+One parameter, `period`, taking any of:
+
+| `period` | with | means |
+|---|---|---|
+| `month` | `anchor` | the whole of that month |
+| `quarter` | `anchor` | the whole of that quarter |
+| `half` | `anchor` | that half of the year |
+| `year` | `anchor` | that calendar year |
+| `months` | `from`, `to` | first of one month to last of another |
+| `custom` | `from`, `to` | exactly those two dates |
+
+`anchor` is any day inside the window, so the 17th resolves to the whole
+of that month and nobody has to send the 1st. `months` is what §5 calls
+a custom month-to-month period and covers its cross-year and
+multiple-consecutive-year examples — *November 2025 to February 2026* is
+one window, and so is *January 2024 to December 2026*.
+
+`day` and `week` are refused with `statement.period.unsuitable`: an
+income statement for a Tuesday is a thing the arithmetic allows and
+nobody wants.
+
+### `GET /statements/income/`
+
+§3. Income and expenses over the period, grouped into the sections
+`categories.py` already defines, with each category underneath its
+section.
+
+Each line carries a **`ledger_account_id`** and a **`count`**. The id is
+what `/statements/lines/{id}/` takes, which is how §3's *expand a
+category and inspect the underlying transactions* works; the count tells
+a client whether expanding is worth a tap.
+
+`net` is `total_income − total_expenses` and `is_surplus` says which word
+to put on it, because *surplus* and *deficit* are two names for one
+signed figure and a client should not have to rediscover which.
+
+**A currency the account holds always produces a statement**, with zeros
+if nothing moved. Nil activity is not missing information — the things
+that are genuinely absent are in `disclosures`.
+
+### `GET /statements/position/`
+
+§4. What was held and owed on `as_of`, defaulting to the device's date.
+
+Every figure is **cumulative** — the opening balance, every posting
+since, every dated valuation — which is §4's own warning honoured: *do
+not calculate asset and liability balances by simply summing
+transactions inside the selected reporting period*.
+
+`balances` is `assets = liabilities + equity + income − expense` checked
+against the ledger's own equity and result accounts, not restated from
+the two sums. It can come out false, which is the only reason to send it.
+
+Records are sectioned the way §4 lists them: cash, bank and mobile
+money, savings and investments, land and property, vehicles and
+equipment, other — and loans, mortgages and vehicle finance, cards,
+other debts.
+
+### `GET /statements/comparative/`
+
+§6. Two periods, and what the later has to say about the earlier.
+
+The comparison window defaults to the same calendar unit one step back —
+and for a `months` span, the same number of whole months immediately
+before, so *Jan–Jun 2026* compares against *Jul–Dec 2025*.
+`against_from` and `against_to` override it.
+
+**A percentage is `null` where the baseline is zero.** §6 asks to avoid
+misleading percentages, and all three available answers are worse than
+silence: 0% says nothing changed, and 100% or infinity say something a
+reader takes as measured. The absolute difference is always sent and
+always true.
+
+The position figures are read at each period's end date, **clamped to
+today** where a period is still running: §5 lets somebody select July to
+December in November, and a position on the 31st of December is a date
+that has not happened. `now_position.as_of` says which date was used.
+
+### `GET /statements/lines/{ledger_account_id}/`
+
+§3's drill-through. The postings to one ledger account in a window, each
+with the `reference` its entry carries — `transaction:42` — which is what
+a client turns back into a transaction it can open. Somebody else's
+ledger account is a **404**, not a 403: a 403 would confirm it exists.
+
+### `GET /statements/{kind}/export/`
+
+§8. `kind` is `income` or `position`; `format` is `pdf` or `xlsx`.
+
+Both call the same `services` function the JSON endpoint does, with the
+same parameters — so *exported figures match the backend report
+calculations* is a property of the code path rather than something to be
+checked by eye.
+
+The document carries what §8 asks for: LifePilot branding, the reader's
+display name, the statement title, the period or date, the currency, the
+categories, the subtotals and totals, the net worth, and the notes from
+`disclosures`. The PDF is A4 with print margins; the workbook holds the
+same rows with the figures as **numbers** — integer minor units, with a
+`#,##0` display format derived from the currency's own decimals, so the
+cell reads as the PDF does and calculates as a spreadsheet must. That is
+why somebody asks for a spreadsheet, and for one phase it was not true:
+every cell held the formatted string, and the status code, media type,
+filename and byte count were all correct over it.
+
+`?format=` is **this endpoint's** parameter and not DRF's. DRF reads that
+name for its own renderer selection and answers 404 for a value it does
+not know, so these views override the content negotiation — see
+`api/negotiation.py`, where the minutes export found the same thing a
+phase earlier.
+
+A format this server cannot write answers `statement.export.unavailable`
+with a sentence saying the figures are fine and a package is missing.
+`GET /statements/formats/` says in advance which are available, so a
+client need not offer a button that will refuse.
+
+### `GET`, `POST /statements/saved/` and `GET`, `DELETE /statements/saved/{id}/`
+
+§9. A statement somebody issued, kept with the figures it said at the
+time and the parameters that made it.
+
+**There is no `PATCH`.** §9 exists to stop an issued report changing, and
+an endpoint that edited one would be the hole in it. A client does not
+send the figures either: the server re-reads them from the ledger and
+stores its own answer, which is what makes a saved copy evidence rather
+than an assertion.
+
+`GET /statements/saved/{id}/` is the point of the whole section. It
+returns the copy **as it was issued**, what the same parameters say
+**now**, and `differs`. A correction posted after the fact is the
+ordinary reason they would disagree — a reversal is dated at the
+*original* entry's date, so putting a March mistake right in July
+genuinely changes what a March statement says. Nothing is frozen and
+nothing is hidden.
+
+### What a reader is told (§10)
+
+Every statement carries `disclosures`, each with a stable `kind`, a
+`count` or `code`, and a `note` already worded in the reader's language.
+
+| `kind` | means |
+|---|---|
+| `unposted_transactions` | confirmed transactions naming no account, so not in these figures |
+| `stale_valuation` | assets last valued more than eighteen months ago |
+| `unconverted_currency` | a currency with no rate, shown on its own |
+| `out_of_balance` | the books do not balance for a currency |
+
+`is_reliable` is false only for the last. The other three are things a
+reader should know and can act on, and a statement carrying them is
+still a true statement of what is recorded — §10 asks for missing
+information to be *identified*, not for a statement to be withheld.
+
 ## A financial position
 
 Release 2 Phase I. What somebody owns, what they owe, and the double entry

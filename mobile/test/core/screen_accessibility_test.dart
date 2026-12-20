@@ -138,6 +138,17 @@ void main() {
     'a recording': Routes.recordingDetail('1'),
     'a transcript': Routes.transcript('1'),
     'the minutes': Routes.minutes('1'),
+    // Release 2 Phase K. The saved detail takes an id, so it takes one
+    // the mock issues -- its filing cabinet starts empty, so the id is
+    // the first one a save would produce and the screen shows the
+    // not-found state. That is a real state and worth checking: a
+    // reader can reach it from a stale link.
+    'financial statements': Routes.statements,
+    'the income statement': Routes.statementsIncome,
+    'the position statement': Routes.statementsPosition,
+    'the comparative statement': Routes.statementsComparative,
+    'saved statements': Routes.statementsSaved,
+    'one saved statement': Routes.statementsSavedDetail('1'),
   };
 
   /// The four screens before there is a session.

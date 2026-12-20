@@ -219,6 +219,11 @@ def _writable_paths():
             .replace("<int:index>", "0")
             .replace("<path:token>", "x")
             .replace("<str:token>", "x")
+            # Release 2 Phase K. The statement exports take a kind in the
+            # path, and `income` is one the server serves -- so the sweep
+            # reaches the view rather than its 404, which is what makes
+            # the answer a *refusal* worth checking the language of.
+            .replace("<str:kind>", "income")
         )
         # Any remaining `<int:…>` is an id, and 1 is as good as any: the
         # sweep is about the *language* of an answer, and a 404 in

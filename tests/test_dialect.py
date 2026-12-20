@@ -333,28 +333,77 @@ def test_postgres_rolls_back_a_failed_block(postgres_conn):
     assert len(db.list_transactions(postgres_conn, owner_id=OWNER)) == before
 
 
-def test_an_inner_commit_survives_an_outer_failure_on_both(
+def test_an_outer_failure_takes_an_inner_write_with_it_on_both(
     sqlite_conn, postgres_conn
 ):
-    """A pre-existing transaction semantic, verified to be the same on both.
+    """A unit of work is the **outermost** block, on either engine.
 
-    `db.add_transaction` wraps itself in `with conn:`, so it commits as soon
-    as it returns. An enclosing block that then fails cannot take that write
-    back — on either engine. This is not a behaviour the seam introduced and
-    not one it changes; it is pinned here because a reader of
-    `add_goal_movement`, which goes to the trouble of managing its own
-    transaction, would reasonably assume the opposite.
+    ## This test asserted the opposite until Release 2 Phase J
+
+    It was called `test_an_inner_commit_survives_an_outer_failure_on_both`
+    and it pinned exactly that: `db.add_transaction` wrapped itself in
+    `with conn:` and committed as soon as it returned, so an enclosing
+    block that then failed could not take the write back.
+
+    Phase J reversed it deliberately. §4 of that phase's directive asks
+    that a transaction and the accounting entries it implies be written
+    together — *"do not permit a transaction to update an account balance
+    without its corresponding accounting entries"* — and that is
+    impossible while an inner block commits. `dialect.Connection` counts
+    depth now: the outermost block commits or rolls back and an inner one
+    is a no-op, which is what every database driver's own nested
+    transaction support does.
+
+    ## And this test is why PostgreSQL verification matters
+
+    It takes `postgres_conn`, so it **only runs when a PostgreSQL URL is
+    configured** — and Phase J shipped without one being run. The change
+    was correct and the suite was green on SQLite, and the one test
+    pinning the semantic it reversed sat unexecuted. Found in Phase K, on
+    the first PostgreSQL run this project has done locally.
+
+    `add_goal_movement` is unaffected and is worth naming here because a
+    reader will wonder: it manages its own transaction with
+    `begin_immediate` rather than with `with conn:`, so the depth counter
+    never sees it.
     """
     for connection in (sqlite_conn, postgres_conn):
+        before = len(db.list_transactions(connection, owner_id=OWNER))
+
         with pytest.raises(RuntimeError):
             with connection:
                 db.add_transaction(
                     connection,
-                    Transaction(date(2026, 11, 21), "Kept", -500, currency="TZS"),
-                 owner_id=OWNER)
-                raise RuntimeError("fails after the inner block committed")
-        assert len(db.list_transactions(connection,
-                                        owner_id=OWNER)) == 1, connection.dialect.name
+                    Transaction(date(2026, 11, 21), "Doomed", -500, currency="TZS"),
+                    owner_id=OWNER,
+                )
+                raise RuntimeError("fails after the inner block returned")
+
+        assert (
+            len(db.list_transactions(connection, owner_id=OWNER)) == before
+        ), connection.dialect.name
+
+
+def test_a_single_block_still_commits_on_both(sqlite_conn, postgres_conn):
+    """The case every existing caller is, unchanged by the depth counter.
+
+    Depth goes one up and one down, and the commit happens exactly where
+    it used to. Pinned beside the test above so the two halves of Phase
+    J's change are visible together: nesting changed, and nothing else
+    did.
+    """
+    for connection in (sqlite_conn, postgres_conn):
+        before = len(db.list_transactions(connection, owner_id=OWNER))
+
+        db.add_transaction(
+            connection,
+            Transaction(date(2026, 11, 22), "Kept", -500, currency="TZS"),
+            owner_id=OWNER,
+        )
+
+        assert (
+            len(db.list_transactions(connection, owner_id=OWNER)) == before + 1
+        ), connection.dialect.name
 
 
 def test_postgres_connection_is_still_open_after_a_with_block(postgres_conn):

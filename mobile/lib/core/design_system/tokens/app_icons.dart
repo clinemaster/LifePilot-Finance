@@ -82,6 +82,14 @@ abstract final class AppIcons {
   static const IconData upload = Icons.upload_file_rounded;
   static const IconData calendar = Icons.calendar_today_rounded;
   static const IconData chevronDown = Icons.expand_more_rounded;
+
+  /// The collapse half of [chevronDown].
+  ///
+  /// Added in Release 2 Phase K, where a statement's sections expand
+  /// and collapse: a row that can be shut shows the way out, and
+  /// rotating the other glyph in a screen would be a literal the
+  /// design system is supposed to hold.
+  static const IconData chevronUp = Icons.expand_less_rounded;
   static const IconData chevronRight = Icons.chevron_right_rounded;
   static const IconData check = Icons.check_rounded;
   static const IconData visible = Icons.visibility_rounded;

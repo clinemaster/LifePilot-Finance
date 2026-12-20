@@ -510,6 +510,43 @@ CATALOGUE: dict[str, dict[str, str]] = {
         ENGLISH: "A position can only be read for a date that has happened.",
         SWAHILI: "Hali ya kifedha inaweza kusomwa kwa tarehe iliyotokea tu.",
     },
+    # --- Release 2 Phase K: financial statements ------------------------
+    "period.date.invalid": {
+        ENGLISH: "That date is not one this understands. Use YYYY-MM-DD.",
+        SWAHILI: "Tarehe hiyo haieleweki. Tumia YYYY-MM-DD.",
+    },
+    "statement.kind.unknown": {
+        ENGLISH: "That is not a kind of statement this can keep.",
+        SWAHILI: "Hiyo si aina ya taarifa inayoweza kuhifadhiwa.",
+    },
+    "statement.disclosure.unknown": {
+        ENGLISH: "That is not something a statement can disclose.",
+        SWAHILI: "Hilo si jambo ambalo taarifa inaweza kulitangaza.",
+    },
+    "statement.export.unavailable": {
+        ENGLISH: (
+            "This server cannot write {code} files. "
+            "The figures are fine; the writer is not installed."
+        ),
+        SWAHILI: (
+            "Seva hii haiwezi kuandika faili za {code}. "
+            "Takwimu ziko sawa; kiandishi hakijasakinishwa."
+        ),
+    },
+    "statement.format.unknown": {
+        ENGLISH: "{code} is not a format a statement can be exported as.",
+        SWAHILI: "{code} si muundo ambao taarifa inaweza kuhamishiwa.",
+    },
+    "statement.period.unsuitable": {
+        ENGLISH: (
+            "A statement covers a month or longer. "
+            "Choose a month, a quarter, a half year, a year or a range."
+        ),
+        SWAHILI: (
+            "Taarifa inahusu mwezi au zaidi. "
+            "Chagua mwezi, robo mwaka, nusu mwaka, mwaka au kipindi."
+        ),
+    },
     "rate.not_positive": {
         ENGLISH: "An exchange rate has to be greater than zero.",
         SWAHILI: "Kiwango cha ubadilishaji kinapaswa kuwa zaidi ya sifuri.",

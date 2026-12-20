@@ -27,6 +27,21 @@ dependencies = []
 s3 = [
     "boto3>=1.34",
 ]
+# `reports` is the PDF and Excel writers, and it is an extra for the same
+# reason `s3` is: a deployment that never exports a statement must not
+# need them on disk, and both are imported **lazily at the call site** so
+# an install without them runs every test that does not reach the writer.
+#
+# Both are pure Python and need no system binary, which is why they can
+# be an extra at all -- unlike OCR and transcription, which need
+# Tesseract and a whisper CLI and therefore say "unavailable" rather than
+# pretending. `backend/lifepilot_api/documents.py` is the seam, and it
+# refuses with a coded, worded refusal when a writer is missing instead
+# of failing at an import somewhere in the middle of a request.
+reports = [
+    "reportlab>=4.0",
+    "openpyxl>=3.1",
+]
 celery = [
     "celery>=5.3",
 ]
@@ -39,6 +54,13 @@ dev = [
     "cryptography>=42.0",
     "pypdf>=4.0",
     "Pillow>=10.0",
+    # Release 2 Phase K. In `dev` as well as in `reports` so the export
+    # tests **run on CI**, which installs `.[dev]`. A test skipped
+    # everywhere reads as covered and is not, and these verify the one
+    # thing §8 asks for by name: that an exported figure matches the
+    # backend calculation.
+    "reportlab>=4.0",
+    "openpyxl>=3.1",
 ]
 # `cryptography` is here because a document number is encrypted at rest
 # (decision D76) and the standard library has no AEAD cipher. It was already

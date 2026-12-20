@@ -27,6 +27,7 @@ from . import (
     shares,
     notifications,
     positions,
+    statements,
     savings,
     views,
     voice,
@@ -237,6 +238,47 @@ urlpatterns = [
     path("budgets/summary/", budgets.BudgetSummary.as_view(), name="budget-summary"),
     path("budgets/months/", budgets.BudgetMonths.as_view(), name="budget-months"),
     path("budgets/<int:pk>/", budgets.BudgetDetail.as_view(), name="budget-detail"),
+    # --- financial statements (Release 2 Phase K) ------------------------
+    path(
+        "statements/income/",
+        statements.IncomeStatementView.as_view(),
+        name="statement-income",
+    ),
+    path(
+        "statements/position/",
+        statements.PositionStatementView.as_view(),
+        name="statement-position",
+    ),
+    path(
+        "statements/comparative/",
+        statements.ComparativeStatementView.as_view(),
+        name="statement-comparative",
+    ),
+    path(
+        "statements/formats/",
+        statements.StatementFormatsView.as_view(),
+        name="statement-formats",
+    ),
+    path(
+        "statements/saved/",
+        statements.SavedStatements.as_view(),
+        name="statement-saved",
+    ),
+    path(
+        "statements/saved/<int:pk>/",
+        statements.SavedStatementDetail.as_view(),
+        name="statement-saved-detail",
+    ),
+    path(
+        "statements/lines/<int:pk>/",
+        statements.StatementLinesView.as_view(),
+        name="statement-lines",
+    ),
+    path(
+        "statements/<str:kind>/export/",
+        statements.StatementExportView.as_view(),
+        name="statement-export",
+    ),
     # --- a financial position (Release 2 Phase I) ------------------------
     path("position/", positions.PositionSummary.as_view(), name="position"),
     path(

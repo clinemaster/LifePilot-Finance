@@ -151,6 +151,38 @@ class ErrorState extends StatelessWidget {
     final finance = context.finance;
     final strings = context.strings;
 
+    // Centred when it fits and **scrollable when it does not**, which is
+    // the arrangement [EmptyState] above already carries -- and this
+    // widget did not, for the whole of Phase 2 and Release 2.
+    //
+    // Found by Release 2 Phase K's layout sweep on a saved statement that
+    // is no longer there: an 88-pixel badge, a title, a sentence of
+    // explanation and a *Try again* button come to three pixels more than
+    // a 320-wide phone has at 2.0x text, and what somebody saw there was
+    // the overflow stripes on top of an error message. That is the one
+    // place a layout defect is worst: the screen is already telling
+    // somebody that something went wrong.
+    //
+    // Three pixels is also why nobody found it by eye. Every error state
+    // in the app shares the fix, which is the point of the design system
+    // holding this widget rather than each screen holding its own.
+    return LayoutBuilder(
+      builder: (context, limits) => SingleChildScrollView(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            minHeight: limits.maxHeight.isFinite ? limits.maxHeight : 0,
+          ),
+          child: _body(context, finance, strings),
+        ),
+      ),
+    );
+  }
+
+  Widget _body(
+    BuildContext context,
+    FinanceColors finance,
+    AppStrings strings,
+  ) {
     return Padding(
       padding: const EdgeInsets.all(AppSpacing.huge),
       child: Column(

@@ -5333,6 +5333,15 @@ class AppStringsEn extends AppStrings {
   String get eventPositionRateRemoved => 'You removed an exchange rate';
 
   @override
+  String get eventStatementExported => 'You exported a statement';
+
+  @override
+  String get eventStatementSaved => 'You saved a statement';
+
+  @override
+  String get eventStatementRemoved => 'You removed a saved statement';
+
+  @override
   String get positionTitle => 'My position';
 
   @override
@@ -6548,4 +6557,295 @@ class AppStringsEn extends AppStrings {
 
   @override
   String get voiceEnterGoalManually => 'Enter goal manually';
+
+  @override
+  String get statementsTitle => 'Financial statements';
+
+  @override
+  String get statementsIntro =>
+      'What you earned and spent, what you hold and owe, and how the two are changing.';
+
+  @override
+  String get statementsIncomeTile => 'Income statement';
+
+  @override
+  String get statementsIncomeTileBody =>
+      'Income and expenses by category, for any period';
+
+  @override
+  String get statementsPositionTile => 'Statement of financial position';
+
+  @override
+  String get statementsPositionTileBody => 'What you hold and owe on one date';
+
+  @override
+  String get statementsComparativeTile => 'Comparative';
+
+  @override
+  String get statementsComparativeTileBody => 'One period against another';
+
+  @override
+  String get statementsSavedTile => 'Saved statements';
+
+  @override
+  String get statementsSavedTileBody =>
+      'Copies you issued, with the figures they said';
+
+  @override
+  String get stmtPeriodMonth => 'Month';
+
+  @override
+  String get stmtPeriodQuarter => 'Quarter';
+
+  @override
+  String get stmtPeriodHalf => 'Half year';
+
+  @override
+  String get stmtPeriodYear => 'Year';
+
+  @override
+  String get stmtPeriodMonths => 'Months';
+
+  @override
+  String get stmtPeriodCustom => 'Exact dates';
+
+  @override
+  String get stmtPeriodFrom => 'From';
+
+  @override
+  String get stmtPeriodTo => 'To';
+
+  @override
+  String get stmtPeriodIncomplete => 'Choose both dates to see this statement.';
+
+  @override
+  String get stmtPeriodPrevious => 'Earlier period';
+
+  @override
+  String get stmtPeriodNext => 'Later period';
+
+  @override
+  String get stmtWholeMonths =>
+      'Whole months only — the first of one to the last of the other.';
+
+  @override
+  String stmtAsAt(String date) {
+    return 'As at $date';
+  }
+
+  @override
+  String get stmtPickDate => 'Choose a date';
+
+  @override
+  String get stmtToday => 'Today';
+
+  @override
+  String get stmtIncomeHeading => 'Income';
+
+  @override
+  String get stmtExpensesHeading => 'Expenses';
+
+  @override
+  String get stmtAssetsHeading => 'Assets';
+
+  @override
+  String get stmtLiabilitiesHeading => 'Liabilities';
+
+  @override
+  String get stmtTotalIncome => 'Total income';
+
+  @override
+  String get stmtTotalExpenses => 'Total expenses';
+
+  @override
+  String get stmtTotalAssets => 'Total assets';
+
+  @override
+  String get stmtTotalLiabilities => 'Total liabilities';
+
+  @override
+  String get stmtNet => 'Net';
+
+  @override
+  String get stmtNetSurplus => 'Net surplus';
+
+  @override
+  String get stmtNetDeficit => 'Net deficit';
+
+  @override
+  String get stmtNetWorth => 'Net worth';
+
+  @override
+  String get stmtSectionEarned => 'Earned income';
+
+  @override
+  String get stmtSectionAssetIncome => 'Income from what you own';
+
+  @override
+  String get stmtSectionSupport => 'Support and other receipts';
+
+  @override
+  String get stmtSectionEveryday => 'Everyday spending';
+
+  @override
+  String get stmtSectionHome => 'Home';
+
+  @override
+  String get stmtSectionPeople => 'Family and health';
+
+  @override
+  String get stmtSectionObligations => 'Obligations';
+
+  @override
+  String get stmtSectionOther => 'Other';
+
+  @override
+  String get stmtSectionCash => 'Cash';
+
+  @override
+  String get stmtSectionBank => 'Bank and mobile money';
+
+  @override
+  String get stmtSectionSavings => 'Savings and investments';
+
+  @override
+  String get stmtSectionProperty => 'Land and property';
+
+  @override
+  String get stmtSectionVehicles => 'Vehicles and equipment';
+
+  @override
+  String get stmtSectionOtherAssets => 'Other assets';
+
+  @override
+  String get stmtSectionLoans => 'Loans';
+
+  @override
+  String get stmtSectionMortgages => 'Mortgages and vehicle finance';
+
+  @override
+  String get stmtSectionCards => 'Credit cards';
+
+  @override
+  String get stmtSectionOtherDebts => 'Other debts';
+
+  @override
+  String get stmtNotesTitle => 'What to know about these figures';
+
+  @override
+  String stmtNoteUnposted(int count) {
+    return '$count recorded transactions name no account, so they are not in these figures.';
+  }
+
+  @override
+  String stmtNoteStaleValuation(int count) {
+    return '$count assets were last valued more than eighteen months ago. Their worth today may differ.';
+  }
+
+  @override
+  String stmtNoteUnconverted(String code) {
+    return '$code has no exchange rate on record, so it is shown on its own and is not in any combined total.';
+  }
+
+  @override
+  String get stmtNoteOutOfBalance =>
+      'These books do not balance. The figures are shown as recorded and should be investigated rather than relied on.';
+
+  @override
+  String get stmtUnreliable => 'Treat this statement as provisional';
+
+  @override
+  String get stmtNothingRecorded => 'Nothing was recorded for this period.';
+
+  @override
+  String get stmtNothingHeld =>
+      'Nothing was recorded as held or owed on this date.';
+
+  @override
+  String stmtEntries(int count) {
+    return '$count entries';
+  }
+
+  @override
+  String get stmtEntriesTitle => 'Entries behind this line';
+
+  @override
+  String get stmtEntriesNone => 'No entries behind this line in this period.';
+
+  @override
+  String get stmtOpenTransaction => 'Open the transaction';
+
+  @override
+  String stmtAgainst(String period) {
+    return 'against $period';
+  }
+
+  @override
+  String get stmtWas => 'Was';
+
+  @override
+  String get stmtNow => 'Now';
+
+  @override
+  String get stmtNoBaseline => 'no comparison';
+
+  @override
+  String get stmtNoBaselineWhy =>
+      'There was nothing in the earlier period to compare against, so no percentage is shown. The amount is still exact.';
+
+  @override
+  String get stmtUnchanged => 'unchanged';
+
+  @override
+  String get stmtBySection => 'By section';
+
+  @override
+  String get stmtSaveCopy => 'Save a copy';
+
+  @override
+  String get stmtKept => 'Copy saved';
+
+  @override
+  String get stmtSavedNoneTitle => 'No copies saved yet';
+
+  @override
+  String get stmtSavedNoneBody =>
+      'Save a copy of a statement and it is kept with the figures it said at the time, so a later correction cannot change it behind your back.';
+
+  @override
+  String stmtIssuedOn(String date) {
+    return 'Issued $date';
+  }
+
+  @override
+  String get stmtAsIssued => 'As issued';
+
+  @override
+  String get stmtReadsNow => 'Reads now';
+
+  @override
+  String get stmtOvertaken =>
+      'This copy was issued earlier. Later corrections mean the same period now reads differently.';
+
+  @override
+  String get stmtStillTrue => 'Nothing has changed since this copy was issued.';
+
+  @override
+  String get stmtForget => 'Remove this copy';
+
+  @override
+  String get stmtForgotten => 'Copy removed';
+
+  @override
+  String get stmtTrendIntro => 'Tap to open the income statement.';
+
+  @override
+  String get stmtWhereItWent => 'Where it went';
+
+  @override
+  String get stmtWhereItCame => 'Where it came from';
+
+  @override
+  String get stmtExportElsewhere =>
+      'PDF and spreadsheet copies are produced by the server. They are not yet available from the phone.';
 }

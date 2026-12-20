@@ -1010,6 +1010,13 @@ DETAIL_ENDPOINTS = {
     "position/entries/<int:pk>/reversal/",
     # Release 2 Phase J, driven the same way and for the same reason.
     "position/rates/<int:pk>/",
+    # Release 2 Phase K. A saved statement and a drill-through into a
+    # ledger account, each driven as two accounts in
+    # `tests/test_api_statements.py` and each answering 404 rather than
+    # 403 for somebody else's -- a 403 would confirm it exists.
+    "statements/saved/<int:pk>/",
+    "statements/lines/<int:pk>/",
+    "statements/<str:kind>/export/",
     "documents/<int:pk>/shares/<int:share_id>/",
     # Phase 2 Stage 6. Each of these is driven as two accounts by the
     # notepad tests at the end of this file.
@@ -1144,6 +1151,17 @@ NOT_ACCOUNT_SCOPED = {
     # entries and transactions and nothing else; the conversion on
     # `position/` reads `exchange_rates`, which the sweep above covers.
     "position/reconcile/": "derived, scoped in the engine",
+    # Release 2 Phase K. Every statement is derived from the caller's own
+    # ledger, scoped by `owner_id` in the engine where it is a required
+    # keyword argument -- a statement returns **figures**, never a record
+    # it did not sum. `tests/test_api_statements.py` drives each as two
+    # accounts and asserts one person's loan does not reach the other's
+    # income statement.
+    "statements/income/": "derived, scoped in the engine",
+    "statements/position/": "derived, scoped in the engine",
+    "statements/comparative/": "derived, scoped in the engine",
+    "statements/formats/": "what this server can write, not an account's data",
+    "statements/saved/": "a list of the caller's own saved statements",
 }
 
 

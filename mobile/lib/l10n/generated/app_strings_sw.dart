@@ -5337,6 +5337,15 @@ class AppStringsSw extends AppStrings {
   String get eventPositionRateRemoved => 'Uliondoa kiwango cha ubadilishaji';
 
   @override
+  String get eventStatementExported => 'Ulihamisha taarifa';
+
+  @override
+  String get eventStatementSaved => 'Ulihifadhi taarifa';
+
+  @override
+  String get eventStatementRemoved => 'Uliondoa taarifa iliyohifadhiwa';
+
+  @override
   String get positionTitle => 'Hali yangu ya kifedha';
 
   @override
@@ -6554,4 +6563,299 @@ class AppStringsSw extends AppStrings {
 
   @override
   String get voiceEnterGoalManually => 'Weka lengo kwa kuandika';
+
+  @override
+  String get statementsTitle => 'Taarifa za kifedha';
+
+  @override
+  String get statementsIntro =>
+      'Ulichopata na kutumia, unachomiliki na unachodaiwa, na jinsi vyote vinavyobadilika.';
+
+  @override
+  String get statementsIncomeTile => 'Taarifa ya mapato';
+
+  @override
+  String get statementsIncomeTileBody =>
+      'Mapato na matumizi kwa kundi, kwa kipindi chochote';
+
+  @override
+  String get statementsPositionTile => 'Taarifa ya hali ya kifedha';
+
+  @override
+  String get statementsPositionTileBody =>
+      'Unachomiliki na unachodaiwa kwa tarehe moja';
+
+  @override
+  String get statementsComparativeTile => 'Ulinganisho';
+
+  @override
+  String get statementsComparativeTileBody => 'Kipindi kimoja dhidi ya kingine';
+
+  @override
+  String get statementsSavedTile => 'Taarifa zilizohifadhiwa';
+
+  @override
+  String get statementsSavedTileBody =>
+      'Nakala ulizotoa, pamoja na takwimu zake';
+
+  @override
+  String get stmtPeriodMonth => 'Mwezi';
+
+  @override
+  String get stmtPeriodQuarter => 'Robo mwaka';
+
+  @override
+  String get stmtPeriodHalf => 'Nusu mwaka';
+
+  @override
+  String get stmtPeriodYear => 'Mwaka';
+
+  @override
+  String get stmtPeriodMonths => 'Miezi';
+
+  @override
+  String get stmtPeriodCustom => 'Tarehe kamili';
+
+  @override
+  String get stmtPeriodFrom => 'Kuanzia';
+
+  @override
+  String get stmtPeriodTo => 'Hadi';
+
+  @override
+  String get stmtPeriodIncomplete =>
+      'Chagua tarehe zote mbili ili kuona taarifa hii.';
+
+  @override
+  String get stmtPeriodPrevious => 'Kipindi cha awali';
+
+  @override
+  String get stmtPeriodNext => 'Kipindi kinachofuata';
+
+  @override
+  String get stmtWholeMonths =>
+      'Miezi kamili pekee — ya kwanza ya mmoja hadi ya mwisho ya mwingine.';
+
+  @override
+  String stmtAsAt(String date) {
+    return 'Kufikia $date';
+  }
+
+  @override
+  String get stmtPickDate => 'Chagua tarehe';
+
+  @override
+  String get stmtToday => 'Leo';
+
+  @override
+  String get stmtIncomeHeading => 'Mapato';
+
+  @override
+  String get stmtExpensesHeading => 'Matumizi';
+
+  @override
+  String get stmtAssetsHeading => 'Mali';
+
+  @override
+  String get stmtLiabilitiesHeading => 'Madeni';
+
+  @override
+  String get stmtTotalIncome => 'Jumla ya mapato';
+
+  @override
+  String get stmtTotalExpenses => 'Jumla ya matumizi';
+
+  @override
+  String get stmtTotalAssets => 'Jumla ya mali';
+
+  @override
+  String get stmtTotalLiabilities => 'Jumla ya madeni';
+
+  @override
+  String get stmtNet => 'Halisi';
+
+  @override
+  String get stmtNetSurplus => 'Ziada halisi';
+
+  @override
+  String get stmtNetDeficit => 'Upungufu halisi';
+
+  @override
+  String get stmtNetWorth => 'Thamani halisi';
+
+  @override
+  String get stmtSectionEarned => 'Mapato ya kazi';
+
+  @override
+  String get stmtSectionAssetIncome => 'Mapato ya mali';
+
+  @override
+  String get stmtSectionSupport => 'Msaada na mapokezi mengine';
+
+  @override
+  String get stmtSectionEveryday => 'Matumizi ya kila siku';
+
+  @override
+  String get stmtSectionHome => 'Nyumbani';
+
+  @override
+  String get stmtSectionPeople => 'Familia na afya';
+
+  @override
+  String get stmtSectionObligations => 'Wajibu';
+
+  @override
+  String get stmtSectionOther => 'Nyingine';
+
+  @override
+  String get stmtSectionCash => 'Fedha taslimu';
+
+  @override
+  String get stmtSectionBank => 'Benki na pesa ya simu';
+
+  @override
+  String get stmtSectionSavings => 'Akiba na uwekezaji';
+
+  @override
+  String get stmtSectionProperty => 'Ardhi na majengo';
+
+  @override
+  String get stmtSectionVehicles => 'Magari na vifaa';
+
+  @override
+  String get stmtSectionOtherAssets => 'Mali nyingine';
+
+  @override
+  String get stmtSectionLoans => 'Mikopo';
+
+  @override
+  String get stmtSectionMortgages => 'Rehani na mikopo ya magari';
+
+  @override
+  String get stmtSectionCards => 'Kadi za mkopo';
+
+  @override
+  String get stmtSectionOtherDebts => 'Madeni mengine';
+
+  @override
+  String get stmtNotesTitle => 'Ya kujua kuhusu takwimu hizi';
+
+  @override
+  String stmtNoteUnposted(int count) {
+    return 'Miamala $count iliyorekodiwa haitaji akaunti, kwa hiyo haimo kwenye takwimu hizi.';
+  }
+
+  @override
+  String stmtNoteStaleValuation(int count) {
+    return 'Mali $count zilithaminiwa mara ya mwisho zaidi ya miezi kumi na minane iliyopita. Thamani yake leo inaweza kuwa tofauti.';
+  }
+
+  @override
+  String stmtNoteUnconverted(String code) {
+    return '$code haina kiwango cha ubadilishaji kilichorekodiwa, kwa hiyo inaonyeshwa peke yake na haimo kwenye jumla yoyote ya pamoja.';
+  }
+
+  @override
+  String get stmtNoteOutOfBalance =>
+      'Vitabu hivi havilingani. Takwimu zinaonyeshwa kama zilivyorekodiwa na zinapaswa kuchunguzwa badala ya kutegemewa.';
+
+  @override
+  String get stmtUnreliable => 'Chukulia taarifa hii kama ya muda';
+
+  @override
+  String get stmtNothingRecorded => 'Hakuna kilichorekodiwa kwa kipindi hiki.';
+
+  @override
+  String get stmtNothingHeld =>
+      'Hakuna kilichorekodiwa kama kinachomilikiwa au kinachodaiwa kwa tarehe hii.';
+
+  @override
+  String stmtEntries(int count) {
+    return 'Maingizo $count';
+  }
+
+  @override
+  String get stmtEntriesTitle => 'Maingizo ya mstari huu';
+
+  @override
+  String get stmtEntriesNone =>
+      'Hakuna maingizo ya mstari huu katika kipindi hiki.';
+
+  @override
+  String get stmtOpenTransaction => 'Fungua muamala';
+
+  @override
+  String stmtAgainst(String period) {
+    return 'dhidi ya $period';
+  }
+
+  @override
+  String get stmtWas => 'Ilikuwa';
+
+  @override
+  String get stmtNow => 'Sasa';
+
+  @override
+  String get stmtNoBaseline => 'hakuna kulinganisha';
+
+  @override
+  String get stmtNoBaselineWhy =>
+      'Hakukuwa na kitu katika kipindi cha awali cha kulinganisha, kwa hiyo hakuna asilimia inayoonyeshwa. Kiasi bado ni kamili.';
+
+  @override
+  String get stmtUnchanged => 'hakuna mabadiliko';
+
+  @override
+  String get stmtBySection => 'Kwa sehemu';
+
+  @override
+  String get stmtSaveCopy => 'Hifadhi nakala';
+
+  @override
+  String get stmtKept => 'Nakala imehifadhiwa';
+
+  @override
+  String get stmtSavedNoneTitle => 'Hakuna nakala zilizohifadhiwa bado';
+
+  @override
+  String get stmtSavedNoneBody =>
+      'Hifadhi nakala ya taarifa na itawekwa na takwimu zake za wakati huo, ili marekebisho ya baadaye yasiibadilishe bila wewe kujua.';
+
+  @override
+  String stmtIssuedOn(String date) {
+    return 'Ilitolewa $date';
+  }
+
+  @override
+  String get stmtAsIssued => 'Kama ilivyotolewa';
+
+  @override
+  String get stmtReadsNow => 'Inasomeka sasa';
+
+  @override
+  String get stmtOvertaken =>
+      'Nakala hii ilitolewa awali. Marekebisho ya baadaye yanafanya kipindi hicho kisomeke tofauti sasa.';
+
+  @override
+  String get stmtStillTrue =>
+      'Hakuna kilichobadilika tangu nakala hii itolewe.';
+
+  @override
+  String get stmtForget => 'Ondoa nakala hii';
+
+  @override
+  String get stmtForgotten => 'Nakala imeondolewa';
+
+  @override
+  String get stmtTrendIntro => 'Gusa ili kufungua taarifa ya mapato.';
+
+  @override
+  String get stmtWhereItWent => 'Yalikokwenda';
+
+  @override
+  String get stmtWhereItCame => 'Yalikotoka';
+
+  @override
+  String get stmtExportElsewhere =>
+      'Nakala za PDF na lahajedwali huandaliwa na seva. Bado hazipatikani kwenye simu.';
 }

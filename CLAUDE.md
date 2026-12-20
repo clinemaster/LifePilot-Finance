@@ -156,15 +156,28 @@ curl -s "https://api.github.com/repos/clinemaster/LifePilot-Finance/actions/runs
 and dispatch it in the meantime — `gh workflow run ci.yml --ref main`, which needs a
 token, where every status *read* above needs none because the repository is public.
 
-**Between the two engines, every test executes.** SQLite reports *3209 passed, 22
-skipped*, and on PostgreSQL those 22 are the ones that unskip — so nothing in this suite
-is skipped everywhere. Worth knowing because a test skipped on both engines reads as
-covered and is not.
+**Between the two engines, every test executes.** SQLite reports *3597 passed, 23
+skipped* (measured on 2026-12-20, after Release 2 Phase K), and on PostgreSQL those 23 are
+the ones that unskip — so nothing in this suite is skipped everywhere. Worth knowing
+because a test skipped on both engines reads as covered and is not.
+
+Phase K checked that rather than repeating it, and the breakdown is worth having: all 23
+skip for the same reason — *PostgreSQL not configured* — and they sit in **three** files,
+`test_dialect.py` (17), `test_migrations.py` (4) and `test_harness.py` (2). Running those
+three with the variable set is 112 tests in about a minute, because almost none of them
+touch Django's tables. That is the cheap way to prove the property; it is **not** the
+whole suite, which is the expensive thing the nightly is for.
+
+**The count here is a measurement with a date on it, and it goes stale every phase** —
+it read *3209 passed, 22 skipped* until Phase K added 130 tests and a second
+dialect-dependent one. Re-measure rather than trusting it; what does not go stale is the
+property, which is that the skip count on SQLite equals the number of tests PostgreSQL
+unskips.
 
 The PostgreSQL **total** is deliberately not quoted here any more. It was, as *"3139
 passed, 0 skipped"*, and that stopped being true the moment the suite grew — which is
 every phase. Nobody can re-measure it per push, because the full run is on demand (above),
-so a figure in this file would be a measurement that silently became a guess. Add the 22
+so a figure in this file would be a measurement that silently became a guess. Add the 23
 to whatever SQLite reports if you need the arithmetic, and dispatch the run if you need
 the fact.
 
@@ -1182,6 +1195,119 @@ four events that is not earning or spending carries one sentence saying
 what will be recorded, and ordinary income and expense carry none — a note
 on every record teaches somebody to stop reading the ones that matter.
 `docs/RELEASE_2_PHASE_J.md` §13 is what is still not done.
+
+### Statements, and why they are not reports
+
+Release 2 Phase K, schema **v19** — one additive table, `saved_statements`.
+Eight endpoints, one engine module (`statements.py`), one rendering module
+(`backend/lifepilot_api/documents.py`), and a Financial Statements section in
+the app. `docs/RELEASE_2_PHASE_K.md` is the design record and
+`docs/RELEASE_2_PHASE_K_DELIVERY.md` is §13's report — the measured
+figures, the export verification, the PostgreSQL run and the
+limitations.
+
+**`reports.py` and `statements.py` answer different questions and both are
+right.** The first counts **transaction rows** and is the dashboard's; the
+second counts **journal lines** and is the accountant's. The interest inside a
+loan repayment is visible to the second and invisible to the first, which is
+the limitation Phase J disclosed and this phase answers — so adding a figure
+to `reports.py` to "fix" it would be the competing engine §14 forbids. Nothing
+in this phase computes a balance: `statements.py` arranges what
+`db.ledger_balances` already sums.
+
+Five things are load-bearing:
+
+- **§3's three exclusions are structural, not filtered.** An income statement
+  is built from the income and expense ledger accounts, and a transfer touches
+  two assets, a loan an asset and a liability, a principal repayment a
+  liability alone. None of them can reach a line on one, so there is no
+  `WHERE` clause a later phase could forget. Only the **interest** part of a
+  repayment posts to an expense account. Phase J's first attempt at the same
+  rule in `reports.py` *was* a filter, and it let a loan read as a million
+  shillings of income until a smoke test caught it.
+- **A position is as at a date and never a period sum.** §4 says so in those
+  words. `db.ledger_balances(as_of=…)` sums every line on or before a date;
+  the `since=` edge exists for the income statement, which genuinely is a
+  period sum, and the position endpoint never passes it. The app enforces the
+  same distinction by **shape**: `statementAsOfProvider` is separate state
+  from `statementRequestProvider`, and the position screen has a date picker
+  and no period control at all.
+- **A percentage is `None` where the baseline is zero**, which is §6's own
+  requirement. All three available answers are worse than silence — 0% says
+  nothing changed, 100% and infinity both say something a reader takes as
+  measured — and the absolute difference beside it is always true. It is the
+  only float this product produces, deliberately: Rule 2 is about amounts, and
+  nothing stores or sums a ratio. A negative baseline divides by its
+  **magnitude**, so a deficit that halves reads as an improvement.
+- **Nothing about a saved statement is frozen.** §9 asks that later activity
+  not *silently* change an issued report, and freezing one would be wrong
+  bookkeeping: a reversal is dated at the **original** entry's date, so putting
+  a March mistake right in July genuinely changes what a March statement says.
+  So `GET /statements/saved/{id}/` returns the copy as issued, what the
+  parameters say now, and `differs`. There is no `PATCH`, and a client does
+  not send the figures — the server re-reads them, which is what makes a saved
+  copy evidence rather than an assertion.
+- **A disclosure is a note, never a refusal.** §10 asks for missing
+  information to be *identified*, not for a statement to be withheld: a person
+  with one unposted transaction still wants their statement, and what they
+  must not get is one that looks complete. `is_reliable` is false for
+  `out_of_balance` only — the other three mean *incomplete*, and that one
+  means *wrong*.
+
+**One `period` parameter serves §5's eight shapes**: `month`, `quarter`,
+`half` and `year` take an `anchor` (any day inside the window, so the 17th
+resolves to the whole month); `months` and `custom` take two dates. `months`
+is not `custom` with tidier edges — both edges widen to whole months, which is
+what lets a reader of a statement headed *Jan–Jun 2026* assume whole months —
+and it is what carries the cross-year and multiple-consecutive-year examples.
+`day` and `week` are **refused**: an income statement for a Tuesday is a thing
+the arithmetic allows and nobody wants.
+
+**The exports are the server's and the app says so.** `documents.py` makes
+bytes, which is D67's test, and both writers are imported inside the function
+that uses them — `pip install -e ".[reports]"`, and a missing one is
+`statement.export.unavailable` rather than an `ImportError` mid-request.
+*Exported figures match the backend report calculations* is structural: the
+export endpoint calls the same `services` function the JSON one does, and that
+module contains no arithmetic on a `*_minor` value at all. **The app does not
+export** — handing a file to the phone needs a plugin it does not carry — and
+the hub says so in a sentence rather than offering a button that cannot work.
+
+**`?format=` is not DRF's.** `URL_FORMAT_OVERRIDE` is `"format"`, so DRF reads
+it **before a view runs** and answers 404 for a value that is not one of its
+renderers; every export answered *not found* until `api/negotiation.py` was
+applied. `minutes_views.py` had found the same wall a phase earlier with a
+private copy of the fix, and this phase promoted it — `quota.py`'s rule, that
+a thing two features need moves to where both can see it.
+
+**The app carries its own words for a section, and that is the mock's
+fault.** The server translates a section name, so an API build could have
+shown `section.label` and stopped; a build with no backend has no reader to
+translate for, and a mock that wrote English would make the Kiswahili review
+build a build nobody can read. So the mock sends the **key** with an empty
+label — `mock_notification_repository`'s arrangement — and `StatementLabels`
+supplies the sentence, with the server's label as the fallback for a section a
+newer server knows. The price is a second catalogue, and
+`tests/test_api_statements.py::TestTheAppHasWordsForEverySection` is what pays
+for it.
+
+**The mock sums dated postings** rather than holding finished statements,
+which is `mock_position_repository`'s argument one phase on: three of the
+properties these screens exist to show are properties of that sum, and a
+figure with nothing before it has no percentage — in a build with no backend
+that is the default state, not an edge case.
+
+Two defects worth remembering came out of this phase's gates. **`ErrorState`
+overflowed by three pixels** at 320px and 2.0x text — `EmptyState` had carried
+*centred when it fits and scrollable when it does not* since Module C and its
+sibling never had, so every error state in the app had it, in the one place a
+layout defect is worst. And
+`tests/test_dialect.py::test_an_inner_commit_survives_an_outer_failure_on_both`
+**pinned the opposite of what Phase J had decided** — that phase's depth
+counter reversed the semantic deliberately, and because the test takes the
+`postgres_conn` fixture it never ran. That is the argument for §12's *test
+against both engines* being something somebody runs rather than a line in a
+report.
 
 ### Repeating income and expenses are engine tables, not ORM ones
 

@@ -237,6 +237,34 @@ abstract final class Routes {
   static const String reportsAnnual = '/reports/annual';
   static const String reportsCompare = '/reports/compare';
 
+  /// Financial statements (Release 2 Phase K).
+  ///
+  /// **Over the shell**, every one of them, which is `/reports`'
+  /// precedent and for the same reason: a statement is something somebody
+  /// opens, reads and comes back from, and it wants the whole screen to
+  /// be read on. That is the line `test/core/router_test.dart` holds — a
+  /// branch holds destinations, errands cover the bar.
+  ///
+  /// `/statements` is the section §2 asks for and the dashboard §7 asks
+  /// for, which are the same screen: the hub's own job is to answer *how
+  /// am I doing*, and a separate *Trends* screen beside four links would
+  /// have been two screens where one had nothing to say.
+  static const String statements = '/statements';
+  static const String statementsIncome = '/statements/income';
+  static const String statementsPosition = '/statements/position';
+  static const String statementsComparative = '/statements/comparative';
+
+  /// The filing cabinet §9 asks for, and one kept copy.
+  ///
+  /// `saved` is a literal rather than a `:kind`, so the three statement
+  /// paths above can never match it — the ordering trap `/documents/new`
+  /// settled does not arise here, and that is deliberate rather than
+  /// lucky.
+  static const String statementsSaved = '/statements/saved';
+  static const String statementsSavedDetailPattern = '/statements/saved/:id';
+
+  static String statementsSavedDetail(String id) => '/statements/saved/$id';
+
   /// Speaking a transaction rather than typing it.
   ///
   /// Since Release 2 Phase G this is where *Add expense* and *Add income*

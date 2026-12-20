@@ -219,6 +219,14 @@ def _finance(conn, *, owner_id: int) -> dict:
         "exchange_rates": _records(
             db.list_exchange_rates(conn, owner_id=owner_id, limit=_ALL_ENTRIES)
         ),
+        # Release 2 Phase K. A statement somebody issued is a document
+        # they made, with the figures it said at the time -- so a copy of
+        # what the account holds has to include it, and the figures go out
+        # as they were stored rather than re-derived, which is the whole
+        # point of having kept them.
+        "saved_statements": _records(
+            services.list_statements(conn, owner_id=owner_id)
+        ),
         "goal_movements": [
             {
                 "goal_id": goal.id,

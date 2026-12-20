@@ -8891,6 +8891,24 @@ abstract class AppStrings {
   /// **'You removed an exchange rate'**
   String get eventPositionRateRemoved;
 
+  /// No description provided for @eventStatementExported.
+  ///
+  /// In en, this message translates to:
+  /// **'You exported a statement'**
+  String get eventStatementExported;
+
+  /// No description provided for @eventStatementSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'You saved a statement'**
+  String get eventStatementSaved;
+
+  /// No description provided for @eventStatementRemoved.
+  ///
+  /// In en, this message translates to:
+  /// **'You removed a saved statement'**
+  String get eventStatementRemoved;
+
   /// No description provided for @positionTitle.
   ///
   /// In en, this message translates to:
@@ -10972,6 +10990,540 @@ abstract class AppStrings {
   /// In en, this message translates to:
   /// **'Enter goal manually'**
   String get voiceEnterGoalManually;
+
+  /// No description provided for @statementsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Financial statements'**
+  String get statementsTitle;
+
+  /// No description provided for @statementsIntro.
+  ///
+  /// In en, this message translates to:
+  /// **'What you earned and spent, what you hold and owe, and how the two are changing.'**
+  String get statementsIntro;
+
+  /// No description provided for @statementsIncomeTile.
+  ///
+  /// In en, this message translates to:
+  /// **'Income statement'**
+  String get statementsIncomeTile;
+
+  /// No description provided for @statementsIncomeTileBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Income and expenses by category, for any period'**
+  String get statementsIncomeTileBody;
+
+  /// No description provided for @statementsPositionTile.
+  ///
+  /// In en, this message translates to:
+  /// **'Statement of financial position'**
+  String get statementsPositionTile;
+
+  /// No description provided for @statementsPositionTileBody.
+  ///
+  /// In en, this message translates to:
+  /// **'What you hold and owe on one date'**
+  String get statementsPositionTileBody;
+
+  /// No description provided for @statementsComparativeTile.
+  ///
+  /// In en, this message translates to:
+  /// **'Comparative'**
+  String get statementsComparativeTile;
+
+  /// No description provided for @statementsComparativeTileBody.
+  ///
+  /// In en, this message translates to:
+  /// **'One period against another'**
+  String get statementsComparativeTileBody;
+
+  /// No description provided for @statementsSavedTile.
+  ///
+  /// In en, this message translates to:
+  /// **'Saved statements'**
+  String get statementsSavedTile;
+
+  /// No description provided for @statementsSavedTileBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Copies you issued, with the figures they said'**
+  String get statementsSavedTileBody;
+
+  /// No description provided for @stmtPeriodMonth.
+  ///
+  /// In en, this message translates to:
+  /// **'Month'**
+  String get stmtPeriodMonth;
+
+  /// No description provided for @stmtPeriodQuarter.
+  ///
+  /// In en, this message translates to:
+  /// **'Quarter'**
+  String get stmtPeriodQuarter;
+
+  /// No description provided for @stmtPeriodHalf.
+  ///
+  /// In en, this message translates to:
+  /// **'Half year'**
+  String get stmtPeriodHalf;
+
+  /// No description provided for @stmtPeriodYear.
+  ///
+  /// In en, this message translates to:
+  /// **'Year'**
+  String get stmtPeriodYear;
+
+  /// No description provided for @stmtPeriodMonths.
+  ///
+  /// In en, this message translates to:
+  /// **'Months'**
+  String get stmtPeriodMonths;
+
+  /// No description provided for @stmtPeriodCustom.
+  ///
+  /// In en, this message translates to:
+  /// **'Exact dates'**
+  String get stmtPeriodCustom;
+
+  /// No description provided for @stmtPeriodFrom.
+  ///
+  /// In en, this message translates to:
+  /// **'From'**
+  String get stmtPeriodFrom;
+
+  /// No description provided for @stmtPeriodTo.
+  ///
+  /// In en, this message translates to:
+  /// **'To'**
+  String get stmtPeriodTo;
+
+  /// No description provided for @stmtPeriodIncomplete.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose both dates to see this statement.'**
+  String get stmtPeriodIncomplete;
+
+  /// No description provided for @stmtPeriodPrevious.
+  ///
+  /// In en, this message translates to:
+  /// **'Earlier period'**
+  String get stmtPeriodPrevious;
+
+  /// No description provided for @stmtPeriodNext.
+  ///
+  /// In en, this message translates to:
+  /// **'Later period'**
+  String get stmtPeriodNext;
+
+  /// No description provided for @stmtWholeMonths.
+  ///
+  /// In en, this message translates to:
+  /// **'Whole months only — the first of one to the last of the other.'**
+  String get stmtWholeMonths;
+
+  /// No description provided for @stmtAsAt.
+  ///
+  /// In en, this message translates to:
+  /// **'As at {date}'**
+  String stmtAsAt(String date);
+
+  /// No description provided for @stmtPickDate.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a date'**
+  String get stmtPickDate;
+
+  /// No description provided for @stmtToday.
+  ///
+  /// In en, this message translates to:
+  /// **'Today'**
+  String get stmtToday;
+
+  /// No description provided for @stmtIncomeHeading.
+  ///
+  /// In en, this message translates to:
+  /// **'Income'**
+  String get stmtIncomeHeading;
+
+  /// No description provided for @stmtExpensesHeading.
+  ///
+  /// In en, this message translates to:
+  /// **'Expenses'**
+  String get stmtExpensesHeading;
+
+  /// No description provided for @stmtAssetsHeading.
+  ///
+  /// In en, this message translates to:
+  /// **'Assets'**
+  String get stmtAssetsHeading;
+
+  /// No description provided for @stmtLiabilitiesHeading.
+  ///
+  /// In en, this message translates to:
+  /// **'Liabilities'**
+  String get stmtLiabilitiesHeading;
+
+  /// No description provided for @stmtTotalIncome.
+  ///
+  /// In en, this message translates to:
+  /// **'Total income'**
+  String get stmtTotalIncome;
+
+  /// No description provided for @stmtTotalExpenses.
+  ///
+  /// In en, this message translates to:
+  /// **'Total expenses'**
+  String get stmtTotalExpenses;
+
+  /// No description provided for @stmtTotalAssets.
+  ///
+  /// In en, this message translates to:
+  /// **'Total assets'**
+  String get stmtTotalAssets;
+
+  /// No description provided for @stmtTotalLiabilities.
+  ///
+  /// In en, this message translates to:
+  /// **'Total liabilities'**
+  String get stmtTotalLiabilities;
+
+  /// No description provided for @stmtNet.
+  ///
+  /// In en, this message translates to:
+  /// **'Net'**
+  String get stmtNet;
+
+  /// No description provided for @stmtNetSurplus.
+  ///
+  /// In en, this message translates to:
+  /// **'Net surplus'**
+  String get stmtNetSurplus;
+
+  /// No description provided for @stmtNetDeficit.
+  ///
+  /// In en, this message translates to:
+  /// **'Net deficit'**
+  String get stmtNetDeficit;
+
+  /// No description provided for @stmtNetWorth.
+  ///
+  /// In en, this message translates to:
+  /// **'Net worth'**
+  String get stmtNetWorth;
+
+  /// No description provided for @stmtSectionEarned.
+  ///
+  /// In en, this message translates to:
+  /// **'Earned income'**
+  String get stmtSectionEarned;
+
+  /// No description provided for @stmtSectionAssetIncome.
+  ///
+  /// In en, this message translates to:
+  /// **'Income from what you own'**
+  String get stmtSectionAssetIncome;
+
+  /// No description provided for @stmtSectionSupport.
+  ///
+  /// In en, this message translates to:
+  /// **'Support and other receipts'**
+  String get stmtSectionSupport;
+
+  /// No description provided for @stmtSectionEveryday.
+  ///
+  /// In en, this message translates to:
+  /// **'Everyday spending'**
+  String get stmtSectionEveryday;
+
+  /// No description provided for @stmtSectionHome.
+  ///
+  /// In en, this message translates to:
+  /// **'Home'**
+  String get stmtSectionHome;
+
+  /// No description provided for @stmtSectionPeople.
+  ///
+  /// In en, this message translates to:
+  /// **'Family and health'**
+  String get stmtSectionPeople;
+
+  /// No description provided for @stmtSectionObligations.
+  ///
+  /// In en, this message translates to:
+  /// **'Obligations'**
+  String get stmtSectionObligations;
+
+  /// No description provided for @stmtSectionOther.
+  ///
+  /// In en, this message translates to:
+  /// **'Other'**
+  String get stmtSectionOther;
+
+  /// No description provided for @stmtSectionCash.
+  ///
+  /// In en, this message translates to:
+  /// **'Cash'**
+  String get stmtSectionCash;
+
+  /// No description provided for @stmtSectionBank.
+  ///
+  /// In en, this message translates to:
+  /// **'Bank and mobile money'**
+  String get stmtSectionBank;
+
+  /// No description provided for @stmtSectionSavings.
+  ///
+  /// In en, this message translates to:
+  /// **'Savings and investments'**
+  String get stmtSectionSavings;
+
+  /// No description provided for @stmtSectionProperty.
+  ///
+  /// In en, this message translates to:
+  /// **'Land and property'**
+  String get stmtSectionProperty;
+
+  /// No description provided for @stmtSectionVehicles.
+  ///
+  /// In en, this message translates to:
+  /// **'Vehicles and equipment'**
+  String get stmtSectionVehicles;
+
+  /// No description provided for @stmtSectionOtherAssets.
+  ///
+  /// In en, this message translates to:
+  /// **'Other assets'**
+  String get stmtSectionOtherAssets;
+
+  /// No description provided for @stmtSectionLoans.
+  ///
+  /// In en, this message translates to:
+  /// **'Loans'**
+  String get stmtSectionLoans;
+
+  /// No description provided for @stmtSectionMortgages.
+  ///
+  /// In en, this message translates to:
+  /// **'Mortgages and vehicle finance'**
+  String get stmtSectionMortgages;
+
+  /// No description provided for @stmtSectionCards.
+  ///
+  /// In en, this message translates to:
+  /// **'Credit cards'**
+  String get stmtSectionCards;
+
+  /// No description provided for @stmtSectionOtherDebts.
+  ///
+  /// In en, this message translates to:
+  /// **'Other debts'**
+  String get stmtSectionOtherDebts;
+
+  /// No description provided for @stmtNotesTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'What to know about these figures'**
+  String get stmtNotesTitle;
+
+  /// No description provided for @stmtNoteUnposted.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} recorded transactions name no account, so they are not in these figures.'**
+  String stmtNoteUnposted(int count);
+
+  /// No description provided for @stmtNoteStaleValuation.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} assets were last valued more than eighteen months ago. Their worth today may differ.'**
+  String stmtNoteStaleValuation(int count);
+
+  /// No description provided for @stmtNoteUnconverted.
+  ///
+  /// In en, this message translates to:
+  /// **'{code} has no exchange rate on record, so it is shown on its own and is not in any combined total.'**
+  String stmtNoteUnconverted(String code);
+
+  /// No description provided for @stmtNoteOutOfBalance.
+  ///
+  /// In en, this message translates to:
+  /// **'These books do not balance. The figures are shown as recorded and should be investigated rather than relied on.'**
+  String get stmtNoteOutOfBalance;
+
+  /// No description provided for @stmtUnreliable.
+  ///
+  /// In en, this message translates to:
+  /// **'Treat this statement as provisional'**
+  String get stmtUnreliable;
+
+  /// No description provided for @stmtNothingRecorded.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing was recorded for this period.'**
+  String get stmtNothingRecorded;
+
+  /// No description provided for @stmtNothingHeld.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing was recorded as held or owed on this date.'**
+  String get stmtNothingHeld;
+
+  /// No description provided for @stmtEntries.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} entries'**
+  String stmtEntries(int count);
+
+  /// No description provided for @stmtEntriesTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Entries behind this line'**
+  String get stmtEntriesTitle;
+
+  /// No description provided for @stmtEntriesNone.
+  ///
+  /// In en, this message translates to:
+  /// **'No entries behind this line in this period.'**
+  String get stmtEntriesNone;
+
+  /// No description provided for @stmtOpenTransaction.
+  ///
+  /// In en, this message translates to:
+  /// **'Open the transaction'**
+  String get stmtOpenTransaction;
+
+  /// No description provided for @stmtAgainst.
+  ///
+  /// In en, this message translates to:
+  /// **'against {period}'**
+  String stmtAgainst(String period);
+
+  /// No description provided for @stmtWas.
+  ///
+  /// In en, this message translates to:
+  /// **'Was'**
+  String get stmtWas;
+
+  /// No description provided for @stmtNow.
+  ///
+  /// In en, this message translates to:
+  /// **'Now'**
+  String get stmtNow;
+
+  /// No description provided for @stmtNoBaseline.
+  ///
+  /// In en, this message translates to:
+  /// **'no comparison'**
+  String get stmtNoBaseline;
+
+  /// No description provided for @stmtNoBaselineWhy.
+  ///
+  /// In en, this message translates to:
+  /// **'There was nothing in the earlier period to compare against, so no percentage is shown. The amount is still exact.'**
+  String get stmtNoBaselineWhy;
+
+  /// No description provided for @stmtUnchanged.
+  ///
+  /// In en, this message translates to:
+  /// **'unchanged'**
+  String get stmtUnchanged;
+
+  /// No description provided for @stmtBySection.
+  ///
+  /// In en, this message translates to:
+  /// **'By section'**
+  String get stmtBySection;
+
+  /// No description provided for @stmtSaveCopy.
+  ///
+  /// In en, this message translates to:
+  /// **'Save a copy'**
+  String get stmtSaveCopy;
+
+  /// No description provided for @stmtKept.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy saved'**
+  String get stmtKept;
+
+  /// No description provided for @stmtSavedNoneTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'No copies saved yet'**
+  String get stmtSavedNoneTitle;
+
+  /// No description provided for @stmtSavedNoneBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Save a copy of a statement and it is kept with the figures it said at the time, so a later correction cannot change it behind your back.'**
+  String get stmtSavedNoneBody;
+
+  /// No description provided for @stmtIssuedOn.
+  ///
+  /// In en, this message translates to:
+  /// **'Issued {date}'**
+  String stmtIssuedOn(String date);
+
+  /// No description provided for @stmtAsIssued.
+  ///
+  /// In en, this message translates to:
+  /// **'As issued'**
+  String get stmtAsIssued;
+
+  /// No description provided for @stmtReadsNow.
+  ///
+  /// In en, this message translates to:
+  /// **'Reads now'**
+  String get stmtReadsNow;
+
+  /// No description provided for @stmtOvertaken.
+  ///
+  /// In en, this message translates to:
+  /// **'This copy was issued earlier. Later corrections mean the same period now reads differently.'**
+  String get stmtOvertaken;
+
+  /// No description provided for @stmtStillTrue.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing has changed since this copy was issued.'**
+  String get stmtStillTrue;
+
+  /// No description provided for @stmtForget.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove this copy'**
+  String get stmtForget;
+
+  /// No description provided for @stmtForgotten.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy removed'**
+  String get stmtForgotten;
+
+  /// No description provided for @stmtTrendIntro.
+  ///
+  /// In en, this message translates to:
+  /// **'Tap to open the income statement.'**
+  String get stmtTrendIntro;
+
+  /// No description provided for @stmtWhereItWent.
+  ///
+  /// In en, this message translates to:
+  /// **'Where it went'**
+  String get stmtWhereItWent;
+
+  /// No description provided for @stmtWhereItCame.
+  ///
+  /// In en, this message translates to:
+  /// **'Where it came from'**
+  String get stmtWhereItCame;
+
+  /// No description provided for @stmtExportElsewhere.
+  ///
+  /// In en, this message translates to:
+  /// **'PDF and spreadsheet copies are produced by the server. They are not yet available from the phone.'**
+  String get stmtExportElsewhere;
 }
 
 class _AppStringsDelegate extends LocalizationsDelegate<AppStrings> {

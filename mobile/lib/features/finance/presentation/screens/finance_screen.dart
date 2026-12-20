@@ -133,6 +133,19 @@ class FinanceScreen extends ConsumerWidget {
             const SizedBox(height: AppSpacing.md),
 
             HubRow(
+              icon: AppIcons.netWorth,
+              tone: AppIconTone.saving,
+              title: strings.statementsTitle,
+              why: strings.statementsIntro,
+              // Release 2 Phase K. Pushed rather than `go` for the same
+              // reason reports are: a statement is read and come back
+              // from, and it is reached from here and from the position
+              // hub both.
+              onTap: () => context.push(Routes.statements),
+            ),
+            const SizedBox(height: AppSpacing.md),
+
+            HubRow(
               icon: AppIcons.insights,
               tone: AppIconTone.forModule('reports'),
               title: strings.navReports,

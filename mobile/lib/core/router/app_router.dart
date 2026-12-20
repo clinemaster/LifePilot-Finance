@@ -15,6 +15,11 @@ import '../../features/dashboard/presentation/screens/dashboard_screen.dart';
 import '../../features/finance/presentation/screens/finance_screen.dart';
 import '../../features/savings/domain/goal_movement.dart';
 import '../../features/savings/presentation/screens/goal_detail_screen.dart';
+import '../../features/statements/presentation/screens/comparative_statement_screen.dart';
+import '../../features/statements/presentation/screens/income_statement_screen.dart';
+import '../../features/statements/presentation/screens/position_statement_screen.dart';
+import '../../features/statements/presentation/screens/saved_statements_screen.dart';
+import '../../features/statements/presentation/screens/statements_screen.dart';
 import '../../features/savings/presentation/screens/goal_edit_screen.dart';
 import '../../features/savings/presentation/screens/goal_form_screen.dart';
 import '../../features/savings/presentation/screens/goal_movement_screen.dart';
@@ -416,6 +421,35 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: Routes.reportsCompare,
         builder: (context, state) => const YearComparisonScreen(),
+      ),
+
+      // Financial statements (Release 2 Phase K). `saved` is declared
+      // before `saved/:id` for readability rather than for correctness --
+      // the two differ in depth, so neither can shadow the other.
+      GoRoute(
+        path: Routes.statements,
+        builder: (context, state) => const StatementsScreen(),
+      ),
+      GoRoute(
+        path: Routes.statementsIncome,
+        builder: (context, state) => const IncomeStatementScreen(),
+      ),
+      GoRoute(
+        path: Routes.statementsPosition,
+        builder: (context, state) => const PositionStatementScreen(),
+      ),
+      GoRoute(
+        path: Routes.statementsComparative,
+        builder: (context, state) => const ComparativeStatementScreen(),
+      ),
+      GoRoute(
+        path: Routes.statementsSaved,
+        builder: (context, state) => const SavedStatementsScreen(),
+      ),
+      GoRoute(
+        path: Routes.statementsSavedDetailPattern,
+        builder: (context, state) =>
+            SavedStatementScreen(id: state.pathParameters['id'] ?? ''),
       ),
       GoRoute(
         path: Routes.addVoice,

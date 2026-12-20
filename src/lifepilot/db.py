@@ -26,7 +26,7 @@ from .dialect import Connection
 from .filters import TransactionQuery
 from .models import Budget, Rule, Transaction
 
-SCHEMA_VERSION = 18
+SCHEMA_VERSION = 19
 
 DEFAULT_DB_PATH = Path("data") / "finance.db"
 
@@ -97,6 +97,9 @@ OWNED_TABLES = (
     # converting on the same day may legitimately hold different rates,
     # because a rate is what *they* were given.
     "exchange_rates",
+    # Release 2 Phase K. A statement somebody issued, with the figures it
+    # said at the time.
+    "saved_statements",
 )
 
 #: Every table whose rows point at a category, and what to do about it.
@@ -235,6 +238,7 @@ TABLES_WITH_ID = frozenset(
         "journal_entries",
         "journal_lines",
         "exchange_rates",
+        "saved_statements",
     }
 )
 
@@ -1493,6 +1497,69 @@ def _to_v18(conn: Connection) -> None:
     )
 
 
+def _to_v19(conn: Connection) -> None:
+    """A statement as it was issued, and the parameters that made it.
+
+    Release 2 Phase K, §9. One table, new, every column defaulted where a
+    default is meaningful (Rule 4). Nothing existing is touched.
+
+    ## Why the figures are stored and not only the parameters
+
+    §9 asks two things that pull against each other: *"preserve the
+    ability to reproduce previously generated reports"* and *"do not allow
+    later financial activity to silently change an already issued
+    report"*.
+
+    The first is free in this design — the ledger is append-only in
+    effect, a correction is a reversal rather than an edit, and
+    `position_statement(as_of=…)` for a past date is reproducible by
+    construction. The second is **not**, and that is the part worth
+    building for: a reversal is posted at the *original* entry date, so
+    correcting a March mistake in July genuinely changes what a March
+    statement says. That is correct bookkeeping and it is also exactly
+    what §9 forbids doing silently.
+
+    So a saved statement holds `figures` — the totals as they stood when
+    somebody issued it. Re-running the same parameters gives today's
+    answer; the two are compared, and a client can say *this differs from
+    the copy you saved on the 3rd of July*. Nothing is hidden and nothing
+    is frozen: both numbers are available and the difference is the
+    finding.
+
+    ## `figures` is JSON, which is a deliberate exception
+
+    The audit trail has no free-text column on purpose — *"a `details`
+    field is where somebody eventually puts an amount"* — and this is the
+    opposite case rather than a weakening of it. The amounts **are** the
+    record here: this table exists to hold what a statement said, and a
+    column per figure would be a schema that changes every time a
+    statement grows a line. It holds no data the ledger does not already
+    hold, so it leaks nothing a purge would miss.
+    """
+    conn.execute(
+        """CREATE TABLE IF NOT EXISTS saved_statements (
+               id            INTEGER PRIMARY KEY AUTOINCREMENT,
+               user_id       INTEGER NOT NULL DEFAULT 0,
+               kind          TEXT    NOT NULL,
+               title         TEXT    NOT NULL DEFAULT '',
+               period_kind   TEXT    NOT NULL DEFAULT '',
+               period_start  TEXT    NOT NULL DEFAULT '',
+               period_end    TEXT    NOT NULL DEFAULT '',
+               as_of         TEXT    NOT NULL DEFAULT '',
+               currency      TEXT    NOT NULL DEFAULT '',
+               figures       TEXT    NOT NULL DEFAULT '',
+               generated_at  TEXT    NOT NULL DEFAULT '',
+               created_at    TEXT    NOT NULL DEFAULT ''
+           )"""
+    )
+    # The read is "this owner's statements, newest first", which is this
+    # index exactly.
+    conn.execute(
+        """CREATE INDEX IF NOT EXISTS idx_saved_statements_owner
+               ON saved_statements (user_id, generated_at)"""
+    )
+
+
 MIGRATIONS = {
     2: _to_v2,
     3: _to_v3,
@@ -1511,6 +1578,7 @@ MIGRATIONS = {
     16: _to_v16,
     17: _to_v17,
     18: _to_v18,
+    19: _to_v19,
 }
 
 
@@ -3934,6 +4002,219 @@ def currencies_in_use(conn: Connection, *, owner_id: int) -> list[str]:
     return [str(row["currency"]) for row in rows]
 
 
+# --- saved statements -----------------------------------------------------
+
+
+def _saved_from(row) -> dict:
+    return {
+        "id": int(row["id"]),
+        "kind": str(row["kind"]),
+        "title": str(row["title"]),
+        "period_kind": str(row["period_kind"]),
+        "period_start": str(row["period_start"]),
+        "period_end": str(row["period_end"]),
+        "as_of": str(row["as_of"]),
+        "currency": str(row["currency"]),
+        "figures": str(row["figures"]),
+        "generated_at": str(row["generated_at"]),
+        "created_at": str(row["created_at"]),
+    }
+
+
+def add_saved_statement(
+    conn: Connection,
+    *,
+    kind: str,
+    title: str = "",
+    period_kind: str = "",
+    period_start: str = "",
+    period_end: str = "",
+    as_of: str = "",
+    currency: str = "",
+    figures: str = "",
+    owner_id: int,
+    now: str | None = None,
+) -> int:
+    """Keep a statement as it was issued. Returns its id.
+
+    Appended, never updated — there is no `update_saved_statement` and
+    there must not be. §9 exists to stop an issued report changing, and a
+    function that edited one would be the hole in it.
+    """
+    stamp = now or utc_now()
+
+    with conn:
+        cur = conn.execute(
+            """INSERT INTO saved_statements
+                   (user_id, kind, title, period_kind, period_start,
+                    period_end, as_of, currency, figures, generated_at,
+                    created_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            (
+                _owner(owner_id),
+                str(kind),
+                str(title),
+                str(period_kind),
+                str(period_start),
+                str(period_end),
+                str(as_of),
+                str(currency),
+                str(figures),
+                stamp,
+                stamp,
+            ),
+        )
+    return int(cur.lastrowid)
+
+
+def list_saved_statements(
+    conn: Connection, *, owner_id: int, limit: int = 50, offset: int = 0
+) -> list[dict]:
+    """This owner's statements, newest issued first."""
+    rows = conn.execute(
+        """SELECT * FROM saved_statements
+               WHERE user_id = ?
+               ORDER BY generated_at DESC, id DESC
+               LIMIT ? OFFSET ?""",
+        (_owner(owner_id), int(limit), int(offset)),
+    )
+    return [_saved_from(row) for row in rows]
+
+
+def get_saved_statement(
+    conn: Connection, statement_id: int, *, owner_id: int
+) -> dict | None:
+    row = conn.execute(
+        "SELECT * FROM saved_statements WHERE id = ? AND user_id = ?",
+        (int(statement_id), _owner(owner_id)),
+    ).fetchone()
+    return _saved_from(row) if row else None
+
+
+def delete_saved_statement(
+    conn: Connection, statement_id: int, *, owner_id: int
+) -> bool:
+    """Throw away a statement somebody saved.
+
+    Allowed, unlike editing one: discarding a copy you no longer want is
+    not the same act as changing what it said, and §9 is about the
+    second. A statement that could be neither edited nor deleted would be
+    a filing cabinet nobody can clear.
+    """
+    with conn:
+        cur = conn.execute(
+            "DELETE FROM saved_statements WHERE id = ? AND user_id = ?",
+            (int(statement_id), _owner(owner_id)),
+        )
+    return cur.rowcount > 0
+
+
+def line_counts(
+    conn: Connection,
+    *,
+    owner_id: int,
+    since: Date | str | None = None,
+    as_of: Date | str | None = None,
+) -> dict[int, int]:
+    """How many postings each ledger account has in a window.
+
+    One query for the whole chart, beside `ledger_balances` and with the
+    same two edges — because a statement line wants both figures and
+    asking per account would be one round trip per category.
+
+    It is what lets a line say *made of forty postings* rather than only
+    *420,000*, and what tells a client whether expanding it is worth a
+    tap. It also distinguishes **nothing happened** from **it netted to
+    zero**: a category with four postings summing to nil is a line worth
+    printing, and one with none is not.
+    """
+    opened = since.isoformat() if isinstance(since, Date) else since
+    cutoff = as_of.isoformat() if isinstance(as_of, Date) else as_of
+
+    where = ""
+    params: list[object] = [_owner(owner_id)]
+    if opened:
+        where += " AND e.entry_date >= ?"
+        params.append(opened)
+    if cutoff:
+        where += " AND e.entry_date <= ?"
+        params.append(cutoff)
+
+    rows = conn.execute(
+        f"""SELECT l.ledger_account_id AS id, COUNT(*) AS n
+                FROM journal_lines l
+                JOIN journal_entries e ON e.id = l.entry_id
+                WHERE e.user_id = ?{where}
+                GROUP BY l.ledger_account_id""",
+        tuple(params),
+    )
+    return {int(row["id"]): int(row["n"]) for row in rows}
+
+
+def lines_in_account(
+    conn: Connection,
+    ledger_account_id: int,
+    *,
+    owner_id: int,
+    since: Date | str | None = None,
+    as_of: Date | str | None = None,
+    limit: int = 200,
+) -> list[dict]:
+    """Every posting to one ledger account in a window, newest first.
+
+    What §3's *"expand categories and inspect the underlying
+    transactions"* reads. It returns the **lines**, each with its entry's
+    date, source and reference — and the reference is what a client turns
+    back into a transaction, because `transaction:42` is the string
+    `services._reference_for` wrote.
+
+    Scoped through the entry's owner, as `journal_lines_of` is and for the
+    same reason: the lines table carries no `user_id`, so a query by
+    account id alone would hand out another account's postings to anybody
+    who guessed one.
+    """
+    opened = since.isoformat() if isinstance(since, Date) else since
+    cutoff = as_of.isoformat() if isinstance(as_of, Date) else as_of
+
+    where = ""
+    params: list[object] = [int(ledger_account_id), _owner(owner_id)]
+    if opened:
+        where += " AND e.entry_date >= ?"
+        params.append(opened)
+    if cutoff:
+        where += " AND e.entry_date <= ?"
+        params.append(cutoff)
+    params.append(int(limit))
+
+    rows = conn.execute(
+        f"""SELECT l.id, l.debit_minor, l.credit_minor, l.memo,
+                   e.id AS entry_id, e.entry_date, e.source, e.reference,
+                   e.memo AS entry_memo, e.currency, e.reverses_id
+                FROM journal_lines l
+                JOIN journal_entries e ON e.id = l.entry_id
+                WHERE l.ledger_account_id = ? AND e.user_id = ?{where}
+                ORDER BY e.entry_date DESC, e.id DESC
+                LIMIT ?""",
+        tuple(params),
+    )
+
+    return [
+        {
+            "id": int(row["id"]),
+            "entry_id": int(row["entry_id"]),
+            "entry_date": str(row["entry_date"]),
+            "source": str(row["source"]),
+            "reference": str(row["reference"]),
+            "memo": str(row["memo"]) or str(row["entry_memo"]),
+            "currency": str(row["currency"]),
+            "debit_minor": int(row["debit_minor"]),
+            "credit_minor": int(row["credit_minor"]),
+            "reverses_id": int(row["reverses_id"]),
+        }
+        for row in rows
+    ]
+
+
 def entries_referencing(
     conn: Connection, reference: str, *, owner_id: int
 ) -> list[dict]:
@@ -3992,7 +4273,11 @@ def journal_lines_of(
 
 
 def ledger_balances(
-    conn: Connection, *, owner_id: int, as_of: Date | str | None = None
+    conn: Connection,
+    *,
+    owner_id: int,
+    as_of: Date | str | None = None,
+    since: Date | str | None = None,
 ) -> dict[int, int]:
     """Every ledger account's balance, keyed by id.
 
@@ -4030,8 +4315,38 @@ def ledger_balances(
     entry was typed is an audit fact; when it took effect is the financial
     one, and a reader asking for March wants the money that moved in
     March.
+
+    ## `since` makes it a window, and that is Phase 3 §3
+
+    With both edges this counts only what moved **between** them, which is
+    what an income statement is: *what did you earn and spend in the first
+    half of 2026*. Without `since` it is cumulative, which is what a
+    statement of financial position is: *what did you hold on the 30th of
+    June*.
+
+    One function and two windows rather than two functions, because the
+    difference between a result account and a position account is **which
+    window you ask for**, not how the sum is done. §14 of that phase asks
+    for no competing balance engine, and two functions would have been
+    one — the second would have had its own idea of how a reversal counts,
+    sooner or later.
+
+    `since` on a position account is meaningless rather than wrong — it
+    answers *how much did this account move in the period*, which is a
+    real question nothing currently asks — so it is allowed and the caller
+    decides which window each classification wants.
     """
     cutoff = as_of.isoformat() if isinstance(as_of, Date) else as_of
+    opened = since.isoformat() if isinstance(since, Date) else since
+
+    where = ""
+    params: list[object] = [_owner(owner_id)]
+    if opened:
+        where += " AND e.entry_date >= ?"
+        params.append(opened)
+    if cutoff:
+        where += " AND e.entry_date <= ?"
+        params.append(cutoff)
 
     rows = conn.execute(
         f"""SELECT a.id, a.classification,
@@ -4041,9 +4356,9 @@ def ledger_balances(
                LEFT JOIN journal_lines l ON l.ledger_account_id = a.id
                LEFT JOIN journal_entries e ON e.id = l.entry_id
                WHERE a.user_id = ?
-                 {"AND (e.entry_date IS NULL OR e.entry_date <= ?)" if cutoff else ""}
+                 {f"AND (e.entry_date IS NULL OR (1=1{where}))" if where else ""}
                GROUP BY a.id, a.classification""",
-        (_owner(owner_id),) + ((cutoff,) if cutoff else ()),
+        tuple(params),
     )
 
     balances: dict[int, int] = {}

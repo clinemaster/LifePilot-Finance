@@ -61,6 +61,21 @@ void main() {
     // reason a screen in a mock build is worth reviewing. Held to the
     // server's answers by `test/position/mock_position_repository_test.dart`.
     'mock_position_repository.dart': 'keeps a ledger while the data is mocked',
+    // Release 2 Phase K. Sums dated postings into statements while there
+    // is no server — the subtotals, the totals, the net, the net worth
+    // and §6's percentage all come out of those postings, and a mock that
+    // held finished statements instead would let every screen in that
+    // feature be reviewed against arithmetic that does not ship. Held to
+    // the server's answers by
+    // `test/statements/mock_statements_repository_test.dart`.
+    //
+    // The gate caught two lines of it and not the rest, which is worth
+    // knowing about the heuristic: `_change` writes `today.minorUnits -
+    // was.minorUnits` on one line and the section sums write
+    // `spent += section.total.minorUnits` — and only the first shape
+    // matches. An exemption by file is the honest answer either way.
+    'mock_statements_repository.dart':
+        'sums postings into statements while the data is mocked',
   };
 
   test('no arithmetic on amounts outside the places allowed to do it', () {

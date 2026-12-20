@@ -603,6 +603,40 @@ class OpeningBalanceSerializer(Refusing):
     effective_on = serializers.DateField(required=False)
 
 
+class SavedStatementSerializer(Refusing):
+    """A statement somebody is keeping a copy of.
+
+    Release 2 Phase K §9. Shape only -- whether the period resolves and
+    whether the figures are reachable is `services`, raised as
+    `InvalidStatement` or `InvalidPeriod` and worded at the edge like
+    every other engine refusal.
+
+    There is no `figures` field: a client does not get to say what the
+    statement said. The server re-reads it from the ledger and stores
+    **its own** answer, which is what makes a saved copy evidence rather
+    than an assertion.
+    """
+
+    kind = serializers.ChoiceField(choices=("income", "position"))
+    title = serializers.CharField(max_length=80, required=False, allow_blank=True)
+    period = serializers.CharField(max_length=20, required=False, allow_blank=True)
+    anchor = serializers.DateField(required=False)
+    currency = serializers.CharField(max_length=3, required=False, allow_blank=True)
+    as_of = serializers.DateField(required=False)
+
+    # `from` is a Python keyword, so the field is declared under the name
+    # the wire uses and read back by it -- the same trick the reports
+    # endpoints already use for their range.
+    def to_internal_value(self, data):
+        found = super().to_internal_value(data)
+        for wire, name in (("from", "from"), ("to", "to")):
+            raw = data.get(wire)
+            if raw:
+                field = serializers.DateField()
+                found[name] = field.run_validation(raw)
+        return found
+
+
 class ExchangeRateSerializer(Refusing):
     """One recorded exchange rate.
 
