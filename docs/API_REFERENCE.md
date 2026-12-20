@@ -836,6 +836,9 @@ The rules are in `src/lifepilot/positions.py` and the design record is
 | GET, PATCH | `/api/v1/position/liabilities/{id}/` |
 | POST | `/api/v1/position/liabilities/{id}/adjustment/` |
 | POST | `/api/v1/position/entries/{id}/reversal/` |
+| GET | `/api/v1/position/reconcile/` |
+| GET, POST | `/api/v1/position/rates/` |
+| DELETE | `/api/v1/position/rates/{id}/` |
 
 ### Every amount is an integer in a currency's minor unit
 
@@ -928,6 +931,109 @@ the way a refusal does. It is the same exception a notification is, in
 reverse: a notice is stored as a shape and worded by the app, and this is
 stored as a key and worded by the server, because the app cannot be
 expected to have a word for a system account a newer server invents.
+
+### Reading a position as it was — `?as_of=`
+
+Release 2 Phase J, §5. `GET /position/?as_of=2026-03-31` answers with the
+position as it stood on that date: only entries whose **effective date**
+is on or before it are counted, so a transaction recorded in June for a
+May date moves May and not April, and one recorded in June for June does
+not move March at all.
+
+Two fields come back with it:
+
+- **`as_of`** echoes the date, and is `null` for a reading of today, so a
+  client can tell a historical answer from a current one without keeping
+  track of what it asked.
+- **`opened_after`** names the accounts that did not exist yet. They are
+  still in `accounts`, with a balance of nothing, rather than being left
+  out — §6 asks for a limitation to be disclosed instead of invented, and
+  a reader who sees an account at zero knows more than one who sees a
+  shorter list.
+
+A date in the future is refused with `position.as_of.in_future`. Send
+`today` as the device's date, as every endpoint in this product takes it;
+without it the server's own date decides, which is wrong for a client in
+another time zone.
+
+### Reading it in one currency — `?currency=`
+
+§8. `GET /position/?currency=TZS` adds a converted view **beside** the
+originals and never in place of them:
+
+- `totals` is unchanged — *preserve the original amount and currency*;
+- `converted` holds one row per source currency, each carrying
+  `from_currency` and the `rate` used (`from_minor`, `to_minor`,
+  `effective_on`) — *record the exchange rate and effective date*;
+- `combined` is the sum of them, and is **null** when any currency could
+  not be converted — *avoid combining different currencies without
+  conversion*;
+- `unconvertible` names the pairs with no rate on record — which is how a
+  reader tells *nothing to convert* from *no rate for this*.
+
+The rate used is the newest one **effective on or before the reading's
+date**, so a historical position converts at the rate that was in force
+then rather than the one in force now. A missing rate is reported and
+never raised: one currency without a rate must not make a whole position
+unreadable.
+
+These keys are absent unless `currency` was asked for, rather than
+present as nulls, so a client that did not ask has nothing to ignore.
+
+### `GET /position/reconcile/`
+
+§7. Checks the books against themselves and reports what does not agree.
+It **writes nothing**, and there is deliberately no `POST` beside it and
+no `fix` parameter: the directive asks for an imbalance to be
+*investigated rather than silently adjusted*, the only legitimate reason
+this ledger disagrees with itself is a defect, and a defect papered over
+with a balancing entry is one nobody will ever find.
+
+Five lists, each a different way for a ledger to be wrong:
+
+| | |
+|---|---|
+| `unbalanced_entries` | debits and credits that do not match |
+| `orphaned_lines` | a line pointing at no ledger account of this owner's |
+| `unposted_transactions` | a confirmed transaction naming an account, with no standing entry |
+| `doubled_transactions` | more than one standing entry under one transaction |
+| `currencies_out_of_balance` | `assets = liabilities + equity + income - expense` failed |
+
+`is_reconciled` answers the one question, so a client does not have to
+decide which of five lists makes a ledger wrong. The first three should
+never be non-empty — they are invariants this code enforces on the way in
+— and the point of checking them is to be able to say so; the last two
+are about the *relationship* between two tables, which nothing enforces.
+
+**It reads the whole history**, which no other endpoint here does: *is
+anything wrong anywhere* has no answer from the first fifty rows. It
+belongs behind a button somebody presses.
+
+### `GET`, `POST /position/rates/` and `DELETE /position/rates/{id}/`
+
+§8's *documented exchange rates*. A rate is **two integers**, each in its
+own currency's minor unit: *1 USD = 2,550 TZS* is `from_minor: 100`,
+`to_minor: 2550`. Rule 2 applied to something that is not money — no
+scale for a reader to agree on, and exactly what a bureau's board says.
+`source_digits` and `target_digits` travel with it for the reason
+`currency_digits` travels with every amount.
+
+**Appended, never updated.** A rate is a fact about a date, so correcting
+one means recording the right one for that date and both stay — the same
+decision an asset's valuation history rests on. Two rates for one pair on
+one day is allowed and the newer row wins.
+
+A pair is answered by its **inverse** when the forward direction is not
+recorded, so a table holding USD→TZS answers a TZS→USD question without
+anybody storing the reciprocal — which would be a second figure to keep in
+step, and one that cannot be exactly the reciprocal of the first in
+integers.
+
+Nothing here fetches a rate from anywhere: there is no provider seam for
+it and no outbound request in this product. A rate is what the person was
+given, which is also what makes it auditable. `DELETE` is allowed, unlike
+on a journal entry, because a rate records nothing that happened to
+anybody's money.
 
 ### An opening balance is not income
 

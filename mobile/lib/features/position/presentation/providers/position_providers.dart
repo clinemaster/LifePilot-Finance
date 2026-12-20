@@ -28,7 +28,80 @@ final positionRepositoryProvider = Provider<PositionRepository>((ref) {
 /// The one read the hub, the setup flow and the review step all share, so
 /// a figure cannot differ between them.
 final financialPositionProvider = FutureProvider<FinancialPosition>(
-  (ref) => ref.read(positionRepositoryProvider).position(),
+  (ref) => ref
+      .read(positionRepositoryProvider)
+      .position(
+        asOf: ref.watch(positionAsOfProvider),
+        currency: ref.watch(reportingCurrencyProvider),
+      ),
+);
+
+/// The date the position is being read for, or null for *today*.
+///
+/// Release 2 Phase J §5. A **provider** rather than a parameter on every
+/// screen, because the hub, the three lists and the review step all read
+/// the one position and a date chosen on the hub has to reach all of them
+/// — the same reason `financialPositionProvider` is shared at all.
+///
+/// Null is today's, which is what the feature did before this phase and
+/// what it goes back to when somebody clears the date.
+final positionAsOfProvider =
+    NotifierProvider<PositionAsOfController, DateTime?>(
+      PositionAsOfController.new,
+    );
+
+/// A `Notifier` rather than a `StateProvider`, which is this project's
+/// idiom everywhere — `AssistantFailureSwitch` is the same two lines, and
+/// keeping one shape means a reader of any provider file knows what they
+/// are looking at.
+class PositionAsOfController extends Notifier<DateTime?> {
+  @override
+  DateTime? build() => null;
+
+  /// Read the position as it was on [when].
+  void read(DateTime when) => state = when;
+
+  /// Back to today's, which is where every screen starts.
+  void clear() => state = null;
+}
+
+/// The currency the figures are also stated in, or null for none.
+///
+/// §8. Null means nobody asked, which is not the same as asking and
+/// getting nothing back — that is `FinancialPosition.unconvertible`.
+final reportingCurrencyProvider =
+    NotifierProvider<ReportingCurrencyController, String?>(
+      ReportingCurrencyController.new,
+    );
+
+class ReportingCurrencyController extends Notifier<String?> {
+  @override
+  String? build() => null;
+
+  /// State every figure in [code] as well as its own currency.
+  void report(String code) => state = code;
+
+  /// Back to each currency on its own, which is what Phase I shipped and
+  /// what a position with one currency never needs changed.
+  void clear() => state = null;
+}
+
+/// What checking the books against themselves found.
+///
+/// `autoDispose`, unlike every other read in this feature: it walks the
+/// whole history, so it is wanted when somebody opens the screen and not
+/// kept warm afterwards. The server's own endpoint says the same thing
+/// about itself.
+final positionReconciliationProvider =
+    FutureProvider.autoDispose<PositionReconciliation>(
+      (ref) => ref
+          .read(positionRepositoryProvider)
+          .reconcile(asOf: ref.watch(positionAsOfProvider)),
+    );
+
+/// Every exchange rate this account has recorded, newest first.
+final exchangeRatesProvider = FutureProvider<List<ExchangeRate>>(
+  (ref) => ref.read(positionRepositoryProvider).rates(),
 );
 
 /// The accounts, assets and liabilities, each on their own.

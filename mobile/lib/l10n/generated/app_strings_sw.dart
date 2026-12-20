@@ -5331,6 +5331,12 @@ class AppStringsSw extends AppStrings {
   String get eventPositionEntryReversed => 'Ulitengua ingizo';
 
   @override
+  String get eventPositionRateRecorded => 'Ulirekodi kiwango cha ubadilishaji';
+
+  @override
+  String get eventPositionRateRemoved => 'Uliondoa kiwango cha ubadilishaji';
+
+  @override
   String get positionTitle => 'Hali yangu ya kifedha';
 
   @override
@@ -6322,6 +6328,207 @@ class AppStringsSw extends AppStrings {
 
   @override
   String get txnNotesHint => 'Chochote kingine cha kuhifadhi';
+
+  @override
+  String get txnAccount => 'Akaunti ipi?';
+
+  @override
+  String get txnAccountNone => 'Haifuatiliwi';
+
+  @override
+  String get txnAccountHelper =>
+      'Akaunti ambayo fedha hizi zilipitia. Bila hiyo, salio zako hazibadiliki.';
+
+  @override
+  String get txnMovedAgainst => 'Upande wa pili kulikuwa na nini?';
+
+  @override
+  String get txnCounterpartNothing => 'Hakuna kingine';
+
+  @override
+  String get txnCounterpartAccount => 'Akaunti yangu nyingine';
+
+  @override
+  String get txnCounterpartLiability => 'Mkopo au deni';
+
+  @override
+  String get txnCounterpartAsset => 'Kitu ninachomiliki';
+
+  @override
+  String get txnCounterpartPick => 'Kipi?';
+
+  @override
+  String get txnInterest => 'Sehemu ya riba';
+
+  @override
+  String get txnInterestHelper =>
+      'Sehemu ya malipo haya ambayo ni riba. Iliyobaki inapunguza deni lako.';
+
+  @override
+  String get txnMovementTransfer =>
+      'Itarekodiwa kama uhamisho kati ya akaunti zako — si mapato wala matumizi.';
+
+  @override
+  String get txnMovementLoanReceived =>
+      'Itarekodiwa kama mkopo uliopokelewa. Si mapato: unachoshikilia na unachodaiwa vyote vinaongezeka.';
+
+  @override
+  String get txnMovementLoanRepaid =>
+      'Mtaji unapunguza deni lako. Riba pekee ndiyo matumizi.';
+
+  @override
+  String get txnMovementAssetBought =>
+      'Itarekodiwa kama ununuzi, si matumizi — kitu kimoja unachomiliki kinakuwa kingine.';
+
+  @override
+  String get txnMovementAssetSold =>
+      'Itarekodiwa kama mauzo. Faida au hasara dhidi ya thamani iliyorekodiwa huhifadhiwa peke yake.';
+
+  @override
+  String get txnNotPosted =>
+      'Hakuna akaunti iliyotajwa, kwa hiyo hii haitabadilisha salio lolote.';
+
+  @override
+  String get positionAsOfTitle => 'Ilivyokuwa';
+
+  @override
+  String get positionAsOfToday => 'Leo';
+
+  @override
+  String get positionAsOfPick => 'Chagua tarehe';
+
+  @override
+  String get positionAsOfNote =>
+      'Inaonyesha hali ilivyokuwa tarehe hii. Chochote kilichorekodiwa kwa siku ya baadaye hakimo.';
+
+  @override
+  String positionOpenedAfter(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Rekodi $count hazikuwepo tarehe hii.',
+      one: 'Rekodi moja haikuwepo tarehe hii.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get positionReconcile => 'Kagua vitabu';
+
+  @override
+  String get positionReconcileTitle => 'Kukagua vitabu';
+
+  @override
+  String get positionReconcileIntro =>
+      'Kila kilichorekodiwa kinalinganishwa na kila kilichoingizwa. Hakuna kinachobadilishwa.';
+
+  @override
+  String get positionReconciled => 'Kila kitu kinakubaliana';
+
+  @override
+  String get positionReconciledBody =>
+      'Kila ingizo linalingana na mlingano wa uhasibu unashikilia kwa kila sarafu.';
+
+  @override
+  String positionReconcileProblems(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Vitu $count vinahitaji kuangaliwa',
+      one: 'Kitu kimoja kinahitaji kuangaliwa',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String positionReconcileChecked(int entries, int accounts) {
+    return 'Maingizo $entries, akaunti $accounts';
+  }
+
+  @override
+  String get positionUnbalanced => 'Maingizo yasiyolingana';
+
+  @override
+  String get positionOrphaned => 'Mistari isiyo na akaunti';
+
+  @override
+  String get positionUnposted => 'Zimerekodiwa lakini hazipo kwenye vitabu';
+
+  @override
+  String get positionDoubled => 'Zipo kwenye vitabu mara mbili';
+
+  @override
+  String get positionReconcileCurrencies => 'Sarafu zisizolingana';
+
+  @override
+  String get positionReconcileNoFix =>
+      'Hakuna kinachorekebishwa hapa kiotomatiki. Takwimu isiyokubaliana inafaa kueleweka kabla ya kubadilishwa.';
+
+  @override
+  String get positionRates => 'Viwango vya ubadilishaji';
+
+  @override
+  String get positionRatesTitle => 'Viwango vya ubadilishaji';
+
+  @override
+  String get positionRatesIntro =>
+      'Thamani ya sarafu siku fulani. Hutumika tu unapoomba kuona kila kitu katika sarafu moja.';
+
+  @override
+  String get positionRatesEmptyTitle => 'Hakuna viwango vilivyorekodiwa';
+
+  @override
+  String get positionRatesEmptyBody =>
+      'Rekodi kimoja na hali yako ya kifedha itaonyeshwa katika sarafu moja.';
+
+  @override
+  String get positionRateAdd => 'Rekodi kiwango';
+
+  @override
+  String get positionRateFrom => 'Kutoka';
+
+  @override
+  String get positionRateTo => 'Kwenda';
+
+  @override
+  String get positionRateOn => 'Inatumika kuanzia';
+
+  @override
+  String get positionRateNote => 'Dokezo';
+
+  @override
+  String get positionRateNoteHint => 'Ilikotoka';
+
+  @override
+  String get positionRateRemove => 'Ondoa';
+
+  @override
+  String get positionRateRemoved => 'Kiwango kimeondolewa';
+
+  @override
+  String get positionRateSaved => 'Kiwango kimerekodiwa';
+
+  @override
+  String get positionRatesHistory =>
+      'Kiwango hakibadilishwi kamwe — rekodi sahihi kwa tarehe yake na vyote viwili vitahifadhiwa.';
+
+  @override
+  String get positionReportIn => 'Onyesha kila kitu katika';
+
+  @override
+  String get positionReportEach => 'Kila sarafu peke yake';
+
+  @override
+  String get positionConvertedNote =>
+      'Imebadilishwa kwa kiwango kilichorekodiwa kwa tarehe hii. Takwimu halisi zimeonyeshwa juu.';
+
+  @override
+  String positionUnconvertible(String code) {
+    return '$code haina kiwango kilichorekodiwa, kwa hiyo hakuna jumla ya pamoja.';
+  }
+
+  @override
+  String get positionCombined => 'Kila kitu pamoja';
 
   @override
   String get dashTypeIt => 'Iandike';

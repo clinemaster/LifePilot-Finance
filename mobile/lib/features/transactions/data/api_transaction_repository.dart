@@ -132,6 +132,17 @@ class ApiTransactionRepository implements TransactionRepository {
       'notes': transaction.notes,
       'merchant': transaction.merchant,
       'payment_method': transaction.paymentMethodId ?? '',
+      // Release 2 Phase J. What this moved and against what, sent on
+      // every write for Phase G's reason: a record rebuilt without them
+      // would take the account off the row, and the entries behind it
+      // would then belong to a transaction that no longer claims them.
+      //
+      // Zero and the empty string are what the server reads as *nobody
+      // said*, which is exactly what clearing the account means.
+      'financial_account_id': _idOf(transaction.financialAccountId),
+      'counterpart_kind': transaction.counterpartKind ?? '',
+      'counterpart_id': _idOf(transaction.counterpartId),
+      'interest_minor': transaction.interestMinorUnits,
       // The id the app minted for the optimistic local record doubles as
       // the idempotency key: a save that times out and is retried returns
       // the record the first attempt made instead of recording it twice.
@@ -157,6 +168,17 @@ class ApiTransactionRepository implements TransactionRepository {
       'notes': transaction.notes,
       'merchant': transaction.merchant,
       'payment_method': transaction.paymentMethodId ?? '',
+      // Release 2 Phase J. What this moved and against what, sent on
+      // every write for Phase G's reason: a record rebuilt without them
+      // would take the account off the row, and the entries behind it
+      // would then belong to a transaction that no longer claims them.
+      //
+      // Zero and the empty string are what the server reads as *nobody
+      // said*, which is exactly what clearing the account means.
+      'financial_account_id': _idOf(transaction.financialAccountId),
+      'counterpart_kind': transaction.counterpartKind ?? '',
+      'counterpart_id': _idOf(transaction.counterpartId),
+      'interest_minor': transaction.interestMinorUnits,
     });
 
     return _transactionFrom(body);
@@ -265,8 +287,29 @@ class ApiTransactionRepository implements TransactionRepository {
       paymentMethodLabel: row['payment_method_label'] == null
           ? null
           : '${row['payment_method_label']}',
+      // Release 2 Phase J, additive in the same way: a row from a server
+      // that predates them names no account, which is the truth about it
+      // -- it is not in the books and nothing pretends it is.
+      financialAccountId: row['financial_account_id'] == null
+          ? null
+          : '${row['financial_account_id']}',
+      counterpartKind: row['counterpart_kind'] == null
+          ? null
+          : '${row['counterpart_kind']}',
+      counterpartId: row['counterpart_id'] == null
+          ? null
+          : '${row['counterpart_id']}',
+      interestMinorUnits: _int(row['interest_minor']),
     );
   }
+
+  /// An id for the wire: the number the server keys on, or zero.
+  ///
+  /// Zero is the server's *nobody said*, and sending it is how a client
+  /// clears an account rather than leaving the old one in place -- the
+  /// same reason Phase G sends an empty merchant rather than omitting the
+  /// key.
+  static int _idOf(String? id) => int.tryParse(id ?? '') ?? 0;
 
   /// The currency a row is in.
   ///

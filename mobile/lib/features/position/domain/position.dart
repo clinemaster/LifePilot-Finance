@@ -107,9 +107,40 @@ abstract final class EntrySources {
   static const String adjustment = 'adjustment';
   static const String reversal = 'reversal';
 
-  /// The four `positions.SOURCES` holds, so a fifth arriving without a
-  /// word for it fails a test rather than reaching a screen as a slug.
-  static const List<String> ids = [opening, valuation, adjustment, reversal];
+  /// The seven a transaction posts (Release 2 Phase J).
+  ///
+  /// The source of a transaction's entry is the **event**, not the word
+  /// "transaction": a reader of the history is asking what happened, and
+  /// *Loan repayment* answers that where *Transaction* would make them
+  /// open the entry and work it out from the accounts it touched.
+  static const String incomeReceived = 'income';
+  static const String expensePaid = 'expense';
+  static const String transfer = 'transfer';
+  static const String loanDisbursement = 'loan_disbursement';
+  static const String loanRepayment = 'loan_repayment';
+  static const String assetPurchase = 'asset_purchase';
+  static const String assetSale = 'asset_sale';
+
+  /// The seven, in the order §3 of the directive lists them.
+  static const List<String> events = [
+    incomeReceived,
+    expensePaid,
+    transfer,
+    loanDisbursement,
+    loanRepayment,
+    assetPurchase,
+    assetSale,
+  ];
+
+  /// All eleven `positions.SOURCES` holds, so a twelfth arriving without
+  /// a word for it fails a test rather than reaching a screen as a slug.
+  static const List<String> ids = [
+    opening,
+    valuation,
+    adjustment,
+    reversal,
+    ...events,
+  ];
 }
 
 /// Which kind of record an opening balance is being recorded against.
@@ -319,6 +350,12 @@ class FinancialPosition {
     this.liabilities = const [],
     this.possibleDuplicates = const [],
     this.isEmpty = true,
+    this.asOf,
+    this.openedAfter = const [],
+    this.reportingCurrency,
+    this.converted = const [],
+    this.combined,
+    this.unconvertible = const [],
   });
 
   final List<PositionTotals> totals;
@@ -342,6 +379,225 @@ class FinancialPosition {
       liabilities.where((row) => row.isUnopened).length;
 
   bool get isBalanced => totals.every((row) => row.balances);
+
+  // --- Release 2 Phase J ---------------------------------------------
+
+  /// The date this reading is of, or null for *now*.
+  ///
+  /// Null is what every reading before this phase was and what the hub
+  /// still asks for. A screen showing a historical position says so, and
+  /// this is how it knows to.
+  final DateTime? asOf;
+
+  /// Records that did not exist yet on [asOf].
+  ///
+  /// They are **still in the lists**, with a balance of nothing. §6 asks
+  /// for a limitation to be disclosed rather than invented, and a reader
+  /// who sees an account at zero with a note saying it was not open yet
+  /// knows more than one who sees a shorter list.
+  final List<String> openedAfter;
+
+  bool get isHistorical => asOf != null;
+
+  bool get namesRecordsOpenedLater => openedAfter.isNotEmpty;
+
+  /// The currency the figures were also stated in, or null.
+  ///
+  /// Null means nobody asked for one, which is not the same as asking and
+  /// getting nothing back — that is [unconvertible].
+  final String? reportingCurrency;
+
+  /// Each currency's figures, stated in [reportingCurrency].
+  ///
+  /// Beside [totals] and never in place of them: §8 asks for the original
+  /// amount and currency to be preserved, so both travel and a screen
+  /// shows which is which.
+  final List<ConvertedTotals> converted;
+
+  /// The sum of [converted], or null when anything could not be reached.
+  ///
+  /// Null is the honest answer rather than a smaller number: a combined
+  /// total that silently dropped a currency with no rate would be exactly
+  /// what §8's *avoid combining different currencies without conversion*
+  /// forbids, wearing the clothes of an answer.
+  final PositionTotals? combined;
+
+  /// The currency pairs with no rate on record.
+  final List<CurrencyPair> unconvertible;
+
+  bool get isFullyConverted =>
+      reportingCurrency != null && unconvertible.isEmpty;
+}
+
+/// One currency's figures, restated in another.
+///
+/// Carries the rate that made it, because §8 asks for the rate and its
+/// effective date to be recorded and because a converted figure nobody can
+/// check is a figure nobody should trust.
+class ConvertedTotals {
+  const ConvertedTotals({
+    required this.fromCurrency,
+    required this.assets,
+    required this.liabilities,
+    required this.netWorth,
+    this.rate,
+  });
+
+  final String fromCurrency;
+  final Money assets;
+  final Money liabilities;
+  final Money netWorth;
+
+  /// Null when nothing was converted — the figures were already in the
+  /// reporting currency. A reader has to be able to tell that from a
+  /// conversion.
+  final AppliedRate? rate;
+
+  bool get wasConverted => rate != null;
+}
+
+/// The rate a conversion used, and the day it was in force.
+class AppliedRate {
+  const AppliedRate({
+    required this.fromMinor,
+    required this.toMinor,
+    required this.effectiveOn,
+  });
+
+  final int fromMinor;
+  final int toMinor;
+  final DateTime effectiveOn;
+}
+
+/// Two currencies with nothing between them.
+class CurrencyPair {
+  const CurrencyPair({required this.from, required this.to});
+
+  final String from;
+  final String to;
+}
+
+/// What one currency was worth in another, on a day somebody recorded.
+///
+/// **Two integers, each in its own currency's minor unit**: *1 USD = 2,550
+/// TZS* is `fromMinor: 100, toMinor: 2550`. Rule 2 applied to something
+/// that is not money — there is no scale for a reader to agree on, a
+/// currency with no subunit needs no special case, and it is exactly what
+/// a bureau's board says, so somebody can check it against what they were
+/// told.
+class ExchangeRate {
+  const ExchangeRate({
+    required this.id,
+    required this.source,
+    required this.target,
+    required this.fromMinor,
+    required this.toMinor,
+    required this.effectiveOn,
+    this.note = '',
+  });
+
+  final String id;
+  final Currency source;
+  final Currency target;
+  final int fromMinor;
+  final int toMinor;
+  final DateTime effectiveOn;
+  final String note;
+
+  /// The two sides as money, so a screen can render *TSh 2,550* for
+  /// *US\$ 1.00* without doing the formatting itself.
+  Money get from => Money(fromMinor, currency: source);
+  Money get to => Money(toMinor, currency: target);
+}
+
+/// What a rate says, before it has been recorded.
+class RateDraft {
+  const RateDraft({
+    required this.source,
+    required this.target,
+    required this.fromMinor,
+    required this.toMinor,
+    required this.effectiveOn,
+    this.note = '',
+  });
+
+  final String source;
+  final String target;
+  final int fromMinor;
+  final int toMinor;
+  final DateTime effectiveOn;
+  final String note;
+
+  bool get isPair => source != target;
+  bool get hasFigures => fromMinor > 0 && toMinor > 0;
+}
+
+/// What checking the books against themselves found.
+///
+/// Five lists, each a different way for a ledger to be wrong — named
+/// separately rather than merged, because what somebody does about an
+/// unposted transaction and about an unbalanced entry are not the same
+/// thing.
+class PositionReconciliation {
+  const PositionReconciliation({
+    required this.isReconciled,
+    this.asOf,
+    this.entriesChecked = 0,
+    this.ledgerAccountsChecked = 0,
+    this.currenciesChecked = 0,
+    this.totals = const [],
+    this.unbalancedEntries = const [],
+    this.orphanedLines = const [],
+    this.unpostedTransactions = const [],
+    this.doubledTransactions = const [],
+    this.currenciesOutOfBalance = const [],
+  });
+
+  /// The one question, answered once, so a screen does not have to decide
+  /// which of five lists makes a ledger wrong.
+  final bool isReconciled;
+
+  final DateTime? asOf;
+  final int entriesChecked;
+  final int ledgerAccountsChecked;
+  final int currenciesChecked;
+  final List<PositionTotals> totals;
+
+  final List<String> unbalancedEntries;
+  final List<String> orphanedLines;
+
+  /// Confirmed transactions naming an account with nothing standing in
+  /// the books — what a crashed worker or a restored backup looks like.
+  final List<UnpostedTransaction> unpostedTransactions;
+
+  /// More than one standing entry under one transaction — what a broken
+  /// idempotency guard looks like.
+  final List<String> doubledTransactions;
+
+  final List<String> currenciesOutOfBalance;
+
+  /// How many things are wrong, for a screen that wants one number.
+  int get problemCount =>
+      unbalancedEntries.length +
+      orphanedLines.length +
+      unpostedTransactions.length +
+      doubledTransactions.length +
+      currenciesOutOfBalance.length;
+}
+
+/// A transaction the books have never heard of.
+class UnpostedTransaction {
+  const UnpostedTransaction({
+    required this.transactionId,
+    required this.date,
+    required this.amount,
+    this.description = '',
+  });
+
+  final String transactionId;
+  final DateTime date;
+  final Money amount;
+  final String description;
 }
 
 /// One line of one entry, for the audit history.

@@ -133,30 +133,53 @@ void main() {
     });
   });
 
-  group('nothing here is income, an expense, or a transaction', () {
-    test('no classification in this feature is either', () {
-      final offenders = <String>[];
-
-      // Quoted literals only. `finance.expenseText` is a **colour** — a
-      // debt is shown in red because what is owed is not what is held —
-      // and that is not a classification.
-      final literal = RegExp(r"'(income|expense)'");
-
-      for (final file in dartFiles()) {
-        for (final match in literal.allMatches(file.readAsStringSync())) {
-          offenders.add('${nameOf(file)}: ${match.group(0)}');
-        }
-      }
+  group('income and expense arrived, and a transaction still cannot', () {
+    test('an opening balance still posts against equity', () {
+      /// This test asserted the **opposite** for one phase, deliberately.
+      ///
+      /// Phase I's version banned the literals `'income'` and `'expense'`
+      /// anywhere in the feature, which held the mandatory decision in §2:
+      /// an opening balance posts against equity and is not earnings.
+      /// Phase 2 posts to income and expense accounts, so the ban had to
+      /// go — and what replaces it is the half that still matters, which
+      /// is **where an opening balance goes**.
+      ///
+      /// A ban on a word would now be a ban on the feature working. A
+      /// check on the entry an opening balance produces is the rule
+      /// itself.
+      final mock = File(
+        '$root/data/mock_position_repository.dart',
+      ).readAsStringSync();
 
       expect(
-        offenders,
-        isEmpty,
+        mock,
+        contains('_equityLedger(EntrySources.opening, held.currency)'),
         reason:
-            'the mandatory decision in §2: an opening balance posts '
-            'against equity and must never be treated as income or an '
-            'expense. Fifteen years of savings is not fifteen years of '
-            'earnings.',
+            'an opening balance posts against equity. Fifteen years of '
+            'savings is not fifteen years of earnings, and the thing that '
+            'makes that true is which account the other line lands in.',
       );
+      // And the money a transaction brings in does **not** go there.
+      expect(mock, contains('_categoryLedger(_income'));
+      expect(mock, contains('_categoryLedger(_expense'));
+    });
+
+    test('the five classifications are the ones the server sends', () {
+      /// Spelled rather than imported, because they are a **wire
+      /// vocabulary**: the server sends `classification` as a string on
+      /// every journal line, and a mock that invented a sixth or
+      /// misspelled one would build a chart no payload could describe.
+      final mock = File(
+        '$root/data/mock_position_repository.dart',
+      ).readAsStringSync();
+
+      for (final named in ['asset', 'liability', 'equity', 'income', 'expense']) {
+        expect(
+          mock,
+          contains("const String _$named = '$named';"),
+          reason: '$named is one of the five and has to be spelled exactly',
+        );
+      }
     });
 
     test('and nothing in it writes a transaction', () {
@@ -172,12 +195,38 @@ void main() {
       );
 
       for (final file in dartFiles()) {
-        for (final match in writes.allMatches(file.readAsStringSync())) {
-          offenders.add('${nameOf(file)}: ${match.group(0)}');
+        // **Code, not comments.** The first version of this read the whole
+        // file and `position_postings.dart` fails it on its own docstring,
+        // which explains why `MockTransactionRepository` must not import
+        // `MockPositionRepository` -- a sentence about the rule, caught by
+        // the rule. The money gate in
+        // `test/transactions/architecture_test.dart` already skips comment
+        // lines for exactly this reason.
+        for (final line in file.readAsLinesSync()) {
+          final code = line.trim();
+          if (code.startsWith('//') || code.startsWith('///')) continue;
+
+          for (final match in writes.allMatches(line)) {
+            offenders.add('${nameOf(file)}: ${match.group(0)}');
+          }
         }
       }
 
       expect(offenders, isEmpty);
+    });
+
+    test('and what it reads of one is the record, never the repository', () {
+      /// Release 2 Phase J. The feature now imports `Transaction` --
+      /// `PositionPostings.post` takes one -- which is a **record** and
+      /// not a way to write one. The gate above allows the type and
+      /// refuses the repository, and this says that distinction is
+      /// deliberate rather than an oversight in the regex.
+      final postings = File(
+        '$root/domain/position_postings.dart',
+      ).readAsStringSync();
+
+      expect(postings, contains("import '../../transactions/domain/transaction.dart'"));
+      expect(postings, isNot(contains('transaction_repository.dart')));
     });
   });
 

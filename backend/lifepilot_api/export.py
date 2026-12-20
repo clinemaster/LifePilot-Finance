@@ -211,6 +211,14 @@ def _finance(conn, *, owner_id: int) -> dict:
                 conn, owner_id=owner_id, limit=_ALL_ENTRIES
             )["entries"]
         ),
+        # Release 2 Phase J. A rate somebody recorded is a fact they
+        # entered, and §8 asks for the rate and its effective date to be
+        # recorded -- so a copy of what the account holds has to include
+        # them, or a converted figure in the rest of this document could
+        # not be checked by the person reading it.
+        "exchange_rates": _records(
+            db.list_exchange_rates(conn, owner_id=owner_id, limit=_ALL_ENTRIES)
+        ),
         "goal_movements": [
             {
                 "goal_id": goal.id,

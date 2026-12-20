@@ -29,7 +29,7 @@ from __future__ import annotations
 from rest_framework import serializers
 from rest_framework.exceptions import ErrorDetail
 
-from lifepilot import categories, currencies, payments, refusals, services, recurrence
+from lifepilot import categories, currencies, payments, positions, refusals, services, recurrence
 
 
 class Refusing(serializers.Serializer):
@@ -209,6 +209,15 @@ class TransactionSerializer(serializers.Serializer):
             "description": tx.description,
             "notes": tx.notes,
             "account": tx.account,
+            # Release 2 Phase J. Null rather than zero for all three ids,
+            # which is the arrangement `schedule_id` already has and for
+            # its reason: the sentinel is the engine's business
+            # (`models.UNPOSTED`), and a client reading `0` would have to
+            # be told what zero means.
+            "financial_account_id": tx.financial_account_id or None,
+            "counterpart_kind": tx.counterpart_kind or None,
+            "counterpart_id": tx.counterpart_id or None,
+            "interest_minor": tx.interest_minor,
             "date": tx.date.isoformat(),
             # Falls back to the transaction date for rows written before
             # the timestamp columns existed, so a client can always sort
@@ -278,6 +287,33 @@ class TransactionWriteSerializer(Refusing):
     #: first attempt created instead of recording the same coffee twice.
     idempotency_key = serializers.CharField(
         max_length=128, required=False, allow_blank=True
+    )
+
+    # --- Release 2 Phase J: what this moved, and against what -----------
+    #
+    # All four optional, and that is the migration's promise kept at the
+    # edge: a client written before this phase sends none of them and gets
+    # exactly the behaviour it got before -- a transaction recorded, and
+    # nothing posted to the books.
+    #
+    # `IntegerField`, never a string, for Rule 2's reason extended to an
+    # id: `interest_minor` is money and the other two are keys, and a
+    # client sending `"4"` would be a client this server taught to send
+    # text where it means a number.
+    financial_account_id = serializers.IntegerField(
+        required=False, allow_null=True, min_value=0
+    )
+    counterpart_kind = serializers.ChoiceField(
+        choices=sorted(positions.COUNTERPARTS),
+        required=False,
+        allow_blank=True,
+        default="",
+    )
+    counterpart_id = serializers.IntegerField(
+        required=False, allow_null=True, min_value=0
+    )
+    interest_minor = serializers.IntegerField(
+        required=False, allow_null=True, min_value=0
     )
 
     def validate_amount_minor(self, value: int) -> int:
@@ -565,6 +601,28 @@ class OpeningBalanceSerializer(Refusing):
     record_id = serializers.IntegerField(min_value=1)
     amount_minor = serializers.IntegerField()
     effective_on = serializers.DateField(required=False)
+
+
+class ExchangeRateSerializer(Refusing):
+    """One recorded exchange rate.
+
+    Release 2 Phase J. Shape only -- whether the two currencies are
+    supported, whether the pair is a pair rather than one currency against
+    itself, and whether the figures are positive are `exchange.Rate`'s
+    rules, raised as `InvalidRate` and worded at the edge like every other
+    engine refusal.
+
+    Both sides are integers in their own currency's minor unit, which is
+    Rule 2 applied to something that is not money: *1 USD = 2,550 TZS* is
+    `from_minor=100, to_minor=2550`, and no scale has to be agreed on.
+    """
+
+    source = serializers.CharField(max_length=3)
+    target = serializers.CharField(max_length=3)
+    from_minor = serializers.IntegerField(min_value=1)
+    to_minor = serializers.IntegerField(min_value=1)
+    effective_on = serializers.DateField()
+    note = serializers.CharField(max_length=500, required=False, allow_blank=True)
 
 
 class PositionRevalueSerializer(Refusing):

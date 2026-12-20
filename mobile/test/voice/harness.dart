@@ -16,6 +16,7 @@ import 'package:lifepilot_finance/features/savings/data/mock_savings_repository.
 import 'package:lifepilot_finance/features/savings/presentation/providers/savings_providers.dart';
 import 'package:lifepilot_finance/features/transactions/data/mock_transaction_repository.dart';
 import 'package:lifepilot_finance/features/transactions/domain/transaction.dart';
+import 'package:lifepilot_finance/features/position/presentation/providers/position_providers.dart';
 import 'package:lifepilot_finance/features/transactions/presentation/providers/transaction_providers.dart';
 import 'package:lifepilot_finance/features/voice/data/fake_speech_service.dart';
 import 'package:lifepilot_finance/features/voice/data/mock_voice_repository.dart';
@@ -26,6 +27,7 @@ import 'package:lifepilot_finance/features/voice/presentation/widgets/voice_widg
 import 'package:material_ui/material_ui.dart';
 
 import '../notifications/quiet_inbox.dart';
+import '../position/fast_ledger.dart';
 import '../core/device_seams.dart';
 
 /// Boots the real app on the voice screen.
@@ -128,6 +130,11 @@ class VoiceHarness {
     final container = ProviderContainer(
       overrides: [
         notificationRepositoryProvider.overrideWithValue(quietInbox()),
+        // Release 2 Phase J. The transaction form reads the account
+        // list, so a voice flow that ends on that form touches this
+        // feature -- and the mock's 250ms delay would be a pending
+        // timer at the end of a test about speech.
+        positionRepositoryProvider.overrideWithValue(fastLedger(now: now)),
         clockProvider.overrideWithValue(() => now),
         authRepositoryProvider.overrideWithValue(
           MockAuthRepository(delay: Duration.zero),

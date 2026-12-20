@@ -114,6 +114,12 @@ class Event(models.TextChoices):
     POSITION_LIABILITY_ADJUSTED = "position_liability_adjusted", "Debt balance adjusted"
     POSITION_OPENING_RECORDED = "position_opening_recorded", "Opening balance recorded"
     POSITION_ENTRY_REVERSED = "position_entry_reversed", "Entry reversed"
+    # Release 2 Phase J. Recording a rate is a thing that changes what a
+    # converted report says, so it belongs on the trail -- and removing
+    # one is the only destructive act in this feature, which is exactly
+    # the kind this column exists to remember.
+    POSITION_RATE_RECORDED = "position_rate_recorded", "Exchange rate recorded"
+    POSITION_RATE_REMOVED = "position_rate_removed", "Exchange rate removed"
     SHARE_CREATED = "share_created", "Share link created"
     SHARE_RESOLVED = "share_resolved", "Share link opened"
     SHARE_REVOKED = "share_revoked", "Share link revoked"

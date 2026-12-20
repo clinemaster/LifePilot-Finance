@@ -5327,6 +5327,12 @@ class AppStringsEn extends AppStrings {
   String get eventPositionEntryReversed => 'You reversed an entry';
 
   @override
+  String get eventPositionRateRecorded => 'You recorded an exchange rate';
+
+  @override
+  String get eventPositionRateRemoved => 'You removed an exchange rate';
+
+  @override
   String get positionTitle => 'My position';
 
   @override
@@ -6316,6 +6322,207 @@ class AppStringsEn extends AppStrings {
 
   @override
   String get txnNotesHint => 'Anything else worth keeping';
+
+  @override
+  String get txnAccount => 'Which account?';
+
+  @override
+  String get txnAccountNone => 'Not tracked';
+
+  @override
+  String get txnAccountHelper =>
+      'The account this money moved through. Without one, your balances do not change.';
+
+  @override
+  String get txnMovedAgainst => 'What was on the other side?';
+
+  @override
+  String get txnCounterpartNothing => 'Nothing else';
+
+  @override
+  String get txnCounterpartAccount => 'Another of my accounts';
+
+  @override
+  String get txnCounterpartLiability => 'A loan or debt';
+
+  @override
+  String get txnCounterpartAsset => 'Something I own';
+
+  @override
+  String get txnCounterpartPick => 'Which one?';
+
+  @override
+  String get txnInterest => 'Interest part';
+
+  @override
+  String get txnInterestHelper =>
+      'The part of this payment that is interest. The rest reduces what you owe.';
+
+  @override
+  String get txnMovementTransfer =>
+      'Recorded as a transfer between your accounts — not as income or spending.';
+
+  @override
+  String get txnMovementLoanReceived =>
+      'Recorded as money borrowed. It is not income: what you hold and what you owe both go up.';
+
+  @override
+  String get txnMovementLoanRepaid =>
+      'The principal reduces what you owe. Only the interest is spending.';
+
+  @override
+  String get txnMovementAssetBought =>
+      'Recorded as buying something, not as spending — one thing you own becomes another.';
+
+  @override
+  String get txnMovementAssetSold =>
+      'Recorded as a sale. Any gain or loss against its recorded value is kept separately.';
+
+  @override
+  String get txnNotPosted =>
+      'No account named, so this will not move any balance.';
+
+  @override
+  String get positionAsOfTitle => 'As it was';
+
+  @override
+  String get positionAsOfToday => 'Today';
+
+  @override
+  String get positionAsOfPick => 'Pick a date';
+
+  @override
+  String get positionAsOfNote =>
+      'Showing the position as it stood on this date. Anything recorded for a later day is not in it.';
+
+  @override
+  String positionOpenedAfter(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count records did not exist yet on this date.',
+      one: 'One record did not exist yet on this date.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get positionReconcile => 'Check the books';
+
+  @override
+  String get positionReconcileTitle => 'Checking the books';
+
+  @override
+  String get positionReconcileIntro =>
+      'Everything recorded is checked against everything posted. Nothing is changed.';
+
+  @override
+  String get positionReconciled => 'Everything agrees';
+
+  @override
+  String get positionReconciledBody =>
+      'Every entry balances and the accounting equation holds for each currency.';
+
+  @override
+  String positionReconcileProblems(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count things need looking at',
+      one: 'One thing needs looking at',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String positionReconcileChecked(int entries, int accounts) {
+    return '$entries entries, $accounts accounts';
+  }
+
+  @override
+  String get positionUnbalanced => 'Entries that do not balance';
+
+  @override
+  String get positionOrphaned => 'Lines with no account';
+
+  @override
+  String get positionUnposted => 'Recorded but not in the books';
+
+  @override
+  String get positionDoubled => 'In the books twice';
+
+  @override
+  String get positionReconcileCurrencies => 'Currencies that do not balance';
+
+  @override
+  String get positionReconcileNoFix =>
+      'Nothing here is corrected automatically. A figure that disagrees is worth understanding before it is changed.';
+
+  @override
+  String get positionRates => 'Exchange rates';
+
+  @override
+  String get positionRatesTitle => 'Exchange rates';
+
+  @override
+  String get positionRatesIntro =>
+      'What a currency was worth on a day. Used only when you ask to see everything in one currency.';
+
+  @override
+  String get positionRatesEmptyTitle => 'No rates recorded';
+
+  @override
+  String get positionRatesEmptyBody =>
+      'Record one and your position can be shown in a single currency.';
+
+  @override
+  String get positionRateAdd => 'Record a rate';
+
+  @override
+  String get positionRateFrom => 'From';
+
+  @override
+  String get positionRateTo => 'To';
+
+  @override
+  String get positionRateOn => 'In force from';
+
+  @override
+  String get positionRateNote => 'Note';
+
+  @override
+  String get positionRateNoteHint => 'Where it came from';
+
+  @override
+  String get positionRateRemove => 'Remove';
+
+  @override
+  String get positionRateRemoved => 'Rate removed';
+
+  @override
+  String get positionRateSaved => 'Rate recorded';
+
+  @override
+  String get positionRatesHistory =>
+      'A rate is never changed — record the right one for its date and both are kept.';
+
+  @override
+  String get positionReportIn => 'Show everything in';
+
+  @override
+  String get positionReportEach => 'Each currency on its own';
+
+  @override
+  String get positionConvertedNote =>
+      'Converted at the rate recorded for this date. The original figures are shown above.';
+
+  @override
+  String positionUnconvertible(String code) {
+    return '$code has no rate on record, so there is no combined total.';
+  }
+
+  @override
+  String get positionCombined => 'Everything together';
 
   @override
   String get dashTypeIt => 'Type it';

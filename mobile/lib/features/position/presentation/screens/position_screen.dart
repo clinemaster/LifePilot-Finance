@@ -8,6 +8,7 @@ import '../../../../core/l10n/strings.dart';
 import '../../../../core/router/routes.dart';
 import '../../domain/position.dart';
 import '../providers/position_providers.dart';
+import '../widgets/as_of_widgets.dart';
 import '../widgets/position_widgets.dart';
 
 /// Where somebody stands: what they own, what they owe, what that leaves.
@@ -41,6 +42,11 @@ class PositionScreen extends ConsumerWidget {
         title: strings.positionTitle,
         showBack: true,
         actions: [
+          AppIconButton(
+            icon: AppIcons.check,
+            tooltip: strings.positionReconcile,
+            onPressed: () => context.push(Routes.positionReconcile),
+          ),
           AppIconButton(
             icon: AppIcons.history,
             tooltip: strings.positionHistoryTitle,
@@ -123,8 +129,32 @@ class _Loaded extends ConsumerWidget {
           ),
           const SizedBox(height: AppSpacing.md),
 
+          // Release 2 Phase J §5. Above the figures, because it changes
+          // what every one of them means: a reader who scrolled past this
+          // would be looking at March's net worth believing it was
+          // today's.
+          AsOfBar(openedAfter: position.openedAfter.length),
+          const SizedBox(height: AppSpacing.cardGap),
+
           for (final totals in position.totals) ...[
             NetWorthCard(totals: totals),
+            const SizedBox(height: AppSpacing.cardGap),
+          ],
+
+          // §8. The same figures in one currency, under the originals and
+          // never in place of them — and absent entirely unless somebody
+          // asked, which is what `reportingCurrency` being null means.
+          if (position.reportingCurrency != null) ...[
+            ConvertedCard(position: position),
+            const SizedBox(height: AppSpacing.cardGap),
+          ],
+
+          // Offered only where it would do something: one currency needs
+          // no conversion, and a control that changed nothing would teach
+          // somebody to ignore it.
+          if (position.totals.length > 1 ||
+              position.reportingCurrency != null) ...[
+            const ReportingCurrencyBar(),
             const SizedBox(height: AppSpacing.cardGap),
           ],
 

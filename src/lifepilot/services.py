@@ -22,6 +22,7 @@ from dataclasses import dataclass, replace
 from datetime import date as Date
 
 from . import budgets, categories, currencies, db, money, notifications
+from . import exchange
 from . import payments
 from . import positions
 from . import periods, recurrence, refusals, reports, savings
@@ -126,6 +127,10 @@ def create_transaction(
     idempotency_key: str | None = None,
     status: str = models.CONFIRMED,
     schedule_id: int = models.MANUAL,
+    financial_account_id: int = models.UNPOSTED,
+    counterpart_kind: str = "",
+    counterpart_id: int = models.UNPOSTED,
+    interest_minor: int = 0,
     owner_id: int,
 ) -> tuple[Transaction, bool]:
     """Record one transaction. Returns it, and whether it was newly created.
@@ -170,6 +175,15 @@ def create_transaction(
         # nobody was asked, and that is not the same as cash.
         merchant=_trimmed_merchant(merchant),
         payment_method=paid_by,
+        # Release 2 Phase J. All four default to "nobody said", which is
+        # what every caller written before this phase passes without
+        # knowing it -- a CSV import, the CLI, the voice flow -- and what
+        # keeps such a row out of the books rather than guessing an
+        # account for it.
+        financial_account_id=_valid_posting_account(financial_account_id),
+        counterpart_kind=_valid_counterpart(counterpart_kind),
+        counterpart_id=_valid_posting_account(counterpart_id),
+        interest_minor=_valid_interest(interest_minor),
     )
 
     # A client write never uses the content fingerprint. That hash exists so
@@ -179,18 +193,84 @@ def create_transaction(
     # by the client makes a retry idempotent, and one generated here makes
     # the write unique when the client did not ask for that protection.
     fingerprint = _fingerprint_for(idempotency_key or f"generated:{uuid.uuid4()}")
-    new_id = db.add_transaction(conn, tx, fingerprint=fingerprint, owner_id=owner_id)
 
-    if new_id is None:
-        # Only reachable with a client key: this is the retry it is for.
-        existing = db.get_by_fingerprint(conn, fingerprint, owner_id=owner_id)
-        if existing is not None:
-            return existing, False
-        raise InvalidTransaction("non_field_errors", "transaction.store_failed")
+    # §4: *"use database transactions to ensure that the original
+    # financial transaction and corresponding ledger entries remain
+    # consistent"*, and *"do not permit a transaction to update an
+    # account balance without its corresponding accounting entries"*.
+    #
+    # One `with conn:` around both, which works because `Connection`
+    # counts depth since this phase: `db.add_transaction` opens one of
+    # its own and it is now an inner block rather than a commit. A
+    # refusal from the posting -- an account that is not this owner's, a
+    # currency the account is not in -- takes the row back out with it,
+    # rather than leaving a transaction in the ledger that nothing in the
+    # books can explain.
+    with conn:
+        new_id = db.add_transaction(
+            conn, tx, fingerprint=fingerprint, owner_id=owner_id
+        )
 
-    stored = db.get_transaction(conn, new_id, owner_id=owner_id)
-    assert stored is not None  # just inserted, inside the same connection
+        if new_id is None:
+            # Only reachable with a client key: this is the retry it is
+            # for.
+            existing = db.get_by_fingerprint(conn, fingerprint, owner_id=owner_id)
+            if existing is not None:
+                return existing, False
+            raise InvalidTransaction("non_field_errors", "transaction.store_failed")
+
+        stored = db.get_transaction(conn, new_id, owner_id=owner_id)
+        assert stored is not None  # just inserted, inside the same connection
+
+        post_transaction(conn, stored, owner_id=owner_id)
+
     return stored, True
+
+
+def _valid_posting_account(value: int | None) -> int:
+    """An id naming one of the owner's records, or the unposted sentinel.
+
+    Shape only. **Whether it is this owner's** is `_resolve_sides`' job and
+    cannot be answered here: that needs the connection, and Rule 5 says a
+    read takes an owner. Checking the shape here and the ownership there
+    is the same split every category validation in this module has.
+    """
+    if value is None:
+        return models.UNPOSTED
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise InvalidTransaction(
+            "financial_account_id", "position.amount.not_a_number"
+        )
+    if value < 0:
+        raise InvalidTransaction("financial_account_id", "position.amount.negative")
+    return int(value)
+
+
+def _valid_counterpart(kind: str | None) -> str:
+    """What the other side of a transaction is, or a refusal."""
+    value = kind or ""
+    if value not in positions.COUNTERPARTS:
+        raise InvalidTransaction(
+            "counterpart_kind", "position.counterpart.unknown"
+        )
+    return value
+
+
+def _valid_interest(value: int | None) -> int:
+    """The interest part of a repayment, in minor units.
+
+    Zero is the ordinary answer and means *no interest, or nobody split
+    it out*. A float is refused rather than rounded, for `_valid_amount`'s
+    reason: interest that arrives as 0.1 + 0.2 has already lost its last
+    digit.
+    """
+    if value is None:
+        return 0
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise InvalidTransaction("interest_minor", "transaction.amount.not_whole")
+    if value < 0:
+        raise InvalidTransaction("interest_minor", "position.amount.negative")
+    return int(value)
 
 
 def _valid_status(status: str) -> str:
@@ -227,8 +307,23 @@ def set_transaction_status(
     if current.status == state:
         return current
 
-    db.set_transaction_status(conn, tx_id, state, owner_id=owner_id)
-    return db.get_transaction(conn, tx_id, owner_id=owner_id)
+    with conn:
+        db.set_transaction_status(conn, tx_id, state, owner_id=owner_id)
+        settled = db.get_transaction(conn, tx_id, owner_id=owner_id)
+
+        # Release 2 Phase J. **Confirming is what posts**, and putting a
+        # confirmed row back to scheduled is what unposts -- one rule
+        # rather than two, and the rule is *the books hold money that
+        # moved*. A forecast nobody has confirmed is not that, which is
+        # also why `reports.py` has never counted one.
+        if settled is None:
+            return None
+        if state == models.CONFIRMED:
+            post_transaction(conn, settled, owner_id=owner_id)
+        else:
+            unpost_transaction(conn, tx_id, owner_id=owner_id)
+
+    return settled
 
 
 def replace_transaction(
@@ -245,6 +340,10 @@ def replace_transaction(
     merchant: str | None = None,
     payment_method: str | None = None,
     account: str | None = None,
+    financial_account_id: int | None = None,
+    counterpart_kind: str | None = None,
+    counterpart_id: int | None = None,
+    interest_minor: int | None = None,
     owner_id: int,
 ) -> Transaction | None:
     """Apply a partial edit. Returns the stored row, or None if it is gone.
@@ -303,15 +402,72 @@ def replace_transaction(
             if payment_method is not None
             else current.payment_method
         ),
+        # Carried for the reason the two above are carried, with more at
+        # stake: a record built without these would take the account off
+        # any row somebody corrected a typo on, and the entries behind it
+        # would then belong to a transaction that no longer claims them.
+        financial_account_id=(
+            _valid_posting_account(financial_account_id)
+            if financial_account_id is not None
+            else current.financial_account_id
+        ),
+        counterpart_kind=(
+            _valid_counterpart(counterpart_kind)
+            if counterpart_kind is not None
+            else current.counterpart_kind
+        ),
+        counterpart_id=(
+            _valid_posting_account(counterpart_id)
+            if counterpart_id is not None
+            else current.counterpart_id
+        ),
+        interest_minor=(
+            _valid_interest(interest_minor)
+            if interest_minor is not None
+            else current.interest_minor
+        ),
+        status=current.status,
+        schedule_id=current.schedule_id,
     )
 
-    if not db.update_transaction(conn, tx_id, edited, owner_id=owner_id):
-        return None
-    return db.get_transaction(conn, tx_id, owner_id=owner_id)
+    with conn:
+        if not db.update_transaction(conn, tx_id, edited, owner_id=owner_id):
+            return None
+
+        stored = db.get_transaction(conn, tx_id, owner_id=owner_id)
+        if stored is None:
+            return None
+
+        # §4: an edit must not duplicate entries, and corrections must
+        # preserve an audit trail. Both are one gesture -- reverse what
+        # stood, post what the record now says -- and doing it
+        # unconditionally rather than diffing is what makes it provable:
+        # there is no field whose change somebody could forget to react
+        # to. A row that was never posted has nothing to reverse, so the
+        # unconditional path costs it one indexed lookup.
+        unpost_transaction(conn, tx_id, owner_id=owner_id)
+        post_transaction(conn, stored, owner_id=owner_id)
+
+    return stored
 
 
 def delete_transaction(conn, tx_id: int, *, owner_id: int) -> bool:
-    return db.delete_transaction(conn, tx_id, owner_id=owner_id)
+    """Remove a transaction, and reverse whatever it put in the books.
+
+    The entries are **reversed rather than deleted**, which is §4's
+    *"corrections must preserve an audit trail"* taken literally: the row
+    goes, the mirror image stands beside the original, and the history
+    shows that something was recorded and then withdrawn. A ledger that
+    silently lost both entries would be a ledger in which a deleted
+    transaction never happened, and a person reconciling it against a bank
+    statement would have nothing to find.
+
+    In one database transaction, so a deleted row can never outlive its
+    entries or the other way round.
+    """
+    with conn:
+        unpost_transaction(conn, tx_id, owner_id=owner_id)
+        return db.delete_transaction(conn, tx_id, owner_id=owner_id)
 
 
 # --- validation -----------------------------------------------------------
@@ -2314,15 +2470,26 @@ def _valid_minor(value, *, field: str, allow_negative: bool = False) -> int:
     return int(value)
 
 
-def _equity_account(
-    conn, *, system_key: str, currency: str, owner_id: int, now: str | None = None
+def _system_account(
+    conn,
+    *,
+    system_key: str,
+    classification: str,
+    currency: str,
+    owner_id: int,
+    now: str | None = None,
 ) -> int:
-    """The owner's equity account for [system_key] in [currency].
+    """The owner's ledger account for [system_key] in [currency].
 
     Created on first use rather than when an account is opened, so a
     ledger holds no accounts nobody has posted to. One per currency — an
     entry is single-currency, so a shilling opening balance and a dollar
     one can never meet in the same equity account.
+
+    The **name column holds the key**, which is worth knowing before
+    reading a chart: the engine has no reader to word it for, so
+    `opening_balances` is what is stored and `backend/api/positions.py`
+    is what turns it into a sentence in the reader's language.
     """
     found = db.find_system_account(
         conn, system_key=system_key, currency=currency, owner_id=owner_id
@@ -2333,9 +2500,62 @@ def _equity_account(
     return db.add_ledger_account(
         conn,
         name=system_key,
-        classification=positions.EQUITY,
+        classification=classification,
         currency=currency,
         system_key=system_key,
+        owner_id=owner_id,
+        now=now,
+    )
+
+
+def _equity_account(
+    conn, *, system_key: str, currency: str, owner_id: int, now: str | None = None
+) -> int:
+    """The owner's equity account for [system_key] in [currency].
+
+    Phase 1's name for [_system_account], kept because its callers are
+    about equity and reading `_equity_account(system_key=OPENING_BALANCES)`
+    says more at the call site than passing a classification would. The
+    classification comes from `positions.SYSTEM_ACCOUNTS` rather than from
+    here, so a gain created as an expense is not a thing a caller can do.
+    """
+    return _system_account(
+        conn,
+        system_key=system_key,
+        classification=positions.SYSTEM_ACCOUNTS[system_key],
+        currency=currency,
+        owner_id=owner_id,
+        now=now,
+    )
+
+
+def _category_account(
+    conn,
+    *,
+    classification: str,
+    category: str,
+    currency: str,
+    owner_id: int,
+    now: str | None = None,
+) -> int:
+    """The ledger account a category's postings go to, made on first use.
+
+    One account per category per currency — `income:salary`,
+    `expense:food` — which is Phase 2's one addition to the shape of the
+    chart. The alternative was a single income account with the category
+    in each line's memo, and it was rejected for the reason every
+    free-text decision in this product is: a per-category ledger would
+    then need prose parsed to read, and a chart of accounts that cannot be
+    read by category is not a chart of accounts.
+
+    Lazily, like the equity accounts, so a ledger holds only the
+    categories somebody has actually used.
+    """
+    return _system_account(
+        conn,
+        system_key=positions.category_account_key(classification, category),
+        classification=classification,
+        currency=currency,
         owner_id=owner_id,
         now=now,
     )
@@ -2455,6 +2675,417 @@ def _open_with(
         owner_id=owner_id,
         now=now,
     )
+
+
+# --- posting a transaction to the ledger ----------------------------------
+#
+# Release 2 Phase J, and the whole of §3. Everything above this line in the
+# position code writes entries somebody asked for directly -- an opening
+# balance, a valuation, an adjustment. Everything below writes the entries a
+# transaction *implies*, which is a different problem in three ways:
+#
+#   - it has to be **idempotent**, because a retried request, a replayed
+#     offline queue and an edit all arrive as "post this transaction" and
+#     only the first of them may write anything;
+#   - it has to be **reversible without losing the record**, because §4
+#     asks for corrections to preserve an audit trail;
+#   - and it has to **refuse** rather than guess, because the alternative
+#     to refusing a transaction that does not say which account it moved
+#     through is a ledger with a plausible figure in it that is wrong.
+
+
+#: What a transaction says when nobody named the account it moved through.
+UNPOSTED = models.UNPOSTED
+
+#: The three states a transaction can be in with respect to the books.
+#:
+#: Named rather than inferred, because the difference between the first two
+#: is the difference between *we have not got round to it* and *it cannot be
+#: done*, and a reader who cannot tell them apart cannot act on either.
+NOT_POSTABLE = "not_postable"
+POSTABLE = "postable"
+POSTED = "posted"
+
+
+def posting_state(conn, tx: Transaction, *, owner_id: int) -> str:
+    """Whether this transaction is in the books, could be, or cannot be.
+
+    A **read**, and deliberately not a column. A flag saying *posted*
+    could stand over a ledger holding nothing — after a restore, after a
+    bug, after a half-finished migration — and the entries are the
+    authority on whether they exist. `db.entries_referencing` is what
+    answers it, which costs an indexed lookup and cannot be wrong.
+    """
+    if _live_entries(conn, _reference_for(tx.id), owner_id=owner_id):
+        return POSTED
+    return POSTABLE if tx.financial_account_id != UNPOSTED else NOT_POSTABLE
+
+
+def _reference_for(tx_id: int | None) -> str:
+    """What the entries of a transaction are filed under.
+
+    `transaction:42` — the same shape `asset:3` and `account:1` have had
+    since Phase 1, so one convention answers "what was this entry for" for
+    everything that posts.
+    """
+    return f"transaction:{int(tx_id or 0)}"
+
+
+def _live_entries(conn, reference: str, *, owner_id: int) -> list[dict]:
+    """The entries for one reference that have not been reversed.
+
+    A reversal and the entry it reverses are both still there — that is
+    the whole point of reversing rather than deleting — so "is this posted"
+    has to mean "is there an entry standing", not "is there an entry".
+
+    An entry is standing when nothing reverses it and it is not itself a
+    reversal. Both halves are needed: without the first a corrected
+    transaction looks posted twice, and without the second its reversal
+    looks like a posting of its own.
+    """
+    entries = db.entries_referencing(conn, reference, owner_id=owner_id)
+    undone = {entry["reverses_id"] for entry in entries if entry["reverses_id"]}
+
+    return [
+        entry
+        for entry in entries
+        if entry["id"] not in undone and entry["source"] != positions.REVERSAL
+    ]
+
+
+@dataclass(frozen=True, slots=True)
+class _Sides:
+    """The ledger accounts one transaction's entry will touch."""
+
+    event: str
+    currency: str
+    account_id: int
+    account_name: str
+    counterpart_id: int = 0
+    counterpart_name: str = ""
+    carrying_minor: int = 0
+
+
+def _resolve_sides(conn, tx: Transaction, *, owner_id: int) -> _Sides:
+    """Which ledger accounts this transaction moves, or a refusal.
+
+    Every refusal in here is a question the transaction failed to answer,
+    and each is its own code because they are different mistakes: no
+    account named, an account that is not this owner's, a transfer to
+    itself, an amount in a currency the account is not in.
+
+    **The currency check is the one that is easy to skip and must not be.**
+    An expense of 50 dollars taken out of a shilling account cannot be
+    posted at all: the entry would have to convert, and a rate inside a
+    journal entry is the one thing `exchange.py` exists to keep out of the
+    books. Refusing is the honest answer, and the sentence says which
+    currency the account is in.
+    """
+    if tx.financial_account_id == UNPOSTED:
+        raise positions.InvalidPosition(
+            "financial_account_id", "position.account.required"
+        )
+
+    account = financial_account(conn, tx.financial_account_id, owner_id=owner_id)
+    if account is None:
+        raise positions.InvalidPosition("financial_account_id", "position.unknown")
+
+    code = tx.currency or currencies.legacy_currency()
+    if account["currency"] != code:
+        raise positions.InvalidPosition(
+            "currency",
+            "position.account.currency",
+            first=account["currency"],
+            second=code,
+        )
+
+    event = positions.event_for(
+        is_expense=tx.amount_cents < 0, counterpart_kind=tx.counterpart_kind
+    )
+
+    sides = _Sides(
+        event=event,
+        currency=code,
+        account_id=account["ledger_account_id"],
+        account_name=account["name"],
+    )
+
+    wants = positions.COUNTERPART_FOR.get(event)
+    if wants is None:
+        return sides
+
+    other = _counterpart(conn, tx, kind=wants, owner_id=owner_id)
+    if other["currency"] != code:
+        raise positions.InvalidPosition(
+            "currency",
+            "position.account.currency",
+            first=other["currency"],
+            second=code,
+        )
+
+    return replace(
+        sides,
+        counterpart_id=other["ledger_account_id"],
+        counterpart_name=other["name"],
+        carrying_minor=other.get("carrying_minor", 0),
+    )
+
+
+def _counterpart(conn, tx: Transaction, *, kind: str, owner_id: int) -> dict:
+    """The record on the other side, as a row, or a refusal.
+
+    Carries `carrying_minor` for an asset — what the ledger says the asset
+    is worth right now — because a sale needs it and nothing else does.
+    That figure is read here rather than at the call site so the asset is
+    fetched once.
+    """
+    if kind == positions.COUNTERPART_ACCOUNT:
+        if tx.counterpart_id == tx.financial_account_id:
+            raise positions.InvalidPosition("counterpart_id", "position.account.same")
+        found = financial_account(conn, tx.counterpart_id, owner_id=owner_id)
+    elif kind == positions.COUNTERPART_LIABILITY:
+        found = liability(conn, tx.counterpart_id, owner_id=owner_id)
+    else:
+        found = asset(conn, tx.counterpart_id, owner_id=owner_id)
+
+    if found is None:
+        raise positions.InvalidPosition("counterpart_id", "position.unknown")
+
+    if kind == positions.COUNTERPART_ASSET:
+        balances = db.ledger_balances(conn, owner_id=owner_id)
+        found = {
+            **found,
+            "carrying_minor": balances.get(found["ledger_account_id"], 0),
+        }
+    return found
+
+
+def _lines_for(conn, tx: Transaction, sides: _Sides, *, owner_id: int, now=None):
+    """The lines one transaction's event posts.
+
+    One branch per event, each one line long apart from the two that need a
+    third account resolved — which is where the branching earns its keep:
+    `positions` knows the accounting and this knows the chart, and neither
+    has to know the other's half.
+    """
+    magnitude = abs(tx.amount_cents)
+    event = sides.event
+
+    if event == positions.INCOME_RECEIVED:
+        return positions.income_lines(
+            account_id=sides.account_id,
+            category_id=_category_account(
+                conn,
+                classification=positions.INCOME,
+                category=tx.category,
+                currency=sides.currency,
+                owner_id=owner_id,
+                now=now,
+            ),
+            minor=magnitude,
+        )
+
+    if event == positions.EXPENSE_PAID:
+        return positions.expense_lines(
+            account_id=sides.account_id,
+            category_id=_category_account(
+                conn,
+                classification=positions.EXPENSE,
+                category=tx.category,
+                currency=sides.currency,
+                owner_id=owner_id,
+                now=now,
+            ),
+            minor=magnitude,
+        )
+
+    if event == positions.TRANSFER:
+        # The sign says which end of it this row is. A transfer recorded
+        # as money leaving takes it out of the named account and puts it
+        # in the counterpart; recorded as money arriving, the other way.
+        # Either spelling is a transfer and both are the same two lines.
+        source, destination = (
+            (sides.account_id, sides.counterpart_id)
+            if tx.amount_cents < 0
+            else (sides.counterpart_id, sides.account_id)
+        )
+        return positions.transfer_lines(
+            from_account_id=source, to_account_id=destination, minor=magnitude
+        )
+
+    if event == positions.LOAN_DISBURSEMENT:
+        return positions.loan_disbursement_lines(
+            account_id=sides.account_id,
+            liability_account_id=sides.counterpart_id,
+            minor=magnitude,
+        )
+
+    if event == positions.LOAN_REPAYMENT:
+        interest = int(tx.interest_minor or 0)
+        if interest > magnitude:
+            raise positions.InvalidPosition(
+                "interest_minor", "position.interest.over_payment"
+            )
+        return positions.loan_repayment_lines(
+            account_id=sides.account_id,
+            liability_account_id=sides.counterpart_id,
+            principal_minor=magnitude - interest,
+            interest_account_id=(
+                _category_account(
+                    conn,
+                    classification=positions.EXPENSE,
+                    category=tx.category,
+                    currency=sides.currency,
+                    owner_id=owner_id,
+                    now=now,
+                )
+                if interest
+                else 0
+            ),
+            interest_minor=interest,
+        )
+
+    if event == positions.ASSET_PURCHASE:
+        return positions.asset_purchase_lines(
+            account_id=sides.account_id,
+            asset_account_id=sides.counterpart_id,
+            minor=magnitude,
+        )
+
+    # An asset sale. The proceeds are what the account received; the
+    # carrying amount is what the ledger says the asset was worth, which
+    # is the cost-basis information §3 asks about -- and it exists
+    # whenever the asset was recorded here, which is why this never has to
+    # guess. Where they differ the balance goes to a gain or a loss.
+    carrying = sides.carrying_minor
+    difference = magnitude - carrying
+
+    return positions.asset_sale_lines(
+        account_id=sides.account_id,
+        asset_account_id=sides.counterpart_id,
+        proceeds_minor=magnitude,
+        carrying_minor=carrying,
+        gain_account_id=(
+            _equity_account(
+                conn,
+                system_key=positions.GAIN_ON_DISPOSAL,
+                currency=sides.currency,
+                owner_id=owner_id,
+                now=now,
+            )
+            if difference > 0
+            else 0
+        ),
+        loss_account_id=(
+            _equity_account(
+                conn,
+                system_key=positions.LOSS_ON_DISPOSAL,
+                currency=sides.currency,
+                owner_id=owner_id,
+                now=now,
+            )
+            if difference < 0
+            else 0
+        ),
+    )
+
+
+def post_transaction(
+    conn, tx: Transaction, *, owner_id: int, now: str | None = None
+) -> int | None:
+    """Write the entry one transaction implies. Idempotent.
+
+    Returns the entry's id, or **None** when there was nothing to do —
+    either because the transaction is already in the books or because it
+    names no account and therefore cannot be.
+
+    ## Idempotent, and why that is a read rather than a key
+
+    `create_transaction` already takes an `idempotency_key` for the
+    *transaction*; this is the second half, for the *entry*. A retried
+    API request, a replayed offline queue and a client that lost the
+    response all arrive as "post this transaction", and the question "has
+    it been posted" is answered by looking for a standing entry under its
+    reference. No flag, no key, no window: the entries are the authority
+    on whether they exist, which is the same reason a balance is not
+    stored.
+
+    ## A forecast is not in the books
+
+    A `scheduled` transaction is a row somebody has not confirmed yet —
+    `reports.py` does not count it, by `_COUNTED` — and it is not posted
+    either. Confirming it is what posts it, which keeps one rule rather
+    than two: *the books hold money that moved*.
+    """
+    if tx.id is None:
+        return None
+    if tx.status != models.CONFIRMED:
+        return None
+    if tx.financial_account_id == UNPOSTED:
+        return None
+    if tx.amount_cents == 0:
+        return None
+
+    reference = _reference_for(tx.id)
+    if _live_entries(conn, reference, owner_id=owner_id):
+        return None
+
+    sides = _resolve_sides(conn, tx, owner_id=owner_id)
+    lines = _lines_for(conn, tx, sides, owner_id=owner_id, now=now)
+
+    return _post(
+        conn,
+        lines=lines,
+        entry_date=tx.date,
+        currency=sides.currency,
+        source=sides.event,
+        reference=reference,
+        memo=tx.description,
+        owner_id=owner_id,
+        now=now,
+    )
+
+
+def unpost_transaction(
+    conn, tx_id: int, *, owner_id: int, now: str | None = None
+) -> list[int]:
+    """Reverse every standing entry for a transaction. Returns their ids.
+
+    **Reversed, never deleted.** §4 asks for corrections to preserve an
+    audit trail, and a deleted entry preserves nothing: the mirror image
+    stands beside the original, the history shows both, and the net effect
+    on every balance is zero.
+
+    Idempotent for [post_transaction]'s reason — a transaction with
+    nothing standing has nothing to reverse, and asking twice writes once.
+    """
+    reversed_ids = []
+    for entry in _live_entries(conn, _reference_for(tx_id), owner_id=owner_id):
+        reversed_ids.append(
+            reverse_entry(conn, entry["id"], owner_id=owner_id, now=now)["id"]
+        )
+    return reversed_ids
+
+
+def repost_transaction(
+    conn, tx: Transaction, *, owner_id: int, now: str | None = None
+) -> int | None:
+    """Bring the books into line with a transaction that changed.
+
+    Reverse what stood, post what the record now says — in that order, and
+    in one database transaction, so there is no moment at which a reader
+    could see both or neither.
+
+    This is what makes §4's *"editing a previously posted transaction must
+    not create duplicate ledger entries"* true without a diff: the old
+    entry is undone in full and the new one written in full, which is both
+    simpler and more auditable than working out which lines changed. A
+    history reader sees three entries — what was posted, its reversal, and
+    what is posted now — and that is exactly what happened.
+    """
+    with conn:
+        unpost_transaction(conn, tx.id, owner_id=owner_id, now=now)
+        return post_transaction(conn, tx, owner_id=owner_id, now=now)
 
 
 # --- financial accounts ---------------------------------------------------
@@ -3273,7 +3904,13 @@ def reverse_entry(
 # --- what it all adds up to ----------------------------------------------
 
 
-def financial_position(conn, *, owner_id: int) -> dict:
+def financial_position(
+    conn,
+    *,
+    owner_id: int,
+    as_of: Date | str | None = None,
+    today: Date | str | None = None,
+) -> dict:
     """What somebody owns, owes and is worth — one figure per currency.
 
     ## Why it is a list and not a total
@@ -3286,27 +3923,59 @@ def financial_position(conn, *, owner_id: int) -> dict:
 
     ## `balances` is the proof, not decoration
 
-    Each currency carries whether `assets = liabilities + net worth` held
-    for it. It is computed from the three sums rather than asserted, so a
-    ledger that somehow went out of balance **says so** on the screen that
-    reads it rather than quietly reporting a wrong net worth.
+    Each currency carries whether the books balance for it. It is computed
+    from the sums rather than asserted, so a ledger that somehow went out
+    of balance **says so** on the screen that reads it rather than quietly
+    reporting a wrong net worth.
+
+    ## `as_of` reads the position as it was (Phase 2, §5)
+
+    With a date, every figure here is the figure that was true on that
+    date: only entries whose **effective date** is on or before it are
+    counted. A transaction recorded in June for a May date moves May's
+    position and not April's, and one recorded in June for a June date
+    does not move March's at all — which is §5's requirement stated from
+    both ends.
+
+    It costs one more `WHERE` clause and no second implementation, which
+    is the dividend of Phase 1's decision that a balance is a history
+    added up. There is no snapshot to invalidate, no recomputation to
+    trigger, and no second code path that could disagree with this one.
+
+    **The records themselves are not filtered.** An account opened in
+    December appears in a reading of March with a balance of nothing,
+    rather than being hidden: §6 asks for limitations to be disclosed
+    instead of invented, and a reader who sees an account at zero knows
+    more than one who sees a shorter list. `opened_after` names them so a
+    screen can say which.
     """
+    cutoff = parse_date(as_of) if isinstance(as_of, str) else as_of
+    if cutoff is not None:
+        horizon = parse_date(today) if isinstance(today, str) else today
+        if horizon is not None and cutoff > horizon:
+            raise positions.InvalidPosition("as_of", "position.as_of.in_future")
+
     accounts = list_financial_accounts(conn, owner_id=owner_id)
     held = list_assets(conn, owner_id=owner_id)
     owed = list_liabilities(conn, owner_id=owner_id)
     chart = db.list_ledger_accounts(conn, owner_id=owner_id)
-    balances = db.ledger_balances(conn, owner_id=owner_id)
+    balances = db.ledger_balances(conn, owner_id=owner_id, as_of=cutoff)
 
     by_currency: dict[str, dict[str, int]] = {}
     for ledger in chart:
         tally = by_currency.setdefault(
-            ledger["currency"], {"assets": 0, "liabilities": 0, "equity": 0}
+            ledger["currency"],
+            {"assets": 0, "liabilities": 0, "equity": 0, "income": 0, "expense": 0},
         )
         amount = balances.get(ledger["id"], 0)
         if ledger["classification"] == positions.ASSET:
             tally["assets"] += amount
         elif ledger["classification"] == positions.LIABILITY:
             tally["liabilities"] += amount
+        elif ledger["classification"] == positions.INCOME:
+            tally["income"] += amount
+        elif ledger["classification"] == positions.EXPENSE:
+            tally["expense"] += amount
         else:
             tally["equity"] += amount
 
@@ -3322,6 +3991,12 @@ def financial_position(conn, *, owner_id: int) -> dict:
                 assets_minor=tally["assets"],
                 liabilities_minor=tally["liabilities"],
                 equity_minor=tally["equity"],
+                # Phase 2's two terms. Nothing closes a period here, so a
+                # year's result sits in its own accounts and the equation
+                # has to carry it -- without these, every ledger that has
+                # ever posted a transaction would read as out of balance.
+                income_minor=tally["income"],
+                expense_minor=tally["expense"],
             ),
         }
         for code, tally in sorted(by_currency.items())
@@ -3343,6 +4018,355 @@ def financial_position(conn, *, owner_id: int) -> dict:
             )
         ],
         "is_empty": not (accounts or held or owed),
+        # Phase 2 §5/§6. What a reading of an earlier date cannot speak
+        # for: a record somebody opened after it. Named rather than
+        # dropped, so a screen can say *this account did not exist yet*
+        # instead of showing a position that looks complete and is not.
+        "as_of": cutoff.isoformat() if cutoff else None,
+        "opened_after": (
+            [row["id"] for row in accounts if _opened_after(row["opened_on"], cutoff)]
+            if cutoff
+            else []
+        ),
+    }
+
+
+def _opened_after(opened_on: str, cutoff: Date | None) -> bool:
+    """Whether a record's own start date is later than the reading's date."""
+    if cutoff is None or not opened_on:
+        return False
+    try:
+        return parse_date(opened_on) > cutoff
+    except Exception:  # pragma: no cover - a stored date is already valid
+        return False
+
+
+# --- reconciliation (§7) --------------------------------------------------
+
+
+def reconcile_position(
+    conn, *, owner_id: int, as_of: Date | str | None = None, today=None
+) -> dict:
+    """Check the books against themselves, and report what does not agree.
+
+    §7 asks for verification of opening balances, account balances, ledger
+    entries, asset values, liability balances and transaction totals, and
+    for the accounting equation to hold — and it asks for an imbalance to
+    be **investigated rather than silently adjusted**. So this *finds and
+    reports*. It writes nothing, it corrects nothing, and there is
+    deliberately no function beside it that does.
+
+    That is the whole design decision. A reconciliation that could fix
+    what it found would be the most dangerous code in this product: the
+    one legitimate reason a ledger disagrees with itself is a defect, and
+    a defect papered over with a balancing entry is a defect nobody will
+    ever find.
+
+    ## What it actually checks
+
+    Five things, each of which can fail on its own:
+
+    - **every entry balances** — debits equal credits, line by line. The
+      invariant `positions.balanced` enforces on the way in, re-checked on
+      the way out, because the thing that would break it is a write that
+      did not go through `_post`;
+    - **the equation holds per currency** — `assets = liabilities + equity
+      + income - expense`;
+    - **every posting's ledger account exists and is this owner's** — an
+      orphaned line is a figure in a total that no account explains;
+    - **every transaction that should be in the books is** — a confirmed
+      row naming an account with no standing entry, which is what a
+      crashed worker or a restored backup looks like;
+    - **and nothing is in the books twice** — more than one standing entry
+      under one transaction's reference, which is what a broken
+      idempotency guard looks like.
+
+    The last two are the ones worth having. The first three are
+    invariants this code already enforces, so they should never fail and
+    the point of checking them is to say so; the last two are about the
+    *relationship* between two tables, which nothing enforces and
+    everything depends on.
+    """
+    cutoff = parse_date(as_of) if isinstance(as_of, str) else as_of
+
+    chart = {
+        ledger["id"]: ledger
+        for ledger in db.list_ledger_accounts(conn, owner_id=owner_id)
+    }
+    history = position_history(
+        conn, owner_id=owner_id, limit=_EVERY_ENTRY, offset=0
+    )
+
+    unbalanced: list[dict] = []
+    orphaned: list[dict] = []
+    standing: dict[str, list[int]] = {}
+    undone: set[int] = set()
+
+    for entry in history["entries"]:
+        if entry["reverses_id"]:
+            undone.add(int(entry["reverses_id"]))
+
+    for entry in history["entries"]:
+        debits = sum(line["debit_minor"] for line in entry["lines"])
+        credits = sum(line["credit_minor"] for line in entry["lines"])
+        if debits != credits:
+            unbalanced.append(
+                {
+                    "entry_id": entry["id"],
+                    "entry_date": entry["entry_date"],
+                    "debits_minor": debits,
+                    "credits_minor": credits,
+                }
+            )
+
+        for line in entry["lines"]:
+            if line["ledger_account_id"] not in chart:
+                orphaned.append(
+                    {
+                        "entry_id": entry["id"],
+                        "ledger_account_id": line["ledger_account_id"],
+                    }
+                )
+
+        reference = entry["reference"]
+        if (
+            reference.startswith("transaction:")
+            and entry["source"] != positions.REVERSAL
+            and entry["id"] not in undone
+        ):
+            standing.setdefault(reference, []).append(entry["id"])
+
+    # Transactions that should be in the books, and are not -- or are in
+    # twice. Read from the transactions side, because the question is
+    # about rows the ledger has never heard of.
+    missing: list[dict] = []
+    doubled: list[dict] = []
+    for tx in db.list_transactions(conn, owner_id=owner_id):
+        if tx.financial_account_id == UNPOSTED or tx.status != models.CONFIRMED:
+            continue
+        if cutoff is not None and tx.date > cutoff:
+            continue
+
+        entries = standing.get(_reference_for(tx.id), [])
+        if not entries:
+            missing.append(
+                {
+                    "transaction_id": tx.id,
+                    "date": tx.date.isoformat(),
+                    "amount_minor": tx.amount_cents,
+                    "description": tx.description,
+                }
+            )
+        elif len(entries) > 1:
+            doubled.append({"transaction_id": tx.id, "entry_ids": entries})
+
+    found = financial_position(conn, owner_id=owner_id, as_of=cutoff, today=today)
+    off_balance = [
+        total["currency"] for total in found["totals"] if not total["balances"]
+    ]
+
+    return {
+        "as_of": cutoff.isoformat() if cutoff else None,
+        "checked": {
+            "entries": len(history["entries"]),
+            "ledger_accounts": len(chart),
+            "currencies": len(found["totals"]),
+        },
+        "totals": found["totals"],
+        "unbalanced_entries": unbalanced,
+        "orphaned_lines": orphaned,
+        "unposted_transactions": missing,
+        "doubled_transactions": doubled,
+        "currencies_out_of_balance": off_balance,
+        # One question, answered once, so a caller does not have to decide
+        # which of five lists makes a ledger wrong.
+        "is_reconciled": not (
+            unbalanced or orphaned or missing or doubled or off_balance
+        ),
+    }
+
+
+#: Every entry, for a reader that has to see all of them.
+#:
+#: Reconciliation is the one read in this product that cannot be paged:
+#: *"is anything wrong anywhere"* has no answer from the first fifty rows.
+#: It is a deliberate exception rather than an oversight, and
+#: `docs/RELEASE_2_PHASE_J.md` names the cost — this is O(the whole
+#: history) and belongs behind a button somebody presses, never on a
+#: screen that loads.
+_EVERY_ENTRY = 1_000_000
+
+
+# --- exchange rates (§8) --------------------------------------------------
+
+
+def record_exchange_rate(
+    conn,
+    *,
+    source: str,
+    target: str,
+    from_minor: int,
+    to_minor: int,
+    effective_on: Date | str,
+    note: str = "",
+    today: Date | str | None = None,
+    owner_id: int,
+) -> dict:
+    """Record what one currency was worth in another, on a day.
+
+    Validated through `exchange.Rate`, which is where the rules are: two
+    supported currencies, two positive integers, and not a currency
+    against itself.
+
+    The effective date may be in the past and may not be in the future,
+    for the reason every effective date in this product may not: a rate
+    recorded for tomorrow would change what today's report says tomorrow
+    without anybody touching it.
+    """
+    rate = exchange.Rate(
+        source=str(source),
+        target=str(target),
+        from_minor=int(from_minor) if isinstance(from_minor, int) else 0,
+        to_minor=int(to_minor) if isinstance(to_minor, int) else 0,
+    )
+    # `today` arrives as the device's date, which every endpoint in this
+    # product sends as a string -- parsed here because the validator
+    # compares dates and a string against a date raises rather than
+    # comparing.
+    when = _valid_effective_date(
+        effective_on,
+        field="effective_on",
+        today=parse_date(today) if isinstance(today, str) else today,
+    )
+
+    rate_id = db.add_exchange_rate(
+        conn,
+        source=rate.source,
+        target=rate.target,
+        from_minor=rate.from_minor,
+        to_minor=rate.to_minor,
+        effective_on=when,
+        note=positions.valid_text(note, field="note", limit=positions.MAX_DESCRIPTION),
+        owner_id=owner_id,
+    )
+    found = [
+        row
+        for row in db.list_exchange_rates(conn, owner_id=owner_id)
+        if row["id"] == rate_id
+    ]
+    return found[0]
+
+
+def list_exchange_rates(conn, *, owner_id: int) -> list[dict]:
+    return db.list_exchange_rates(conn, owner_id=owner_id)
+
+
+def forget_exchange_rate(conn, rate_id: int, *, owner_id: int) -> bool:
+    return db.delete_exchange_rate(conn, rate_id, owner_id=owner_id)
+
+
+def converted_position(
+    conn,
+    *,
+    owner_id: int,
+    currency: str,
+    as_of: Date | str | None = None,
+    today: Date | str | None = None,
+) -> dict:
+    """A position with every currency also stated in one chosen currency.
+
+    §8, and the whole of what a reporting currency means here. The
+    original figures are **untouched** — `totals` comes back exactly as
+    `financial_position` produced it — and a second list is added beside
+    it saying what each one is in the chosen currency, with the rate and
+    the date that rate came from.
+
+    Four of §8's five clauses are that shape:
+
+    - *preserve the original amount and currency* — `totals` is unchanged;
+    - *record the exchange rate and effective date* — each converted row
+      carries both;
+    - *avoid combining different currencies without conversion* — a
+      currency with no rate on record is **not converted and not
+      summed**, it is listed in `unconvertible` with the pair that is
+      missing;
+    - *clearly identify converted balances* — they are in their own list,
+      under their own key, which is why this is not simply a flag on
+      `totals`.
+
+    The fifth, *use documented exchange rates*, is `db.rate_on`: the
+    newest rate effective on or before the reading's date, which for a
+    historical position is the rate that was in force **then** rather than
+    the one in force now.
+    """
+    found = financial_position(conn, owner_id=owner_id, as_of=as_of, today=today)
+    code = _valid_currency(currency)
+    on = found["as_of"] or (today.isoformat() if isinstance(today, Date) else today)
+
+    converted: list[dict] = []
+    unconvertible: list[dict] = []
+    combined = {"assets_minor": 0, "liabilities_minor": 0, "net_worth_minor": 0}
+
+    for total in found["totals"]:
+        if total["currency"] == code:
+            converted.append(
+                {
+                    **{key: total[key] for key in combined},
+                    "currency": code,
+                    "from_currency": code,
+                    # No rate, because none was used. A reader has to be
+                    # able to tell a figure that was converted from one
+                    # that never needed to be.
+                    "rate": None,
+                }
+            )
+            for key in combined:
+                combined[key] += total[key]
+            continue
+
+        rate_row = db.rate_on(
+            conn, source=total["currency"], target=code, on=on, owner_id=owner_id
+        ) if on else None
+
+        if rate_row is None:
+            unconvertible.append(
+                {"from_currency": total["currency"], "to_currency": code}
+            )
+            continue
+
+        rate = exchange.Rate(
+            source=rate_row["source"],
+            target=rate_row["target"],
+            from_minor=rate_row["from_minor"],
+            to_minor=rate_row["to_minor"],
+        )
+        row = {
+            key: exchange.convert(total[key], rate=rate) for key in combined
+        }
+        converted.append(
+            {
+                **row,
+                "currency": code,
+                "from_currency": total["currency"],
+                "rate": {
+                    "from_minor": rate.from_minor,
+                    "to_minor": rate.to_minor,
+                    "effective_on": rate_row["effective_on"],
+                },
+            }
+        )
+        for key in combined:
+            combined[key] += row[key]
+
+    return {
+        **found,
+        "reporting_currency": code,
+        "converted": converted,
+        # Only a sum when there was nothing it could not reach. A total
+        # that silently left out the dollars would be the thing §8's
+        # fourth clause forbids, wearing the clothes of an answer.
+        "combined": None if unconvertible else {**combined, "currency": code},
+        "unconvertible": unconvertible,
     }
 
 

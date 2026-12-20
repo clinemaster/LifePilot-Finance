@@ -520,6 +520,17 @@ def test_every_statement_over_transactions_says_what_it_counts():
         "say what they count — add `{_COUNTED}` to the new one, or move the "
         "read to db.py if it is meant to see the whole ledger"
     )
+
+    # Release 2 Phase J. The second clause every statement needs, held
+    # the same way and for the same reason: a report added later without
+    # it would count a loan as income and an asset purchase as spending,
+    # which §3 of that phase's directive forbids by name.
+    transfers = source.count("{_EARNED_OR_SPENT}")
+    assert transfers == statements, (
+        f"{statements} statements read the transactions table and "
+        f"{transfers} exclude transfers — add `{{_EARNED_OR_SPENT}}` to the "
+        "new one"
+    )
     assert len(every_report(_an_empty_ledger())) == statements
 
 

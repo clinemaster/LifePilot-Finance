@@ -1062,6 +1062,127 @@ the history screen read `opening_balances` **in both languages**, since a key
 is in neither, and no refusal gate or language sweep looks at a field that is
 neither a refusal nor a declared label.
 
+### How a transaction reaches the books
+
+Release 2 Phase J, schema **v18**. Phase I built a ledger only opening
+balances and valuations could reach; this connects the transactions people
+record to it. `docs/RELEASE_2_PHASE_J.md` is the design record.
+
+**`transactions.account` is not an account.** It is a free-text statement
+label defaulting to `'default'` — what a CSV import puts the file's name in
+— and it has no relationship to `financial_accounts`. That is why v18 had
+to add `financial_account_id`, and it is the first thing to know before
+touching either field.
+
+Five things are load-bearing:
+
+- **The event is derived, never stored.** `positions.event_for` reads the
+  **sign** of the amount and the **counterpart** (`account`, `liability`,
+  `asset`, or nothing) and returns exactly one of §3's seven events. There
+  is no `event` column, for `services.kind_of`'s stated reason: a second
+  source of truth could say *loan repayment* on a row whose counterpart is
+  an asset and nothing would notice.
+- **Zero means nobody said.** `financial_account_id = 0` is the truth about
+  every row written before v18 and every CSV import, and such a row is
+  **not posted**. `services.posting_state` says so rather than leaving a
+  reader to infer it from a missing entry. The API sends `null` for it, as
+  it does for `schedule_id`.
+- **Borrowed money is not income, a principal repayment is not an expense,
+  and buying something is not spending it.** All three are §3's own
+  emphases and all three are wrong in a way that looks right. A loan
+  recorded as income inflates a month's earnings and a savings rate and
+  leaves the debt invisible. The repayment is the one event that posts
+  **three** lines, because only the interest is an expense.
+- **Idempotency is a read.** *Has this been posted* is answered by looking
+  for a standing entry under `transaction:{id}` — not by a flag, which
+  could say *posted* over a ledger holding nothing. An **edit** reverses
+  what stood and posts what the record now says, unconditionally rather
+  than by diffing, so there is no field whose change somebody could forget
+  to react to; a **delete** reverses and keeps both.
+- **`with conn:` nests since this phase.** `dialect.Connection` counts
+  depth — the outermost block commits, an inner one is a no-op — which is
+  what lets `services.create_transaction` wrap `db.add_transaction`'s own
+  block and have a refused posting take the row back out with it. §4 asks
+  for exactly that. The single-block case is unchanged.
+
+**`reports.py` counts what was earned or spent, which is narrower than
+what was recorded**, and the hole this closed is worth knowing. Until
+Phase J the only thing excluding a transfer was
+`exclude_categories=("transfers",)` — and **`transfers` is not in the
+category catalogue**: it is an id `categorize.py`'s seeded import rules
+match descriptions under, so a CSV import produced it and
+`services._valid_category` refuses it from a hand-entered row. Every
+transfer somebody recorded in the app counted on **both sides** of their
+month. `_EARNED_OR_SPENT` is the clause now, spelled at all ten statements
+beside `_COUNTED` and counted by the same gate; it is positive rather than
+a list of exclusions, because an empty counterpart is ordinary income or
+an ordinary expense and nothing else belongs in a report. No existing
+figure moved, because nothing wrote `counterpart_kind` before v18.
+
+The cost of that is disclosed rather than fudged: **a report understates
+expenses by the interest somebody paid**, because the interest is a *part
+of a row* and these statements count rows. The ledger has it. Phase 3's
+reporting reads the ledger.
+
+### Reading a position as it was, and in one currency
+
+**`as_of` cost one `WHERE` clause**, which is the dividend of Phase I's
+decision that a balance is a history added up: no snapshot to invalidate,
+no recomputation, and no second code path that could disagree.
+`db.ledger_balances(as_of=…)` filters on **`entry_date`** and never on
+`posted_at` — when an entry was typed is an audit fact, and when it took
+effect is the financial one. A record opened after the reading's date is
+**named** in `opened_after` and kept in the response at zero, because §6
+asks for a limitation to be disclosed rather than a shorter list that
+looks complete.
+
+**A rate never reaches a journal line**, and that is what keeps Phase I's
+*one currency per entry* true after §8 asked for exchange rates. The books
+stay in the currency the money was in; `services._post` still refuses a
+cross-currency entry, and an expense in dollars from a shilling account is
+refused rather than converted. A conversion happens where somebody
+**reads** a figure, and carries the rate and date it used so it can be
+checked. See `exchange.py`.
+
+A rate is **a pair of integers** in each currency's own minor unit — *1 USD
+= 2,550 TZS* is `from_minor: 100, to_minor: 2550` — which is Rule 2 applied
+to something that is not money: no scale to agree on, no special case for a
+currency with no subunit, and exactly what a bureau's board says.
+Appended, never updated, so a historical position converts at the rate in
+force **then**. A missing rate is **disclosed** (`unconvertible`, and
+`combined` withheld), never raised: one currency without a rate must not
+make a whole position unreadable.
+
+**Reconciliation writes nothing**, and the absence is the feature.
+`GET /position/reconcile/` has no `POST` and no `fix` parameter, because
+§7 asks for an imbalance to be investigated rather than silently adjusted
+— the only legitimate reason this ledger disagrees with itself is a
+defect, and a defect papered over with a balancing entry is one nobody will
+ever find. Of its five checks, `unposted_transactions` and
+`doubled_transactions` are the ones worth having: the other three are
+invariants the posting code already enforces, and these two are about a
+relationship between two tables that nothing enforces.
+
+**The mock keeps a real chart of accounts, and the rebuild was the app
+work.** Phase I's mock keyed a balance on a **reference** — one entry was
+one record plus equity — which cannot express a transfer, because a
+reference cannot name two records. It is now what the server is: ledger
+accounts, explicit lines, balances summed per account and signed by
+classification. `MockTransactionRepository` posts into it through
+`PositionPostings`, a three-verb interface, so a reviewer with no backend
+watches an account balance move when they record an expense. The
+interface exists rather than a direct reference for risk R63's reason: one
+feature's mock reaching into another's concrete class is how the wallet
+came to hold `StorageUsage`.
+
+**The form asks one question in the ordinary case.** *Which account?*
+appears the moment an account exists; *what was on the other side?* only
+once one is chosen; the interest field only on a repayment. Each of the
+four events that is not earning or spending carries one sentence saying
+what will be recorded, and ordinary income and expense carry none — a note
+on every record teaches somebody to stop reading the ones that matter.
+`docs/RELEASE_2_PHASE_J.md` §13 is what is still not done.
+
 ### Repeating income and expenses are engine tables, not ORM ones
 
 Release 2. A recurring schedule **is a financial record that produces

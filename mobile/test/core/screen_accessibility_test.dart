@@ -114,6 +114,9 @@ void main() {
     'position assets': Routes.positionAssets,
     'position liabilities': Routes.positionLiabilities,
     'the position history': Routes.positionHistory,
+    // Release 2 Phase J.
+    'checking the books': Routes.positionReconcile,
+    'exchange rates': Routes.positionRates,
     'setting up a position': Routes.positionSetup,
     'a new account': Routes.positionAccountNew,
     'editing an account': Routes.positionAccountEdit('1'),

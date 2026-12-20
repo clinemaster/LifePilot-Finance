@@ -54,6 +54,7 @@ from lifepilot import currencies, db, positions, services
 from .errors import detail, refusal
 from .ledger import ledger
 from .serializers import (
+    ExchangeRateSerializer,
     AssetWriteSerializer,
     FinancialAccountWriteSerializer,
     LiabilityWriteSerializer,
@@ -182,6 +183,93 @@ def _liability_payload(row: dict) -> dict:
         "created_at": row["created_at"],
         "updated_at": row["updated_at"],
     }
+
+
+def _totals_payload(rows: list[dict]) -> list[dict]:
+    return [
+        {
+            "currency": row["currency"],
+            "currency_digits": currencies.get(row["currency"]).decimal_digits,
+            "assets_minor": row["assets_minor"],
+            "liabilities_minor": row["liabilities_minor"],
+            "net_worth_minor": row["net_worth_minor"],
+            "balances": row["balances"],
+        }
+        for row in rows
+    ]
+
+
+def _converted_payload(rows: list[dict]) -> list[dict]:
+    """A converted figure, with the rate that made it.
+
+    §8's *"clearly identify converted balances"*: `from_currency` says
+    what it was, `rate` says what was used, and a row whose rate is null
+    was never converted because it was already in the reporting currency.
+    """
+    return [
+        {
+            "currency": row["currency"],
+            "currency_digits": currencies.get(row["currency"]).decimal_digits,
+            "from_currency": row["from_currency"],
+            "assets_minor": row["assets_minor"],
+            "liabilities_minor": row["liabilities_minor"],
+            "net_worth_minor": row["net_worth_minor"],
+            "rate": row["rate"],
+        }
+        for row in rows
+    ]
+
+
+def _position_payload(found: dict) -> dict:
+    """One shape for the position, converted or not.
+
+    The conversion keys are present only when a reporting currency was
+    asked for, rather than always being there as nulls: a client that
+    did not ask has nothing to ignore, and one that did can tell *no rate
+    on record* from *not requested* without a second field saying which.
+    """
+    body = {
+        "totals": _totals_payload(found["totals"]),
+        "accounts": [_account_payload(row) for row in found["accounts"]],
+        "assets": [_asset_payload(row) for row in found["assets"]],
+        "liabilities": [_liability_payload(row) for row in found["liabilities"]],
+        "possible_duplicates": found["possible_duplicates"],
+        "is_empty": found["is_empty"],
+        # Release 2 Phase J. Null when the reading is of today, and the
+        # ids of records that did not exist yet when it is not -- §6's
+        # *disclose the limitation* rather than a shorter list that looks
+        # complete.
+        "as_of": found.get("as_of"),
+        "opened_after": found.get("opened_after", []),
+    }
+
+    if "reporting_currency" in found:
+        combined = found["combined"]
+        body |= {
+            "reporting_currency": found["reporting_currency"],
+            "converted": _converted_payload(found["converted"]),
+            "combined": (
+                {
+                    **{
+                        key: combined[key]
+                        for key in (
+                            "assets_minor",
+                            "liabilities_minor",
+                            "net_worth_minor",
+                        )
+                    },
+                    "currency": combined["currency"],
+                    "currency_digits": currencies.get(
+                        combined["currency"]
+                    ).decimal_digits,
+                }
+                if combined
+                else None
+            ),
+            "unconvertible": found["unconvertible"],
+        }
+
+    return body
 
 
 def _document_of(request, document_id: int):
@@ -663,39 +751,52 @@ class PositionSummary(APIView):
     record, the totals per currency, and whether the books balance.
 
     `balances` is on every currency and is not decoration. It is computed
-    from the three sums rather than asserted, so a ledger that somehow
-    went out of balance says so on the screen that reads it rather than
-    quietly reporting a wrong net worth.
+    from the sums rather than asserted, so a ledger that somehow went out
+    of balance says so on the screen that reads it rather than quietly
+    reporting a wrong net worth.
+
+    ## Two optional parameters, added in Release 2 Phase J
+
+    **`as_of=YYYY-MM-DD`** reads the position as it was on that date:
+    only entries whose effective date is on or before it are counted
+    (§5). Without it the answer is today's, which is what every client
+    written before that phase asks for and gets.
+
+    **`currency=XXX`** adds a *converted* view beside the originals (§8).
+    The originals are untouched and the conversion carries the rate and
+    the date that rate came from, so a reader can check it. A currency
+    with no rate on record is listed in `unconvertible` and left out of
+    `combined`, which is then null — because a combined total that
+    silently dropped the dollars would be the thing §8's fourth clause
+    forbids wearing the clothes of an answer.
+
+    `today` is the device's date, as every endpoint in this product takes
+    it, and it is what makes *not in the future* exact for a client in a
+    different time zone from this server.
     """
 
     def get(self, request):
-        with ledger() as conn:
-            found = services.financial_position(conn, owner_id=request.user.pk)
+        asked = request.query_params.get("as_of") or None
+        into = request.query_params.get("currency") or None
 
-        return Response(
-            {
-                "totals": [
-                    {
-                        "currency": row["currency"],
-                        "currency_digits": currencies.get(
-                            row["currency"]
-                        ).decimal_digits,
-                        "assets_minor": row["assets_minor"],
-                        "liabilities_minor": row["liabilities_minor"],
-                        "net_worth_minor": row["net_worth_minor"],
-                        "balances": row["balances"],
-                    }
-                    for row in found["totals"]
-                ],
-                "accounts": [_account_payload(row) for row in found["accounts"]],
-                "assets": [_asset_payload(row) for row in found["assets"]],
-                "liabilities": [
-                    _liability_payload(row) for row in found["liabilities"]
-                ],
-                "possible_duplicates": found["possible_duplicates"],
-                "is_empty": found["is_empty"],
-            }
-        )
+        with ledger() as conn:
+            if into:
+                found = services.converted_position(
+                    conn,
+                    owner_id=request.user.pk,
+                    currency=into,
+                    as_of=asked,
+                    today=_today(request),
+                )
+            else:
+                found = services.financial_position(
+                    conn,
+                    owner_id=request.user.pk,
+                    as_of=asked,
+                    today=_today(request),
+                )
+
+        return Response(_position_payload(found))
 
 
 class PositionHistory(APIView):
@@ -764,6 +865,155 @@ class PositionHistory(APIView):
                 ],
             }
         )
+
+
+class PositionReconciliation(APIView):
+    """`GET /api/v1/position/reconcile/`.
+
+    §7. Checks the books against themselves and reports what does not
+    agree — and **writes nothing**, which is the design decision rather
+    than an omission. The directive asks for an imbalance to be
+    *"investigated instead of silently adjusted"*, and a reconciliation
+    that could adjust what it found would be the most dangerous endpoint
+    in this product: the only legitimate reason this ledger disagrees with
+    itself is a defect, and a defect papered over with a balancing entry
+    is one nobody will ever find.
+
+    So there is no `POST` here and no `fix` parameter, and that absence is
+    the feature.
+
+    **It reads the whole history**, which no other endpoint in this
+    product does: *is anything wrong anywhere* has no answer from the
+    first fifty rows. It belongs behind a button somebody presses rather
+    than on a screen that loads, and that is said here because the cost is
+    real — `docs/RELEASE_2_PHASE_J.md` names it as a known limitation.
+    """
+
+    def get(self, request):
+        asked = request.query_params.get("as_of") or None
+
+        with ledger() as conn:
+            found = services.reconcile_position(
+                conn,
+                owner_id=request.user.pk,
+                as_of=asked,
+                today=_today(request),
+            )
+
+        return Response(
+            {
+                "as_of": found["as_of"],
+                "is_reconciled": found["is_reconciled"],
+                "checked": found["checked"],
+                "totals": _totals_payload(found["totals"]),
+                # Five lists, each a different way for a ledger to be
+                # wrong. Named separately rather than merged into
+                # "problems", because what somebody does about an
+                # unposted transaction and about an unbalanced entry are
+                # not the same thing.
+                "unbalanced_entries": found["unbalanced_entries"],
+                "orphaned_lines": found["orphaned_lines"],
+                "unposted_transactions": found["unposted_transactions"],
+                "doubled_transactions": found["doubled_transactions"],
+                "currencies_out_of_balance": found["currencies_out_of_balance"],
+            }
+        )
+
+
+class ExchangeRates(APIView):
+    """`GET` and `POST` on `/api/v1/position/rates/`.
+
+    §8's *"use documented exchange rates"* — documented meaning recorded,
+    with the date they were in force on. A rate is two integers rather
+    than a decimal (`from_minor` of one currency being worth `to_minor` of
+    another), which is how a bureau's board reads and is exactly what Rule
+    2 asks of anything that is not a float.
+
+    **Appended, never updated.** A rate is a fact about a date, so
+    correcting one means recording the right one for that date and both
+    stay — the same decision an asset's valuation history rests on.
+
+    Nothing here fetches a rate from anywhere. There is no provider seam
+    for it and no outbound request in this product; a rate is what the
+    person was given, which is also what makes it auditable.
+    """
+
+    def get(self, request):
+        with ledger() as conn:
+            found = services.list_exchange_rates(conn, owner_id=request.user.pk)
+        return Response({"count": len(found), "results": [_rate_payload(r) for r in found]})
+
+    def post(self, request):
+        data = validated(ExchangeRateSerializer, request)
+
+        with ledger() as conn:
+            made = services.record_exchange_rate(
+                conn,
+                source=data.get("source", ""),
+                target=data.get("target", ""),
+                from_minor=data.get("from_minor", 0),
+                to_minor=data.get("to_minor", 0),
+                effective_on=data.get("effective_on"),
+                note=data.get("note", ""),
+                today=_today(request),
+                owner_id=request.user.pk,
+            )
+
+        trail.record(
+            Event.POSITION_RATE_RECORDED,
+            user_id=request.user.pk,
+            target_kind=TARGET,
+            target_id=made["id"],
+            request=request,
+        )
+        return Response(_rate_payload(made), status=http.HTTP_201_CREATED)
+
+
+class ExchangeRateDetail(APIView):
+    """`DELETE /api/v1/position/rates/{id}/`.
+
+    Allowed, unlike a journal entry, because a rate records nothing that
+    happened to anybody's money: a rate typed wrongly is a typo rather
+    than a transaction. What each converted figure was converted *with* is
+    reported beside it, so removing a rate cannot make a figure somebody
+    has already read unexplainable.
+    """
+
+    def delete(self, request, pk: int):
+        with ledger() as conn:
+            if not services.forget_exchange_rate(conn, pk, owner_id=request.user.pk):
+                return detail(request, "not_found", http.HTTP_404_NOT_FOUND)
+
+        trail.record(
+            Event.POSITION_RATE_REMOVED,
+            user_id=request.user.pk,
+            target_kind=TARGET,
+            target_id=pk,
+            request=request,
+        )
+        return Response(status=http.HTTP_204_NO_CONTENT)
+
+
+def _rate_payload(row: dict) -> dict:
+    """One recorded rate.
+
+    Both sides in their own currency's minor units, and the digits beside
+    each so a client can render *1 USD = 2,550 TZS* without knowing that
+    the shilling has no subunit — the same reason every amount on this
+    wire carries `currency_digits`.
+    """
+    return {
+        "id": row["id"],
+        "source": row["source"],
+        "source_digits": currencies.get(row["source"]).decimal_digits,
+        "target": row["target"],
+        "target_digits": currencies.get(row["target"]).decimal_digits,
+        "from_minor": row["from_minor"],
+        "to_minor": row["to_minor"],
+        "effective_on": row["effective_on"],
+        "note": row["note"],
+        "created_at": row["created_at"],
+    }
 
 
 class PositionVocabulary(APIView):

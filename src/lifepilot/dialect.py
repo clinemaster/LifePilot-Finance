@@ -575,7 +575,7 @@ class Connection:
     of work into a crash, so the SQLite behaviour is the one kept.
     """
 
-    __slots__ = ("_raw", "dialect", "local_owner_id")
+    __slots__ = ("_raw", "dialect", "local_owner_id", "_depth")
 
     def __init__(self, raw: Any, dialect: Dialect) -> None:
         self._raw = raw
@@ -585,6 +585,11 @@ class Connection:
         #: reads it: it knows who is calling from the request, and resolving
         #: an owner from the data would be guessing where it has an answer.
         self.local_owner_id: int | None = None
+
+        #: How many `with conn:` blocks are open. See [__enter__]: the
+        #: outermost one commits and an inner one is a no-op, which is
+        #: what lets a unit of work contain a function that opens its own.
+        self._depth = 0
 
     @property
     def raw(self) -> Any:
@@ -617,9 +622,52 @@ class Connection:
         self.dialect.begin_immediate(self)
 
     def __enter__(self) -> Connection:
+        """Open a unit of work, or join the one already open.
+
+        **Nesting matters, and it took Release 2 Phase J to need it.**
+        Until then every `with conn:` in this engine was the outermost
+        one, so committing on the way out of any of them was the same as
+        committing on the way out of *the* one.
+
+        Phase 2 breaks that: §4 of its directive asks that a transaction
+        and the accounting entries it implies be written together --
+        *"do not permit a transaction to update an account balance without
+        its corresponding accounting entries"* -- and writing them means
+        calling `db.add_transaction`, which opens a `with conn:` of its
+        own, from inside `services.create_transaction`, which has to open
+        one around the pair. With a context manager that commits on every
+        exit, the inner block commits the row and the outer block then has
+        nothing left to roll back.
+
+        So this counts depth: the **outermost** block commits or rolls
+        back, and an inner one is a no-op. That is what every database
+        driver's own nested-transaction support does, and it is why
+        `savepoint` is not needed here -- nothing in this engine wants to
+        roll back *part* of a unit of work.
+
+        What it does not change is the single-block case, which is every
+        existing caller: depth goes one up and one down, and the commit
+        happens exactly where it used to.
+        """
+        self._depth += 1
         return self
 
     def __exit__(self, exc_type: object, exc: object, tb: object) -> bool:
+        self._depth -= 1
+
+        # An inner block neither commits nor rolls back. It cannot: the
+        # work around it is not finished, and the rollback belongs to
+        # whoever opened the unit -- which is why the exception is allowed
+        # to propagate rather than being handled here.
+        if self._depth > 0:
+            return False
+
+        # Negative depth would mean an `__exit__` with no `__enter__`,
+        # which is a bug in a caller rather than a state to recover from.
+        # Clamped so one such mistake cannot leave every later commit
+        # silently skipped.
+        self._depth = 0
+
         if exc_type is None:
             self._raw.commit()
         else:

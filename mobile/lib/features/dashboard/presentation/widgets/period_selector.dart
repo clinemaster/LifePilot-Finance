@@ -29,7 +29,7 @@ class PeriodSelector extends ConsumerWidget {
       child: Row(
         children: [
           Expanded(
-            child: _PeriodChip(
+            child: AppChoiceChip(
               label: strings.periodThisMonth,
               isSelected: selected.kind == PeriodKind.thisMonth,
               onTap: () => ref
@@ -39,7 +39,7 @@ class PeriodSelector extends ConsumerWidget {
           ),
           const SizedBox(width: AppSpacing.sm),
           Expanded(
-            child: _PeriodChip(
+            child: AppChoiceChip(
               label: strings.periodThisYear,
               isSelected: selected.kind == PeriodKind.thisYear,
               onTap: () => ref
@@ -49,7 +49,7 @@ class PeriodSelector extends ConsumerWidget {
           ),
           const SizedBox(width: AppSpacing.sm),
           Expanded(
-            child: _PeriodChip(
+            child: AppChoiceChip(
               // Once a range is chosen the chip shows it, so the dashboard
               // never leaves "Custom" standing for dates the user cannot
               // see without reopening the picker.
@@ -88,73 +88,5 @@ class PeriodSelector extends ConsumerWidget {
     ref
         .read(selectedPeriodProvider.notifier)
         .select(DashboardPeriod.custom(start: picked.start, end: picked.end));
-  }
-}
-
-class _PeriodChip extends StatelessWidget {
-  const _PeriodChip({
-    required this.label,
-    required this.isSelected,
-    required this.onTap,
-    this.icon,
-  });
-
-  final String label;
-  final bool isSelected;
-  final VoidCallback onTap;
-  final IconData? icon;
-
-  @override
-  Widget build(BuildContext context) {
-    final finance = context.finance;
-
-    final foreground = isSelected
-        ? context.colors.onPrimary
-        : finance.textSecondary;
-
-    return Semantics(
-      button: true,
-      selected: isSelected,
-      label: label,
-      excludeSemantics: true,
-      child: Material(
-        color: isSelected ? context.colors.primary : finance.surfaceMuted,
-        borderRadius: const BorderRadius.all(Radius.circular(AppRadius.pill)),
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: const BorderRadius.all(Radius.circular(AppRadius.pill)),
-          child: Container(
-            // Full touch height even though the chip reads as small: a
-            // 32px target is a miss waiting to happen on a bus.
-            constraints: const BoxConstraints(
-              minHeight: AppSpacing.minTouchTarget,
-            ),
-            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
-            alignment: Alignment.center,
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                if (icon != null) ...[
-                  Icon(icon, size: AppIconSize.sm, color: foreground),
-                  const SizedBox(width: AppSpacing.xs),
-                ],
-                Flexible(
-                  child: Text(
-                    label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    textAlign: TextAlign.center,
-                    style: AppTypography.labelSmall.copyWith(
-                      color: foreground,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
   }
 }

@@ -44,6 +44,7 @@ from lifepilot.recurrence import InvalidSchedule
 from lifepilot.savings import InvalidGoal
 from lifepilot.assistant import InvalidQuestion
 from lifepilot.notifications import InvalidPreference
+from lifepilot.exchange import InvalidRate
 from lifepilot.positions import InvalidPosition
 from lifepilot.voice import InvalidTranscription
 from lifepilot.services import InvalidTransaction
@@ -76,6 +77,13 @@ FIELD_ERRORS = (
     InvalidSchedule,
     InvalidCategory,
     InvalidPosition,
+    # Release 2 Phase J. A rate is not a position -- the same refusal
+    # shape raised about a different subject -- so it gets its own class
+    # and has to be named here too. `TestEveryRefusalReachesTheEdge` is
+    # what caught its absence, which is the gate doing exactly what
+    # `InvalidSchedule` taught it to do: a refusal the handler does not
+    # know about answers 500.
+    InvalidRate,
 )
 
 #: What DRF calls its own refusals, and what this project calls them.

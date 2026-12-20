@@ -22,7 +22,44 @@ import 'position.dart';
 /// something the server can reason about rather than free-text.
 abstract interface class PositionRepository {
   /// Everything, with the totals per currency and whether they balance.
-  Future<FinancialPosition> position();
+  ///
+  /// [asOf] reads the position **as it was** on that date: only entries
+  /// whose effective date is on or before it count (Release 2 Phase J,
+  /// §5). Null is today's, which is what every caller written before that
+  /// phase asks for.
+  ///
+  /// [currency] adds a converted view **beside** the originals, with the
+  /// rate each conversion used (§8). A currency with no rate on record is
+  /// named in `unconvertible` and left out of `combined`, which is then
+  /// null — because a combined total that silently dropped it would be
+  /// the thing §8 forbids wearing the clothes of an answer.
+  Future<FinancialPosition> position({DateTime? asOf, String? currency});
+
+  /// Check the books against themselves and report what does not agree.
+  ///
+  /// **Reads only.** There is no `fixPosition` beside it and there must
+  /// never be: §7 asks for an imbalance to be investigated rather than
+  /// silently adjusted, the only legitimate reason this ledger disagrees
+  /// with itself is a defect, and a defect papered over with a balancing
+  /// entry is one nobody will ever find.
+  Future<PositionReconciliation> reconcile({DateTime? asOf});
+
+  /// Every exchange rate this account has recorded, newest first.
+  Future<List<ExchangeRate>> rates();
+
+  /// Record what one currency was worth in another, on a day.
+  ///
+  /// Appended, never updated — a rate is a fact about a date, so
+  /// correcting one means recording the right one for that date and both
+  /// stay. There is deliberately no `updateRate`.
+  Future<ExchangeRate> recordRate(RateDraft draft);
+
+  /// Remove one recorded rate.
+  ///
+  /// Allowed, unlike removing a journal entry, because a rate records
+  /// nothing that happened to anybody's money: a rate typed wrongly is a
+  /// typo rather than a transaction.
+  Future<void> forgetRate(String id);
 
   /// The audit history, newest effective date first.
   Future<List<PositionEntry>> history({int offset = 0});

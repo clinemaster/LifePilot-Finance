@@ -1,19 +1,22 @@
 import '../../../core/api/api_client.dart';
 import '../../../core/money/money.dart';
 import '../../../core/review/broken_reads.dart';
+import '../../transactions/domain/transaction.dart';
 import '../domain/position.dart';
+import '../domain/position_postings.dart';
 import '../domain/position_repository.dart';
 
 /// A financial position, without a server.
 ///
-/// ## It keeps a ledger, and that is the point
+/// ## It keeps a chart of accounts, and that is the point
 ///
 /// This mock could have stored a balance on each record and been a third
-/// shorter. It posts **double entries** instead, because the figures every
-/// screen in this feature shows are derived ones — a balance, a net worth,
-/// and whether `assets = liabilities + net worth` — and a mock that
-/// computed them some other way would be a mock that disagrees with the
-/// server about the one property the whole phase exists to establish.
+/// shorter. It posts **double entries into named ledger accounts**
+/// instead, because the figures every screen in this feature shows are
+/// derived ones — a balance, a net worth, and whether `assets =
+/// liabilities + equity + income - expense` — and a mock that computed
+/// them some other way would be a mock that disagrees with the server
+/// about the one property the whole feature exists to establish.
 ///
 /// So [_post] keeps the same invariant `positions.balanced` does, a
 /// valuation posts the **difference** the way `restatement_lines` does,
@@ -21,9 +24,31 @@ import '../domain/position_repository.dart';
 /// true. A screen reviewed in a mock build is reviewed against the real
 /// arithmetic.
 ///
-/// `tests/test_api_positions.py` and `tests/test_positions.py` hold the
-/// server's half; `test/position/mock_position_repository_test.dart` holds
-/// that this one agrees with it.
+/// ## Release 2 Phase J rebuilt the ledger underneath it
+///
+/// Phase I's version keyed everything on a **reference**: one entry was
+/// one record plus equity, and a balance was the sum of the entries
+/// mentioning that record. That was enough while the only things posting
+/// were opening balances and valuations, which always touch exactly one
+/// record.
+///
+/// Phase 2 posts **transfers** — two accounts, neither of them equity —
+/// and loan repayments, which touch three accounts at once. A reference
+/// cannot name two records, so the model could not express them. It is
+/// now what the server has: a chart of ledger accounts, entries made of
+/// explicit lines, and balances summed per account and signed by
+/// classification.
+///
+/// Three things fall out of it, and all three are why the rewrite was
+/// worth more than a workaround: the history screen shows the **real**
+/// account names rather than ones fabricated from the reference, a
+/// reading as of a past date is the same sum with one more condition, and
+/// `reconcile` has something true to check.
+///
+/// `tests/test_api_positions.py`, `tests/test_posting.py` and
+/// `tests/test_positions.py` hold the server's half;
+/// `test/position/mock_position_repository_test.dart` holds that this one
+/// agrees with it.
 ///
 /// ## Refusals arrive as `ApiRejected`, in English only
 ///
@@ -32,7 +57,7 @@ import '../domain/position_repository.dart';
 /// both languages — the trade every mock in this project makes, and
 /// acceptable for the same reason: this path has no server to word
 /// anything, and it is a review affordance rather than a shipping one.
-class MockPositionRepository implements PositionRepository {
+class MockPositionRepository implements PositionRepository, PositionPostings {
   MockPositionRepository({
     required this.now,
     this.delay = const Duration(milliseconds: 250),
@@ -42,10 +67,10 @@ class MockPositionRepository implements PositionRepository {
     // state and the first save then dies on an unmodifiable list, which
     // is a defect in the mock wearing the shape of a broken screen.
   }) : _held = seed == null ? _seeded(now()) : [...seed] {
-    // A seeded wallet with no entries would show five records and a net
+    // A seeded position with no entries would show five records and a net
     // worth of nothing, which is a demo of the empty state wearing the
     // full one's clothes. The openings are posted here rather than built
-    // as literals so they go through `_post` — the same balanced entry a
+    // as literals so they go through [_post] — the same balanced entry a
     // real one does.
     if (seed == null) _seedOpenings();
   }
@@ -61,8 +86,14 @@ class MockPositionRepository implements PositionRepository {
 
   final List<HeldRecord> _held;
   final List<_Entry> _entries = [];
+  final List<ExchangeRate> _rates = [];
+
+  /// The chart of accounts, keyed by id, as the server keeps it.
+  final Map<int, _Ledger> _chart = {};
 
   int _next = 100;
+  int _nextLedger = 1;
+  int _nextRate = 1;
 
   /// Everything held, for tests.
   List<HeldRecord> get all => List.unmodifiable(_held);
@@ -92,105 +123,234 @@ class MockPositionRepository implements PositionRepository {
     }
   }
 
+  // --- the chart ------------------------------------------------------------
+
+  /// The ledger account a record posts to, made on first use.
+  ///
+  /// Lazily, as `services._system_account` does it, so a chart holds no
+  /// accounts nobody has posted to.
+  int _ledgerFor(HeldRecord held) {
+    final key = '${held.kind}:${held.id}';
+    for (final entry in _chart.entries) {
+      if (entry.value.systemKey == key) return entry.key;
+    }
+
+    final id = _nextLedger++;
+    _chart[id] = _Ledger(
+      id: id,
+      name: held.name,
+      classification: held.kind == RecordKinds.liability ? _liability : _asset,
+      currency: held.currency,
+      systemKey: key,
+    );
+    return id;
+  }
+
+  /// A system account — equity, a category, or a disposal result.
+  ///
+  /// [name] is the **worded** label rather than the key, because that is
+  /// what the server sends: a system account's stored name is its key and
+  /// `_line_name` at the edge turns it into a sentence. English only here,
+  /// as every refusal in this mock is.
+  int _systemLedger({
+    required String key,
+    required String name,
+    required String classification,
+    required Currency currency,
+  }) {
+    for (final entry in _chart.entries) {
+      if (entry.value.systemKey == key &&
+          entry.value.currency.code == currency.code) {
+        return entry.key;
+      }
+    }
+
+    final id = _nextLedger++;
+    _chart[id] = _Ledger(
+      id: id,
+      name: name,
+      classification: classification,
+      currency: currency,
+      systemKey: key,
+    );
+    return id;
+  }
+
+  int _equityLedger(String source, Currency currency) => _systemLedger(
+    key: source == EntrySources.opening ? 'opening_balances' : 'revaluations',
+    name: source == EntrySources.opening ? 'Opening balances' : 'Revaluations',
+    classification: _equity,
+    currency: currency,
+  );
+
+  int _categoryLedger(
+    String classification,
+    String category,
+    Currency currency,
+  ) => _systemLedger(
+    key: '$classification:$category',
+    // The category's own id, de-slugged the way `categories.label_for`
+    // does it. The real one labels from the catalogue; a mock that
+    // invented prose here would be putting words on a screen the server
+    // would never send.
+    name: _deslug(category),
+    classification: classification,
+    currency: currency,
+  );
+
+  int _disposalLedger({required bool gain, required Currency currency}) =>
+      _systemLedger(
+        key: gain ? 'gain_on_disposal' : 'loss_on_disposal',
+        name: gain ? 'Gain on disposal' : 'Loss on disposal',
+        classification: gain ? _income : _expense,
+        currency: currency,
+      );
+
+  static String _deslug(String id) {
+    if (id.isEmpty) return id;
+    final words = id.replaceAll('_', ' ');
+    return words[0].toUpperCase() + words.substring(1);
+  }
+
   // --- the ledger -----------------------------------------------------------
 
   /// Post one balanced entry, or refuse it.
   ///
-  /// The same invariant the engine's `positions.balanced` holds. A mock
-  /// that skipped it would let a screen be designed against a ledger that
+  /// The same invariant the engine's `positions.balanced` holds, and two
+  /// of its four refusals: an entry with no lines says nothing, and sides
+  /// that disagree is the one the whole method is for. A mock that
+  /// skipped either would let a screen be designed against a ledger that
   /// cannot exist.
-  void _post({
+  _Entry _post({
     required DateTime on,
     required String source,
     required String reference,
     required String memo,
     required Currency currency,
-    required int debitRecord,
-    required int creditEquity,
+    required List<_Line> lines,
     String? reversesId,
   }) {
-    if (debitRecord != creditEquity) {
+    final live = [
+      for (final line in lines)
+        if (!line.isEmpty) line,
+    ];
+    if (live.isEmpty) {
+      throw const ApiRejected('There is nothing to post.');
+    }
+
+    var debits = 0;
+    var credits = 0;
+    for (final line in live) {
+      debits += line.debit;
+      credits += line.credit;
+    }
+    if (debits != credits) {
       throw const ApiRejected('That entry does not balance.');
     }
-    if (debitRecord == 0) return;
 
-    _entries.insert(
-      0,
-      _Entry(
-        id: '${_next++}',
-        on: on,
-        source: source,
-        reference: reference,
-        memo: memo,
-        currency: currency,
-        amount: debitRecord,
-        reversesId: reversesId,
-      ),
+    final entry = _Entry(
+      id: '${_next++}',
+      on: on,
+      source: source,
+      reference: reference,
+      memo: memo,
+      currency: currency,
+      reversesId: reversesId,
+      lines: live,
     );
+    _entries.insert(0, entry);
+    return entry;
   }
 
-  /// What the entries say a record holds.
+  /// Two lines: a figure moved from one account to another.
+  ///
+  /// A negative figure swaps the sides, which is `movement_lines`' rule
+  /// and the reason a fall in value needs no second code path.
+  List<_Line> _pair({
+    required int debit,
+    required int credit,
+    required int minor,
+  }) {
+    if (minor == 0) return const [];
+    final from = minor > 0 ? debit : credit;
+    final to = minor > 0 ? credit : debit;
+    final magnitude = minor.abs();
+    return [
+      _Line(ledger: from, debit: magnitude),
+      _Line(ledger: to, credit: magnitude),
+    ];
+  }
+
+  /// What the entries say each ledger account holds.
   ///
   /// Summed rather than stored, which is the decision the whole feature
   /// rests on: the figure on a card and the history behind it cannot
-  /// disagree.
-  int _balanceOf(String reference) {
-    var total = 0;
+  /// disagree. Signed by classification, which is `positions.signed`.
+  ///
+  /// [asOf] counts only entries whose **effective date** is on or before
+  /// it — Phase J §5, and the one condition that makes a historical
+  /// reading the same sum rather than a second implementation.
+  Map<int, int> _balances({DateTime? asOf}) {
+    final totals = <int, int>{for (final id in _chart.keys) id: 0};
+
     for (final entry in _entries) {
-      if (entry.reference != reference) continue;
-      total += entry.isReversal ? -entry.amount : entry.amount;
+      if (asOf != null && _dayOf(entry.on).isAfter(_dayOf(asOf))) continue;
+
+      for (final line in entry.lines) {
+        final ledger = _chart[line.ledger];
+        if (ledger == null) continue;
+        totals[line.ledger] =
+            (totals[line.ledger] ?? 0) +
+            (ledger.growsOnDebit
+                ? line.debit - line.credit
+                : line.credit - line.debit);
+      }
     }
-    return total;
+    return totals;
   }
+
+  int _balanceOf(HeldRecord held, {DateTime? asOf}) =>
+      _balances(asOf: asOf)[_ledgerFor(held)] ?? 0;
+
+  static DateTime _dayOf(DateTime value) =>
+      DateTime(value.year, value.month, value.day);
 
   // --- reads ----------------------------------------------------------------
 
   @override
-  Future<FinancialPosition> position() async {
+  Future<FinancialPosition> position({DateTime? asOf, String? currency}) async {
     _refuseIfReadsAreBroken();
     await _wait();
 
-    final accounts = _accounts();
-    final assets = _assets();
-    final liabilities = _liabilities();
+    if (asOf != null && _dayOf(asOf).isAfter(_dayOf(now()))) {
+      throw const ApiRejected(
+        'A position can only be read for a date that has happened.',
+      );
+    }
 
+    final accounts = _accounts(asOf: asOf);
+    final assets = _assets(asOf: asOf);
+    final liabilities = _liabilities(asOf: asOf);
+
+    // Every figure from the chart, which is what makes `balances` a
+    // comparison rather than a restatement: the record side and the
+    // contra side are summed independently and then checked against each
+    // other.
+    final balances = _balances(asOf: asOf);
     final byCurrency = <String, _Tally>{};
-    for (final row in accounts) {
-      byCurrency
-          .putIfAbsent(row.currentBalance.currency.code, _Tally.new)
-          .addAsset(row.currentBalance);
-    }
-    for (final row in assets) {
-      byCurrency
-          .putIfAbsent(row.value.currency.code, _Tally.new)
-          .addAsset(row.value);
-    }
-    for (final row in liabilities) {
-      byCurrency
-          .putIfAbsent(row.outstanding.currency.code, _Tally.new)
-          .addLiability(row.outstanding);
-    }
-
-    // The other side of every entry, read off **the same two lines a
-    // screen reads** rather than from the figure behind them. That is
-    // what makes `balances` a comparison rather than a restatement — and
-    // the sign matters: an asset's opening credits equity and a debt's
-    // opening debits it, so adding the magnitudes made `balances` false
-    // for every ledger holding a debt. Which is the right kind of
-    // failure for a check that is a real comparison, and it is how this
-    // was found.
-    for (final entry in _entries) {
-      final tally = byCurrency.putIfAbsent(entry.currency.code, _Tally.new);
-      for (final line in entry.asEntry(this).lines) {
-        if (line.classification != 'equity') continue;
-        tally.addEquity(line.credit.minorUnits - line.debit.minorUnits);
-      }
+    for (final ledger in _chart.values) {
+      final tally = byCurrency.putIfAbsent(
+        ledger.currency.code,
+        () => _Tally(ledger.currency),
+      );
+      tally.add(ledger.classification, balances[ledger.id] ?? 0);
     }
 
     final codes = byCurrency.keys.toList()..sort();
+    final totals = [for (final code in codes) byCurrency[code]!.totals()];
 
-    return FinancialPosition(
-      totals: [for (final code in codes) byCurrency[code]!.totals()],
+    final base = FinancialPosition(
+      totals: totals,
       accounts: accounts,
       assets: assets,
       liabilities: liabilities,
@@ -200,7 +360,249 @@ class MockPositionRepository implements PositionRepository {
             if (row.mayDuplicateAnAccount) row.id,
       ],
       isEmpty: accounts.isEmpty && assets.isEmpty && liabilities.isEmpty,
+      asOf: asOf,
+      // Named rather than dropped: §6 asks for a limitation to be
+      // disclosed instead of invented, and a reader who sees an account
+      // at zero with a note knows more than one who sees a shorter list.
+      openedAfter: asOf == null
+          ? const []
+          : [
+              for (final row in accounts)
+                if (_dayOf(row.openedOn).isAfter(_dayOf(asOf))) row.id,
+            ],
     );
+
+    return currency == null ? base : _converted(base, currency, asOf);
+  }
+
+  /// The same position, with every currency also stated in one.
+  ///
+  /// The originals are untouched — §8 asks for the original amount and
+  /// currency to be preserved — and each converted row carries the rate
+  /// that made it. A currency with no rate is **named** rather than
+  /// dropped, and the combined total is withheld rather than being a
+  /// smaller number that looks like an answer.
+  FinancialPosition _converted(
+    FinancialPosition base,
+    String code,
+    DateTime? asOf,
+  ) {
+    final into = _currencyFor(code);
+    final on = asOf ?? now();
+
+    final converted = <ConvertedTotals>[];
+    final unconvertible = <CurrencyPair>[];
+    var assets = 0;
+    var liabilities = 0;
+
+    for (final row in base.totals) {
+      if (row.currency == into.code) {
+        converted.add(
+          ConvertedTotals(
+            fromCurrency: row.currency,
+            assets: row.assets,
+            liabilities: row.liabilities,
+            netWorth: row.netWorth,
+          ),
+        );
+        assets += row.assets.minorUnits;
+        liabilities += row.liabilities.minorUnits;
+        continue;
+      }
+
+      final rate = _rateOn(source: row.currency, target: into.code, on: on);
+      if (rate == null) {
+        unconvertible.add(CurrencyPair(from: row.currency, to: into.code));
+        continue;
+      }
+
+      final theirAssets = _convert(row.assets.minorUnits, rate);
+      final theirLiabilities = _convert(row.liabilities.minorUnits, rate);
+      converted.add(
+        ConvertedTotals(
+          fromCurrency: row.currency,
+          assets: Money(theirAssets, currency: into),
+          liabilities: Money(theirLiabilities, currency: into),
+          netWorth: Money(theirAssets - theirLiabilities, currency: into),
+          rate: AppliedRate(
+            fromMinor: rate.fromMinor,
+            toMinor: rate.toMinor,
+            effectiveOn: rate.effectiveOn,
+          ),
+        ),
+      );
+      assets += theirAssets;
+      liabilities += theirLiabilities;
+    }
+
+    return FinancialPosition(
+      totals: base.totals,
+      accounts: base.accounts,
+      assets: base.assets,
+      liabilities: base.liabilities,
+      possibleDuplicates: base.possibleDuplicates,
+      isEmpty: base.isEmpty,
+      asOf: base.asOf,
+      openedAfter: base.openedAfter,
+      reportingCurrency: into.code,
+      converted: converted,
+      combined: unconvertible.isNotEmpty
+          ? null
+          : PositionTotals(
+              assets: Money(assets, currency: into),
+              liabilities: Money(liabilities, currency: into),
+              netWorth: Money(assets - liabilities, currency: into),
+              balances: true,
+            ),
+      unconvertible: unconvertible,
+    );
+  }
+
+  /// The newest rate for a pair effective on or before a date.
+  ///
+  /// Looks for the pair as asked and then for its **inverse**, so a table
+  /// holding USD→TZS answers a TZS→USD question without anybody storing
+  /// the reciprocal — a second figure to keep in step, and one that
+  /// cannot be exactly the reciprocal of the first in integers.
+  _Rate? _rateOn({
+    required String source,
+    required String target,
+    required DateTime on,
+  }) {
+    final day = _dayOf(on);
+    _Rate? best;
+
+    for (final rate in _rates) {
+      if (_dayOf(rate.effectiveOn).isAfter(day)) continue;
+      final forward = rate.source.code == source && rate.target.code == target;
+      final backward = rate.source.code == target && rate.target.code == source;
+      if (!forward && !backward) continue;
+      if (best != null && !rate.effectiveOn.isAfter(best.effectiveOn)) continue;
+
+      best = _Rate(
+        fromMinor: forward ? rate.fromMinor : rate.toMinor,
+        toMinor: forward ? rate.toMinor : rate.fromMinor,
+        effectiveOn: rate.effectiveOn,
+      );
+    }
+    return best;
+  }
+
+  /// Integer arithmetic, rounded half away from zero on the magnitude —
+  /// `exchange.convert`, line for line, so the two cannot disagree about
+  /// a shilling.
+  static int _convert(int minor, _Rate rate) {
+    if (minor == 0) return 0;
+    final magnitude = minor.abs();
+    final numerator = magnitude * rate.toMinor;
+    var quotient = numerator ~/ rate.fromMinor;
+    if ((numerator % rate.fromMinor) * 2 >= rate.fromMinor) quotient += 1;
+    return minor > 0 ? quotient : -quotient;
+  }
+
+  @override
+  Future<PositionReconciliation> reconcile({DateTime? asOf}) async {
+    _refuseIfReadsAreBroken();
+    await _wait();
+
+    final unbalanced = <String>[];
+    final orphaned = <String>[];
+    final standing = <String, List<String>>{};
+    final undone = {
+      for (final entry in _entries)
+        if (entry.reversesId != null) entry.reversesId!,
+    };
+
+    for (final entry in _entries) {
+      var debits = 0;
+      var credits = 0;
+      for (final line in entry.lines) {
+        debits += line.debit;
+        credits += line.credit;
+        if (!_chart.containsKey(line.ledger)) orphaned.add(entry.id);
+      }
+      if (debits != credits) unbalanced.add(entry.id);
+
+      if (entry.reference.startsWith('transaction:') &&
+          entry.source != EntrySources.reversal &&
+          !undone.contains(entry.id)) {
+        standing.putIfAbsent(entry.reference, () => []).add(entry.id);
+      }
+    }
+
+    final found = await position(asOf: asOf);
+    final doubled = [
+      for (final entry in standing.entries)
+        if (entry.value.length > 1) entry.key,
+    ];
+
+    return PositionReconciliation(
+      // **A mock cannot see the transactions table**, so the check for a
+      // transaction the books never heard of is the server's to make —
+      // this one reports an empty list there and says so in its own
+      // docstring rather than inventing a pass. What it can check is its
+      // own books, which is the other four.
+      isReconciled:
+          unbalanced.isEmpty &&
+          orphaned.isEmpty &&
+          doubled.isEmpty &&
+          found.isBalanced,
+      asOf: asOf,
+      entriesChecked: _entries.length,
+      ledgerAccountsChecked: _chart.length,
+      currenciesChecked: found.totals.length,
+      totals: found.totals,
+      unbalancedEntries: unbalanced,
+      orphanedLines: orphaned,
+      doubledTransactions: doubled,
+      currenciesOutOfBalance: [
+        for (final row in found.totals)
+          if (!row.balances) row.currency,
+      ],
+    );
+  }
+
+  @override
+  Future<List<ExchangeRate>> rates() async {
+    _refuseIfReadsAreBroken();
+    await _wait();
+    return List.unmodifiable(_rates);
+  }
+
+  @override
+  Future<ExchangeRate> recordRate(RateDraft draft) async {
+    await _wait();
+
+    if (!draft.isPair) {
+      throw const ApiRejected(
+        'A currency does not need a rate against itself.',
+      );
+    }
+    if (!draft.hasFigures) {
+      throw const ApiRejected('An exchange rate has to be greater than zero.');
+    }
+    _checkEffective(draft.effectiveOn);
+
+    final made = ExchangeRate(
+      id: '${_nextRate++}',
+      source: _currencyFor(draft.source),
+      target: _currencyFor(draft.target),
+      fromMinor: draft.fromMinor,
+      toMinor: draft.toMinor,
+      effectiveOn: draft.effectiveOn,
+      note: draft.note.trim(),
+    );
+    // Newest first, as the server lists them.
+    _rates.insert(0, made);
+    return made;
+  }
+
+  @override
+  Future<void> forgetRate(String id) async {
+    await _wait();
+    final before = _rates.length;
+    _rates.removeWhere((rate) => rate.id == id);
+    if (_rates.length == before) throw const ApiNotFound();
   }
 
   @override
@@ -209,7 +611,7 @@ class MockPositionRepository implements PositionRepository {
     await _wait();
 
     return [
-      for (final entry in _entries.skip(offset).take(50)) entry.asEntry(this),
+      for (final entry in _entries.skip(offset).take(50)) entry.asEntry(_chart),
     ];
   }
 
@@ -256,7 +658,7 @@ class MockPositionRepository implements PositionRepository {
     return _liabilities();
   }
 
-  List<FinancialAccount> _accounts() => [
+  List<FinancialAccount> _accounts({DateTime? asOf}) => [
     for (final held in _held)
       if (held.kind == RecordKinds.account)
         FinancialAccount(
@@ -266,7 +668,7 @@ class MockPositionRepository implements PositionRepository {
           institution: held.counterparty,
           description: held.description,
           currentBalance: Money(
-            _balanceOf('${held.kind}:${held.id}'),
+            _balanceOf(held, asOf: asOf),
             currency: held.currency,
           ),
           openedOn: held.effectiveOn,
@@ -274,7 +676,7 @@ class MockPositionRepository implements PositionRepository {
         ),
   ];
 
-  List<PositionAsset> _assets() => [
+  List<PositionAsset> _assets({DateTime? asOf}) => [
     for (final held in _held)
       if (held.kind == RecordKinds.asset)
         PositionAsset(
@@ -282,10 +684,7 @@ class MockPositionRepository implements PositionRepository {
           name: held.name,
           category: held.category,
           description: held.description,
-          value: Money(
-            _balanceOf('${held.kind}:${held.id}'),
-            currency: held.currency,
-          ),
+          value: Money(_balanceOf(held, asOf: asOf), currency: held.currency),
           valuedOn: held.effectiveOn,
           acquiredOn: held.acquiredOn,
           isActive: held.isActive,
@@ -293,7 +692,7 @@ class MockPositionRepository implements PositionRepository {
         ),
   ];
 
-  List<Liability> _liabilities() => [
+  List<Liability> _liabilities({DateTime? asOf}) => [
     for (final held in _held)
       if (held.kind == RecordKinds.liability)
         Liability(
@@ -306,13 +705,230 @@ class MockPositionRepository implements PositionRepository {
           interestRateBasisPoints: held.rateBasisPoints,
           original: Money(held.originalMinor, currency: held.currency),
           outstanding: Money(
-            _balanceOf('${held.kind}:${held.id}'),
+            _balanceOf(held, asOf: asOf),
             currency: held.currency,
           ),
           openedOn: held.effectiveOn,
           isActive: held.isActive,
         ),
   ];
+
+  // --- what a transaction posts (Release 2 Phase J) -------------------------
+  //
+  // The same seven events `positions.py` posts, and the same three
+  // reasons for posting nothing. The point of this half is that a
+  // reviewer with no backend watches an account balance move when they
+  // record an expense, which is what the server does — and a mock that
+  // did only its own half would let the position screens be reviewed
+  // against a ledger that never changes.
+
+  @override
+  void post(Transaction transaction) {
+    if (!transaction.namesAnAccount) return;
+    if (transaction.status.isScheduled) return;
+    if (transaction.amount.minorUnits == 0) return;
+    if (_standing(transaction.id).isNotEmpty) return;
+
+    final account = _recordFor(
+      RecordKinds.account,
+      transaction.financialAccountId!,
+    );
+    if (account == null) return;
+    if (account.currency.code != transaction.amount.currency.code) return;
+
+    // A counterpart this mock cannot find is one the server would refuse.
+    // Refusing here would mean a saved transaction and a thrown error
+    // from inside an unrelated screen, so posting nothing is the honest
+    // half: the transaction exists and is not in the books, which is a
+    // state this product already has a name for.
+    HeldRecord? other;
+    if (transaction.counterpartKind != null) {
+      other = _recordFor(
+        transaction.counterpartKind!,
+        transaction.counterpartId ?? '',
+      );
+      if (other == null) return;
+      if (other.currency.code != transaction.amount.currency.code) return;
+    }
+
+    final currency = transaction.amount.currency;
+    final magnitude = transaction.amount.minorUnits.abs();
+    final ledger = _ledgerFor(account);
+    final memo = transaction.description.isEmpty
+        ? transaction.categoryLabel
+        : transaction.description;
+
+    final lines = switch (transaction.movement) {
+      TransactionMovement.income => _pair(
+        debit: ledger,
+        credit: _categoryLedger(_income, transaction.categoryId, currency),
+        minor: magnitude,
+      ),
+      TransactionMovement.expense => _pair(
+        debit: _categoryLedger(_expense, transaction.categoryId, currency),
+        credit: ledger,
+        minor: magnitude,
+      ),
+      // The sign says which end of the transfer this row is, and either
+      // spelling is the same two lines.
+      TransactionMovement.transfer => _pair(
+        debit: transaction.amount.minorUnits < 0
+            ? _ledgerFor(other!)
+            : ledger,
+        credit: transaction.amount.minorUnits < 0
+            ? ledger
+            : _ledgerFor(other!),
+        minor: magnitude,
+      ),
+      TransactionMovement.loanReceived => _pair(
+        debit: ledger,
+        credit: _ledgerFor(other!),
+        minor: magnitude,
+      ),
+      TransactionMovement.loanRepaid => _repaymentLines(
+        transaction,
+        account: ledger,
+        debt: _ledgerFor(other!),
+      ),
+      TransactionMovement.assetBought => _pair(
+        debit: _ledgerFor(other!),
+        credit: ledger,
+        minor: magnitude,
+      ),
+      TransactionMovement.assetSold => _saleLines(
+        transaction,
+        account: ledger,
+        asset: other!,
+      ),
+    };
+
+    _post(
+      on: transaction.date,
+      source: _sourceFor(transaction.movement),
+      reference: 'transaction:${transaction.id}',
+      memo: memo,
+      currency: currency,
+      lines: lines,
+    );
+  }
+
+  @override
+  void unpost(String transactionId) {
+    for (final entry in _standing(transactionId).toList()) {
+      _post(
+        on: entry.on,
+        source: EntrySources.reversal,
+        reference: entry.reference,
+        memo: entry.memo,
+        currency: entry.currency,
+        reversesId: entry.id,
+        // The same lines, the other way up — `positions.reversing`.
+        lines: [
+          for (final line in entry.lines)
+            _Line(ledger: line.ledger, debit: line.credit, credit: line.debit),
+        ],
+      );
+    }
+  }
+
+  @override
+  void repost(Transaction transaction) {
+    unpost(transaction.id);
+    post(transaction);
+  }
+
+  /// The entries for a transaction that nothing has reversed.
+  ///
+  /// The same two clauses `services._live_entries` has, and both are
+  /// needed: without the first a corrected transaction looks posted
+  /// twice, and without the second its reversal looks like a posting of
+  /// its own.
+  Iterable<_Entry> _standing(String transactionId) {
+    final reference = 'transaction:$transactionId';
+    final undone = {
+      for (final entry in _entries)
+        if (entry.reversesId != null) entry.reversesId!,
+    };
+    return _entries.where(
+      (entry) =>
+          entry.reference == reference &&
+          entry.reversesId == null &&
+          !undone.contains(entry.id),
+    );
+  }
+
+  /// Three lines: the principal against the debt, the interest as an
+  /// expense, the whole payment out of the account.
+  List<_Line> _repaymentLines(
+    Transaction transaction, {
+    required int account,
+    required int debt,
+  }) {
+    final total = transaction.amount.minorUnits.abs();
+    final interest = transaction.interestMinorUnits.clamp(0, total);
+    final principal = total - interest;
+
+    return [
+      if (principal > 0) _Line(ledger: debt, debit: principal),
+      if (interest > 0)
+        _Line(
+          ledger: _categoryLedger(
+            _expense,
+            transaction.categoryId,
+            transaction.amount.currency,
+          ),
+          debit: interest,
+        ),
+      _Line(ledger: account, credit: total),
+    ];
+  }
+
+  /// The proceeds in, the carrying amount out, and the difference as a
+  /// gain or a loss — §3's *where the cost-basis information exists*,
+  /// which it does because the carrying amount is this ledger's own
+  /// figure for the asset.
+  List<_Line> _saleLines(
+    Transaction transaction, {
+    required int account,
+    required HeldRecord asset,
+  }) {
+    final proceeds = transaction.amount.minorUnits.abs();
+    final carrying = _balanceOf(asset);
+    final difference = proceeds - carrying;
+    final currency = transaction.amount.currency;
+
+    return [
+      if (proceeds > 0) _Line(ledger: account, debit: proceeds),
+      if (carrying > 0) _Line(ledger: _ledgerFor(asset), credit: carrying),
+      if (difference > 0)
+        _Line(
+          ledger: _disposalLedger(gain: true, currency: currency),
+          credit: difference,
+        ),
+      if (difference < 0)
+        _Line(
+          ledger: _disposalLedger(gain: false, currency: currency),
+          debit: -difference,
+        ),
+    ];
+  }
+
+  static String _sourceFor(TransactionMovement movement) => switch (movement) {
+    TransactionMovement.income => EntrySources.incomeReceived,
+    TransactionMovement.expense => EntrySources.expensePaid,
+    TransactionMovement.transfer => EntrySources.transfer,
+    TransactionMovement.loanReceived => EntrySources.loanDisbursement,
+    TransactionMovement.loanRepaid => EntrySources.loanRepayment,
+    TransactionMovement.assetBought => EntrySources.assetPurchase,
+    TransactionMovement.assetSold => EntrySources.assetSale,
+  };
+
+  HeldRecord? _recordFor(String kind, String id) {
+    for (final held in _held) {
+      if (held.kind == kind && held.id == id) return held;
+    }
+    return null;
+  }
 
   // --- writes ---------------------------------------------------------------
 
@@ -349,6 +965,7 @@ class MockPositionRepository implements PositionRepository {
       ..counterparty = draft.institution.trim()
       ..description = draft.description.trim()
       ..effectiveOn = draft.openedOn;
+    _renameLedger(held);
 
     return _accounts().firstWhere((row) => row.id == held.id);
   }
@@ -391,6 +1008,7 @@ class MockPositionRepository implements PositionRepository {
       ..category = draft.category
       ..description = draft.description.trim()
       ..acquiredOn = draft.acquiredOn;
+    _renameLedger(held);
 
     return _assets().firstWhere((row) => row.id == held.id);
   }
@@ -406,21 +1024,25 @@ class MockPositionRepository implements PositionRepository {
     _checkEffective(valuedOn);
 
     final held = _find(id, RecordKinds.asset);
-    final reference = '${held.kind}:${held.id}';
-    final difference = valueMinor - _balanceOf(reference);
+    final difference = valueMinor - _balanceOf(held);
 
     // The **difference**, as `positions.restatement_lines` posts it.
     // Posting the figure would double the asset and the history would
     // show a plot of land bought twice.
-    _post(
-      on: valuedOn,
-      source: EntrySources.valuation,
-      reference: reference,
-      memo: memo.trim().isEmpty ? held.name : memo.trim(),
-      currency: held.currency,
-      debitRecord: difference,
-      creditEquity: difference,
-    );
+    if (difference != 0) {
+      _post(
+        on: valuedOn,
+        source: EntrySources.valuation,
+        reference: '${held.kind}:${held.id}',
+        memo: memo.trim().isEmpty ? held.name : memo.trim(),
+        currency: held.currency,
+        lines: _pair(
+          debit: _ledgerFor(held),
+          credit: _equityLedger(EntrySources.valuation, held.currency),
+          minor: difference,
+        ),
+      );
+    }
     // The date moves even when the figure did not: "I looked again in
     // March and it is still worth the same" is a fact worth keeping.
     held.effectiveOn = valuedOn;
@@ -467,6 +1089,7 @@ class MockPositionRepository implements PositionRepository {
       ..rateBasisPoints = draft.interestRateBasisPoints
       ..originalMinor = draft.originalMinor
       ..effectiveOn = draft.openedOn;
+    _renameLedger(held);
 
     return _liabilities().firstWhere((row) => row.id == held.id);
   }
@@ -482,18 +1105,22 @@ class MockPositionRepository implements PositionRepository {
     _checkEffective(effectiveOn);
 
     final held = _find(id, RecordKinds.liability);
-    final reference = '${held.kind}:${held.id}';
-    final difference = outstandingMinor - _balanceOf(reference);
+    final difference = outstandingMinor - _balanceOf(held);
 
-    _post(
-      on: effectiveOn,
-      source: EntrySources.adjustment,
-      reference: reference,
-      memo: memo.trim().isEmpty ? held.name : memo.trim(),
-      currency: held.currency,
-      debitRecord: difference,
-      creditEquity: difference,
-    );
+    if (difference != 0) {
+      _post(
+        on: effectiveOn,
+        source: EntrySources.adjustment,
+        reference: '${held.kind}:${held.id}',
+        memo: memo.trim().isEmpty ? held.name : memo.trim(),
+        currency: held.currency,
+        lines: _pair(
+          debit: _equityLedger(EntrySources.adjustment, held.currency),
+          credit: _ledgerFor(held),
+          minor: difference,
+        ),
+      );
+    }
 
     return _liabilities().firstWhere((row) => row.id == held.id);
   }
@@ -524,15 +1151,7 @@ class MockPositionRepository implements PositionRepository {
       );
     }
 
-    _post(
-      on: effectiveOn,
-      source: EntrySources.opening,
-      reference: reference,
-      memo: held.name,
-      currency: held.currency,
-      debitRecord: amountMinor,
-      creditEquity: amountMinor,
-    );
+    _open(held, amountMinor, on: effectiveOn);
     held.effectiveOn = effectiveOn;
   }
 
@@ -551,21 +1170,26 @@ class MockPositionRepository implements PositionRepository {
       throw const ApiRejected('That entry has already been reversed.');
     }
 
-    _post(
+    final made = _post(
       on: original.on,
       source: EntrySources.reversal,
       reference: original.reference,
       memo: memo.trim().isEmpty ? original.memo : memo.trim(),
       currency: original.currency,
-      debitRecord: original.amount,
-      creditEquity: original.amount,
       reversesId: id,
+      lines: [
+        for (final line in original.lines)
+          _Line(ledger: line.ledger, debit: line.credit, credit: line.debit),
+      ],
     );
-    return _entries.first.asEntry(this);
+    return made.asEntry(_chart);
   }
 
   @override
-  Future<PositionAsset> attachDocument(String assetId, String documentId) async {
+  Future<PositionAsset> attachDocument(
+    String assetId,
+    String documentId,
+  ) async {
     await _wait();
     final held = _find(assetId, RecordKinds.asset);
     if (!held.documentIds.contains(documentId)) {
@@ -575,7 +1199,10 @@ class MockPositionRepository implements PositionRepository {
   }
 
   @override
-  Future<PositionAsset> detachDocument(String assetId, String documentId) async {
+  Future<PositionAsset> detachDocument(
+    String assetId,
+    String documentId,
+  ) async {
     await _wait();
     _find(assetId, RecordKinds.asset).documentIds.remove(documentId);
     return _assets().firstWhere((row) => row.id == assetId);
@@ -583,17 +1210,39 @@ class MockPositionRepository implements PositionRepository {
 
   // --- the rules, as the server has them ------------------------------------
 
-  void _open(HeldRecord held, int minor) {
+  void _open(HeldRecord held, int minor, {DateTime? on}) {
     if (minor == 0) return;
+
+    // An asset is debited and equity credited; a liability is the other
+    // way round — `positions.opening_lines`, which works off the sign so
+    // an overdrawn account needs no second path.
+    final record = _ledgerFor(held);
+    final equity = _equityLedger(EntrySources.opening, held.currency);
+    final growsOnDebit = held.kind != RecordKinds.liability;
+
     _post(
-      on: held.effectiveOn,
+      on: on ?? held.effectiveOn,
       source: EntrySources.opening,
       reference: '${held.kind}:${held.id}',
       memo: held.name,
       currency: held.currency,
-      debitRecord: minor,
-      creditEquity: minor,
+      lines: _pair(
+        debit: growsOnDebit ? record : equity,
+        credit: growsOnDebit ? equity : record,
+        minor: minor,
+      ),
     );
+  }
+
+  /// Keep the chart's name in step with the record's.
+  ///
+  /// The server has no equivalent — its chart holds the name a record was
+  /// created with, and the history shows that — but a mock that let the
+  /// two drift would show an old name on the history screen beside a new
+  /// one on the list, which a reviewer would read as a bug in the app.
+  void _renameLedger(HeldRecord held) {
+    final ledger = _chart[_ledgerFor(held)];
+    if (ledger != null) ledger.name = held.name;
   }
 
   void _checkName(String name) {
@@ -614,9 +1263,7 @@ class MockPositionRepository implements PositionRepository {
     // plays — it refused every record whose date defaulted to *today*,
     // at any moment after midnight, which is every save in a real build.
     // Caught by this feature's own screen tests, on their first run.
-    if (DateTime(when.year, when.month, when.day).isAfter(
-      DateTime(today.year, today.month, today.day),
-    )) {
+    if (_dayOf(when).isAfter(_dayOf(today))) {
       throw const ApiRejected('An effective date cannot be in the future.');
     }
   }
@@ -703,6 +1350,13 @@ class MockPositionRepository implements PositionRepository {
   }
 }
 
+/// The five classifications, as the server spells them on the wire.
+const String _asset = 'asset';
+const String _liability = 'liability';
+const String _equity = 'equity';
+const String _income = 'income';
+const String _expense = 'expense';
+
 /// One record, with no balance on it.
 ///
 /// Public because a test seeds the mock with a list of them, which is the
@@ -749,6 +1403,43 @@ class HeldRecord {
   final List<String> documentIds;
 }
 
+/// One account in the chart.
+class _Ledger {
+  _Ledger({
+    required this.id,
+    required this.name,
+    required this.classification,
+    required this.currency,
+    required this.systemKey,
+  });
+
+  final int id;
+  String name;
+  final String classification;
+  final Currency currency;
+  final String systemKey;
+
+  /// Which side increases this account — `positions.INCREASES_ON_DEBIT`.
+  ///
+  /// Expense sits with asset, which is the pairing people misremember:
+  /// spending money is `Dr Expense / Cr Cash`, so the expense side has to
+  /// be the debit side for the entry to balance against an asset that
+  /// fell.
+  bool get growsOnDebit =>
+      classification == _asset || classification == _expense;
+}
+
+/// One side of one posting.
+class _Line {
+  const _Line({required this.ledger, this.debit = 0, this.credit = 0});
+
+  final int ledger;
+  final int debit;
+  final int credit;
+
+  bool get isEmpty => debit == 0 && credit == 0;
+}
+
 /// One posting.
 class _Entry {
   _Entry({
@@ -758,7 +1449,7 @@ class _Entry {
     required this.reference,
     required this.memo,
     required this.currency,
-    required this.amount,
+    required this.lines,
     this.reversesId,
   });
 
@@ -768,87 +1459,75 @@ class _Entry {
   final String reference;
   final String memo;
   final Currency currency;
-
-  /// Signed: negative is a fall in value, which posts the other way up.
-  final int amount;
-
+  final List<_Line> lines;
   final String? reversesId;
 
   bool get isReversal => source == EntrySources.reversal;
 
-  /// The two lines this entry is, as a screen reads them.
-  PositionEntry asEntry(MockPositionRepository repository) {
-    final record = repository._held.firstWhere(
-      (held) => '${held.kind}:${held.id}' == reference,
-      orElse: () => HeldRecord(
-        id: '0',
-        kind: RecordKinds.account,
-        name: memo,
-        category: AccountTypes.other,
-        currency: currency,
-        effectiveOn: on,
-      ),
-    );
-    final isLiability = record.kind == RecordKinds.liability;
-
-    // Which side the record's own line falls on: an asset grows on the
-    // debit side, a liability on the credit side — and a reversal, or a
-    // fall in value, is the same two lines the other way up.
-    final grows = isReversal ? -amount : amount;
-    final recordOnDebit = isLiability ? grows < 0 : grows > 0;
-    final magnitude = Money(grows.abs(), currency: currency);
-    final nothing = Money(0, currency: currency);
-
-    return PositionEntry(
-      id: id,
-      entryDate: on,
-      source: source,
-      memo: memo,
-      reference: reference,
-      reversesId: reversesId,
-      lines: [
+  /// The lines this entry is, as a screen reads them.
+  ///
+  /// Read **from the chart** rather than fabricated from the reference,
+  /// which is what Phase J's rebuild bought: the history screen shows the
+  /// account a line actually moved, including the second account in a
+  /// transfer — which the old model could not name at all.
+  PositionEntry asEntry(Map<int, _Ledger> chart) => PositionEntry(
+    id: id,
+    entryDate: on,
+    source: source,
+    memo: memo,
+    reference: reference,
+    reversesId: reversesId,
+    lines: [
+      for (final line in lines)
         PositionLine(
-          ledgerAccountName: record.name,
-          classification: isLiability ? 'liability' : 'asset',
-          debit: recordOnDebit ? magnitude : nothing,
-          credit: recordOnDebit ? nothing : magnitude,
+          ledgerAccountName: chart[line.ledger]?.name ?? '',
+          classification: chart[line.ledger]?.classification ?? '',
+          debit: Money(line.debit, currency: currency),
+          credit: Money(line.credit, currency: currency),
         ),
-        PositionLine(
-          // The **label**, because that is what the server sends: a
-          // system account's stored name is its key, and `_line_name` at
-          // the edge turns it into a sentence in the reader's language.
-          // English only here, as every refusal in this mock is.
-          ledgerAccountName: source == EntrySources.opening
-              ? 'Opening balances'
-              : 'Revaluations',
-          classification: 'equity',
-          debit: recordOnDebit ? nothing : magnitude,
-          credit: recordOnDebit ? magnitude : nothing,
-        ),
-      ],
-    );
-  }
+    ],
+  );
+}
+
+/// A rate, reduced to what a conversion needs.
+class _Rate {
+  const _Rate({
+    required this.fromMinor,
+    required this.toMinor,
+    required this.effectiveOn,
+  });
+
+  final int fromMinor;
+  final int toMinor;
+  final DateTime effectiveOn;
 }
 
 /// One currency's running totals while a position is being added up.
 class _Tally {
+  _Tally(this.currency);
+
+  final Currency currency;
+
   int assets = 0;
   int liabilities = 0;
   int equity = 0;
-  Currency currency = Currency.tzs;
+  int income = 0;
+  int expense = 0;
 
-  void addAsset(Money amount) {
-    assets += amount.minorUnits;
-    currency = amount.currency;
+  void add(String classification, int minor) {
+    switch (classification) {
+      case _asset:
+        assets += minor;
+      case _liability:
+        liabilities += minor;
+      case _income:
+        income += minor;
+      case _expense:
+        expense += minor;
+      default:
+        equity += minor;
+    }
   }
-
-  void addLiability(Money amount) {
-    liabilities += amount.minorUnits;
-    currency = amount.currency;
-  }
-
-  /// What the entries put on the equity side, counted separately.
-  void addEquity(int minor) => equity += minor;
 
   PositionTotals totals() => PositionTotals(
     assets: Money(assets, currency: currency),
@@ -860,9 +1539,10 @@ class _Tally {
     // than no check because the screen would say *balanced* over a
     // ledger that was not.
     //
-    // Equity is now summed from the other side of every entry, so this
-    // is the same comparison `positions.equation_holds` makes on the
-    // server and it can come out false.
-    balances: assets - liabilities == equity,
+    // The two result terms are Phase J's. Nothing here closes a period,
+    // so a year's income and expense sit in their own accounts and the
+    // equation has to carry them — without them, every ledger that had
+    // ever posted a transaction would read as out of balance.
+    balances: assets == liabilities + equity + income - expense,
   );
 }

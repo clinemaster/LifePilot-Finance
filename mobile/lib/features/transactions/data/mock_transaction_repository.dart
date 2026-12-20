@@ -3,6 +3,7 @@ import '../../../core/l10n/date_labels.dart';
 
 import '../../../core/api/api_client.dart';
 import '../../../core/review/broken_reads.dart';
+import '../../position/domain/position_postings.dart';
 import '../domain/transaction.dart';
 import '../domain/transaction_filter.dart';
 import '../domain/transaction_repository.dart';
@@ -38,6 +39,7 @@ class MockTransactionRepository implements TransactionRepository {
     this.delay = const Duration(milliseconds: 250),
     DateLabels? labels,
     this.readsFail = readsWork,
+    this.ledger,
   }) : labels = labels ?? DateLabels.fallback,
        _transactions = _initial(now: now, seed: seed, store: store);
 
@@ -49,6 +51,21 @@ class MockTransactionRepository implements TransactionRepository {
   /// answer can change without this object being rebuilt, and rebuilding
   /// it would throw away the seeded data somebody is looking at.
   final bool Function() readsFail;
+
+  /// Where a saved transaction posts, in a build with no server.
+  ///
+  /// Release 2 Phase J, and the only place in this app where one
+  /// feature's mock reaches another's. It is here because of what a mock
+  /// is for: a screen reviewed against a mock that disagrees with the
+  /// server is a screen reviewed against behaviour that does not ship,
+  /// and after this phase recording an expense **moves an account
+  /// balance**. Two mocks that each told half that story would show
+  /// somebody a position that never changed while their spending did.
+  ///
+  /// Null is allowed and means *this build has no position to post to* --
+  /// every test that was written before this phase, which keeps them
+  /// meaning what they meant.
+  final PositionPostings? ledger;
 
   /// How dates become words. Optional so a unit test can build the
   /// repository without wiring up localisation; every provider in the
@@ -155,6 +172,11 @@ class MockTransactionRepository implements TransactionRepository {
     await Future<void>.delayed(delay);
     _transactions.add(transaction);
     await store?.write(_transactions);
+    // Release 2 Phase J. Into the books too, so a balance on the position
+    // screen moves when somebody records a transaction -- which is what
+    // the server does, and a mock that did half of it would let the
+    // position screens be reviewed against a ledger that never changes.
+    ledger?.post(transaction);
     return transaction;
   }
 
@@ -168,6 +190,9 @@ class MockTransactionRepository implements TransactionRepository {
     }
     _transactions[index] = transaction;
     await store?.write(_transactions);
+    // Reverse what stood and post what the record now says, which is
+    // `services.repost_transaction` on this side of the wire.
+    ledger?.repost(transaction);
     return transaction;
   }
 
@@ -206,9 +231,24 @@ class MockTransactionRepository implements TransactionRepository {
       merchant: held.merchant,
       paymentMethodId: held.paymentMethodId,
       paymentMethodLabel: held.paymentMethodLabel,
+      // Phase J's four, carried for the reason the comment above gives,
+      // with more at stake: confirming a scheduled transaction is what
+      // posts it, and a record rebuilt without its account would have
+      // nothing to post.
+      financialAccountId: held.financialAccountId,
+      counterpartKind: held.counterpartKind,
+      counterpartId: held.counterpartId,
+      interestMinorUnits: held.interestMinorUnits,
     );
     _transactions[index] = changed;
     await store?.write(_transactions);
+    // Confirming is what posts; putting it back is what unposts. One
+    // rule, as the server has it: the books hold money that moved.
+    if (confirmed) {
+      ledger?.post(changed);
+    } else {
+      ledger?.unpost(changed.id);
+    }
     return changed;
   }
 
@@ -217,6 +257,9 @@ class MockTransactionRepository implements TransactionRepository {
     await Future<void>.delayed(delay);
     _transactions.removeWhere((t) => t.id == id);
     await store?.write(_transactions);
+    // Reversed rather than forgotten, as the server does it: a deleted
+    // transaction did happen, and the books say so.
+    ledger?.unpost(id);
   }
 
   /// An id for a newly created transaction.

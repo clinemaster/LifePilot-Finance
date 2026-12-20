@@ -29,8 +29,14 @@ class ApiPositionRepository implements PositionRepository {
   static const String _root = '/position/';
 
   @override
-  Future<FinancialPosition> position() async {
-    final body = await client.get(_root);
+  Future<FinancialPosition> position({DateTime? asOf, String? currency}) async {
+    final body = await client.get(
+      _root,
+      query: {
+        if (asOf != null) 'as_of': _date(asOf),
+        'currency': ?currency,
+      },
+    );
 
     return FinancialPosition(
       totals: [for (final row in _rows(body['totals'])) _totalsFrom(row)],
@@ -44,8 +50,109 @@ class ApiPositionRepository implements PositionRepository {
           '$one',
       ],
       isEmpty: body['is_empty'] == true,
+      // Release 2 Phase J. Null when the reading is of today, which is
+      // what a client that sent no `as_of` asked for -- so a screen can
+      // tell a historical answer from a current one without keeping track
+      // of what it asked.
+      asOf: body['as_of'] == null ? null : _dateFrom(body['as_of']),
+      openedAfter: [
+        for (final one in (body['opened_after'] as List? ?? const [])) '$one',
+      ],
+      // The conversion keys are **absent** unless a reporting currency
+      // was asked for, rather than present as nulls -- so a client that
+      // did not ask has nothing to ignore, and one that did can tell *no
+      // rate on record* from *not requested*.
+      reportingCurrency: body['reporting_currency'] == null
+          ? null
+          : '${body['reporting_currency']}',
+      converted: [
+        for (final row in _rows(body['converted'])) _convertedFrom(row),
+      ],
+      combined: body['combined'] == null
+          ? null
+          : _combinedFrom(body['combined'] as Map<String, dynamic>),
+      unconvertible: [
+        for (final row in _rows(body['unconvertible']))
+          CurrencyPair(
+            from: '${row['from_currency'] ?? ''}',
+            to: '${row['to_currency'] ?? ''}',
+          ),
+      ],
     );
   }
+
+  @override
+  Future<PositionReconciliation> reconcile({DateTime? asOf}) async {
+    final body = await client.get(
+      '${_root}reconcile/',
+      query: {if (asOf != null) 'as_of': _date(asOf)},
+    );
+
+    final checked = body['checked'] as Map<String, dynamic>? ?? const {};
+
+    return PositionReconciliation(
+      isReconciled: body['is_reconciled'] == true,
+      asOf: body['as_of'] == null ? null : _dateFrom(body['as_of']),
+      entriesChecked: _int(checked['entries']),
+      ledgerAccountsChecked: _int(checked['ledger_accounts']),
+      currenciesChecked: _int(checked['currencies']),
+      totals: [for (final row in _rows(body['totals'])) _totalsFrom(row)],
+      unbalancedEntries: [
+        for (final row in _rows(body['unbalanced_entries']))
+          '${row['entry_id']}',
+      ],
+      orphanedLines: [
+        for (final row in _rows(body['orphaned_lines'])) '${row['entry_id']}',
+      ],
+      unpostedTransactions: [
+        for (final row in _rows(body['unposted_transactions']))
+          UnpostedTransaction(
+            transactionId: '${row['transaction_id']}',
+            date: _dateFrom(row['date']),
+            // The server sends the **signed** amount, so a screen can
+            // show which way the money went without guessing. No
+            // currency travels with it -- a reconciliation names rows
+            // rather than totalling them -- so the reading currency is
+            // the one the position is in.
+            amount: Money(_int(row['amount_minor'])),
+            description: '${row['description'] ?? ''}',
+          ),
+      ],
+      doubledTransactions: [
+        for (final row in _rows(body['doubled_transactions']))
+          '${row['transaction_id']}',
+      ],
+      currenciesOutOfBalance: [
+        for (final one in
+            (body['currencies_out_of_balance'] as List? ?? const []))
+          '$one',
+      ],
+    );
+  }
+
+  // --- exchange rates -----------------------------------------------------
+
+  @override
+  Future<List<ExchangeRate>> rates() async {
+    final body = await client.get('${_root}rates/');
+    return [for (final row in _rows(body['results'])) _rateFrom(row)];
+  }
+
+  @override
+  Future<ExchangeRate> recordRate(RateDraft draft) async {
+    final body = await client.post('${_root}rates/', {
+      'source': draft.source,
+      'target': draft.target,
+      'from_minor': draft.fromMinor,
+      'to_minor': draft.toMinor,
+      'effective_on': _date(draft.effectiveOn),
+      'note': draft.note.trim(),
+    });
+    return _rateFrom(body);
+  }
+
+  @override
+  Future<void> forgetRate(String id) => client.delete('${_root}rates/$id/');
 
   @override
   Future<List<PositionEntry>> history({int offset = 0}) async {
@@ -334,6 +441,58 @@ class ApiPositionRepository implements PositionRepository {
       ],
     );
   }
+
+  static ConvertedTotals _convertedFrom(Map<String, dynamic> row) {
+    final currency = _currencyFor(
+      '${row['currency'] ?? ''}',
+      _int(row['currency_digits']),
+    );
+    final rate = row['rate'] as Map<String, dynamic>?;
+
+    return ConvertedTotals(
+      fromCurrency: '${row['from_currency'] ?? ''}',
+      assets: Money(_int(row['assets_minor']), currency: currency),
+      liabilities: Money(_int(row['liabilities_minor']), currency: currency),
+      netWorth: Money(_int(row['net_worth_minor']), currency: currency),
+      // Null when nothing was converted, because the figures were
+      // already in the reporting currency. A reader has to be able to
+      // tell that from a conversion.
+      rate: rate == null
+          ? null
+          : AppliedRate(
+              fromMinor: _int(rate['from_minor']),
+              toMinor: _int(rate['to_minor']),
+              effectiveOn: _dateFrom(rate['effective_on']),
+            ),
+    );
+  }
+
+  static PositionTotals _combinedFrom(Map<String, dynamic> row) {
+    final currency = _currencyFor(
+      '${row['currency'] ?? ''}',
+      _int(row['currency_digits']),
+    );
+
+    return PositionTotals(
+      assets: Money(_int(row['assets_minor']), currency: currency),
+      liabilities: Money(_int(row['liabilities_minor']), currency: currency),
+      netWorth: Money(_int(row['net_worth_minor']), currency: currency),
+      // A combined total is a sum of figures that each balanced; the
+      // server does not send a `balances` for it and inventing a false
+      // one would be worse than the true one.
+      balances: true,
+    );
+  }
+
+  static ExchangeRate _rateFrom(Map<String, dynamic> row) => ExchangeRate(
+    id: '${row['id']}',
+    source: _currencyFor('${row['source'] ?? ''}', _int(row['source_digits'])),
+    target: _currencyFor('${row['target'] ?? ''}', _int(row['target_digits'])),
+    fromMinor: _int(row['from_minor']),
+    toMinor: _int(row['to_minor']),
+    effectiveOn: _dateFrom(row['effective_on']),
+    note: '${row['note'] ?? ''}',
+  );
 
   /// An amount as the server sends it: an integer, a code and its digits.
   static Money _moneyFrom(Object? value) {

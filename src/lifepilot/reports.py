@@ -14,6 +14,7 @@ from datetime import date as Date
 from . import budgets as plans
 from .dialect import Connection
 from .filters import CurrencyTotals, TransactionQuery
+from . import positions
 from .models import CONFIRMED
 from .refusals import Refused
 
@@ -122,6 +123,57 @@ def _owner(owner_id: int) -> int:
 #: so a query added later without it fails the build.
 _COUNTED = f" AND status = '{CONFIRMED}'"
 
+#: And a report counts what was **earned or spent**, which is narrower
+#: than what was recorded.
+#:
+#: Release 2 Phase J, and the clause that took two attempts to get right.
+#:
+#: §3 of the directive says four things that are one thing: a transfer is
+#: *"not income or expense"*, loan proceeds are *"not income"*, principal
+#: repayments *"must not be classified as expenses"*, and buying an asset
+#: converts money rather than spending it. In all four the money moved
+#: between things the person already owns or owes, and their net worth did
+#: not change at all.
+#:
+#: `transactions` is where reports read from, and until this phase the
+#: only thing standing between them and those four was
+#: `exclude_categories=("transfers",)` — which has a hole the size of the
+#: feature. `transfers` is **not in the category catalogue**: it is an id
+#: the seeded import rules match descriptions under (`categorize.py`), so
+#: a CSV import produced it and nothing else could. `services._valid_
+#: category` refuses it from a hand-entered row, because
+#: `categories.for_kind` has never offered it. So every transfer somebody
+#: recorded in the app was filed under an ordinary category and counted on
+#: both sides of their month.
+#:
+#: What identifies all four instead is the thing v18 made true: the
+#: transaction **points at one of the owner's own records**. The first
+#: version of this clause excluded only the transfers, and the smoke test
+#: for §3 showed the rest of the hole immediately — a loan of a million
+#: shillings read as a million of income, which is the single thing the
+#: directive is most explicit about.
+#:
+#: So the clause is positive rather than a list of exclusions: an empty
+#: counterpart is ordinary income or an ordinary expense, and nothing else
+#: belongs in a report.
+#:
+#: **One figure this cannot get right, and it is disclosed rather than
+#: fudged:** the *interest* part of a loan repayment is an expense (§3 says
+#: so) and lives in the ledger as one, but it is a **part of a row** rather
+#: than a row, and these statements count rows. A report therefore
+#: understates expenses by the interest somebody paid. The ledger has it;
+#: `docs/RELEASE_2_PHASE_J.md` names it; Phase 3's reporting reads the
+#: ledger and will not have the problem.
+#:
+#: **No existing figure moves.** Nothing wrote `counterpart_kind` before
+#: v18, so every row in every ledger in existence holds the empty string —
+#: which is v13's and v16's test for an additive change, applied to a
+#: report rather than to a column.
+#:
+#: Spelled at each site beside `_COUNTED`, for that constant's reason, and
+#: a literal rather than a `?` for the same reason.
+_EARNED_OR_SPENT = f" AND counterpart_kind = '{positions.NO_COUNTERPART}'"
+
 
 def _range_clause(start: str | None, end: str | None) -> tuple[str, list[object]]:
     sql, params = "", []
@@ -176,7 +228,7 @@ def summary(
                 COALESCE(SUM(CASE WHEN amount_cents > 0 THEN amount_cents END), 0)  AS income,
                 COALESCE(SUM(CASE WHEN amount_cents < 0 THEN -amount_cents END), 0) AS expense,
                 COUNT(*)                                                            AS n
-            FROM transactions WHERE user_id = ?{_COUNTED}{clause}""",
+            FROM transactions WHERE user_id = ?{_COUNTED}{_EARNED_OR_SPENT}{clause}""",
         [_owner(owner_id), *params],
     ).fetchone()
     return Summary(income_cents=row["income"], expense_cents=row["expense"], count=row["n"])
@@ -206,7 +258,7 @@ def by_category(
 
     rows = conn.execute(
         f"""SELECT category, SUM(amount_cents) AS total, COUNT(*) AS n
-            FROM transactions WHERE user_id = ?{_COUNTED}{clause}
+            FROM transactions WHERE user_id = ?{_COUNTED}{_EARNED_OR_SPENT}{clause}
             GROUP BY category""",
         [_owner(owner_id), *params],
     ).fetchall()
@@ -246,7 +298,7 @@ def monthly_trend(
                    COALESCE(SUM(CASE WHEN amount_cents > 0 THEN amount_cents END), 0)  AS income,
                    COALESCE(SUM(CASE WHEN amount_cents < 0 THEN -amount_cents END), 0) AS expense,
                    COUNT(*) AS n
-            FROM transactions WHERE user_id = ?{_COUNTED}{clause}
+            FROM transactions WHERE user_id = ?{_COUNTED}{_EARNED_OR_SPENT}{clause}
             GROUP BY month
             ORDER BY month DESC
             LIMIT ?""",
@@ -287,7 +339,7 @@ def budget_report(conn: Connection, month: str, *, owner_id: int) -> list[Budget
         for row in conn.execute(
             f"""SELECT category, SUM(-amount_cents) AS spent
                  FROM transactions
-                WHERE user_id = ?{_COUNTED} AND amount_cents < 0
+                WHERE user_id = ?{_COUNTED}{_EARNED_OR_SPENT} AND amount_cents < 0
                   AND date BETWEEN ? AND ?
                 GROUP BY category""",
             (_owner(owner_id), start, end),
@@ -333,7 +385,7 @@ def available_years(
     clause, params = _currency_clause(currency)
     rows = conn.execute(
         "SELECT DISTINCT substr(date, 1, 4) AS year FROM transactions "
-        f"WHERE user_id = ?{_COUNTED}{clause} ORDER BY year DESC",
+        f"WHERE user_id = ?{_COUNTED}{_EARNED_OR_SPENT}{clause} ORDER BY year DESC",
         [_owner(owner_id), *params],
     ).fetchall()
     return [int(row["year"]) for row in rows]
@@ -370,7 +422,7 @@ def month_series(
                    COALESCE(SUM(CASE WHEN amount_cents < 0 THEN -amount_cents END), 0) AS expense,
                    COUNT(*) AS n
             FROM transactions
-            WHERE user_id = ?{_COUNTED} AND date BETWEEN ? AND ?{clause}
+            WHERE user_id = ?{_COUNTED}{_EARNED_OR_SPENT} AND date BETWEEN ? AND ?{clause}
             GROUP BY month""",
         params,
     ).fetchall()
@@ -402,7 +454,7 @@ def yearly_summaries(
                    COALESCE(SUM(CASE WHEN amount_cents > 0 THEN amount_cents END), 0)  AS income,
                    COALESCE(SUM(CASE WHEN amount_cents < 0 THEN -amount_cents END), 0) AS expense,
                    COUNT(*) AS n
-            FROM transactions WHERE user_id = ?{_COUNTED}{clause}
+            FROM transactions WHERE user_id = ?{_COUNTED}{_EARNED_OR_SPENT}{clause}
             GROUP BY year
             ORDER BY year""",
         [_owner(owner_id), *params],
@@ -452,7 +504,7 @@ def totals_by_currency(
                 COALESCE(SUM(CASE WHEN amount_cents > 0 THEN amount_cents END), 0)  AS income,
                 COALESCE(SUM(CASE WHEN amount_cents < 0 THEN -amount_cents END), 0) AS expense,
                 COUNT(*)                                                            AS n
-            FROM transactions WHERE user_id = ?{_COUNTED}{clause}
+            FROM transactions WHERE user_id = ?{_COUNTED}{_EARNED_OR_SPENT}{clause}
             GROUP BY currency
             ORDER BY n DESC, currency ASC""",
         [_owner(owner_id), *params],
@@ -514,7 +566,7 @@ def bucket_series(
                    COALESCE(SUM(CASE WHEN amount_cents < 0 THEN -amount_cents END), 0) AS expense,
                    COUNT(*) AS n
             FROM transactions
-            WHERE user_id = ?{_COUNTED} AND date BETWEEN ? AND ?{clause}
+            WHERE user_id = ?{_COUNTED}{_EARNED_OR_SPENT} AND date BETWEEN ? AND ?{clause}
             GROUP BY date
             ORDER BY date""",
         [_owner(owner_id), span_start, span_end, *params],
@@ -559,7 +611,7 @@ def currencies_present(
     clause, params = _range_clause(start, end)
     rows = conn.execute(
         f"""SELECT currency, COUNT(*) AS n FROM transactions
-            WHERE user_id = ?{_COUNTED}{clause}
+            WHERE user_id = ?{_COUNTED}{_EARNED_OR_SPENT}{clause}
             GROUP BY currency ORDER BY n DESC, currency ASC""",
         [_owner(owner_id), *params],
     ).fetchall()

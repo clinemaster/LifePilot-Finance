@@ -95,6 +95,12 @@ abstract final class Routes {
   /// Every change, and when it took effect.
   static const String positionHistory = '/position/history';
 
+  /// Release 2 Phase J. Both errands over the shell: checking the books
+  /// reads the whole history and wants the screen, and a rate is a thing
+  /// somebody records and comes back from.
+  static const String positionReconcile = '/position/reconcile';
+  static const String positionRates = '/position/rates';
+
   /// The forms. Declared before their `:id` siblings in the router,
   /// because `/position/accounts/new` would otherwise match `:id` and
   /// open an account called "new" — the rule `/documents/new` settled.

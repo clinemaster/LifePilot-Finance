@@ -233,6 +233,18 @@ def a_whole_ledger(conn, owner: int) -> None:
     db.add_custom_category(
         conn, owner_id=owner, kind="expense", slug="shule", label="Shule"
     )
+    # Release 2 Phase J. A rate somebody recorded is theirs -- two people
+    # converting on the same day may hold different ones, because a rate
+    # is what *they* were given -- so a purge has to take it.
+    db.add_exchange_rate(
+        conn,
+        source="USD",
+        target="TZS",
+        from_minor=100,
+        to_minor=2_550,
+        effective_on="2026-11-01",
+        owner_id=owner,
+    )
     conversation_id = db.add_conversation(conn, title="Hello", owner_id=owner)
     db.add_message(
         conn,

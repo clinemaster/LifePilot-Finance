@@ -683,6 +683,11 @@ READ_ENDPOINTS = [
     "/api/v1/position/accounts/",
     "/api/v1/position/assets/",
     "/api/v1/position/liabilities/",
+    # Release 2 Phase J. A rate somebody recorded is a figure they
+    # entered, with a note they may have written on it -- so the list is
+    # theirs in the way the three above are, and is swept rather than
+    # exempted.
+    "/api/v1/position/rates/",
     "/api/v1/reports/summary/?month=2026-11",
     "/api/v1/dashboard/summary/?today=2026-11-29",
     "/api/v1/budgets/summary/?year=2026&month=11",
@@ -1003,6 +1008,8 @@ DETAIL_ENDPOINTS = {
     "position/liabilities/<int:pk>/",
     "position/liabilities/<int:pk>/adjustment/",
     "position/entries/<int:pk>/reversal/",
+    # Release 2 Phase J, driven the same way and for the same reason.
+    "position/rates/<int:pk>/",
     "documents/<int:pk>/shares/<int:share_id>/",
     # Phase 2 Stage 6. Each of these is driven as two accounts by the
     # notepad tests at the end of this file.
@@ -1131,6 +1138,12 @@ NOT_ACCOUNT_SCOPED = {
     "position/history/": "derived, scoped in the engine",
     "position/kinds/": "a code enum",
     "position/opening-balance/": "writes only the caller's own rows",
+    # Release 2 Phase J. Derived reads over the caller's own ledger, both
+    # scoped by `owner_id` in the engine where it is a required keyword
+    # argument. `position/reconcile/` returns ids of the caller's own
+    # entries and transactions and nothing else; the conversion on
+    # `position/` reads `exchange_rates`, which the sweep above covers.
+    "position/reconcile/": "derived, scoped in the engine",
 }
 
 

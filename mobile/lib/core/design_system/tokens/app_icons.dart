@@ -63,6 +63,12 @@ abstract final class AppIcons {
   static const IconData add = Icons.add_rounded;
   static const IconData edit = Icons.edit_rounded;
   static const IconData delete = Icons.delete_outline_rounded;
+
+  /// Release 2 Phase J. What one currency is worth in another — the two
+  /// arrows, which is what every bureau's board and every banking app
+  /// uses for this and is therefore the one a reader does not have to
+  /// learn.
+  static const IconData exchange = Icons.swap_horiz_rounded;
   static const IconData search = Icons.search_rounded;
   static const IconData filter = Icons.filter_list_rounded;
   static const IconData sort = Icons.swap_vert_rounded;

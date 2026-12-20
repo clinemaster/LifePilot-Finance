@@ -8879,6 +8879,18 @@ abstract class AppStrings {
   /// **'You reversed an entry'**
   String get eventPositionEntryReversed;
 
+  /// No description provided for @eventPositionRateRecorded.
+  ///
+  /// In en, this message translates to:
+  /// **'You recorded an exchange rate'**
+  String get eventPositionRateRecorded;
+
+  /// No description provided for @eventPositionRateRemoved.
+  ///
+  /// In en, this message translates to:
+  /// **'You removed an exchange rate'**
+  String get eventPositionRateRemoved;
+
   /// No description provided for @positionTitle.
   ///
   /// In en, this message translates to:
@@ -10582,6 +10594,336 @@ abstract class AppStrings {
   /// In en, this message translates to:
   /// **'Anything else worth keeping'**
   String get txnNotesHint;
+
+  /// No description provided for @txnAccount.
+  ///
+  /// In en, this message translates to:
+  /// **'Which account?'**
+  String get txnAccount;
+
+  /// No description provided for @txnAccountNone.
+  ///
+  /// In en, this message translates to:
+  /// **'Not tracked'**
+  String get txnAccountNone;
+
+  /// No description provided for @txnAccountHelper.
+  ///
+  /// In en, this message translates to:
+  /// **'The account this money moved through. Without one, your balances do not change.'**
+  String get txnAccountHelper;
+
+  /// No description provided for @txnMovedAgainst.
+  ///
+  /// In en, this message translates to:
+  /// **'What was on the other side?'**
+  String get txnMovedAgainst;
+
+  /// No description provided for @txnCounterpartNothing.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing else'**
+  String get txnCounterpartNothing;
+
+  /// No description provided for @txnCounterpartAccount.
+  ///
+  /// In en, this message translates to:
+  /// **'Another of my accounts'**
+  String get txnCounterpartAccount;
+
+  /// No description provided for @txnCounterpartLiability.
+  ///
+  /// In en, this message translates to:
+  /// **'A loan or debt'**
+  String get txnCounterpartLiability;
+
+  /// No description provided for @txnCounterpartAsset.
+  ///
+  /// In en, this message translates to:
+  /// **'Something I own'**
+  String get txnCounterpartAsset;
+
+  /// No description provided for @txnCounterpartPick.
+  ///
+  /// In en, this message translates to:
+  /// **'Which one?'**
+  String get txnCounterpartPick;
+
+  /// No description provided for @txnInterest.
+  ///
+  /// In en, this message translates to:
+  /// **'Interest part'**
+  String get txnInterest;
+
+  /// No description provided for @txnInterestHelper.
+  ///
+  /// In en, this message translates to:
+  /// **'The part of this payment that is interest. The rest reduces what you owe.'**
+  String get txnInterestHelper;
+
+  /// No description provided for @txnMovementTransfer.
+  ///
+  /// In en, this message translates to:
+  /// **'Recorded as a transfer between your accounts — not as income or spending.'**
+  String get txnMovementTransfer;
+
+  /// No description provided for @txnMovementLoanReceived.
+  ///
+  /// In en, this message translates to:
+  /// **'Recorded as money borrowed. It is not income: what you hold and what you owe both go up.'**
+  String get txnMovementLoanReceived;
+
+  /// No description provided for @txnMovementLoanRepaid.
+  ///
+  /// In en, this message translates to:
+  /// **'The principal reduces what you owe. Only the interest is spending.'**
+  String get txnMovementLoanRepaid;
+
+  /// No description provided for @txnMovementAssetBought.
+  ///
+  /// In en, this message translates to:
+  /// **'Recorded as buying something, not as spending — one thing you own becomes another.'**
+  String get txnMovementAssetBought;
+
+  /// No description provided for @txnMovementAssetSold.
+  ///
+  /// In en, this message translates to:
+  /// **'Recorded as a sale. Any gain or loss against its recorded value is kept separately.'**
+  String get txnMovementAssetSold;
+
+  /// No description provided for @txnNotPosted.
+  ///
+  /// In en, this message translates to:
+  /// **'No account named, so this will not move any balance.'**
+  String get txnNotPosted;
+
+  /// No description provided for @positionAsOfTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'As it was'**
+  String get positionAsOfTitle;
+
+  /// No description provided for @positionAsOfToday.
+  ///
+  /// In en, this message translates to:
+  /// **'Today'**
+  String get positionAsOfToday;
+
+  /// No description provided for @positionAsOfPick.
+  ///
+  /// In en, this message translates to:
+  /// **'Pick a date'**
+  String get positionAsOfPick;
+
+  /// No description provided for @positionAsOfNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Showing the position as it stood on this date. Anything recorded for a later day is not in it.'**
+  String get positionAsOfNote;
+
+  /// No description provided for @positionOpenedAfter.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{One record did not exist yet on this date.} other{{count} records did not exist yet on this date.}}'**
+  String positionOpenedAfter(int count);
+
+  /// No description provided for @positionReconcile.
+  ///
+  /// In en, this message translates to:
+  /// **'Check the books'**
+  String get positionReconcile;
+
+  /// No description provided for @positionReconcileTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Checking the books'**
+  String get positionReconcileTitle;
+
+  /// No description provided for @positionReconcileIntro.
+  ///
+  /// In en, this message translates to:
+  /// **'Everything recorded is checked against everything posted. Nothing is changed.'**
+  String get positionReconcileIntro;
+
+  /// No description provided for @positionReconciled.
+  ///
+  /// In en, this message translates to:
+  /// **'Everything agrees'**
+  String get positionReconciled;
+
+  /// No description provided for @positionReconciledBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Every entry balances and the accounting equation holds for each currency.'**
+  String get positionReconciledBody;
+
+  /// No description provided for @positionReconcileProblems.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{One thing needs looking at} other{{count} things need looking at}}'**
+  String positionReconcileProblems(int count);
+
+  /// No description provided for @positionReconcileChecked.
+  ///
+  /// In en, this message translates to:
+  /// **'{entries} entries, {accounts} accounts'**
+  String positionReconcileChecked(int entries, int accounts);
+
+  /// No description provided for @positionUnbalanced.
+  ///
+  /// In en, this message translates to:
+  /// **'Entries that do not balance'**
+  String get positionUnbalanced;
+
+  /// No description provided for @positionOrphaned.
+  ///
+  /// In en, this message translates to:
+  /// **'Lines with no account'**
+  String get positionOrphaned;
+
+  /// No description provided for @positionUnposted.
+  ///
+  /// In en, this message translates to:
+  /// **'Recorded but not in the books'**
+  String get positionUnposted;
+
+  /// No description provided for @positionDoubled.
+  ///
+  /// In en, this message translates to:
+  /// **'In the books twice'**
+  String get positionDoubled;
+
+  /// No description provided for @positionReconcileCurrencies.
+  ///
+  /// In en, this message translates to:
+  /// **'Currencies that do not balance'**
+  String get positionReconcileCurrencies;
+
+  /// No description provided for @positionReconcileNoFix.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing here is corrected automatically. A figure that disagrees is worth understanding before it is changed.'**
+  String get positionReconcileNoFix;
+
+  /// No description provided for @positionRates.
+  ///
+  /// In en, this message translates to:
+  /// **'Exchange rates'**
+  String get positionRates;
+
+  /// No description provided for @positionRatesTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Exchange rates'**
+  String get positionRatesTitle;
+
+  /// No description provided for @positionRatesIntro.
+  ///
+  /// In en, this message translates to:
+  /// **'What a currency was worth on a day. Used only when you ask to see everything in one currency.'**
+  String get positionRatesIntro;
+
+  /// No description provided for @positionRatesEmptyTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'No rates recorded'**
+  String get positionRatesEmptyTitle;
+
+  /// No description provided for @positionRatesEmptyBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Record one and your position can be shown in a single currency.'**
+  String get positionRatesEmptyBody;
+
+  /// No description provided for @positionRateAdd.
+  ///
+  /// In en, this message translates to:
+  /// **'Record a rate'**
+  String get positionRateAdd;
+
+  /// No description provided for @positionRateFrom.
+  ///
+  /// In en, this message translates to:
+  /// **'From'**
+  String get positionRateFrom;
+
+  /// No description provided for @positionRateTo.
+  ///
+  /// In en, this message translates to:
+  /// **'To'**
+  String get positionRateTo;
+
+  /// No description provided for @positionRateOn.
+  ///
+  /// In en, this message translates to:
+  /// **'In force from'**
+  String get positionRateOn;
+
+  /// No description provided for @positionRateNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Note'**
+  String get positionRateNote;
+
+  /// No description provided for @positionRateNoteHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Where it came from'**
+  String get positionRateNoteHint;
+
+  /// No description provided for @positionRateRemove.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove'**
+  String get positionRateRemove;
+
+  /// No description provided for @positionRateRemoved.
+  ///
+  /// In en, this message translates to:
+  /// **'Rate removed'**
+  String get positionRateRemoved;
+
+  /// No description provided for @positionRateSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Rate recorded'**
+  String get positionRateSaved;
+
+  /// No description provided for @positionRatesHistory.
+  ///
+  /// In en, this message translates to:
+  /// **'A rate is never changed — record the right one for its date and both are kept.'**
+  String get positionRatesHistory;
+
+  /// No description provided for @positionReportIn.
+  ///
+  /// In en, this message translates to:
+  /// **'Show everything in'**
+  String get positionReportIn;
+
+  /// No description provided for @positionReportEach.
+  ///
+  /// In en, this message translates to:
+  /// **'Each currency on its own'**
+  String get positionReportEach;
+
+  /// No description provided for @positionConvertedNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Converted at the rate recorded for this date. The original figures are shown above.'**
+  String get positionConvertedNote;
+
+  /// No description provided for @positionUnconvertible.
+  ///
+  /// In en, this message translates to:
+  /// **'{code} has no rate on record, so there is no combined total.'**
+  String positionUnconvertible(String code);
+
+  /// No description provided for @positionCombined.
+  ///
+  /// In en, this message translates to:
+  /// **'Everything together'**
+  String get positionCombined;
 
   /// No description provided for @dashTypeIt.
   ///

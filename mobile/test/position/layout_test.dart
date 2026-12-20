@@ -59,6 +59,19 @@ void main() {
           (tester) => check(tester, Routes.positionHistory),
         );
 
+        // Release 2 Phase J. Both hold long sentences -- *nothing here is
+        // corrected automatically* and the rate history note -- which is
+        // the shape that breaks at 2.0x text.
+        testWidgets(
+          'checking the books',
+          (tester) => check(tester, Routes.positionReconcile),
+        );
+
+        testWidgets(
+          'the exchange rates',
+          (tester) => check(tester, Routes.positionRates),
+        );
+
         testWidgets(
           'the setup flow',
           (tester) => check(tester, Routes.positionSetup),

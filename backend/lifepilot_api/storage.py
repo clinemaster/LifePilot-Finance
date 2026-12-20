@@ -301,6 +301,20 @@ ARTEFACT_BYTES = {
 #: them are rendered. 256 MB of JSON is a few hundred thousand
 #: transactions and a plausible amount of Python to hold; more than that
 #: wants R92, which is building the document incrementally too.
+#:
+#: **Re-measured in Release 2 Phase J, and it fell.** Schema v18 put four
+#: more fields on a transaction -- the account it moved through, what was
+#: on the other side, and the interest part of a repayment -- and a row in
+#: the export grew with them, from 574 bytes to about **790**. So 256 MB
+#: holds roughly **330,000** transactions where it held 400,000.
+#:
+#: Nothing is wrong, and that is the point of having measured it: a
+#: *claim* about capacity went quietly out of date because a feature
+#: added a column, which is exactly the drift
+#: `tests/test_export_size.py` was written to catch. It caught it on the
+#: first run of this phase's suite. If a row grows again the gate will
+#: say so again, and the honest response is to re-measure rather than to
+#: widen the ceiling.
 ARTEFACT_PLAINTEXT_BYTES = 256 * 1024 * 1024
 
 #: How a sealed object announces itself, in the first bytes of the file.

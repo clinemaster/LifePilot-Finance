@@ -245,6 +245,21 @@ urlpatterns = [
         name="position-history",
     ),
     path(
+        "position/reconcile/",
+        positions.PositionReconciliation.as_view(),
+        name="position-reconcile",
+    ),
+    path(
+        "position/rates/",
+        positions.ExchangeRates.as_view(),
+        name="position-rates",
+    ),
+    path(
+        "position/rates/<int:pk>/",
+        positions.ExchangeRateDetail.as_view(),
+        name="position-rate-detail",
+    ),
+    path(
         "position/kinds/",
         positions.PositionVocabulary.as_view(),
         name="position-kinds",

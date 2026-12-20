@@ -121,6 +121,8 @@ Map<String, Object?> wireFinancialPosition({
   List<Object?>? liabilities,
   List<Object?> possibleDuplicates = const [],
   bool isEmpty = false,
+  String? asOf,
+  List<Object?> openedAfter = const [],
 }) => {
   'totals': totals ?? [wirePositionTotals()],
   'accounts': accounts ?? [wirePositionAccount()],
@@ -128,6 +130,22 @@ Map<String, Object?> wireFinancialPosition({
   'liabilities': liabilities ?? [wirePositionLiability()],
   'possible_duplicates': possibleDuplicates,
   'is_empty': isEmpty,
+  // Release 2 Phase J. Null for a reading of today, and the ids of
+  // records that did not exist yet when it is not — the disclosure §6
+  // asks for rather than a shorter list that looks complete.
+  //
+  // Named here rather than left out, because
+  // `tests/test_app_contract.py` reported them as fields the server
+  // sends and this fixture does not describe: additive is allowed, and
+  // uncompared is the thing to avoid.
+  //
+  // No apostrophe anywhere in this comment, deliberately: the fixture
+  // reader in that gate scans a block character by character and takes a
+  // lone quote as the start of a Dart string, so a possessive here makes
+  // it read past the end of the map and fail with `substring not found`.
+  // Measured, not guessed — it did.
+  'as_of': asOf,
+  'opened_after': openedAfter,
 };
 
 Map<String, Object?> wirePositionLine({

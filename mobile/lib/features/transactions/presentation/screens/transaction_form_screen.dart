@@ -11,6 +11,9 @@ import '../../../../core/l10n/date_labels.dart';
 import '../../../../core/l10n/strings.dart';
 import '../../../../core/api/failure_message.dart';
 import '../../domain/payment_method.dart';
+import '../../../position/domain/position.dart';
+import '../../../position/presentation/widgets/position_widgets.dart';
+import '../../../position/presentation/providers/position_providers.dart';
 import '../../domain/transaction.dart';
 import '../../domain/transaction_category.dart';
 import '../providers/category_providers.dart';
@@ -121,6 +124,18 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
       text: existing?.notes ?? draft?.notes ?? '',
     );
 
+    // Release 2 Phase J. An edit starts from what the record says; a new
+    // one starts from nothing, which is "not tracked" and is a correct
+    // answer rather than a gap -- a transaction with no account is simply
+    // not in the books, and `txnNotPosted` says so under the control.
+    _accountId = existing?.financialAccountId;
+    _counterpartKind = existing?.counterpartKind;
+    _counterpartId = existing?.counterpartId;
+    _interestMinorUnits = existing?.interestMinorUnits ?? 0;
+    _interestController = TextEditingController(
+      text: _interestMinorUnits == 0 ? '' : _interestMinorUnits.toString(),
+    );
+
     final methodId = existing?.paymentMethodId ?? draft?.paymentMethodId;
     _method = PaymentMethod.of(methodId);
     // Only when the id meant something this build has no word for. An
@@ -130,8 +145,23 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
         : null;
   }
 
+  /// Which of the owner's accounts the money moved through, or null.
+  ///
+  /// Release 2 Phase J. Null is **not tracked**, which is what every
+  /// transaction recorded before this phase is and what a person who does
+  /// not keep accounts should be able to go on recording.
+  String? _accountId;
+
+  /// What was on the other side, and which record it was.
+  String? _counterpartKind;
+  String? _counterpartId;
+
+  int _interestMinorUnits = 0;
+  late final TextEditingController _interestController;
+
   @override
   void dispose() {
+    _interestController.dispose();
     _amountController.dispose();
     _descriptionController.dispose();
     _merchantController.dispose();
@@ -156,6 +186,195 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
         _categoryId = null;
       }
     });
+  }
+
+  // --- what this moved, and against what (Release 2 Phase J) ------------
+
+  /// Whether this is a loan repayment, which is the one event with an
+  /// interest part.
+  bool get _isRepayment =>
+      !_type.isIncome && _counterpartKind == CounterpartKinds.liability;
+
+  /// The controls Phase J added, which appear as they become relevant.
+  ///
+  /// Three at most, and usually one. Somebody recording lunch picks the
+  /// account and is done; the counterpart only appears once an account is
+  /// chosen, because there is nothing for a transfer to be *from*
+  /// otherwise; and the interest field only appears on a repayment.
+  ///
+  /// A form that showed all four at all times would ask a person
+  /// recording lunch to answer three questions about loans.
+  List<Widget> _postingControls(AppStrings strings) {
+    final position = ref.watch(financialPositionProvider);
+    final accounts = switch (position) {
+      AsyncData(:final value) => value.accounts,
+      _ => const <FinancialAccount>[],
+    };
+
+    // Nothing to choose from and nothing recorded: a person who has never
+    // set up an account should not be shown an empty picker asking them
+    // to. The position hub is where accounts are made, and this appears
+    // the moment one exists.
+    if (accounts.isEmpty && _accountId == null) return const [];
+
+    // **Whatever the record already carries, even when the list has not
+    // arrived.** D387's rule, which the category picker states: *a form
+    // that cannot display the value a row holds re-files that row the
+    // moment somebody saves.* Here it is worse than a re-filing — the
+    // position read takes a frame, so an edit form would open with an
+    // account id its own picker could not show, and `AppDropdown` asserts
+    // on exactly that. Caught by this feature's own form test.
+    final offered = <String?>[
+      null,
+      for (final row in accounts) row.id,
+      if (_accountId != null && !accounts.any((row) => row.id == _accountId))
+        _accountId,
+    ];
+
+    return [
+      AppDropdown<String?>(
+        label: strings.txnAccount,
+        items: offered,
+        value: _accountId,
+        error: _serverErrors['financial_account_id'],
+        itemLabel: (id) =>
+            id == null
+                ? strings.txnAccountNone
+                : accounts
+                      .where((row) => row.id == id)
+                      .map((row) => row.name)
+                      .firstOrNull ??
+                  // The id itself while the list is loading: unlovely for
+                  // one frame, and honest -- the alternative is a picker
+                  // showing "Not tracked" over a record that is.
+                  id,
+        onChanged: (picked) => setState(() {
+          _accountId = picked;
+          // An account cleared takes the counterpart with it: *moved
+          // against a loan, out of nothing* is not a record the server
+          // would accept, and leaving it selected would be a form
+          // remembering half an answer.
+          if (picked == null) {
+            _counterpartKind = null;
+            _counterpartId = null;
+          }
+        }),
+      ),
+      if (_accountId == null) ...[
+        const SizedBox(height: AppSpacing.sm),
+        // Said under the control rather than as its helper, because
+        // `AppDropdown` has no helper slot and because this is a
+        // *consequence* rather than guidance: nothing is wrong, and the
+        // balances simply will not move.
+        InlineNote(text: strings.txnNotPosted),
+      ],
+      const SizedBox(height: AppSpacing.xl),
+      if (_accountId != null) ..._counterpartControls(strings, accounts),
+    ];
+  }
+
+  List<Widget> _counterpartControls(
+    AppStrings strings,
+    List<FinancialAccount> accounts,
+  ) {
+    final position = ref.watch(financialPositionProvider);
+    final (assets, liabilities) = switch (position) {
+      AsyncData(:final value) => (value.assets, value.liabilities),
+      _ => (const <PositionAsset>[], const <Liability>[]),
+    };
+
+    /// The records of the chosen kind, as (id, name) pairs — the other
+    /// account in a transfer excluded, because a transfer to itself is a
+    /// thing the server refuses and a picker should not offer.
+    List<(String, String)> choices() => switch (_counterpartKind) {
+      CounterpartKinds.account => [
+        for (final row in accounts)
+          if (row.id != _accountId) (row.id, row.name),
+      ],
+      CounterpartKinds.liability => [
+        for (final row in liabilities) (row.id, row.name),
+      ],
+      CounterpartKinds.asset => [for (final row in assets) (row.id, row.name)],
+      _ => const [],
+    };
+
+    final available = choices();
+    final note = _movementNote(strings);
+
+    return [
+      AppDropdown<String?>(
+        label: strings.txnMovedAgainst,
+        items: const [null, ...CounterpartKinds.ids],
+        value: _counterpartKind,
+        error: _serverErrors['counterpart_kind'],
+        itemLabel: (kind) => switch (kind) {
+          CounterpartKinds.account => strings.txnCounterpartAccount,
+          CounterpartKinds.liability => strings.txnCounterpartLiability,
+          CounterpartKinds.asset => strings.txnCounterpartAsset,
+          _ => strings.txnCounterpartNothing,
+        },
+        onChanged: (picked) => setState(() {
+          _counterpartKind = picked;
+          // The record from the old kind cannot stand for the new one.
+          _counterpartId = null;
+        }),
+      ),
+      if (note != null) ...[
+        const SizedBox(height: AppSpacing.sm),
+        // What will actually be recorded, in one sentence. The four
+        // events that are **not** earning or spending each have one,
+        // because each is wrong in a way that looks right -- borrowed
+        // money read as income, a repayment read as spending.
+        InlineNote(text: note),
+      ],
+      const SizedBox(height: AppSpacing.xl),
+      if (_counterpartKind != null) ...[
+        AppDropdown<String?>(
+          label: strings.txnCounterpartPick,
+          items: [null, for (final row in available) row.$1],
+          value: _counterpartId,
+          error: _serverErrors['counterpart_id'],
+          itemLabel: (id) =>
+              available
+                  .where((row) => row.$1 == id)
+                  .map((row) => row.$2)
+                  .firstOrNull ??
+              strings.txnCounterpartNothing,
+          onChanged: (picked) => setState(() => _counterpartId = picked),
+        ),
+        const SizedBox(height: AppSpacing.xl),
+      ],
+      if (_isRepayment) ...[
+        AmountField(
+          label: strings.txnInterest,
+          helper: strings.txnInterestHelper,
+          controller: _interestController,
+          currency: _currency,
+          error: _serverErrors['interest_minor'],
+          onChangedMinorUnits: (minor) => _interestMinorUnits = minor ?? 0,
+        ),
+        const SizedBox(height: AppSpacing.xl),
+      ],
+    ];
+  }
+
+  /// The sentence under the counterpart picker, or null for the ordinary
+  /// case.
+  ///
+  /// Income and expense get none: a person recording lunch does not need
+  /// to be told that lunch is spending, and a note on every record would
+  /// teach them to stop reading the ones that matter.
+  String? _movementNote(AppStrings strings) {
+    if (_counterpartKind == null) return null;
+
+    return switch ((_counterpartKind, _type.isIncome)) {
+      (CounterpartKinds.account, _) => strings.txnMovementTransfer,
+      (CounterpartKinds.liability, true) => strings.txnMovementLoanReceived,
+      (CounterpartKinds.liability, false) => strings.txnMovementLoanRepaid,
+      (CounterpartKinds.asset, true) => strings.txnMovementAssetSold,
+      (CounterpartKinds.asset, false) => strings.txnMovementAssetBought,
+      _ => null,
+    };
   }
 
   /// The currency this account records in.
@@ -214,6 +433,15 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
       notes: _notesController.text.trim(),
       paymentMethodId: _method?.id,
       paymentMethodLabel: _method == null ? _unknownMethodLabel : null,
+      // Release 2 Phase J. Sent on every save, empty included, for Phase
+      // G's reason: the server reads a blank as "nobody said", so
+      // clearing the account here actually clears it -- and the entries
+      // behind the row are reversed rather than left pointing at a
+      // transaction that no longer claims them.
+      financialAccountId: _accountId,
+      counterpartKind: _accountId == null ? null : _counterpartKind,
+      counterpartId: _accountId == null ? null : _counterpartId,
+      interestMinorUnits: _isRepayment ? _interestMinorUnits : 0,
     );
 
     try {
@@ -341,6 +569,14 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
                     },
                   ),
                   const SizedBox(height: AppSpacing.xl),
+
+                  // Release 2 Phase J's controls, above Phase G's three
+                  // and below the date, because they decide what the
+                  // record **is** rather than describing it: an expense
+                  // taken out of an account and the same expense taken
+                  // out of nothing are two different records, and only
+                  // one of them moves a balance.
+                  ..._postingControls(strings),
 
                   // Release 2 Phase G's three, under the fields that
                   // decide what the record *is*. The order matters: a

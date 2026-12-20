@@ -471,6 +471,53 @@ CATALOGUE: dict[str, dict[str, str]] = {
         ENGLISH: "A reversal cannot itself be reversed.",
         SWAHILI: "Utenguzi hauwezi kutenguliwa wenyewe.",
     },
+    # --- Release 2 Phase J: posting a transaction to the ledger ---------
+    "position.counterpart.unknown": {
+        ENGLISH: "That is not something a transaction can be recorded against.",
+        SWAHILI: "Hilo si kitu ambacho muamala unaweza kurekodiwa dhidi yake.",
+    },
+    "position.account.required": {
+        ENGLISH: "Say which account this money moved through.",
+        SWAHILI: "Taja akaunti ambayo fedha hizi zilipitia.",
+    },
+    "position.account.same": {
+        ENGLISH: "A transfer has to be between two different accounts.",
+        SWAHILI: "Uhamisho unapaswa kuwa kati ya akaunti mbili tofauti.",
+    },
+    "position.account.currency": {
+        ENGLISH: (
+            "This account is in {first} and the amount is in {second}. "
+            "Record it in the account's own currency."
+        ),
+        SWAHILI: (
+            "Akaunti hii iko katika {first} na kiasi kiko katika {second}. "
+            "Kirekodi katika sarafu ya akaunti yenyewe."
+        ),
+    },
+    "position.interest.unaccounted": {
+        ENGLISH: "Interest needs an expense category to be recorded against.",
+        SWAHILI: "Riba inahitaji kundi la matumizi ili irekodiwe.",
+    },
+    "position.interest.over_payment": {
+        ENGLISH: "The interest is more than the whole payment.",
+        SWAHILI: "Riba ni kubwa kuliko malipo yote.",
+    },
+    "position.disposal.unaccounted": {
+        ENGLISH: "A sale above or below the recorded value needs somewhere to record the difference.",
+        SWAHILI: "Mauzo juu au chini ya thamani iliyorekodiwa yanahitaji mahali pa kurekodi tofauti.",
+    },
+    "position.as_of.in_future": {
+        ENGLISH: "A position can only be read for a date that has happened.",
+        SWAHILI: "Hali ya kifedha inaweza kusomwa kwa tarehe iliyotokea tu.",
+    },
+    "rate.not_positive": {
+        ENGLISH: "An exchange rate has to be greater than zero.",
+        SWAHILI: "Kiwango cha ubadilishaji kinapaswa kuwa zaidi ya sifuri.",
+    },
+    "rate.same_currency": {
+        ENGLISH: "A currency does not need a rate against itself.",
+        SWAHILI: "Sarafu haihitaji kiwango dhidi yake yenyewe.",
+    },
     "ledger.entry.empty": {
         ENGLISH: "There is nothing to post.",
         SWAHILI: "Hakuna cha kuingiza.",

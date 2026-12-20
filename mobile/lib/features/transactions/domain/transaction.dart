@@ -64,6 +64,46 @@ enum TransactionStatus {
   bool get isScheduled => this == TransactionStatus.scheduled;
 }
 
+/// What the other side of a transaction can be.
+///
+/// Release 2 Phase J. The server's `positions.COUNTERPARTS`, minus the
+/// empty string: *nothing* is the absence of one of these rather than a
+/// fourth member, which is what keeps a picker from offering "none" as a
+/// thing to choose.
+abstract final class CounterpartKinds {
+  const CounterpartKinds._();
+
+  static const String account = 'account';
+  static const String liability = 'liability';
+  static const String asset = 'asset';
+
+  static const List<String> ids = [account, liability, asset];
+}
+
+/// Which of §3's seven events a transaction is.
+///
+/// **Derived, never stored** — see [Transaction.movement]. It exists so a
+/// screen can say *Loan repayment* where it would otherwise have to say
+/// *Expense* and leave somebody to work out why their debt went down.
+enum TransactionMovement {
+  income,
+  expense,
+  transfer,
+  loanReceived,
+  loanRepaid,
+  assetBought,
+  assetSold;
+
+  /// Whether this is money the person earned or spent, rather than money
+  /// that moved between things they already own or owe.
+  ///
+  /// The four that are not are the ones §3 is explicit about: a transfer,
+  /// a loan either way, and buying or selling something. None of them
+  /// changes net worth, and none of them belongs in a report of a month.
+  bool get isEarnedOrSpent =>
+      this == TransactionMovement.income || this == TransactionMovement.expense;
+}
+
 class Transaction {
   const Transaction({
     required this.id,
@@ -80,6 +120,10 @@ class Transaction {
     this.merchant = '',
     this.paymentMethodId,
     this.paymentMethodLabel,
+    this.financialAccountId,
+    this.counterpartKind,
+    this.counterpartId,
+    this.interestMinorUnits = 0,
   });
 
   /// Builds a transaction from what the form collects.
@@ -102,6 +146,10 @@ class Transaction {
     String merchant = '',
     String? paymentMethodId,
     String? paymentMethodLabel,
+    String? financialAccountId,
+    String? counterpartKind,
+    String? counterpartId,
+    int interestMinorUnits = 0,
   }) {
     final magnitude = magnitudeMinorUnits.abs();
     return Transaction(
@@ -122,11 +170,78 @@ class Transaction {
       merchant: merchant,
       paymentMethodId: paymentMethodId,
       paymentMethodLabel: paymentMethodLabel,
+      financialAccountId: financialAccountId,
+      counterpartKind: counterpartKind,
+      counterpartId: counterpartId,
+      interestMinorUnits: interestMinorUnits,
     );
   }
 
   final String id;
   final TransactionType type;
+
+  /// Which of the owner's financial accounts this money moved through.
+  ///
+  /// Release 2 Phase J. **Null means nobody said**, which is the truth
+  /// about every row recorded before this phase and about every row a CSV
+  /// import writes — and what keeps such a row out of the books rather
+  /// than guessing an account for it. The server sends null rather than
+  /// zero for exactly that reason.
+  ///
+  /// It is not the free-text statement label the server also calls
+  /// `account`; that field is what a CSV import puts the file's name in,
+  /// which is why this one had to exist.
+  final String? financialAccountId;
+
+  /// What was on the other side, when it is a record rather than a
+  /// category: `account` (a transfer), `liability` (a loan), `asset` (a
+  /// purchase or a sale). Null is ordinary income or an ordinary expense.
+  ///
+  /// Together with the sign of [amount] this *is* the event — see
+  /// [movement]. The app stores no event of its own, for the server's
+  /// reason: a second source of truth could contradict the amount.
+  final String? counterpartKind;
+  final String? counterpartId;
+
+  /// The part of a loan repayment that is interest, in minor units.
+  ///
+  /// Zero for everything else. The principal reduces the debt and the
+  /// interest is an expense, which is why the split has to travel: only
+  /// the person holding the statement knows it.
+  final int interestMinorUnits;
+
+  /// Whether this is in the books, as far as the app can tell.
+  ///
+  /// It cannot tell for certain — the entries are the server's — so this
+  /// asks the only question the app can answer: *did anybody say which
+  /// account this moved through?* A row with no account is one the server
+  /// will not post, and the screens say so rather than leaving a reader to
+  /// wonder why a balance did not move.
+  bool get namesAnAccount => (financialAccountId ?? '').isNotEmpty;
+
+  /// Which of the seven events this transaction is.
+  ///
+  /// Derived from the sign and the counterpart, never stored — the same
+  /// rule `positions.event_for` holds on the server, kept here so the two
+  /// cannot disagree about one row. `tests/test_api_posting.py` and
+  /// `test/transactions/domain_test.dart` hold them equal.
+  TransactionMovement get movement {
+    final kind = counterpartKind;
+    if (kind == null || kind.isEmpty) {
+      return type.isIncome
+          ? TransactionMovement.income
+          : TransactionMovement.expense;
+    }
+    if (kind == CounterpartKinds.account) return TransactionMovement.transfer;
+    if (kind == CounterpartKinds.liability) {
+      return type.isIncome
+          ? TransactionMovement.loanReceived
+          : TransactionMovement.loanRepaid;
+    }
+    return type.isIncome
+        ? TransactionMovement.assetSold
+        : TransactionMovement.assetBought;
+  }
 
   /// Whether this records money that moved. See [TransactionStatus].
   ///

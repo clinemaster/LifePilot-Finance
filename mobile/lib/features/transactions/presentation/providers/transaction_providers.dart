@@ -6,6 +6,8 @@ import '../../../../core/api/failure_message.dart';
 import '../../../../core/storage/key_value_store.dart';
 import '../../../../core/time/clock.dart';
 import '../../data/api_transaction_repository.dart';
+import '../../../position/domain/position_postings.dart';
+import '../../../position/presentation/providers/position_providers.dart';
 import '../../data/mock_transaction_repository.dart';
 import '../../data/transaction_store.dart';
 import '../../domain/transaction.dart';
@@ -44,7 +46,19 @@ final transactionRepositoryProvider = Provider<TransactionRepository>((ref) {
     // closure rather than `watch`: the answer is wanted when a read
     // happens, and watching it here would rebuild the repository and
     // lose the seeded data somebody is looking at.
-    readsFail: () => ref.read(brokenReadsProvider)
+    readsFail: () => ref.read(brokenReadsProvider),
+    // Release 2 Phase J. Where a saved transaction posts in a build with
+    // no server, so an account balance on the position screen moves when
+    // somebody records an expense -- which is what the server does.
+    //
+    // `read`, not `watch`: the position repository is the same instance
+    // for the life of the app, and watching it here would rebuild this
+    // one and lose the transactions somebody is looking at. A cast
+    // because only the mock implements `PositionPostings` -- an API
+    // build has a server doing this and needs no local ledger.
+    ledger: ref.read(positionRepositoryProvider) is PositionPostings
+        ? ref.read(positionRepositoryProvider) as PositionPostings
+        : null,
   );
 });
 

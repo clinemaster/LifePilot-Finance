@@ -403,6 +403,27 @@ class NotIncomeNote extends StatelessWidget {
   const NotIncomeNote({super.key});
 
   @override
+  Widget build(BuildContext context) =>
+      InlineNote(text: context.strings.positionNotIncome);
+}
+
+/// One sentence, under the control it is about.
+///
+/// Release 2 Phase J pulled this out of [NotIncomeNote], which had been
+/// the only thing shaped like it. The transaction form needs the same
+/// shape for a different sentence — *borrowed money is not income* — and
+/// two copies of an icon, a gap and a caption is how the two drift into
+/// looking slightly different.
+///
+/// `Expanded` on the text and not on the icon, which is Stage 32's
+/// remedy: a `Row` with one intrinsic child overflows the moment the
+/// intrinsic child is wider than the row, and an icon never is.
+class InlineNote extends StatelessWidget {
+  const InlineNote({required this.text, super.key});
+
+  final String text;
+
+  @override
   Widget build(BuildContext context) {
     final finance = context.finance;
 
@@ -413,7 +434,7 @@ class NotIncomeNote extends StatelessWidget {
         const SizedBox(width: AppSpacing.xs),
         Expanded(
           child: Text(
-            context.strings.positionNotIncome,
+            text,
             style: AppTypography.caption.copyWith(color: finance.textSecondary),
           ),
         ),

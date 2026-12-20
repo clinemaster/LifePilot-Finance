@@ -72,14 +72,46 @@ class TestTheVocabulary:
         ):
             assert named in positions.LIABILITY_CATEGORIES, named
 
-    def test_income_and_expense_are_not_classifications_yet(self):
-        """§13 puts posting them in a later phase.
+    def test_income_and_expense_arrived_in_phase_2(self):
+        """This test asserted the opposite for one phase, deliberately.
 
-        A classification nothing can post to would be a declared thing
-        nothing reads, which this project refuses everywhere else.
+        Phase 1 shipped three classifications under a note saying *"a
+        classification nothing can post to would be a declared thing
+        nothing reads"*, and this test held that. Phase 2 posts to them,
+        so what it holds now is that they are here **and classified
+        correctly** -- which is the part that would actually go wrong: an
+        expense that grew on the credit side would balance every entry it
+        appeared in and be wrong in every report.
         """
-        assert "income" not in positions.CLASSIFICATIONS
-        assert "expense" not in positions.CLASSIFICATIONS
+        assert positions.INCOME in positions.CLASSIFICATIONS
+        assert positions.EXPENSE in positions.CLASSIFICATIONS
+
+        # Spending money is `Dr Expense / Cr Cash`, so the expense side is
+        # the debit side -- the pairing people misremember.
+        assert positions.EXPENSE in positions.INCREASES_ON_DEBIT
+        assert positions.INCOME not in positions.INCREASES_ON_DEBIT
+
+    def test_the_two_new_ones_are_results_and_not_positions(self):
+        """A statement of financial position is made of three of the five.
+
+        Income and expense measure a *period*; the other three measure a
+        *moment*. Nothing in this product closes a period, so the two sit
+        in their own accounts for ever -- which is why the equation has to
+        carry them as separate terms rather than assuming equity absorbed
+        them.
+        """
+        assert set(positions.POSITION_CLASSIFICATIONS) == {
+            positions.ASSET,
+            positions.LIABILITY,
+            positions.EQUITY,
+        }
+        assert set(positions.RESULT_CLASSIFICATIONS) == {
+            positions.INCOME,
+            positions.EXPENSE,
+        }
+        assert set(positions.POSITION_CLASSIFICATIONS) | set(
+            positions.RESULT_CLASSIFICATIONS
+        ) == set(positions.CLASSIFICATIONS)
 
 
 class TestWhichWayRoundAnEntryGoes:

@@ -76,15 +76,41 @@ both the equation holds:
 ## One currency per entry
 
 Multi-currency is supported by **keeping currencies apart**, not by
-converting between them: there are no exchange rates anywhere in this
-product, and inventing one inside a bookkeeping entry would be the worst
-place in the system to put a guess.
+converting inside the books. A journal entry carries one currency and
+every line in it carries that one. An account in dollars and an account
+in shillings are two ledgers that never meet, and a position is reported
+as a list — one figure per currency — which is exactly how `reports.py`
+already refuses to sum across currencies.
 
-A journal entry therefore carries one currency and every line in it
-carries that one. An account in dollars and an account in shillings are
-two ledgers that never meet, and a position is reported as a list — one
-figure per currency — which is exactly how `reports.py` already refuses to
-sum across currencies (`totals` is a list, one entry per currency).
+Phase 2 added exchange rates, and that sentence survives it unchanged,
+because of **where** the rates are. A rate converts a figure at the
+moment somebody reads a report in a chosen currency; it never reaches a
+journal line. So the books stay in the currency the money was actually
+in, a conversion is always reproducible from the rate and date recorded
+beside it, and the one arithmetic this product refuses — adding a dollar
+to a shilling and storing the answer as a fact — is still refused. See
+`exchange.py`.
+
+## Income and expense arrive in Phase 2
+
+This module shipped with three classifications and a note saying the
+other two were a later phase's: *"a classification nothing can post to
+would be a declared thing nothing reads"*. Phase 2 is the phase that
+earns them, so [INCOME] and [EXPENSE] are here now, and with them the
+seven events a transaction can be.
+
+Two consequences worth knowing before reading the rest:
+
+- **The equation grows two terms.** `assets = liabilities + equity`
+  becomes `assets = liabilities + equity + income - expense`, which is
+  the same statement with the year's result not yet closed into equity.
+  [equation_holds] takes both and defaults them to zero, so a Phase 1
+  caller asking the Phase 1 question still gets the Phase 1 answer.
+- **An event is derived, never stored.** `kind_of` already says *"the
+  sign is the type. Storing a separate type column would create a second
+  source of truth that could contradict the amount"*, and [event_for] is
+  that rule carried forward: the sign plus what the transaction points at
+  gives exactly one of the seven, with no column to contradict.
 
 ## Interest is basis points, because it is not a float
 
@@ -202,24 +228,43 @@ HAS_REPAYMENT = (BANK_LOAN, PERSONAL_LOAN, MORTGAGE, VEHICLE_FINANCE)
 
 # --- the chart of accounts -----------------------------------------------
 
-#: The three classifications this phase posts to.
+#: The five classifications a ledger account can have.
 #:
-#: Income and expense are deliberately **absent**. §13 of the directive
-#: puts automatic posting of ordinary income and expenses in a later
-#: phase, and a classification nothing can post to would be a declared
-#: thing nothing reads — the shape this project refuses everywhere else.
-#: Adding the other two is additive, in the phase that earns them.
+#: Three of them shipped in Phase 1 under a note saying income and expense
+#: were a later phase's, because *"a classification nothing can post to
+#: would be a declared thing nothing reads"*. Phase 2 posts to them, so
+#: they are here — and the addition is additive in the way Rule 4 means:
+#: no existing account changes classification, and a ledger that has never
+#: posted a transaction holds none of the new kind.
 ASSET = "asset"
 LIABILITY = "liability"
 EQUITY = "equity"
+INCOME = "income"
+EXPENSE = "expense"
 
-CLASSIFICATIONS = (ASSET, LIABILITY, EQUITY)
+CLASSIFICATIONS = (ASSET, LIABILITY, EQUITY, INCOME, EXPENSE)
+
+#: Which of the five are *positions* — the things a statement of financial
+#: position is made of, and the only ones Phase 1 knew about.
+#:
+#: The other two are *results*: they measure a period rather than a moment,
+#: and in a system that closed its books each year they would be emptied
+#: into equity. Nothing here closes anything, which is a deliberate
+#: limitation and the reason [equation_holds] takes them as separate terms.
+POSITION_CLASSIFICATIONS = (ASSET, LIABILITY, EQUITY)
+RESULT_CLASSIFICATIONS = (INCOME, EXPENSE)
 
 #: Which side of an entry increases a balance of each classification.
 #:
-#: The one table every sign in this module comes from. An asset grows on
-#: the debit side; a liability and equity grow on the credit side.
-INCREASES_ON_DEBIT = frozenset({ASSET})
+#: The one table every sign in this module comes from. An asset and an
+#: expense grow on the **debit** side; a liability, equity and income grow
+#: on the **credit** side.
+#:
+#: Expense sits with asset for a reason worth stating, because it is the
+#: pairing people misremember: spending money is `Dr Expense / Cr Cash`,
+#: so the expense side has to be the debit side for the entry to balance
+#: against an asset that fell.
+INCREASES_ON_DEBIT = frozenset({ASSET, EXPENSE})
 
 #: The two equity accounts the engine keeps for every owner.
 #:
@@ -236,6 +281,77 @@ REVALUATIONS = "revaluations"
 
 SYSTEM_EQUITY = (OPENING_BALANCES, REVALUATIONS)
 
+#: What selling something for more or less than its carrying value makes.
+#:
+#: Phase 2, and the one pair of accounts in this module that exists because
+#: of a sentence in the directive rather than because of double entry:
+#: *"record any gain or loss appropriately where the required cost-basis
+#: information exists"*. A disposal is the only event where the two sides
+#: of an entry are genuinely different figures — what the asset was carried
+#: at, and what somebody was paid for it — so the difference has to land
+#: somewhere, and these are where.
+#:
+#: They are a **gain** and a **loss** rather than one signed account,
+#: because a reader asking "did I sell anything at a loss this year" should
+#: not have to read the sign of a figure to find out.
+GAIN_ON_DISPOSAL = "gain_on_disposal"
+LOSS_ON_DISPOSAL = "loss_on_disposal"
+
+SYSTEM_INCOME = (GAIN_ON_DISPOSAL,)
+SYSTEM_EXPENSE = (LOSS_ON_DISPOSAL,)
+
+#: Every system account, with the classification each must be created as.
+#:
+#: A map rather than three tuples, because `services._system_account`
+#: takes the classification from here instead of being told it at each
+#: call site — a gain created as an expense would balance every entry it
+#: appeared in and be wrong in every report.
+SYSTEM_ACCOUNTS = {
+    OPENING_BALANCES: EQUITY,
+    REVALUATIONS: EQUITY,
+    GAIN_ON_DISPOSAL: INCOME,
+    LOSS_ON_DISPOSAL: EXPENSE,
+}
+
+
+# --- the ledger account a category posts to ------------------------------
+
+#: What separates a category's ledger account key from a system one.
+#:
+#: `income:salary`, `expense:food`. The prefix is what makes the two
+#: namespaces unable to collide, and it is a **key**, never a label: the
+#: words are `categories.label_for`'s job, as they are everywhere else.
+#:
+#: One account per category per currency, created on first use the way the
+#: equity accounts are. The alternative — one income account with the
+#: category in a line memo — would make a per-category ledger impossible to
+#: read without parsing prose, and a chart of accounts that cannot be read
+#: by category is not a chart of accounts.
+INCOME_PREFIX = "income:"
+EXPENSE_PREFIX = "expense:"
+
+
+def category_account_key(classification: str, category: str) -> str:
+    """The ledger account key a category's postings go to."""
+    if classification == INCOME:
+        return f"{INCOME_PREFIX}{category}"
+    if classification == EXPENSE:
+        return f"{EXPENSE_PREFIX}{category}"
+    raise InvalidPosition("classification", "position.unknown", code=str(classification))
+
+
+def category_of_key(key: str) -> str:
+    """The category a ledger account key names, or the empty string.
+
+    The other direction, for a reader that has a chart row and wants to
+    label it. Empty for a system account, which is a different kind of
+    thing and is labelled by [label_for].
+    """
+    for prefix in (INCOME_PREFIX, EXPENSE_PREFIX):
+        if key.startswith(prefix):
+            return key[len(prefix) :]
+    return ""
+
 
 # --- what an entry is for ------------------------------------------------
 
@@ -251,7 +367,112 @@ VALUATION = "valuation"
 ADJUSTMENT = "adjustment"
 REVERSAL = "reversal"
 
-SOURCES = (OPENING, VALUATION, ADJUSTMENT, REVERSAL)
+#: The seven a transaction produces (Phase 2).
+#:
+#: The source of a transaction's entry is the **event**, not the word
+#: "transaction". A reader of the history is asking what happened, and
+#: *Loan repayment* answers that where *Transaction* would make them open
+#: the entry and work it out from the accounts it touched.
+INCOME_RECEIVED = "income"
+EXPENSE_PAID = "expense"
+TRANSFER = "transfer"
+LOAN_DISBURSEMENT = "loan_disbursement"
+LOAN_REPAYMENT = "loan_repayment"
+ASSET_PURCHASE = "asset_purchase"
+ASSET_SALE = "asset_sale"
+
+#: The seven events, in the order §3 of the directive lists them.
+EVENTS = (
+    INCOME_RECEIVED,
+    EXPENSE_PAID,
+    TRANSFER,
+    LOAN_DISBURSEMENT,
+    LOAN_REPAYMENT,
+    ASSET_PURCHASE,
+    ASSET_SALE,
+)
+
+SOURCES = (OPENING, VALUATION, ADJUSTMENT, REVERSAL) + EVENTS
+
+
+# --- what a transaction points at ----------------------------------------
+
+#: What the other side of a transaction is, when it has one.
+#:
+#: The empty string is the ordinary case and means *nothing* — plain
+#: income or a plain expense, where the other side is a category rather
+#: than a record somebody keeps.
+NO_COUNTERPART = ""
+COUNTERPART_ACCOUNT = "account"
+COUNTERPART_LIABILITY = "liability"
+COUNTERPART_ASSET = "asset"
+
+COUNTERPARTS = (
+    NO_COUNTERPART,
+    COUNTERPART_ACCOUNT,
+    COUNTERPART_LIABILITY,
+    COUNTERPART_ASSET,
+)
+
+#: The sign and the counterpart, to the event they mean.
+#:
+#: Keyed on `(is_expense, counterpart_kind)`, and **complete**: every one
+#: of the eight combinations is either an event or deliberately absent.
+#: Both absences are the same absence — an asset bought with money coming
+#: *in*, or a loan repaid with money coming in, is not a thing that
+#: happens, and [event_for] refuses it rather than guessing.
+_EVENT_BY_SHAPE = {
+    (False, NO_COUNTERPART): INCOME_RECEIVED,
+    (True, NO_COUNTERPART): EXPENSE_PAID,
+    (False, COUNTERPART_ACCOUNT): TRANSFER,
+    (True, COUNTERPART_ACCOUNT): TRANSFER,
+    (False, COUNTERPART_LIABILITY): LOAN_DISBURSEMENT,
+    (True, COUNTERPART_LIABILITY): LOAN_REPAYMENT,
+    (False, COUNTERPART_ASSET): ASSET_SALE,
+    (True, COUNTERPART_ASSET): ASSET_PURCHASE,
+}
+
+
+def event_for(*, is_expense: bool, counterpart_kind: str) -> str:
+    """Which of the seven events a transaction is.
+
+    **Derived, never stored**, which is `services.kind_of`'s rule carried
+    one step further: *"the sign is the type. Storing a separate type
+    column would create a second source of truth that could contradict the
+    amount, and the contradiction would be invisible until a total came
+    out wrong."* An `event` column could say *loan repayment* on a row
+    whose counterpart is an asset, and nothing would notice.
+
+    The sign says which way the money went and the counterpart says what
+    was on the other side of it; between them there is exactly one
+    answer.
+    """
+    kind = counterpart_kind or NO_COUNTERPART
+    if kind not in COUNTERPARTS:
+        raise InvalidPosition("counterpart_kind", "position.counterpart.unknown")
+
+    found = _EVENT_BY_SHAPE.get((bool(is_expense), kind))
+    if found is None:  # pragma: no cover - the table above has no holes
+        raise InvalidPosition("counterpart_kind", "position.counterpart.unknown")
+    return found
+
+
+#: Which events need a financial account named on the transaction.
+#:
+#: All seven, and that is not a tautology worth skipping: it is why §3's
+#: first requirement is a column on `transactions` rather than a rule. An
+#: expense that does not say which account it came out of cannot be posted
+#: at all, because there is no second line to write.
+NEEDS_ACCOUNT = EVENTS
+
+#: Which events need the counterpart to be a record of a particular kind.
+COUNTERPART_FOR = {
+    TRANSFER: COUNTERPART_ACCOUNT,
+    LOAN_DISBURSEMENT: COUNTERPART_LIABILITY,
+    LOAN_REPAYMENT: COUNTERPART_LIABILITY,
+    ASSET_PURCHASE: COUNTERPART_ASSET,
+    ASSET_SALE: COUNTERPART_ASSET,
+}
 
 
 # --- limits --------------------------------------------------------------
@@ -433,6 +654,216 @@ def restatement_lines(
     )
 
 
+def movement_lines(
+    *,
+    debit_account_id: int,
+    credit_account_id: int,
+    minor: int,
+    memo: str = "",
+) -> list[Line]:
+    """One figure, debited to one account and credited to another.
+
+    The primitive every Phase 2 event is built from, and the reason there
+    is one: [opening_lines] works off a *classification* and a signed
+    amount, which is right for an opening balance (where one side is always
+    equity) and wrong for a transfer (where both sides are assets and
+    neither is "the account"). This takes the two sides as given and lets
+    the caller decide which is which from the event.
+
+    A negative figure swaps the sides rather than being refused, for
+    [opening_lines]' reason: an expense corrected to a smaller figure is a
+    movement the other way up, and allowing both spellings of that would
+    mean every reader had to know which.
+    """
+    if minor == 0:
+        raise InvalidPosition("amount", "ledger.opening.zero")
+
+    debit_side, credit_side = (
+        (debit_account_id, credit_account_id)
+        if minor > 0
+        else (credit_account_id, debit_account_id)
+    )
+    magnitude = abs(minor)
+
+    return [
+        Line(ledger_account_id=debit_side, debit_minor=magnitude, memo=memo),
+        Line(ledger_account_id=credit_side, credit_minor=magnitude, memo=memo),
+    ]
+
+
+def income_lines(*, account_id: int, category_id: int, minor: int) -> list[Line]:
+    """Money in: the account grows, the income category records it.
+
+    `Dr Cash / Cr Income`. §3's first event, and the one whose shape every
+    reader already knows — which is why the three that follow are written
+    as deviations from it rather than from first principles.
+    """
+    return movement_lines(
+        debit_account_id=account_id, credit_account_id=category_id, minor=minor
+    )
+
+
+def expense_lines(*, account_id: int, category_id: int, minor: int) -> list[Line]:
+    """Money out: the account falls, the expense category records it.
+
+    `Dr Expense / Cr Cash` — the sides of [income_lines] swapped, with the
+    debit on the expense because that is the side an expense grows on.
+    """
+    return movement_lines(
+        debit_account_id=category_id, credit_account_id=account_id, minor=minor
+    )
+
+
+def transfer_lines(*, from_account_id: int, to_account_id: int, minor: int) -> list[Line]:
+    """Money between two of somebody's own accounts.
+
+    `Dr Destination / Cr Source`. **Neither side is income or an expense**,
+    which is the directive's own emphasis and the reason a transfer cannot
+    be recorded as a pair of ordinary transactions: two rows would be an
+    expense and an income to every report that reads them, and the person's
+    month would show money earned and spent that never existed.
+
+    `reports.py` already refuses to count the `transfers` category for
+    exactly that reason, and this is the ledger half of the same decision.
+    """
+    return movement_lines(
+        debit_account_id=to_account_id, credit_account_id=from_account_id, minor=minor
+    )
+
+
+def loan_disbursement_lines(
+    *, account_id: int, liability_account_id: int, minor: int
+) -> list[Line]:
+    """A loan arriving: the account grows and so does what is owed.
+
+    `Dr Cash / Cr Loan`. **Not income**, which is the directive's emphasis
+    and the commonest way a position comes out wrong: borrowed money
+    increases what somebody holds and what they owe by the same figure, so
+    their net worth does not move at all. Recorded as income it would
+    inflate a month's earnings and a savings rate, and leave the loan
+    invisible.
+    """
+    return movement_lines(
+        debit_account_id=account_id, credit_account_id=liability_account_id, minor=minor
+    )
+
+
+def loan_repayment_lines(
+    *,
+    account_id: int,
+    liability_account_id: int,
+    principal_minor: int,
+    interest_account_id: int = 0,
+    interest_minor: int = 0,
+) -> list[Line]:
+    """A repayment: principal reduces the debt, interest is an expense.
+
+    `Dr Loan (principal) / Dr Interest (interest) / Cr Cash (the total)` —
+    the one event in this phase that posts **three** lines, and the reason
+    it has to.
+
+    §3: *"record interest and charges separately as expenses"* and *"loan
+    principal repayments must not be classified as expenses"*. Those are
+    one requirement read from both ends. Paying 240,000 of which 40,000 is
+    interest leaves somebody 240,000 poorer in cash, 200,000 less in debt,
+    and 40,000 worse off — and only the last of those is an expense. Post
+    the whole payment as an expense and the debt never falls; post the
+    whole payment against the debt and the interest disappears.
+
+    Interest is optional because a repayment with none is ordinary — an
+    interest-free family loan, or a schedule whose interest the user has
+    not split out — and the honest answer there is two lines rather than a
+    zero-valued third. [balanced] would refuse that third line anyway.
+    """
+    if principal_minor < 0 or interest_minor < 0:
+        raise InvalidPosition("amount", "position.amount.negative")
+    if interest_minor and not interest_account_id:
+        raise InvalidPosition("interest_minor", "position.interest.unaccounted")
+
+    total = principal_minor + interest_minor
+    if total == 0:
+        raise InvalidPosition("amount", "ledger.opening.zero")
+
+    lines = []
+    if principal_minor:
+        lines.append(
+            Line(ledger_account_id=liability_account_id, debit_minor=principal_minor)
+        )
+    if interest_minor:
+        lines.append(
+            Line(ledger_account_id=interest_account_id, debit_minor=interest_minor)
+        )
+    lines.append(Line(ledger_account_id=account_id, credit_minor=total))
+    return lines
+
+
+def asset_purchase_lines(
+    *, account_id: int, asset_account_id: int, minor: int
+) -> list[Line]:
+    """Buying something: the money becomes the thing.
+
+    `Dr Asset / Cr Cash`. **Not an expense**, for [loan_disbursement_lines]'
+    reason read the other way: buying a vehicle converts one asset into
+    another and leaves net worth where it was. A month in which somebody
+    bought a car is not a month in which they spent its price.
+    """
+    return movement_lines(
+        debit_account_id=asset_account_id, credit_account_id=account_id, minor=minor
+    )
+
+
+def asset_sale_lines(
+    *,
+    account_id: int,
+    asset_account_id: int,
+    proceeds_minor: int,
+    carrying_minor: int,
+    gain_account_id: int = 0,
+    loss_account_id: int = 0,
+) -> list[Line]:
+    """Selling something: the thing becomes money, and the difference shows.
+
+    The only event where the two sides are genuinely different figures.
+    What the account receives is the **proceeds**; what leaves the books is
+    what the asset was **carried at**; the difference is a gain or a loss:
+
+        Dr Cash 17,000,000 / Cr Vehicle 20,000,000 / Dr Loss 3,000,000
+
+    §3 asks for this *"where the required cost-basis information exists"*,
+    and the caller is what knows whether it does — `carrying_minor` is the
+    ledger's own figure for the asset, which exists whenever the asset was
+    recorded here. Where the two figures are equal there is no third line,
+    which is the ordinary case for something sold at its last valuation.
+
+    Both account ids are optional because only one of them can be needed,
+    and asking a caller for the one it will not use invites it to pass the
+    wrong one. The refusal names which is missing.
+    """
+    if proceeds_minor < 0 or carrying_minor < 0:
+        raise InvalidPosition("amount", "position.amount.negative")
+    if proceeds_minor == 0 and carrying_minor == 0:
+        raise InvalidPosition("amount", "ledger.opening.zero")
+
+    difference = proceeds_minor - carrying_minor
+    if difference > 0 and not gain_account_id:
+        raise InvalidPosition("proceeds_minor", "position.disposal.unaccounted")
+    if difference < 0 and not loss_account_id:
+        raise InvalidPosition("proceeds_minor", "position.disposal.unaccounted")
+
+    lines = []
+    if proceeds_minor:
+        lines.append(Line(ledger_account_id=account_id, debit_minor=proceeds_minor))
+    if carrying_minor:
+        lines.append(
+            Line(ledger_account_id=asset_account_id, credit_minor=carrying_minor)
+        )
+    if difference > 0:
+        lines.append(Line(ledger_account_id=gain_account_id, credit_minor=difference))
+    elif difference < 0:
+        lines.append(Line(ledger_account_id=loss_account_id, debit_minor=-difference))
+    return lines
+
+
 def reversing(lines: list[Line]) -> list[Line]:
     """The same lines, the other way up.
 
@@ -453,15 +884,33 @@ def reversing(lines: list[Line]) -> list[Line]:
 
 
 def equation_holds(
-    *, assets_minor: int, liabilities_minor: int, equity_minor: int
+    *,
+    assets_minor: int,
+    liabilities_minor: int,
+    equity_minor: int,
+    income_minor: int = 0,
+    expense_minor: int = 0,
 ) -> bool:
-    """Whether `assets = liabilities + net worth` for one currency.
+    """Whether the books balance, for one currency.
 
-    The invariant §8 names. It is checked per currency and never across
-    them, because adding a dollar to a shilling is the one arithmetic this
-    product does not do.
+        assets = liabilities + equity + income - expense
+
+    The invariant §8 of Phase 1 named, with the two terms Phase 2 added.
+    Nothing here closes a period, so a year's income and expense sit in
+    their own accounts rather than having been folded into equity — and
+    the equation has to carry them explicitly or every ledger that has
+    ever posted a transaction would read as out of balance.
+
+    Both default to zero, so a Phase 1 caller asking the Phase 1 question
+    still gets the Phase 1 answer. That is not only for compatibility: a
+    position read *before* any transaction was posted genuinely has no
+    result terms, and a default of zero is the true figure rather than a
+    convenience.
+
+    Checked per currency and never across them, because adding a dollar to
+    a shilling is the one arithmetic this product does not do.
     """
-    return assets_minor == liabilities_minor + equity_minor
+    return assets_minor == liabilities_minor + equity_minor + income_minor - expense_minor
 
 
 def net_worth(*, assets_minor: int, liabilities_minor: int) -> int:
@@ -595,6 +1044,20 @@ LABELS: dict[str, dict[str, str]] = {
     # The two equity accounts, which appear by name in the history.
     OPENING_BALANCES: {ENGLISH: "Opening balances", SWAHILI: "Salio za kuanzia"},
     REVALUATIONS: {ENGLISH: "Revaluations", SWAHILI: "Tathmini upya"},
+    # Phase 2: the seven events a transaction posts. `INCOME_RECEIVED` and
+    # `EXPENSE_PAID` are the words a history row reads, which is why they
+    # are the plain nouns rather than "Income posting".
+    INCOME_RECEIVED: {ENGLISH: "Income", SWAHILI: "Mapato"},
+    EXPENSE_PAID: {ENGLISH: "Expense", SWAHILI: "Matumizi"},
+    TRANSFER: {ENGLISH: "Transfer", SWAHILI: "Uhamisho"},
+    LOAN_DISBURSEMENT: {ENGLISH: "Loan received", SWAHILI: "Mkopo umepokelewa"},
+    LOAN_REPAYMENT: {ENGLISH: "Loan repayment", SWAHILI: "Marejesho ya mkopo"},
+    ASSET_PURCHASE: {ENGLISH: "Asset purchase", SWAHILI: "Ununuzi wa mali"},
+    ASSET_SALE: {ENGLISH: "Asset sale", SWAHILI: "Mauzo ya mali"},
+    # And the two disposal accounts, which appear by name in the history
+    # the way the equity pair does.
+    GAIN_ON_DISPOSAL: {ENGLISH: "Gain on disposal", SWAHILI: "Faida ya mauzo"},
+    LOSS_ON_DISPOSAL: {ENGLISH: "Loss on disposal", SWAHILI: "Hasara ya mauzo"},
 }
 
 

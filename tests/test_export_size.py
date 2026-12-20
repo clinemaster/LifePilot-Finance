@@ -213,6 +213,14 @@ def test_the_ceiling_covers_the_number_of_records_it_claims(account):
     Stage 49 raised the ceiling to 256 MB, because frames took memory
     out of the reason — so the claim it is held to went up with it, to
     the *few hundred thousand transactions* its comment now says.
+
+    **And Release 2 Phase J made it fall**, which is the first time this
+    gate has fired for the reason it exists. Schema v18 put four more
+    fields on a transaction, a row in the export grew from 574 bytes to
+    about 790, and the 400,000 this asserted stopped being true — with
+    nothing broken and nothing to fix but the claim. The floor is 300,000
+    now, and re-measuring is the right response to it firing again rather
+    than lowering the floor each time.
     """
     from lifepilot_api import storage
 
@@ -233,10 +241,10 @@ def test_the_ceiling_covers_the_number_of_records_it_claims(account):
     covers = storage.ARTEFACT_PLAINTEXT_BYTES / per_row
 
     # What `ARTEFACT_PLAINTEXT_BYTES`'s comment says it holds.
-    assert covers >= 400_000, (
+    assert covers >= 300_000, (
         f"a transaction costs {per_row:.0f} bytes, so the {
             storage.ARTEFACT_PLAINTEXT_BYTES // (1024 * 1024)
         } MB "
         f"ceiling holds about {covers:.0f} of them — fewer than the "
-        "few hundred thousand its comment claims"
+        "300,000 its comment claims"
     )

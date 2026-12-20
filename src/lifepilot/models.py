@@ -42,6 +42,14 @@ TRANSACTION_STATUSES = (CONFIRMED, SCHEDULED)
 #: matches no schedule.
 MANUAL = 0
 
+#: What a transaction says when nobody has named the account it moved
+#: through -- and therefore when it is not in the books.
+#:
+#: Zero for `MANUAL`'s reason: a sentinel outside the range of real ids,
+#: named once so no reader has to be told what zero means. The API sends
+#: `null` for it, as it does for `schedule_id`.
+UNPOSTED = 0
+
 # Tried in order; the first that parses wins. ISO first so unambiguous input
 # never gets read as day/month.
 DATE_FORMATS = (
@@ -93,6 +101,35 @@ class Transaction:
     #: ISO 4217 code. Empty means "not stated", which is what every row
     #: written before currencies existed says; the reader resolves it.
     currency: str = ""
+
+    #: Which of the owner's financial accounts this money moved through.
+    #:
+    #: Release 2 Phase J, schema v18. **Zero means nobody said**, which is
+    #: the truth about every row written before that phase and about every
+    #: row a CSV import writes today. It is not a bank account's number and
+    #: it is not [account] -- that field is a free-text statement label,
+    #: which is why this one had to exist at all.
+    #:
+    #: A row with zero is not in the books, and `services.posting_state`
+    #: is what says so rather than leaving a reader to infer it from a
+    #: missing entry.
+    financial_account_id: int = UNPOSTED
+
+    #: What was on the other side, when it is a record rather than a
+    #: category: `account` (a transfer), `liability` (a loan), `asset` (a
+    #: purchase or a sale). The empty string is ordinary income or an
+    #: ordinary expense, which is most rows.
+    counterpart_kind: str = ""
+    counterpart_id: int = UNPOSTED
+
+    #: The part of a loan repayment that is interest, in minor units.
+    #:
+    #: Stored because it cannot be derived: only the person holding the
+    #: statement knows how a payment split. §3 asks for principal and
+    #: interest to be recorded separately -- the principal against the debt
+    #: and the interest as an expense -- and this is the half that makes
+    #: that possible.
+    interest_minor: int = 0
 
     #: ISO-8601 UTC timestamps, set by the storage layer on write. Absent on
     #: a record that has not been stored yet, and on rows written before the
@@ -226,6 +263,27 @@ class Transaction:
             merchant=(row["merchant"] or "") if "merchant" in columns else "",
             payment_method=(
                 (row["payment_method"] or "") if "payment_method" in columns else ""
+            ),
+            # Phase J's four, defensive for the same reason. A row from
+            # before v18 was recorded without anybody saying which account
+            # the money moved through, and `UNPOSTED` is what says so.
+            financial_account_id=(
+                (row["financial_account_id"] or UNPOSTED)
+                if "financial_account_id" in columns
+                else UNPOSTED
+            ),
+            counterpart_kind=(
+                (row["counterpart_kind"] or "")
+                if "counterpart_kind" in columns
+                else ""
+            ),
+            counterpart_id=(
+                (row["counterpart_id"] or UNPOSTED)
+                if "counterpart_id" in columns
+                else UNPOSTED
+            ),
+            interest_minor=(
+                (row["interest_minor"] or 0) if "interest_minor" in columns else 0
             ),
         )
 

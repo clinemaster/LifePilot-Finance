@@ -20,10 +20,14 @@ import 'package:lifepilot_finance/features/transactions/data/mock_category_repos
 import 'package:lifepilot_finance/features/transactions/data/mock_transaction_repository.dart';
 import 'package:lifepilot_finance/features/transactions/domain/transaction.dart';
 import 'package:lifepilot_finance/features/transactions/presentation/providers/category_providers.dart';
+import 'package:lifepilot_finance/features/position/presentation/providers/position_providers.dart';
 import 'package:lifepilot_finance/features/transactions/presentation/providers/transaction_providers.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../notifications/quiet_inbox.dart';
+import 'package:lifepilot_finance/features/position/data/mock_position_repository.dart';
+
+import '../position/fast_ledger.dart';
 import '../core/device_seams.dart';
 
 /// Boots the real app on the Transactions tab.
@@ -69,11 +73,18 @@ class TransactionsHarness {
     /// existing assertion about a picker wrong for a reason that has
     /// nothing to do with the test.
     CategoryScenario categories = CategoryScenario.none,
+
+    /// Release 2 Phase J. The accounts the form's picker offers. Null is
+    /// an empty ledger, where the picker does not appear at all — which
+    /// is what a person who has never set one up should see.
+    MockPositionRepository? ledger,
   }) async {
     tester.view
       ..physicalSize = size
       ..devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
+
+    final books = ledger ?? fastLedger(now: now);
 
     final repository = MockTransactionRepository(
       now: () => now,
@@ -82,6 +93,12 @@ class TransactionsHarness {
       // Review controls' switch (Stage 23): what makes this screen's
       // error state reachable at all.
       readsFail: () => brokenReads,
+      // Release 2 Phase J. Wired here rather than left to the provider,
+      // because this harness builds the repository itself -- and a
+      // harness whose transactions never reached the books would let a
+      // test assert that recording an expense moves a balance when
+      // nothing had connected the two.
+      ledger: books,
     );
 
     // One chain, shared, as production wires it: reports read
@@ -124,6 +141,11 @@ class TransactionsHarness {
         ),
         authControllerProvider.overrideWith(_SignedInAuthController.new),
         transactionRepositoryProvider.overrideWithValue(repository),
+        // Release 2 Phase J. The form reads the account list, and the
+        // mock's 250ms delay would be a pending timer at the end of
+        // every test in this directory. A test that wants a seeded
+        // ledger passes `ledger`.
+        positionRepositoryProvider.overrideWithValue(books),
         categoryRepositoryProvider.overrideWithValue(ownCategories),
         reportRepositoryProvider.overrideWithValue(reports),
         budgetRepositoryProvider.overrideWithValue(budgets),

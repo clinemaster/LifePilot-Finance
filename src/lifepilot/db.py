@@ -26,7 +26,7 @@ from .dialect import Connection
 from .filters import TransactionQuery
 from .models import Budget, Rule, Transaction
 
-SCHEMA_VERSION = 17
+SCHEMA_VERSION = 18
 
 DEFAULT_DB_PATH = Path("data") / "finance.db"
 
@@ -93,6 +93,10 @@ OWNED_TABLES = (
     "liabilities",
     "ledger_accounts",
     "journal_entries",
+    # Release 2 Phase J. A rate somebody recorded is theirs: two people
+    # converting on the same day may legitimately hold different rates,
+    # because a rate is what *they* were given.
+    "exchange_rates",
 )
 
 #: Every table whose rows point at a category, and what to do about it.
@@ -230,6 +234,7 @@ TABLES_WITH_ID = frozenset(
         "ledger_accounts",
         "journal_entries",
         "journal_lines",
+        "exchange_rates",
     }
 )
 
@@ -1370,6 +1375,124 @@ def _to_v17(conn: Connection) -> None:
     )
 
 
+def _to_v18(conn: Connection) -> None:
+    """Which account a transaction moved, and what a currency is worth.
+
+    Release 2 Phase J. Four columns on `transactions` and one new table,
+    all additive, every column defaulted (Rule 4).
+
+    ## The four columns are the whole of §3
+
+    Phase 1 built a ledger and Phase 2 is asked to post ordinary income
+    and expenses into it. Nothing could: a transaction said *what* moved
+    and never *where from*. `transactions.account` looks like the answer
+    and is not -- it is a free-text statement label with a default of
+    `'default'`, the field a CSV import puts the file's name in, and it
+    has no relationship to `financial_accounts` at all.
+
+    So:
+
+    - **`financial_account_id`** is the account the money moved through.
+      Zero means *not stated*, which is the truth about every row written
+      before this migration and the reason the column can be additive at
+      all. A row with zero is not posted to the ledger and says so -- see
+      `services.posting_state`.
+    - **`counterpart_kind`** and **`counterpart_id`** are what was on the
+      other side, when it is a record somebody keeps rather than a
+      category: another account (a transfer), a liability (a loan), an
+      asset (a purchase or a sale). The empty string is ordinary income or
+      an ordinary expense.
+    - **`interest_minor`** is the part of a loan repayment that is
+      interest. §3 asks for principal and interest to be separated, and
+      the split has to be stored because it cannot be derived: only the
+      person holding the statement knows it.
+
+    ## The event is not a column, deliberately
+
+    There is no `event` column. The sign of `amount_cents` says which way
+    the money went and `counterpart_kind` says what was on the other side,
+    and between them there is exactly one of §3's seven events --
+    `positions.event_for` is that table. An `event` column could say *loan
+    repayment* on a row whose counterpart is an asset and nothing would
+    notice, which is the second-source-of-truth that `services.kind_of`'s
+    docstring already refuses for the income/expense distinction.
+
+    ## And the fingerprint is untouched, for v16's reason
+
+    None of the four joins `Transaction.fingerprint`. A CSV import knows
+    none of them, so folding them in would hash an imported row
+    differently from the same row re-imported after somebody said which
+    account it came from.
+
+    ## `exchange_rates`
+
+    §8 asks for documented rates with an effective date, and for the
+    original amount and currency to be preserved. The table is therefore
+    a *record of rates*, not a conversion log: a rate is `from_minor` of
+    one currency being worth `to_minor` of another on a date, which is how
+    a person writes a rate down and is exactly two integers. See
+    `exchange.py` for why it is a pair rather than a decimal, and for the
+    rule that keeps this out of the books: a rate converts a figure
+    somebody reads and never reaches a journal line.
+    """
+    # Checked first, for v11's reason: the runner stamps a version only
+    # after the step commits, so an interrupted upgrade retries this and a
+    # bare ALTER would fail with "duplicate column" and strand the
+    # database at v17 for good.
+    held = conn.dialect.table_columns(conn, "transactions")
+
+    if "financial_account_id" not in held:
+        conn.execute(
+            "ALTER TABLE transactions "
+            "ADD COLUMN financial_account_id INTEGER NOT NULL DEFAULT 0"
+        )
+    if "counterpart_kind" not in held:
+        conn.execute(
+            "ALTER TABLE transactions "
+            "ADD COLUMN counterpart_kind TEXT NOT NULL DEFAULT ''"
+        )
+    if "counterpart_id" not in held:
+        conn.execute(
+            "ALTER TABLE transactions "
+            "ADD COLUMN counterpart_id INTEGER NOT NULL DEFAULT 0"
+        )
+    if "interest_minor" not in held:
+        conn.execute(
+            "ALTER TABLE transactions "
+            "ADD COLUMN interest_minor INTEGER NOT NULL DEFAULT 0"
+        )
+
+    # The one predicate the posting path reads by: "what has this account
+    # got against it", asked whenever an account is deleted or
+    # reconciled. Partial would be better -- almost every row is zero
+    # while this phase is young -- but a partial index is dialect-specific
+    # and `dialect.py` exists to keep those out of here.
+    conn.execute(
+        """CREATE INDEX IF NOT EXISTS idx_tx_financial_account
+               ON transactions (user_id, financial_account_id)"""
+    )
+
+    conn.execute(
+        """CREATE TABLE IF NOT EXISTS exchange_rates (
+               id            INTEGER PRIMARY KEY AUTOINCREMENT,
+               user_id       INTEGER NOT NULL DEFAULT 0,
+               source        TEXT    NOT NULL,
+               target        TEXT    NOT NULL,
+               from_minor    INTEGER NOT NULL,
+               to_minor      INTEGER NOT NULL,
+               effective_on  TEXT    NOT NULL,
+               note          TEXT    NOT NULL DEFAULT '',
+               created_at    TEXT    NOT NULL DEFAULT ''
+           )"""
+    )
+    # The read is "the newest rate for this pair on or before this date",
+    # which is this index exactly.
+    conn.execute(
+        """CREATE INDEX IF NOT EXISTS idx_rates_pair
+               ON exchange_rates (user_id, source, target, effective_on)"""
+    )
+
+
 MIGRATIONS = {
     2: _to_v2,
     3: _to_v3,
@@ -1387,6 +1510,7 @@ MIGRATIONS = {
     15: _to_v15,
     16: _to_v16,
     17: _to_v17,
+    18: _to_v18,
 }
 
 
@@ -1651,8 +1775,10 @@ def add_transaction(
             """INSERT OR IGNORE INTO transactions
                    (user_id, date, description, amount_cents, account, category,
                     notes, fingerprint, currency, created_at, updated_at,
-                    status, schedule_id, merchant, payment_method)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                    status, schedule_id, merchant, payment_method,
+                    financial_account_id, counterpart_kind, counterpart_id,
+                    interest_minor)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
             (
                 owner,
                 tx.date.isoformat(),
@@ -1677,6 +1803,15 @@ def add_transaction(
                 # and `payments.UNSTATED` is the name for the value they write.
                 tx.merchant,
                 tx.payment_method,
+                # Phase J's four. `UNPOSTED` and the empty string are what
+                # `Transaction` defaults them to, so a CSV import and every
+                # caller written before this phase keep writing a row that
+                # says plainly: nobody named the account this moved
+                # through, so it is not in the books.
+                tx.financial_account_id,
+                tx.counterpart_kind,
+                tx.counterpart_id,
+                tx.interest_minor,
             ),
         )
     return cur.lastrowid if cur.rowcount else None
@@ -1873,7 +2008,9 @@ def update_transaction(
             """UPDATE transactions
                   SET date = ?, description = ?, amount_cents = ?, account = ?,
                       category = ?, notes = ?, currency = ?, updated_at = ?,
-                      merchant = ?, payment_method = ?
+                      merchant = ?, payment_method = ?,
+                      financial_account_id = ?, counterpart_kind = ?,
+                      counterpart_id = ?, interest_minor = ?
                 WHERE id = ? AND user_id = ?""",
             (
                 tx.date.isoformat(),
@@ -1886,6 +2023,15 @@ def update_transaction(
                 now or utc_now(),
                 tx.merchant,
                 tx.payment_method,
+                # Phase J's four, written here for v16's reason: a record
+                # built without them would take the account off any row
+                # somebody corrected a typo on, and the entries behind it
+                # would then belong to a transaction that no longer claims
+                # them. Silent, and held by a test.
+                tx.financial_account_id,
+                tx.counterpart_kind,
+                tx.counterpart_id,
+                tx.interest_minor,
                 tx_id,
                 _owner(owner_id),
             ),
@@ -3618,6 +3764,205 @@ def count_journal_entries(conn: Connection, *, owner_id: int) -> int:
     return int(row[0])
 
 
+# --- exchange rates -------------------------------------------------------
+
+
+def _rate_from(row) -> dict:
+    return {
+        "id": int(row["id"]),
+        "source": str(row["source"]),
+        "target": str(row["target"]),
+        "from_minor": int(row["from_minor"]),
+        "to_minor": int(row["to_minor"]),
+        "effective_on": str(row["effective_on"]),
+        "note": str(row["note"]),
+        "created_at": str(row["created_at"]),
+    }
+
+
+def add_exchange_rate(
+    conn: Connection,
+    *,
+    source: str,
+    target: str,
+    from_minor: int,
+    to_minor: int,
+    effective_on: Date | str,
+    note: str = "",
+    owner_id: int,
+    now: str | None = None,
+) -> int:
+    """Record what one currency was worth in another, on a day.
+
+    Appended, never updated. A rate is a **fact about a date** — the
+    bureau's board on the morning somebody changed money — so correcting
+    one means recording the right one for that date, and both stay. That
+    is the same decision an asset's valuation history rests on, and §8's
+    *"record the exchange rate and effective date"* asks for it directly.
+
+    Two rates for one pair on one day is therefore allowed, and the newer
+    row wins: `rate_on` breaks the tie on `id`, which is the order they
+    were recorded in.
+    """
+    when = effective_on.isoformat() if isinstance(effective_on, Date) else effective_on
+
+    with conn:
+        cur = conn.execute(
+            """INSERT INTO exchange_rates
+                   (user_id, source, target, from_minor, to_minor,
+                    effective_on, note, created_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+            (
+                _owner(owner_id),
+                str(source),
+                str(target),
+                int(from_minor),
+                int(to_minor),
+                when,
+                str(note),
+                now or utc_now(),
+            ),
+        )
+    return int(cur.lastrowid)
+
+
+def rate_on(
+    conn: Connection,
+    *,
+    source: str,
+    target: str,
+    on: Date | str,
+    owner_id: int,
+) -> dict | None:
+    """The rate in force for that pair on that date, or None.
+
+    **The newest rate effective on or before the date**, which is what "in
+    force" means for something recorded by hand: somebody who entered a
+    rate in January and another in June has, in March, the January one.
+    Reading the nearest rate in either direction would let a figure
+    recorded in June change what a March report says, which is the thing
+    §5 exists to prevent.
+
+    Looks for the pair as asked and then for its **inverse**, so a table
+    holding USD→TZS answers a TZS→USD question without anybody storing the
+    reciprocal — a second figure to keep in step, and one that cannot be
+    exactly the reciprocal of the first in integers. The inverse is
+    returned with its sides swapped so a caller never has to know which way
+    it was found.
+    """
+    when = on.isoformat() if isinstance(on, Date) else on
+    owner = _owner(owner_id)
+
+    row = conn.execute(
+        """SELECT * FROM exchange_rates
+               WHERE user_id = ? AND source = ? AND target = ?
+                 AND effective_on <= ?
+               ORDER BY effective_on DESC, id DESC
+               LIMIT 1""",
+        (owner, str(source), str(target), when),
+    ).fetchone()
+    if row is not None:
+        return _rate_from(row)
+
+    flipped = conn.execute(
+        """SELECT * FROM exchange_rates
+               WHERE user_id = ? AND source = ? AND target = ?
+                 AND effective_on <= ?
+               ORDER BY effective_on DESC, id DESC
+               LIMIT 1""",
+        (owner, str(target), str(source), when),
+    ).fetchone()
+    if flipped is None:
+        return None
+
+    found = _rate_from(flipped)
+    return {
+        **found,
+        "source": found["target"],
+        "target": found["source"],
+        "from_minor": found["to_minor"],
+        "to_minor": found["from_minor"],
+    }
+
+
+def list_exchange_rates(
+    conn: Connection, *, owner_id: int, limit: int = 100, offset: int = 0
+) -> list[dict]:
+    """Every rate this owner has recorded, newest effective date first."""
+    rows = conn.execute(
+        """SELECT * FROM exchange_rates
+               WHERE user_id = ?
+               ORDER BY effective_on DESC, id DESC
+               LIMIT ? OFFSET ?""",
+        (_owner(owner_id), int(limit), int(offset)),
+    )
+    return [_rate_from(row) for row in rows]
+
+
+def delete_exchange_rate(conn: Connection, rate_id: int, *, owner_id: int) -> bool:
+    """Remove one recorded rate.
+
+    Allowed, unlike a journal entry, because a rate is not a posting: it
+    records nothing that happened to anybody's money, and a rate typed
+    wrongly is a typo rather than a transaction. What it *was* used for is
+    already recorded beside each converted figure, so removing it cannot
+    make a report that has already been read unexplainable.
+    """
+    with conn:
+        cur = conn.execute(
+            "DELETE FROM exchange_rates WHERE id = ? AND user_id = ?",
+            (int(rate_id), _owner(owner_id)),
+        )
+    return cur.rowcount > 0
+
+
+def currencies_in_use(conn: Connection, *, owner_id: int) -> list[str]:
+    """Every currency this owner's chart of accounts holds, sorted.
+
+    What a reporting-currency picker offers and what reconciliation walks.
+    Read from `ledger_accounts` rather than from `transactions`, because
+    the chart is where a currency becomes a thing with a balance — an
+    account in dollars with no transactions is still a currency this
+    position is in.
+    """
+    rows = conn.execute(
+        """SELECT DISTINCT currency FROM ledger_accounts
+               WHERE user_id = ?
+               ORDER BY currency""",
+        (_owner(owner_id),),
+    )
+    return [str(row["currency"]) for row in rows]
+
+
+def entries_referencing(
+    conn: Connection, reference: str, *, owner_id: int
+) -> list[dict]:
+    """Every entry posted on account of one thing, oldest first.
+
+    `reference` is `transaction:42`, `asset:3`, `account:1` — the string
+    `_post` already writes, and the one Phase 1 used to tie an opening
+    balance to the record it opened.
+
+    Phase 2 is what makes this a *read* rather than a convention. Posting
+    a transaction has to be idempotent, and the question "has this
+    transaction already been posted" is answered here rather than by a
+    column on `transactions` saying so: a flag could say *posted* over a
+    ledger holding nothing, and the entries are the authority on whether
+    they exist.
+
+    Ordered oldest first, which matters for the caller: a correction's
+    reversal and its replacement are both here, and the sequence is the
+    audit trail.
+    """
+    rows = conn.execute(
+        """SELECT * FROM journal_entries
+               WHERE user_id = ? AND reference = ?
+               ORDER BY id""",
+        (_owner(owner_id), str(reference)),
+    )
+    return [_entry_from(row) for row in rows]
+
+
 def journal_lines_of(
     conn: Connection, entry_id: int, *, owner_id: int
 ) -> list[dict]:
@@ -3646,7 +3991,9 @@ def journal_lines_of(
     ]
 
 
-def ledger_balances(conn: Connection, *, owner_id: int) -> dict[int, int]:
+def ledger_balances(
+    conn: Connection, *, owner_id: int, as_of: Date | str | None = None
+) -> dict[int, int]:
     """Every ledger account's balance, keyed by id.
 
     One query for the whole chart rather than one per account: a position
@@ -3659,16 +4006,44 @@ def ledger_balances(conn: Connection, *, owner_id: int) -> dict[int, int]:
     `positions.signed` is the one place that decision lives, and this is
     SQL written to agree with it; `tests/test_positions.py` holds the two
     equal.
+
+    ## `as_of` is the whole of Phase 2 §5
+
+    With a date, this counts only entries whose **effective date** is on
+    or before it — so a position read for the 31st of March is the
+    position as it was on the 31st of March, whatever has been recorded
+    since. A transaction entered in June for a May date moves the May
+    figure and not the April one, which is what an effective date is for.
+
+    Three things make that cheap rather than a second implementation:
+
+    - the join was already there, because a line reaches its owner through
+      its entry;
+    - `idx_journal_owner_date` is `(user_id, entry_date)`, which is this
+      predicate exactly;
+    - and **no balance is stored**, so there is no snapshot to invalidate
+      and no second code path that could disagree with this one. Phase 1's
+      "a balance is a history, added up" is what makes a historical read
+      the same query with one more clause.
+
+    `posted_at` is deliberately **not** what this filters on. When an
+    entry was typed is an audit fact; when it took effect is the financial
+    one, and a reader asking for March wants the money that moved in
+    March.
     """
+    cutoff = as_of.isoformat() if isinstance(as_of, Date) else as_of
+
     rows = conn.execute(
-        """SELECT a.id, a.classification,
+        f"""SELECT a.id, a.classification,
                   COALESCE(SUM(l.debit_minor), 0)  AS debits,
                   COALESCE(SUM(l.credit_minor), 0) AS credits
                FROM ledger_accounts a
                LEFT JOIN journal_lines l ON l.ledger_account_id = a.id
+               LEFT JOIN journal_entries e ON e.id = l.entry_id
                WHERE a.user_id = ?
+                 {"AND (e.entry_date IS NULL OR e.entry_date <= ?)" if cutoff else ""}
                GROUP BY a.id, a.classification""",
-        (_owner(owner_id),),
+        (_owner(owner_id),) + ((cutoff,) if cutoff else ()),
     )
 
     balances: dict[int, int] = {}

@@ -166,9 +166,19 @@ void main() {
         valuedOn: DateTime(2026, 12, 1),
       );
 
+      // **The asset's own line**, found rather than taken by position.
+      // Phase J's rebuild made the line order follow the sides rather
+      // than always putting the record first, which is correct -- a
+      // downward revaluation debits equity and credits the asset, so the
+      // debit comes first -- and an assertion on `lines.first` was really
+      // an assertion about the old model's ordering.
       final entry = (await repo.history()).first;
-      expect(entry.lines.first.isDebit, isFalse);
-      expect(entry.lines.first.amount.minorUnits, 1500000);
+      final asset = entry.lines.firstWhere(
+        (line) => line.ledgerAccountName == 'Toyota Noah',
+      );
+
+      expect(asset.isDebit, isFalse, reason: 'a fall in value credits it');
+      expect(asset.amount.minorUnits, 1500000);
       expect((await repo.position()).totals.single.assets.minorUnits, 37325000);
     });
 

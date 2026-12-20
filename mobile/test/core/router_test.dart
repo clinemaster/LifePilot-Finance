@@ -112,6 +112,11 @@ void main() {
     'addVoiceGoal': overShell,
     'positionSetup': overShell,
     'positionHistory': overShell,
+    // Release 2 Phase J. Checking the books reads the whole history and
+    // wants the screen; recording a rate is a thing somebody comes back
+    // from. Both errands.
+    'positionReconcile': overShell,
+    'positionRates': overShell,
     'positionAccountNew': overShell,
     'positionAccountEditPattern': overShell,
     'positionAssetNew': overShell,

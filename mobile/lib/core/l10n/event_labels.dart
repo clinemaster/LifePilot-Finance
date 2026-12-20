@@ -105,6 +105,8 @@ abstract final class EventLabels {
         'position_liability_adjusted' => strings.eventPositionLiabilityAdjusted,
         'position_opening_recorded' => strings.eventPositionOpeningRecorded,
         'position_entry_reversed' => strings.eventPositionEntryReversed,
+        'position_rate_recorded' => strings.eventPositionRateRecorded,
+        'position_rate_removed' => strings.eventPositionRateRemoved,
         'recurring_created' => strings.eventRecurringCreated,
         'recurring_updated' => strings.eventRecurringUpdated,
         'recurring_cancelled' => strings.eventRecurringCancelled,

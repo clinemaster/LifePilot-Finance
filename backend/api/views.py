@@ -203,7 +203,18 @@ class TransactionListCreate(APIView):
                 merchant=data.get("merchant", ""),
                 payment_method=data.get("payment_method", ""),
                 account=data.get("account") or "default",
-                idempotency_key=data.get("idempotency_key") or None, owner_id=request.user.pk)
+                idempotency_key=data.get("idempotency_key") or None,
+                # Release 2 Phase J. Absent from a client written before
+                # this phase, and the engine's defaults are then exactly
+                # what it used to get: a transaction recorded, and nothing
+                # posted. `services.create_transaction` writes the row and
+                # its entries under one `with conn`, so a refusal from the
+                # posting takes the row back with it.
+                financial_account_id=data.get("financial_account_id") or 0,
+                counterpart_kind=data.get("counterpart_kind") or "",
+                counterpart_id=data.get("counterpart_id") or 0,
+                interest_minor=data.get("interest_minor") or 0,
+                owner_id=request.user.pk)
 
             body = TransactionSerializer.represent(transaction)
 
@@ -251,7 +262,17 @@ class TransactionDetail(APIView):
                 notes=data.get("notes"),
                 merchant=data.get("merchant"),
                 payment_method=data.get("payment_method"),
-                account=data.get("account") or None, owner_id=request.user.pk)
+                account=data.get("account") or None,
+                # None means "leave this as it is", which is what the
+                # patch serializer sends for a field the user did not
+                # touch -- and what keeps an edit to the description from
+                # taking the account off the row and orphaning its
+                # entries.
+                financial_account_id=data.get("financial_account_id"),
+                counterpart_kind=data.get("counterpart_kind"),
+                counterpart_id=data.get("counterpart_id"),
+                interest_minor=data.get("interest_minor"),
+                owner_id=request.user.pk)
             if updated is None:
                 return detail(request, "not_found", status.HTTP_404_NOT_FOUND)
             return Response(TransactionSerializer.represent(updated))

@@ -628,3 +628,90 @@ class CurrencyField extends StatelessWidget {
     );
   }
 }
+
+/// One of a small set of choices, as a pill.
+///
+/// Release 2 Phase J promoted this out of
+/// `features/dashboard/.../period_selector.dart`, where it had been
+/// `_PeriodChip` since Phase 05. The position hub needs the same control
+/// for *Today / a date*, and two copies of a selectable pill is how the
+/// two come to look slightly different — which is the rule this project
+/// states as *a screen that needs something the system lacks adds it to
+/// the system*.
+///
+/// Three things in it are load-bearing and were measured rather than
+/// chosen:
+///
+/// - **`minTouchTarget` height**, even though the chip reads as small. A
+///   32px target is a miss waiting to happen on a bus, and
+///   `androidTapTargetGuideline` fails the build over it.
+/// - **`excludeSemantics`** with a `selected` button node, so a screen
+///   reader says *"This month, selected, button"* rather than reading the
+///   label twice.
+/// - **`Flexible` around the text.** A `Row` with an intrinsic child
+///   overflows the moment that child is wider than the row, which at 2.0x
+///   text a date label is.
+class AppChoiceChip extends StatelessWidget {
+  const AppChoiceChip({
+    required this.label,
+    required this.isSelected,
+    required this.onTap,
+    super.key,
+    this.icon,
+  });
+
+  final String label;
+  final bool isSelected;
+  final VoidCallback onTap;
+  final IconData? icon;
+
+  @override
+  Widget build(BuildContext context) {
+    final finance = context.finance;
+
+    final foreground = isSelected
+        ? context.colors.onPrimary
+        : finance.textSecondary;
+
+    return Semantics(
+      button: true,
+      selected: isSelected,
+      label: label,
+      excludeSemantics: true,
+      child: Material(
+        color: isSelected ? context.colors.primary : finance.surfaceMuted,
+        borderRadius: const BorderRadius.all(Radius.circular(AppRadius.pill)),
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: const BorderRadius.all(Radius.circular(AppRadius.pill)),
+          child: Container(
+            constraints: const BoxConstraints(
+              minHeight: AppSpacing.minTouchTarget,
+            ),
+            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
+            alignment: Alignment.center,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                if (icon != null) ...[
+                  Icon(icon, size: AppIconSize.sm, color: foreground),
+                  const SizedBox(width: AppSpacing.xs),
+                ],
+                Flexible(
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.center,
+                    style: AppTypography.labelSmall.copyWith(color: foreground),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
