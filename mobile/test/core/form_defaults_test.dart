@@ -4,12 +4,14 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lifepilot_finance/core/l10n/strings.dart';
 import 'package:lifepilot_finance/core/router/routes.dart';
+import 'package:lifepilot_finance/features/position/domain/position.dart';
 import 'package:lifepilot_finance/features/wallet/domain/document_kind_labels.dart';
 
 import '../budgets/harness.dart';
 import '../savings/harness.dart';
 import '../transactions/harness.dart';
 import '../recurring/harness.dart';
+import '../position/harness.dart';
 import '../wallet/harness.dart';
 
 /// **A form files what it was showing, or it files nothing.**
@@ -180,6 +182,79 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(harness.savings.allGoals.length, before);
+    });
+  });
+
+  group('the position forms file the kind and the currency they show', () {
+    /// All three at once, because the three are **one form**: the fields
+    /// differ and the defaults, the picker and the save are a single
+    /// `PositionFormScreen`. A sweep per kind would be the same assertion
+    /// written three times — what differs is which list it is filed in,
+    /// which is what the table below holds.
+    ///
+    /// The displayed-versus-saved pair here is a real one: the type
+    /// dropdown's value and `_category` are separate fields, initialised
+    /// separately, and `other` is last in the list rather than first —
+    /// so a form showing *Other* and filing *Bank* is exactly the shape
+    /// this file exists for.
+    final kinds = <String, (String, String Function(AppStrings, String))>{
+      Routes.positionAccountNew: (
+        AccountTypes.other,
+        PositionLabels.accountType,
+      ),
+      Routes.positionAssetNew: (
+        AssetCategories.other,
+        PositionLabels.assetCategory,
+      ),
+      Routes.positionLiabilityNew: (
+        LiabilityCategories.other,
+        PositionLabels.liabilityCategory,
+      ),
+    };
+
+    for (final entry in kinds.entries) {
+      testWidgets(entry.key, (tester) async {
+        final (expected, labelFor) = entry.value;
+        final harness = await PositionHarness.pump(
+          tester,
+          route: entry.key,
+          seed: const [],
+        );
+
+        // A name and nothing else: every other control is left exactly as
+        // the form drew it.
+        await tester.enterText(find.byType(TextField).first, 'Something');
+        await tester.pumpAndSettle();
+
+        expect(
+          find.text(labelFor(en, expected)),
+          findsWidgets,
+          reason: 'the picker is showing something else',
+        );
+        expect(find.text('TZS'), findsWidgets);
+
+        await PositionHarness.scrollTo(tester, find.text(en.positionSave));
+        await tester.tap(find.text(en.positionSave));
+        await tester.pumpAndSettle();
+
+        final stored = harness.position.all.single;
+        expect(stored.category, expected);
+        expect(stored.currency.code, 'TZS');
+      });
+    }
+
+    testWidgets('and file nothing at all without a name', (tester) async {
+      final harness = await PositionHarness.pump(
+        tester,
+        route: Routes.positionAccountNew,
+        seed: const [],
+      );
+
+      await PositionHarness.scrollTo(tester, find.text(en.positionSave));
+      await tester.tap(find.text(en.positionSave));
+      await tester.pumpAndSettle();
+
+      expect(harness.position.all, isEmpty);
     });
   });
 

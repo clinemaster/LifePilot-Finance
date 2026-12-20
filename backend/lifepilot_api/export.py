@@ -122,6 +122,17 @@ def _records(rows) -> list[dict]:
     return out
 
 
+#: How many journal entries an export carries: all of them.
+#:
+#: `position_history` pages for a screen, which is the right default
+#: there and the wrong one here -- an export that stopped at fifty would
+#: be a copy of part of somebody's books, which is worse than none of it
+#: because nothing would say so. The ceiling is a sanity bound rather
+#: than a page size, and `ARTEFACT_PLAINTEXT_BYTES` is what actually
+#: refuses an account too large to copy.
+_ALL_ENTRIES = 1_000_000
+
+
 # --- the engine's half ----------------------------------------------------
 
 
@@ -133,7 +144,7 @@ def _finance(conn, *, owner_id: int) -> dict:
     scoping rule they already enforce — ownership is a required argument
     on all of them.
     """
-    from lifepilot import db
+    from lifepilot import db, services
 
     goals = db.list_savings_goals(conn, owner_id=owner_id)
     conversations = db.list_conversations(conn, owner_id=owner_id)
@@ -163,6 +174,43 @@ def _finance(conn, *, owner_id: int) -> dict:
             {"id": one.id, "label": one.label, "kind": one.kind}
             for one in db.list_custom_categories(conn, owner_id=owner_id)
         ],
+        # Release 2 Phase I. The four that make a financial position, and
+        # the books underneath them.
+        #
+        # `financial_accounts`, `assets` and `liabilities` go out with
+        # their **derived** balances, because that is the figure somebody
+        # reading their own export is looking for and it is in no column
+        # -- `services` sums it from the journal, and an export of the
+        # domain rows alone would hand over a list of names with no money
+        # beside them.
+        #
+        # `journal_entries` carries its lines, for the same reason
+        # `conversations` carries its messages: a line without its entry
+        # is a debit with no date and no reason, and an entry without its
+        # lines is a reason with no figures. Strategy §7 promises a copy
+        # of what the account holds, and a ledger is only a ledger when
+        # both halves are in it.
+        "financial_accounts": _records(
+            services.list_financial_accounts(
+                conn, owner_id=owner_id, include_inactive=True
+            )
+        ),
+        "assets": _records(
+            services.list_assets(conn, owner_id=owner_id, include_inactive=True)
+        ),
+        "liabilities": _records(
+            services.list_liabilities(
+                conn, owner_id=owner_id, include_inactive=True
+            )
+        ),
+        "ledger_accounts": _records(
+            db.list_ledger_accounts(conn, owner_id=owner_id)
+        ),
+        "journal_entries": _records(
+            services.position_history(
+                conn, owner_id=owner_id, limit=_ALL_ENTRIES
+            )["entries"]
+        ),
         "goal_movements": [
             {
                 "goal_id": goal.id,

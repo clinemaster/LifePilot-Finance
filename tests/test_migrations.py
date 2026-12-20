@@ -907,6 +907,134 @@ class TestTwoMoreChannels:
             again.close()
 
 
+class TestThePositionTables:
+    """Migration v17, Release 2 Phase I.
+
+    Seven tables, all new. The thing worth testing is not that they parse
+    -- a fresh database proves that -- but that a database **built by the
+    previous version** reaches them with everything it already held
+    intact, and that nothing else moved.
+    """
+
+    SEVEN = {
+        "ledger_accounts",
+        "journal_entries",
+        "journal_lines",
+        "financial_accounts",
+        "assets",
+        "liabilities",
+        "asset_documents",
+    }
+
+    def test_a_v1_database_reaches_all_seven(self, tmp_path):
+        path = tmp_path / "v1.db"
+        build_v1(path)
+
+        conn = db.connect(path)
+        try:
+            names = {
+                row[0]
+                for row in conn.execute(
+                    "SELECT name FROM sqlite_master WHERE type='table'"
+                )
+            }
+            assert self.SEVEN <= names
+        finally:
+            conn.close()
+
+    def test_they_start_empty(self, tmp_path):
+        """Nothing is invented for an account that has recorded nothing.
+
+        No accounts is not a net worth of zero, and a migration that
+        seeded a demo balance would be a fiction in somebody's real
+        database -- the same property the savings tables are held to.
+        """
+        path = tmp_path / "v1.db"
+        build_v1(path)
+
+        conn = db.connect(path)
+        try:
+            for table in sorted(self.SEVEN):
+                found = conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
+                assert found == 0, table
+        finally:
+            conn.close()
+
+    def test_nothing_a_report_reads_is_touched(self, tmp_path):
+        """v17 is additive in **meaning** as well as in schema.
+
+        The records a v1 database held are still there and still say what
+        they said: no column was added to `transactions`, so no figure any
+        report produces moves by a shilling because somebody upgraded.
+        """
+        path = tmp_path / "v1.db"
+        build_v1(path)
+
+        conn = db.connect(path)
+        try:
+            db.assign_owner(conn, OWNER)
+            assert conn.execute("SELECT COUNT(*) FROM transactions").fetchone()[0] == 3
+            assert conn.execute("SELECT COUNT(*) FROM budget_plans").fetchone()[0] == 1
+        finally:
+            conn.close()
+
+    def test_a_line_cannot_outlive_its_entry(self, tmp_path):
+        """`journal_lines` carries no owner of its own.
+
+        It is owned *through* its entry, which is why every read of it
+        joins -- and why the entry going means the lines go with it rather
+        than becoming rows belonging to nobody.
+        """
+        path = tmp_path / "v1.db"
+        build_v1(path)
+
+        conn = db.connect(path)
+        try:
+            db.assign_owner(conn, OWNER)
+            ledger_id = db.add_ledger_account(
+                conn,
+                name="CRDB current",
+                classification="asset",
+                currency="TZS",
+                owner_id=OWNER,
+            )
+            equity_id = db.add_ledger_account(
+                conn,
+                name="opening_balances",
+                classification="equity",
+                currency="TZS",
+                system_key="opening_balances",
+                owner_id=OWNER,
+            )
+            entry_id = db.add_journal_entry(
+                conn,
+                entry_date="2026-01-15",
+                currency="TZS",
+                source="opening",
+                # `(ledger_account_id, debit_minor, credit_minor, memo)`
+                # -- the storage layer's shape. `positions.Line` is the
+                # engine's, and `services._post` is what converts one to
+                # the other after checking that they balance.
+                lines=[
+                    (ledger_id, 450_000, 0, ""),
+                    (equity_id, 0, 450_000, ""),
+                ],
+                owner_id=OWNER,
+            )
+
+            assert len(db.journal_lines_of(conn, entry_id, owner_id=OWNER)) == 2
+
+            conn.execute("DELETE FROM journal_entries WHERE id = ?", (entry_id,))
+            conn.commit()
+
+            assert db.journal_lines_of(conn, entry_id, owner_id=OWNER) == []
+            assert (
+                conn.execute("SELECT COUNT(*) FROM journal_lines").fetchone()[0] == 0
+            )
+        finally:
+            conn.close()
+
+
 # --- the other runner ------------------------------------------------------
 
 

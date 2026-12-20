@@ -5296,6 +5296,395 @@ class AppStringsEn extends AppStrings {
   String get eventRecurringCreated => 'You set up a repeating entry';
 
   @override
+  String get eventPositionAccountCreated => 'You opened an account';
+
+  @override
+  String get eventPositionAccountUpdated => 'You changed an account';
+
+  @override
+  String get eventPositionAssetCreated => 'You recorded an asset';
+
+  @override
+  String get eventPositionAssetUpdated => 'You changed an asset';
+
+  @override
+  String get eventPositionAssetRevalued => 'You revalued an asset';
+
+  @override
+  String get eventPositionLiabilityCreated => 'You recorded a debt';
+
+  @override
+  String get eventPositionLiabilityUpdated => 'You changed a debt';
+
+  @override
+  String get eventPositionLiabilityAdjusted =>
+      'You adjusted what is left to pay';
+
+  @override
+  String get eventPositionOpeningRecorded => 'You recorded an opening balance';
+
+  @override
+  String get eventPositionEntryReversed => 'You reversed an entry';
+
+  @override
+  String get positionTitle => 'My position';
+
+  @override
+  String get positionSubtitle =>
+      'What you own, what you owe, and what that leaves.';
+
+  @override
+  String get positionHubWhy => 'Accounts, assets, debts and your net worth';
+
+  @override
+  String get positionNetWorth => 'Net worth';
+
+  @override
+  String get positionAssets => 'What you own';
+
+  @override
+  String get positionLiabilities => 'What you owe';
+
+  @override
+  String get positionEmptyTitle => 'Nothing recorded yet';
+
+  @override
+  String get positionEmptyBody =>
+      'Set up your accounts, what you own and what you owe, and LifePilot works out where you stand.';
+
+  @override
+  String get positionStartSetup => 'Set up my position';
+
+  @override
+  String get positionFinishSetup => 'Finish setting up';
+
+  @override
+  String positionUnopened(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count records have no balance yet',
+      one: '1 record has no balance yet',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get positionOutOfBalance =>
+      'These books do not balance. Nothing has been lost — tell support what you were doing.';
+
+  @override
+  String get positionDuplicateWarning =>
+      'You have recorded cash or savings as an asset as well as an account. If it is the same money, it is being counted twice.';
+
+  @override
+  String get positionLoadFailed => 'Could not load your position';
+
+  @override
+  String get positionAccountsTitle => 'My accounts';
+
+  @override
+  String get positionAccountsWhy =>
+      'Cash, bank, mobile money, savings and investments';
+
+  @override
+  String get positionAccountsEmptyTitle => 'No accounts yet';
+
+  @override
+  String get positionAccountsEmptyBody =>
+      'Add where your money actually sits, and its balance on the day you start.';
+
+  @override
+  String get positionAddAccount => 'Add an account';
+
+  @override
+  String get positionEditAccount => 'Edit account';
+
+  @override
+  String get positionAssetsTitle => 'My assets';
+
+  @override
+  String get positionAssetsWhy =>
+      'Land, property, vehicles and anything else of value';
+
+  @override
+  String get positionAssetsEmptyTitle => 'No assets yet';
+
+  @override
+  String get positionAssetsEmptyBody =>
+      'Record land, a vehicle or anything else worth keeping track of.';
+
+  @override
+  String get positionAddAsset => 'Add an asset';
+
+  @override
+  String get positionEditAsset => 'Edit asset';
+
+  @override
+  String get positionLiabilitiesTitle => 'My liabilities';
+
+  @override
+  String get positionLiabilitiesWhy =>
+      'Loans, mortgages and anything still to pay';
+
+  @override
+  String get positionLiabilitiesEmptyTitle => 'Nothing owed';
+
+  @override
+  String get positionLiabilitiesEmptyBody =>
+      'Record a loan, a mortgage or a card balance so your net worth is the real one.';
+
+  @override
+  String get positionAddLiability => 'Add a debt';
+
+  @override
+  String get positionEditLiability => 'Edit debt';
+
+  @override
+  String get positionNameLabel => 'Name it';
+
+  @override
+  String get positionNameHint => 'CRDB current account';
+
+  @override
+  String get positionNameRequired => 'Give this a name you will recognise';
+
+  @override
+  String get positionTypeLabel => 'What kind?';
+
+  @override
+  String get positionInstitutionLabel => 'Bank or provider';
+
+  @override
+  String get positionLenderLabel => 'Lender';
+
+  @override
+  String get positionDescriptionLabel => 'Notes';
+
+  @override
+  String get positionCurrencyLabel => 'Currency';
+
+  @override
+  String get positionOpeningBalanceLabel => 'Balance today';
+
+  @override
+  String get positionOpeningBalanceHelp =>
+      'What is in it right now. This is not income — it is where you are starting from.';
+
+  @override
+  String get positionValueLabel => 'What is it worth?';
+
+  @override
+  String get positionValueHelp =>
+      'Your own estimate is fine. You can update it later and LifePilot keeps both figures.';
+
+  @override
+  String get positionOriginalLabel => 'Amount borrowed';
+
+  @override
+  String get positionOutstandingLabel => 'Still to pay';
+
+  @override
+  String get positionRateLabel => 'Interest rate';
+
+  @override
+  String get positionRateHelp =>
+      'Yearly, as a percentage. Leave it blank if there is none.';
+
+  @override
+  String get positionRepaymentLabel => 'Repayment';
+
+  @override
+  String get positionRepaymentHint => '240,000 on the 5th of each month';
+
+  @override
+  String get positionOpenedOnLabel => 'In this position since';
+
+  @override
+  String get positionValuedOnLabel => 'Valued on';
+
+  @override
+  String get positionAcquiredOnLabel => 'Acquired on';
+
+  @override
+  String get positionSave => 'Save';
+
+  @override
+  String get positionSaved => 'Saved';
+
+  @override
+  String get positionNoBalanceYet => 'No balance recorded yet';
+
+  @override
+  String get positionAddBalance => 'Add a balance';
+
+  @override
+  String get positionRevalue => 'Update the value';
+
+  @override
+  String get positionRevalueTitle => 'What is it worth now?';
+
+  @override
+  String get positionAdjust => 'Update what is left';
+
+  @override
+  String get positionAdjustTitle => 'How much is still to pay?';
+
+  @override
+  String get positionRestateNote =>
+      'The figure before this one is kept, so you can always see what changed.';
+
+  @override
+  String get positionMemoLabel => 'Why? (optional)';
+
+  @override
+  String get positionMemoHint => 'Agent\'s estimate';
+
+  @override
+  String get positionAcquiredAfterValued =>
+      'This was valued before the date it was acquired';
+
+  @override
+  String get positionHistoryTitle => 'What has been recorded';
+
+  @override
+  String get positionHistoryWhy =>
+      'Every change to your position, and when it took effect';
+
+  @override
+  String get positionHistoryEmpty => 'Nothing has been recorded yet.';
+
+  @override
+  String get positionReverse => 'Reverse this';
+
+  @override
+  String get positionReverseConfirm =>
+      'Reverse this entry? The original stays, and the reversal is recorded beside it.';
+
+  @override
+  String get positionReversed => 'Entry reversed';
+
+  @override
+  String get positionReversesEntry => 'Reverses an earlier entry';
+
+  @override
+  String get positionSourceOpening => 'Opening balance';
+
+  @override
+  String get positionSourceValuation => 'Valuation';
+
+  @override
+  String get positionSourceAdjustment => 'Adjustment';
+
+  @override
+  String get positionSourceReversal => 'Reversal';
+
+  @override
+  String get positionAccountCash => 'Cash';
+
+  @override
+  String get positionAccountBank => 'Bank account';
+
+  @override
+  String get positionAccountMobileMoney => 'Mobile money';
+
+  @override
+  String get positionAccountSavings => 'Savings account';
+
+  @override
+  String get positionAccountInvestment => 'Investment account';
+
+  @override
+  String get positionAssetCash => 'Cash and equivalents';
+
+  @override
+  String get positionAssetSavings => 'Savings and investments';
+
+  @override
+  String get positionAssetLand => 'Land';
+
+  @override
+  String get positionAssetBuilding => 'Building or property';
+
+  @override
+  String get positionAssetVehicle => 'Vehicle';
+
+  @override
+  String get positionAssetEquipment => 'Equipment or valuables';
+
+  @override
+  String get positionDebtBankLoan => 'Bank loan';
+
+  @override
+  String get positionDebtPersonalLoan => 'Personal loan';
+
+  @override
+  String get positionDebtMortgage => 'Mortgage';
+
+  @override
+  String get positionDebtVehicle => 'Vehicle financing';
+
+  @override
+  String get positionDebtCreditCard => 'Credit card';
+
+  @override
+  String get positionKindOther => 'Other';
+
+  @override
+  String get positionSetupTitle => 'Where you stand today';
+
+  @override
+  String positionSetupStep(int number, int total) {
+    return 'Step $number of $total';
+  }
+
+  @override
+  String get positionSetupIntro =>
+      'Record what you have, what you own and what you owe. Nothing here counts as income or spending — it is simply your starting point.';
+
+  @override
+  String get positionSetupStepAccounts => 'Your accounts';
+
+  @override
+  String get positionSetupStepAssets => 'What you own';
+
+  @override
+  String get positionSetupStepLiabilities => 'What you owe';
+
+  @override
+  String get positionSetupStepReview => 'Where that leaves you';
+
+  @override
+  String get positionSetupSkip => 'Skip for now';
+
+  @override
+  String get positionSetupSkipNote =>
+      'You can come back and add this at any time.';
+
+  @override
+  String get positionSetupNext => 'Next';
+
+  @override
+  String get positionSetupFinish => 'Looks right';
+
+  @override
+  String get positionSetupDone => 'Your position is set up';
+
+  @override
+  String get positionSetupDoneBody =>
+      'LifePilot will keep this up to date as you record money coming in and going out.';
+
+  @override
+  String get positionNotIncome =>
+      'An opening balance is not income. It will not appear in your reports or budgets.';
+
+  @override
+  String get positionBalanceDebit => 'In';
+
+  @override
+  String get positionBalanceCredit => 'Out';
+
+  @override
   String get eventRecurringUpdated => 'You changed a repeating entry';
 
   @override

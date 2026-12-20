@@ -58,6 +58,14 @@ void main() {
     // Release 2 Phase D. A list of repeating payments is a destination
     // somebody returns to, so it keeps the bottom bar.
     'recurring': inTabs,
+    // Release 2 Phase I. The hub and its three lists are destinations
+    // somebody returns to — "where do I stand" is a question people ask
+    // again — so they keep the bar. The forms, the setup flow and the
+    // history are errands and cover it.
+    'position': inTabs,
+    'positionAccounts': inTabs,
+    'positionAssets': inTabs,
+    'positionLiabilities': inTabs,
 
     // Organize's three module lists. These were over the shell until
     // Stage 12, reached from a button in the dashboard header.
@@ -102,6 +110,14 @@ void main() {
     // transaction one and like every form.
     'addVoiceBudget': overShell,
     'addVoiceGoal': overShell,
+    'positionSetup': overShell,
+    'positionHistory': overShell,
+    'positionAccountNew': overShell,
+    'positionAccountEditPattern': overShell,
+    'positionAssetNew': overShell,
+    'positionAssetEditPattern': overShell,
+    'positionLiabilityNew': overShell,
+    'positionLiabilityEditPattern': overShell,
     'documentNew': overShell,
     'documentDetailPattern': overShell,
     'documentEditPattern': overShell,
@@ -133,8 +149,14 @@ void main() {
 
   Map<String, String> constants() {
     final source = File('lib/core/router/routes.dart').readAsStringSync();
+    // `\s*` across the `=`, because a long path wraps: Release 2 Phase I
+    // declared `positionLiabilityEditPattern` over two lines and this
+    // walk could not see it — so the constant was unclassified and the
+    // table entry for it looked *invented* instead. A route that escapes
+    // this regex escapes every check in this file, which is the opposite
+    // of what it is for.
     final found = RegExp(
-      r"static const String (\w+) = '([^']+)';",
+      r"static const String (\w+)\s*=\s*'([^']+)';",
     ).allMatches(source);
 
     return {
@@ -202,6 +224,15 @@ void main() {
     // site, so it is asserted here.
     for (final (path, literal) in [
       (Routes.documentNew, 'documents'),
+      (Routes.positionAccountNew, 'position accounts'),
+      (Routes.positionAssetNew, 'position assets'),
+      (Routes.positionLiabilityNew, 'position liabilities'),
+      // `/position/setup` and `/position/history` sit beside
+      // `/position/accounts` rather than under an `:id`, so nothing can
+      // swallow them — but they are listed because they are the two most
+      // likely to be moved under one later.
+      (Routes.positionSetup, 'position'),
+      (Routes.positionHistory, 'position'),
       (Routes.recorder, 'recordings'),
       (Routes.goalNew, 'goals'),
       (Routes.recurringNew, 'recurring'),

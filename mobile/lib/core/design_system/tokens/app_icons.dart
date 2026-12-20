@@ -269,6 +269,22 @@ abstract final class AppIcons {
   static const IconData household = Icons.handyman_rounded;
   static const IconData religious = Icons.volunteer_activism_rounded;
   static const IconData loans = Icons.account_balance_rounded;
+
+  // ---------------------------------------------- a financial position
+  //
+  // Release 2 Phase I. One per kind of account, asset and debt, so a list
+  // of six reads at a glance rather than as six identical rows. `loan`,
+  // `car`, `currency`, `goals` and `insights` already existed and are
+  // reused — a second glyph for the same idea is how a hub ends up with
+  // two icons meaning "savings".
+  static const IconData bank = Icons.account_balance_rounded;
+  static const IconData mobileMoney = Icons.smartphone_rounded;
+  static const IconData land = Icons.landscape_rounded;
+  static const IconData building = Icons.home_work_rounded;
+  static const IconData equipment = Icons.handyman_rounded;
+  static const IconData creditCard = Icons.credit_card_rounded;
+  static const IconData netWorth = Icons.account_balance_wallet_rounded;
+  static const IconData scales = Icons.balance_rounded;
   static const IconData taxes = Icons.gavel_rounded;
   static const IconData trade = Icons.storefront_rounded;
   static const IconData commission = Icons.emoji_events_rounded;

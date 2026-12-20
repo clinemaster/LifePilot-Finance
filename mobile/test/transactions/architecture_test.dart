@@ -55,6 +55,12 @@ void main() {
         'answers questions about amounts while it is mocked',
     // Charts turn a value into a pixel, which the heuristic exempts.
     'charts.dart': 'lays out chart marks',
+    // Release 2 Phase I. Keeps a real double-entry ledger while there is
+    // no server — the totals, the net worth and whether the accounting
+    // equation holds all come out of the postings, which is the whole
+    // reason a screen in a mock build is worth reviewing. Held to the
+    // server's answers by `test/position/mock_position_repository_test.dart`.
+    'mock_position_repository.dart': 'keeps a ledger while the data is mocked',
   };
 
   test('no arithmetic on amounts outside the places allowed to do it', () {

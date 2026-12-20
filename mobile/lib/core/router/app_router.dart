@@ -39,6 +39,10 @@ import '../../features/voice/presentation/screens/spoken_goal_screen.dart';
 import '../../features/voice/presentation/screens/voice_entry_screen.dart';
 import '../../features/wallet/presentation/screens/document_detail_screen.dart';
 import '../../features/wallet/presentation/screens/document_file_screen.dart';
+import '../../features/position/presentation/screens/position_form_screen.dart';
+import '../../features/position/presentation/screens/position_lists.dart';
+import '../../features/position/presentation/screens/position_screen.dart';
+import '../../features/position/presentation/screens/position_setup_screen.dart';
 import '../../features/wallet/presentation/screens/document_form_screen.dart';
 import '../../features/wallet/presentation/screens/documents_screen.dart';
 import '../../features/onboarding/presentation/providers/auth_providers.dart';
@@ -200,6 +204,25 @@ final routerProvider = Provider<GoRouter>((ref) {
               GoRoute(
                 path: Routes.recurring,
                 builder: (context, state) => const RecurringScreen(),
+              ),
+              // Release 2 Phase I. The hub and its three lists are
+              // destinations and keep the bar; the forms, the setup flow
+              // and the history are errands and cover it.
+              GoRoute(
+                path: Routes.position,
+                builder: (context, state) => const PositionScreen(),
+              ),
+              GoRoute(
+                path: Routes.positionAccounts,
+                builder: (context, state) => const PositionAccountsScreen(),
+              ),
+              GoRoute(
+                path: Routes.positionAssets,
+                builder: (context, state) => const PositionAssetsScreen(),
+              ),
+              GoRoute(
+                path: Routes.positionLiabilities,
+                builder: (context, state) => const PositionLiabilitiesScreen(),
               ),
             ],
           ),
@@ -417,6 +440,55 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: Routes.addVoiceGoal,
         builder: (context, state) => const SpokenGoalScreen(),
+      ),
+
+      // A financial position. The hub and the lists live in the Finance
+      // branch above; these are the errands they lead to. Each `new`
+      // comes before its `:id/edit` sibling for `/documents/new`'s
+      // reason.
+      GoRoute(
+        path: Routes.positionSetup,
+        builder: (context, state) => const PositionSetupScreen(),
+      ),
+      GoRoute(
+        path: Routes.positionHistory,
+        builder: (context, state) => const PositionHistoryScreen(),
+      ),
+      GoRoute(
+        path: Routes.positionAccountNew,
+        builder: (context, state) =>
+            const PositionFormScreen(kind: PositionFormKind.account),
+      ),
+      GoRoute(
+        path: Routes.positionAccountEditPattern,
+        builder: (context, state) => PositionFormScreen(
+          kind: PositionFormKind.account,
+          recordId: state.pathParameters['id'],
+        ),
+      ),
+      GoRoute(
+        path: Routes.positionAssetNew,
+        builder: (context, state) =>
+            const PositionFormScreen(kind: PositionFormKind.asset),
+      ),
+      GoRoute(
+        path: Routes.positionAssetEditPattern,
+        builder: (context, state) => PositionFormScreen(
+          kind: PositionFormKind.asset,
+          recordId: state.pathParameters['id'],
+        ),
+      ),
+      GoRoute(
+        path: Routes.positionLiabilityNew,
+        builder: (context, state) =>
+            const PositionFormScreen(kind: PositionFormKind.liability),
+      ),
+      GoRoute(
+        path: Routes.positionLiabilityEditPattern,
+        builder: (context, state) => PositionFormScreen(
+          kind: PositionFormKind.liability,
+          recordId: state.pathParameters['id'],
+        ),
       ),
 
       // My Wallet. The list lives in the Organize branch above; these

@@ -75,6 +75,46 @@ abstract final class Routes {
   /// and a keyboard.
   static const String recurring = '/recurring';
 
+  /// Where somebody stands: what they own, what they owe, what that
+  /// leaves.
+  ///
+  /// Release 2 Phase I. A **branch root** inside Finance, so it keeps the
+  /// bottom bar: a position is a destination somebody returns to, not an
+  /// errand they finish. The three lists keep the bar for the same
+  /// reason; the forms, the setup flow and the history cover it.
+  static const String position = '/position';
+
+  static const String positionAccounts = '/position/accounts';
+  static const String positionAssets = '/position/assets';
+  static const String positionLiabilities = '/position/liabilities';
+
+  /// The opening-balance setup, §7's four steps. An errand: somebody
+  /// finishes it and lands back where they were.
+  static const String positionSetup = '/position/setup';
+
+  /// Every change, and when it took effect.
+  static const String positionHistory = '/position/history';
+
+  /// The forms. Declared before their `:id` siblings in the router,
+  /// because `/position/accounts/new` would otherwise match `:id` and
+  /// open an account called "new" — the rule `/documents/new` settled.
+  static const String positionAccountNew = '/position/accounts/new';
+  static const String positionAccountEditPattern = '/position/accounts/:id/edit';
+
+  static String positionAccountEdit(String id) => '/position/accounts/$id/edit';
+
+  static const String positionAssetNew = '/position/assets/new';
+  static const String positionAssetEditPattern = '/position/assets/:id/edit';
+
+  static String positionAssetEdit(String id) => '/position/assets/$id/edit';
+
+  static const String positionLiabilityNew = '/position/liabilities/new';
+  static const String positionLiabilityEditPattern =
+      '/position/liabilities/:id/edit';
+
+  static String positionLiabilityEdit(String id) =>
+      '/position/liabilities/$id/edit';
+
   /// The categories this account invented.
   ///
   /// Over the shell rather than a branch root (Release 2 Phase E2):

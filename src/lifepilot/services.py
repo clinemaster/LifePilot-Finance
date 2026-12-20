@@ -23,6 +23,7 @@ from datetime import date as Date
 
 from . import budgets, categories, currencies, db, money, notifications
 from . import payments
+from . import positions
 from . import periods, recurrence, refusals, reports, savings
 from .filters import CurrencyTotals, TransactionQuery
 from . import models
@@ -2260,3 +2261,1137 @@ def delete_custom_category(
 
     db.delete_custom_category(conn, category_pk, owner_id=owner_id)
     return Removal(category=mine, moved=moved)
+
+
+# --- a financial position -------------------------------------------------
+#
+# Release 2 Phase I. Everything a person owns or owes, and the double entry
+# underneath it. The rules are `positions.py`'s and the SQL is `db.py`'s;
+# what is here is the orchestration neither of them may hold -- which
+# ledger account a new asset gets, what an opening balance posts against,
+# and what a correction does instead of overwriting.
+
+
+#: What an opening balance may be dated, measured back from today.
+#:
+#: `positions.MAX_YEARS_BACK` as days, resolved here because the engine's
+#: rules module has no clock in it (Rule 3's discipline applied to time:
+#: `recurrence.py` imports no clock either).
+def _valid_effective_date(value, *, field: str, today: Date | None = None) -> Date:
+    """A date somebody can have been in this position on.
+
+    Not in the future, and not sixty years back. The future one is the
+    rule worth stating: an opening balance is what was *true* on a day,
+    and a day that has not happened has no truth about it yet.
+    """
+    if value in (None, ""):
+        raise positions.InvalidPosition(field, "position.date.required")
+
+    when = _valid_date(value)
+    now = today or Date.today()
+    if when > now:
+        raise positions.InvalidPosition(field, "position.date.in_future")
+
+    earliest = now.replace(year=now.year - positions.MAX_YEARS_BACK)
+    if when < earliest:
+        raise positions.InvalidPosition(
+            field, "position.date.too_old", limit=str(positions.MAX_YEARS_BACK)
+        )
+    return when
+
+
+def _valid_minor(value, *, field: str, allow_negative: bool = False) -> int:
+    """An amount, as an integer in a currency's minor unit.
+
+    Rule 2 at the door. A string, a float or a `Decimal` arriving here is a
+    caller that has already lost precision somewhere upstream, so the type
+    is refused rather than coerced.
+    """
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise positions.InvalidPosition(field, "position.amount.not_a_number")
+    if value < 0 and not allow_negative:
+        raise positions.InvalidPosition(field, "position.amount.negative")
+    return int(value)
+
+
+def _equity_account(
+    conn, *, system_key: str, currency: str, owner_id: int, now: str | None = None
+) -> int:
+    """The owner's equity account for [system_key] in [currency].
+
+    Created on first use rather than when an account is opened, so a
+    ledger holds no accounts nobody has posted to. One per currency — an
+    entry is single-currency, so a shilling opening balance and a dollar
+    one can never meet in the same equity account.
+    """
+    found = db.find_system_account(
+        conn, system_key=system_key, currency=currency, owner_id=owner_id
+    )
+    if found is not None:
+        return found["id"]
+
+    return db.add_ledger_account(
+        conn,
+        name=system_key,
+        classification=positions.EQUITY,
+        currency=currency,
+        system_key=system_key,
+        owner_id=owner_id,
+        now=now,
+    )
+
+
+def _post(
+    conn,
+    *,
+    lines: list[positions.Line],
+    entry_date: Date,
+    currency: str,
+    source: str,
+    reference: str = "",
+    memo: str = "",
+    reverses_id: int = 0,
+    owner_id: int,
+    now: str | None = None,
+) -> int:
+    """Check an entry and write it. The only way a line reaches the table.
+
+    `positions.balanced` is called **here** and not in `db.py`, because an
+    unbalanced entry is a rule being broken and rules are the engine's.
+    Nothing else in this module writes a journal line, so there is one
+    place where the invariant can be lost and it is guarded.
+
+    ## And every line is in the entry's currency
+
+    The second invariant, and the one §8 of the directive names: multiple
+    currencies, never incorrectly combined. An entry that debited a
+    shilling account and credited a dollar one would **balance** — the
+    integers would match — and mean nothing, because the two figures are
+    not in the same unit. `positions.balanced` cannot catch that: it sees
+    integers and has no idea which ledger account each belongs to.
+
+    So the check lives here, where the chart is readable, and it is the
+    reason a caller cannot build a cross-currency entry by accident.
+    There are no exchange rates in this product, so there is no correct
+    such entry to allow.
+    """
+    positions.balanced(lines)
+
+    chart = {
+        ledger["id"]: ledger
+        for ledger in db.list_ledger_accounts(conn, owner_id=owner_id)
+    }
+    for line in lines:
+        ledger = chart.get(line.ledger_account_id)
+        if ledger is not None and ledger["currency"] != currency:
+            raise positions.InvalidPosition(
+                "lines",
+                "position.currency.mixed",
+                first=currency,
+                second=ledger["currency"],
+            )
+
+    return db.add_journal_entry(
+        conn,
+        entry_date=entry_date,
+        currency=currency,
+        source=source,
+        lines=[
+            (line.ledger_account_id, line.debit_minor, line.credit_minor, line.memo)
+            for line in lines
+        ],
+        reference=reference,
+        memo=memo,
+        reverses_id=reverses_id,
+        owner_id=owner_id,
+        now=now,
+    )
+
+
+def _open_with(
+    conn,
+    *,
+    ledger_account_id: int,
+    classification: str,
+    currency: str,
+    minor: int,
+    effective_on: Date,
+    reference: str,
+    memo: str,
+    owner_id: int,
+    now: str | None = None,
+) -> int | None:
+    """Post the opening balance of one record, or nothing for zero.
+
+    Zero is not an error and not an entry. Somebody opening an account
+    with nothing in it has recorded the account, which is the useful part;
+    an entry of zero against zero would be a dated statement that nothing
+    happened.
+    """
+    if minor == 0:
+        return None
+
+    equity = _equity_account(
+        conn,
+        system_key=positions.OPENING_BALANCES,
+        currency=currency,
+        owner_id=owner_id,
+        now=now,
+    )
+    lines = positions.opening_lines(
+        ledger_account_id=ledger_account_id,
+        equity_account_id=equity,
+        classification=classification,
+        minor=minor,
+    )
+    return _post(
+        conn,
+        lines=lines,
+        entry_date=effective_on,
+        currency=currency,
+        source=positions.OPENING,
+        reference=reference,
+        memo=memo,
+        owner_id=owner_id,
+        now=now,
+    )
+
+
+# --- financial accounts ---------------------------------------------------
+
+
+def create_financial_account(
+    conn,
+    *,
+    name: str,
+    account_type: str | None = None,
+    institution: str = "",
+    currency: str | None = None,
+    description: str = "",
+    opened_on=None,
+    opening_balance_minor: int = 0,
+    owner_id: int,
+    today: Date | None = None,
+    now: str | None = None,
+) -> dict:
+    """Open an account, with its opening balance if there is one.
+
+    The ledger account and the domain row are created together and the
+    opening entry is posted in the same call, because a financial account
+    with no ledger account behind it is a record nothing can post to —
+    a half-made thing that every later read would have to allow for.
+    """
+    checked_name = positions.valid_name(name)
+    kind = positions.valid_account_type(account_type)
+    code = _valid_currency(currency)
+    where = positions.valid_text(
+        institution, field="institution", limit=positions.MAX_INSTITUTION
+    )
+    note = positions.valid_text(
+        description, field="description", limit=positions.MAX_DESCRIPTION
+    )
+    when = _valid_effective_date(opened_on, field="opened_on", today=today)
+    # Negative is allowed: an overdrawn current account is a real opening
+    # position, and refusing it would make somebody record a liability for
+    # money they have simply spent.
+    minor = _valid_minor(
+        opening_balance_minor, field="opening_balance_minor", allow_negative=True
+    )
+
+    ledger_id = db.add_ledger_account(
+        conn,
+        name=checked_name,
+        classification=positions.ASSET,
+        currency=code,
+        owner_id=owner_id,
+        now=now,
+    )
+    account_id = db.add_financial_account(
+        conn,
+        name=checked_name,
+        account_type=kind,
+        institution=where,
+        currency=code,
+        description=note,
+        opened_on=when,
+        ledger_account_id=ledger_id,
+        owner_id=owner_id,
+        now=now,
+    )
+    _open_with(
+        conn,
+        ledger_account_id=ledger_id,
+        classification=positions.ASSET,
+        currency=code,
+        minor=minor,
+        effective_on=when,
+        reference=f"financial_account:{account_id}",
+        memo=checked_name,
+        owner_id=owner_id,
+        now=now,
+    )
+
+    return financial_account(conn, account_id, owner_id=owner_id)
+
+
+def financial_account(conn, account_id: int, *, owner_id: int) -> dict | None:
+    """One account, with the balance its ledger says it has."""
+    found = db.get_financial_account(conn, account_id, owner_id=owner_id)
+    if found is None:
+        return None
+
+    balances = db.ledger_balances(conn, owner_id=owner_id)
+    return _with_balance(found, balances)
+
+
+def list_financial_accounts(
+    conn, *, owner_id: int, include_inactive: bool = False
+) -> list[dict]:
+    balances = db.ledger_balances(conn, owner_id=owner_id)
+    return [
+        _with_balance(row, balances)
+        for row in db.list_financial_accounts(
+            conn, owner_id=owner_id, include_inactive=include_inactive
+        )
+    ]
+
+
+def _with_balance(row: dict, balances: dict[int, int]) -> dict:
+    """A domain row plus what the ledger makes of it.
+
+    `current_balance_minor` is a **read**, never a column — see
+    `positions.py`'s "a balance is a history, added up". Zero for an
+    account with no entries is the truth rather than a missing value.
+    """
+    return {
+        **row,
+        "current_balance_minor": balances.get(row["ledger_account_id"], 0),
+    }
+
+
+def update_financial_account(
+    conn,
+    account_id: int,
+    *,
+    name: str | None = None,
+    account_type: str | None = None,
+    institution: str | None = None,
+    description: str | None = None,
+    opened_on=None,
+    is_active: bool | None = None,
+    owner_id: int,
+    today: Date | None = None,
+    now: str | None = None,
+) -> dict | None:
+    """Correct an account's description. **Never its balance.**
+
+    The currency is not editable either, and that is the load-bearing
+    omission: entries are already posted in it, and changing the label on
+    a ledger whose history is in shillings would relabel every figure
+    behind it without converting one of them. Somebody whose account is in
+    the wrong currency closes it and opens the right one, which leaves the
+    old entries standing and is what an audit trail is for.
+    """
+    current = db.get_financial_account(conn, account_id, owner_id=owner_id)
+    if current is None:
+        return None
+
+    checked_name = (
+        positions.valid_name(name) if name is not None else current["name"]
+    )
+    kind = (
+        positions.valid_account_type(account_type)
+        if account_type is not None
+        else current["account_type"]
+    )
+    where = (
+        positions.valid_text(
+            institution, field="institution", limit=positions.MAX_INSTITUTION
+        )
+        if institution is not None
+        else current["institution"]
+    )
+    note = (
+        positions.valid_text(
+            description, field="description", limit=positions.MAX_DESCRIPTION
+        )
+        if description is not None
+        else current["description"]
+    )
+    when = (
+        _valid_effective_date(opened_on, field="opened_on", today=today)
+        if opened_on is not None
+        else _valid_date(current["opened_on"])
+    )
+
+    db.update_financial_account(
+        conn,
+        account_id,
+        name=checked_name,
+        account_type=kind,
+        institution=where,
+        currency=current["currency"],
+        description=note,
+        opened_on=when,
+        is_active=current["is_active"] if is_active is None else bool(is_active),
+        owner_id=owner_id,
+        now=now,
+    )
+    return financial_account(conn, account_id, owner_id=owner_id)
+
+
+# --- assets ---------------------------------------------------------------
+
+
+def create_asset(
+    conn,
+    *,
+    name: str,
+    category: str | None = None,
+    description: str = "",
+    currency: str | None = None,
+    value_minor: int = 0,
+    valued_on=None,
+    acquired_on=None,
+    owner_id: int,
+    today: Date | None = None,
+    now: str | None = None,
+) -> dict:
+    """Record something somebody owns, at what they say it is worth."""
+    checked_name = positions.valid_name(name)
+    kind = positions.valid_asset_category(category)
+    code = _valid_currency(currency)
+    note = positions.valid_text(
+        description, field="description", limit=positions.MAX_DESCRIPTION
+    )
+    valued = _valid_effective_date(valued_on, field="valued_on", today=today)
+    acquired = (
+        _valid_effective_date(acquired_on, field="acquired_on", today=today)
+        if acquired_on not in (None, "")
+        else None
+    )
+    # A valuation before the thing was acquired is a date somebody typed
+    # wrong, and it is worth catching: the two fields are next to each
+    # other on the form and a year is easy to transpose.
+    if acquired is not None and valued < acquired:
+        raise positions.InvalidPosition("valued_on", "position.acquired.after_valued")
+
+    minor = _valid_minor(value_minor, field="value_minor")
+
+    ledger_id = db.add_ledger_account(
+        conn,
+        name=checked_name,
+        classification=positions.ASSET,
+        currency=code,
+        owner_id=owner_id,
+        now=now,
+    )
+    asset_id = db.add_asset(
+        conn,
+        name=checked_name,
+        category=kind,
+        description=note,
+        currency=code,
+        acquired_on=acquired,
+        valued_on=valued,
+        ledger_account_id=ledger_id,
+        owner_id=owner_id,
+        now=now,
+    )
+    _open_with(
+        conn,
+        ledger_account_id=ledger_id,
+        classification=positions.ASSET,
+        currency=code,
+        minor=minor,
+        effective_on=valued,
+        reference=f"asset:{asset_id}",
+        memo=checked_name,
+        owner_id=owner_id,
+        now=now,
+    )
+
+    return asset(conn, asset_id, owner_id=owner_id)
+
+
+def asset(conn, asset_id: int, *, owner_id: int) -> dict | None:
+    found = db.get_asset(conn, asset_id, owner_id=owner_id)
+    if found is None:
+        return None
+
+    balances = db.ledger_balances(conn, owner_id=owner_id)
+    return {
+        **_with_balance(found, balances),
+        "document_ids": db.asset_documents(conn, asset_id, owner_id=owner_id),
+    }
+
+
+def list_assets(conn, *, owner_id: int, include_inactive: bool = False) -> list[dict]:
+    balances = db.ledger_balances(conn, owner_id=owner_id)
+    return [
+        _with_balance(row, balances)
+        for row in db.list_assets(
+            conn, owner_id=owner_id, include_inactive=include_inactive
+        )
+    ]
+
+
+def revalue_asset(
+    conn,
+    asset_id: int,
+    *,
+    value_minor: int,
+    valued_on=None,
+    memo: str = "",
+    owner_id: int,
+    today: Date | None = None,
+    now: str | None = None,
+) -> dict | None:
+    """Restate what an asset is worth, keeping every figure before it.
+
+    ## Why this is an entry and not an UPDATE
+
+    The directive asks for dated valuation records with the history
+    preserved. A `current_value_minor` column overwritten in place would
+    destroy exactly that, and a separate `asset_valuations` table would be
+    a second history beside the journal — two places to read a figure
+    from, which is the thing `savings.py` refused for the same reason.
+
+    So a valuation is a journal entry for the **difference**, posted
+    against `revaluations` equity rather than against the opening-balance
+    account. That keeps the restatement out of what somebody started with,
+    and keeps a revalued plot of land from ever looking like income: no
+    category, no `transactions` row, nothing `reports.py` can see.
+    """
+    current = db.get_asset(conn, asset_id, owner_id=owner_id)
+    if current is None:
+        return None
+
+    minor = _valid_minor(value_minor, field="value_minor")
+    valued = _valid_effective_date(valued_on, field="valued_on", today=today)
+    note = positions.valid_text(memo, field="memo", limit=positions.MAX_DESCRIPTION)
+
+    balances = db.ledger_balances(conn, owner_id=owner_id)
+    was = balances.get(current["ledger_account_id"], 0)
+
+    lines = positions.restatement_lines(
+        ledger_account_id=current["ledger_account_id"],
+        equity_account_id=_equity_account(
+            conn,
+            system_key=positions.REVALUATIONS,
+            currency=current["currency"],
+            owner_id=owner_id,
+            now=now,
+        ),
+        classification=positions.ASSET,
+        was_minor=was,
+        now_minor=minor,
+    )
+    if lines:
+        _post(
+            conn,
+            lines=lines,
+            entry_date=valued,
+            currency=current["currency"],
+            source=positions.VALUATION,
+            reference=f"asset:{asset_id}",
+            memo=note or current["name"],
+            owner_id=owner_id,
+            now=now,
+        )
+
+    # The date moves even when the figure did not: "I looked at this again
+    # in March and it is still worth the same" is a fact worth keeping.
+    db.update_asset(
+        conn,
+        asset_id,
+        name=current["name"],
+        category=current["category"],
+        description=current["description"],
+        currency=current["currency"],
+        acquired_on=current["acquired_on"],
+        valued_on=valued,
+        is_active=current["is_active"],
+        owner_id=owner_id,
+        now=now,
+    )
+    return asset(conn, asset_id, owner_id=owner_id)
+
+
+def update_asset(
+    conn,
+    asset_id: int,
+    *,
+    name: str | None = None,
+    category: str | None = None,
+    description: str | None = None,
+    acquired_on=None,
+    is_active: bool | None = None,
+    owner_id: int,
+    today: Date | None = None,
+    now: str | None = None,
+) -> dict | None:
+    """Correct what an asset *is*. Its value moves through [revalue_asset]."""
+    current = db.get_asset(conn, asset_id, owner_id=owner_id)
+    if current is None:
+        return None
+
+    acquired = (
+        _valid_effective_date(acquired_on, field="acquired_on", today=today)
+        if acquired_on not in (None, "")
+        else (_valid_date(current["acquired_on"]) if current["acquired_on"] else None)
+    )
+
+    db.update_asset(
+        conn,
+        asset_id,
+        name=positions.valid_name(name) if name is not None else current["name"],
+        category=(
+            positions.valid_asset_category(category)
+            if category is not None
+            else current["category"]
+        ),
+        description=(
+            positions.valid_text(
+                description, field="description", limit=positions.MAX_DESCRIPTION
+            )
+            if description is not None
+            else current["description"]
+        ),
+        currency=current["currency"],
+        acquired_on=acquired,
+        valued_on=_valid_date(current["valued_on"]),
+        is_active=current["is_active"] if is_active is None else bool(is_active),
+        owner_id=owner_id,
+        now=now,
+    )
+    return asset(conn, asset_id, owner_id=owner_id)
+
+
+# --- liabilities ----------------------------------------------------------
+
+
+def create_liability(
+    conn,
+    *,
+    name: str,
+    category: str | None = None,
+    lender: str = "",
+    currency: str | None = None,
+    original_minor: int = 0,
+    outstanding_minor: int = 0,
+    interest_rate_bp: int | None = None,
+    repayment: str = "",
+    description: str = "",
+    opened_on=None,
+    owner_id: int,
+    today: Date | None = None,
+    now: str | None = None,
+) -> dict:
+    """Record something somebody owes, at what is left of it.
+
+    Two amounts, and they are different facts. `original_minor` is what
+    was borrowed and does not change; the **outstanding** figure is what
+    the opening entry posts, because that is the liability today. A
+    mortgage taken out at 40,000,000 with 12,000,000 left is one record
+    with both numbers, and only the second belongs in the position.
+    """
+    checked_name = positions.valid_name(name)
+    kind = positions.valid_liability_category(category)
+    code = _valid_currency(currency)
+    who = positions.valid_text(lender, field="lender", limit=positions.MAX_INSTITUTION)
+    note = positions.valid_text(
+        description, field="description", limit=positions.MAX_DESCRIPTION
+    )
+    terms = positions.valid_text(
+        repayment, field="repayment", limit=positions.MAX_DESCRIPTION
+    )
+    rate = positions.valid_rate_bp(interest_rate_bp)
+    when = _valid_effective_date(opened_on, field="opened_on", today=today)
+    original = _valid_minor(original_minor, field="original_minor")
+    outstanding = _valid_minor(outstanding_minor, field="outstanding_minor")
+
+    ledger_id = db.add_ledger_account(
+        conn,
+        name=checked_name,
+        classification=positions.LIABILITY,
+        currency=code,
+        owner_id=owner_id,
+        now=now,
+    )
+    liability_id = db.add_liability(
+        conn,
+        name=checked_name,
+        category=kind,
+        lender=who,
+        currency=code,
+        original_minor=original,
+        interest_rate_bp=rate,
+        repayment=terms,
+        description=note,
+        opened_on=when,
+        ledger_account_id=ledger_id,
+        owner_id=owner_id,
+        now=now,
+    )
+    _open_with(
+        conn,
+        ledger_account_id=ledger_id,
+        classification=positions.LIABILITY,
+        currency=code,
+        minor=outstanding,
+        effective_on=when,
+        reference=f"liability:{liability_id}",
+        memo=checked_name,
+        owner_id=owner_id,
+        now=now,
+    )
+
+    return liability(conn, liability_id, owner_id=owner_id)
+
+
+def liability(conn, liability_id: int, *, owner_id: int) -> dict | None:
+    found = db.get_liability(conn, liability_id, owner_id=owner_id)
+    if found is None:
+        return None
+
+    balances = db.ledger_balances(conn, owner_id=owner_id)
+    return {
+        **found,
+        "outstanding_minor": balances.get(found["ledger_account_id"], 0),
+    }
+
+
+def list_liabilities(
+    conn, *, owner_id: int, include_inactive: bool = False
+) -> list[dict]:
+    balances = db.ledger_balances(conn, owner_id=owner_id)
+    return [
+        {**row, "outstanding_minor": balances.get(row["ledger_account_id"], 0)}
+        for row in db.list_liabilities(
+            conn, owner_id=owner_id, include_inactive=include_inactive
+        )
+    ]
+
+
+def adjust_liability(
+    conn,
+    liability_id: int,
+    *,
+    outstanding_minor: int,
+    effective_on=None,
+    memo: str = "",
+    owner_id: int,
+    today: Date | None = None,
+    now: str | None = None,
+) -> dict | None:
+    """Restate what is left to pay, keeping what it was before.
+
+    The same mechanism [revalue_asset] uses and for the same reason: the
+    difference is posted, the history stands, and nothing in `reports.py`
+    can see it. A repayment recorded as an ordinary expense **and** an
+    adjustment here would be double counting, which is why Phase 2 posts
+    repayments automatically and this phase does not pretend to.
+    """
+    current = db.get_liability(conn, liability_id, owner_id=owner_id)
+    if current is None:
+        return None
+
+    minor = _valid_minor(outstanding_minor, field="outstanding_minor")
+    when = _valid_effective_date(effective_on, field="effective_on", today=today)
+    note = positions.valid_text(memo, field="memo", limit=positions.MAX_DESCRIPTION)
+
+    balances = db.ledger_balances(conn, owner_id=owner_id)
+    lines = positions.restatement_lines(
+        ledger_account_id=current["ledger_account_id"],
+        equity_account_id=_equity_account(
+            conn,
+            system_key=positions.REVALUATIONS,
+            currency=current["currency"],
+            owner_id=owner_id,
+            now=now,
+        ),
+        classification=positions.LIABILITY,
+        was_minor=balances.get(current["ledger_account_id"], 0),
+        now_minor=minor,
+    )
+    if lines:
+        _post(
+            conn,
+            lines=lines,
+            entry_date=when,
+            currency=current["currency"],
+            source=positions.ADJUSTMENT,
+            reference=f"liability:{liability_id}",
+            memo=note or current["name"],
+            owner_id=owner_id,
+            now=now,
+        )
+
+    return liability(conn, liability_id, owner_id=owner_id)
+
+
+def update_liability(
+    conn,
+    liability_id: int,
+    *,
+    name: str | None = None,
+    category: str | None = None,
+    lender: str | None = None,
+    original_minor: int | None = None,
+    interest_rate_bp: int | None = None,
+    repayment: str | None = None,
+    description: str | None = None,
+    opened_on=None,
+    is_active: bool | None = None,
+    owner_id: int,
+    today: Date | None = None,
+    now: str | None = None,
+) -> dict | None:
+    """Correct the terms. The outstanding balance moves through
+    [adjust_liability]."""
+    current = db.get_liability(conn, liability_id, owner_id=owner_id)
+    if current is None:
+        return None
+
+    db.update_liability(
+        conn,
+        liability_id,
+        name=positions.valid_name(name) if name is not None else current["name"],
+        category=(
+            positions.valid_liability_category(category)
+            if category is not None
+            else current["category"]
+        ),
+        lender=(
+            positions.valid_text(
+                lender, field="lender", limit=positions.MAX_INSTITUTION
+            )
+            if lender is not None
+            else current["lender"]
+        ),
+        currency=current["currency"],
+        original_minor=(
+            _valid_minor(original_minor, field="original_minor")
+            if original_minor is not None
+            else current["original_minor"]
+        ),
+        interest_rate_bp=(
+            positions.valid_rate_bp(interest_rate_bp)
+            if interest_rate_bp is not None
+            else current["interest_rate_bp"]
+        ),
+        repayment=(
+            positions.valid_text(
+                repayment, field="repayment", limit=positions.MAX_DESCRIPTION
+            )
+            if repayment is not None
+            else current["repayment"]
+        ),
+        description=(
+            positions.valid_text(
+                description, field="description", limit=positions.MAX_DESCRIPTION
+            )
+            if description is not None
+            else current["description"]
+        ),
+        opened_on=(
+            _valid_effective_date(opened_on, field="opened_on", today=today)
+            if opened_on is not None
+            else _valid_date(current["opened_on"])
+        ),
+        is_active=current["is_active"] if is_active is None else bool(is_active),
+        owner_id=owner_id,
+        now=now,
+    )
+    return liability(conn, liability_id, owner_id=owner_id)
+
+
+#: What an opening balance can be recorded against, and how to reach it.
+#:
+#: The three domain tables, by the name the API and the app use for them.
+#: A table added later is a line here, which is what keeps
+#: `record_opening_balance` from growing a fourth branch of `if`.
+OPENING_TARGETS = {
+    "account": (
+        db.get_financial_account,
+        positions.ASSET,
+        "financial_account",
+    ),
+    "asset": (db.get_asset, positions.ASSET, "asset"),
+    "liability": (db.get_liability, positions.LIABILITY, "liability"),
+}
+
+
+def record_opening_balance(
+    conn,
+    *,
+    kind: str,
+    record_id: int,
+    amount_minor: int,
+    effective_on=None,
+    owner_id: int,
+    today: Date | None = None,
+    now: str | None = None,
+) -> dict | None:
+    """Give a record its opening balance after the fact.
+
+    ## Why this exists separately from creating the record
+
+    §7 of the directive asks that somebody be able to **skip** a category
+    during setup and finish later: set up the accounts today, find the
+    loan statement next week. A record created with no balance is a real,
+    useful record — it names something that exists — and this is how the
+    figure arrives afterwards.
+
+    ## It refuses a second one
+
+    Once a record has an opening balance, changing it is an **adjustment**
+    or a **reversal**, both of which leave the first figure standing. That
+    is §7's "auditable process" in one rule: overwriting an opening
+    balance would destroy the only evidence that it was ever different,
+    and the whole of §8's audit history exists to prevent exactly that.
+
+    The refusal says so, and names the thing to do instead.
+    """
+    target = OPENING_TARGETS.get(str(kind))
+    if target is None:
+        raise positions.InvalidPosition("kind", "position.unknown")
+
+    read, classification, reference = target
+    record = read(conn, int(record_id), owner_id=owner_id)
+    if record is None:
+        return None
+
+    already = [
+        entry
+        for entry in db.list_journal_entries(conn, owner_id=owner_id, limit=1000)
+        if entry["source"] == positions.OPENING
+        and entry["reference"] == f"{reference}:{int(record_id)}"
+    ]
+    if already:
+        raise positions.InvalidPosition(
+            "amount_minor", "position.opening.already_set"
+        )
+
+    minor = _valid_minor(
+        amount_minor,
+        field="amount_minor",
+        # An overdrawn account opens negative; a liability and an asset
+        # do not.
+        allow_negative=classification == positions.ASSET and kind == "account",
+    )
+    when = _valid_effective_date(effective_on, field="effective_on", today=today)
+
+    _open_with(
+        conn,
+        ledger_account_id=record["ledger_account_id"],
+        classification=classification,
+        currency=record["currency"],
+        minor=minor,
+        effective_on=when,
+        reference=f"{reference}:{int(record_id)}",
+        memo=record["name"],
+        owner_id=owner_id,
+        now=now,
+    )
+
+    return {
+        "account": financial_account,
+        "asset": asset,
+        "liability": liability,
+    }[kind](conn, int(record_id), owner_id=owner_id)
+
+
+# --- corrections ----------------------------------------------------------
+
+
+def reverse_entry(
+    conn,
+    entry_id: int,
+    *,
+    memo: str = "",
+    owner_id: int,
+    now: str | None = None,
+) -> dict | None:
+    """Undo an entry by posting its opposite, keeping both.
+
+    ## Why not a delete
+
+    §7 of the directive asks that opening balances be editable "through an
+    auditable process", and §8 asks for reversals and adjustments. A
+    `DELETE` satisfies neither: the figure changes and nothing records
+    that it did, which is precisely the state somebody checking their own
+    books needs to be able to rule out.
+
+    So the original stays, its mirror image is posted beside it dated the
+    same day, and the two net to nothing. `reverses_id` points back, so a
+    reader can see which pair belongs together.
+
+    Reversing a reversal is refused. It is always expressible as a fresh
+    entry, and allowing it would make the chain of corrections something a
+    reader has to walk rather than read.
+    """
+    original = db.get_journal_entry(conn, entry_id, owner_id=owner_id)
+    if original is None:
+        return None
+    if original["source"] == positions.REVERSAL:
+        raise positions.InvalidPosition("entry_id", "position.entry.not_reversible")
+
+    already = [
+        entry
+        for entry in db.list_journal_entries(conn, owner_id=owner_id, limit=1000)
+        if entry["reverses_id"] == int(entry_id)
+    ]
+    if already:
+        raise positions.InvalidPosition("entry_id", "position.entry.already_reversed")
+
+    lines = [
+        positions.Line(
+            ledger_account_id=line["ledger_account_id"],
+            debit_minor=line["debit_minor"],
+            credit_minor=line["credit_minor"],
+            memo=line["memo"],
+        )
+        for line in db.journal_lines_of(conn, entry_id, owner_id=owner_id)
+    ]
+    posted = _post(
+        conn,
+        lines=positions.reversing(lines),
+        entry_date=_valid_date(original["entry_date"]),
+        currency=original["currency"],
+        source=positions.REVERSAL,
+        reference=original["reference"],
+        memo=memo or original["memo"],
+        reverses_id=int(entry_id),
+        owner_id=owner_id,
+        now=now,
+    )
+    return db.get_journal_entry(conn, posted, owner_id=owner_id)
+
+
+# --- what it all adds up to ----------------------------------------------
+
+
+def financial_position(conn, *, owner_id: int) -> dict:
+    """What somebody owns, owes and is worth — one figure per currency.
+
+    ## Why it is a list and not a total
+
+    There are no exchange rates in this product. `reports.py` already
+    refuses to add a dollar to a shilling (`totals` is a list, one entry
+    per currency) and this is the same refusal: a position in two
+    currencies is two positions, reported side by side, and the app shows
+    them that way.
+
+    ## `balances` is the proof, not decoration
+
+    Each currency carries whether `assets = liabilities + net worth` held
+    for it. It is computed from the three sums rather than asserted, so a
+    ledger that somehow went out of balance **says so** on the screen that
+    reads it rather than quietly reporting a wrong net worth.
+    """
+    accounts = list_financial_accounts(conn, owner_id=owner_id)
+    held = list_assets(conn, owner_id=owner_id)
+    owed = list_liabilities(conn, owner_id=owner_id)
+    chart = db.list_ledger_accounts(conn, owner_id=owner_id)
+    balances = db.ledger_balances(conn, owner_id=owner_id)
+
+    by_currency: dict[str, dict[str, int]] = {}
+    for ledger in chart:
+        tally = by_currency.setdefault(
+            ledger["currency"], {"assets": 0, "liabilities": 0, "equity": 0}
+        )
+        amount = balances.get(ledger["id"], 0)
+        if ledger["classification"] == positions.ASSET:
+            tally["assets"] += amount
+        elif ledger["classification"] == positions.LIABILITY:
+            tally["liabilities"] += amount
+        else:
+            tally["equity"] += amount
+
+    totals = [
+        {
+            "currency": code,
+            "assets_minor": tally["assets"],
+            "liabilities_minor": tally["liabilities"],
+            "net_worth_minor": positions.net_worth(
+                assets_minor=tally["assets"], liabilities_minor=tally["liabilities"]
+            ),
+            "balances": positions.equation_holds(
+                assets_minor=tally["assets"],
+                liabilities_minor=tally["liabilities"],
+                equity_minor=tally["equity"],
+            ),
+        }
+        for code, tally in sorted(by_currency.items())
+    ]
+
+    return {
+        "totals": totals,
+        "accounts": accounts,
+        "assets": held,
+        "liabilities": owed,
+        # What the review step warns about: cash already counted as an
+        # account and recorded again as an asset. Reported rather than
+        # refused — see `positions.duplicates_an_account`.
+        "possible_duplicates": [
+            row["id"]
+            for row in held
+            if positions.duplicates_an_account(
+                row["category"], holds_accounts=bool(accounts)
+            )
+        ],
+        "is_empty": not (accounts or held or owed),
+    }
+
+
+def position_history(
+    conn, *, owner_id: int, limit: int = 50, offset: int = 0
+) -> dict:
+    """Every entry behind the position, newest first, with its lines.
+
+    The audit history §8 asks for. A reader can see what was posted, when
+    it took effect, why, and — for a reversal — which entry it undoes.
+    """
+    entries = db.list_journal_entries(
+        conn, owner_id=owner_id, limit=limit, offset=offset
+    )
+    chart = {
+        ledger["id"]: ledger
+        for ledger in db.list_ledger_accounts(conn, owner_id=owner_id)
+    }
+
+    return {
+        "count": len(entries),
+        "total": db.count_journal_entries(conn, owner_id=owner_id),
+        "entries": [
+            {
+                **entry,
+                "lines": [
+                    {
+                        **line,
+                        "ledger_account_name": chart.get(
+                            line["ledger_account_id"], {}
+                        ).get("name", ""),
+                        "classification": chart.get(
+                            line["ledger_account_id"], {}
+                        ).get("classification", ""),
+                        # The key, not a sentence. A system account's
+                        # `name` column holds its key -- `opening_balances`
+                        # -- because the engine has no reader to word it
+                        # for, so the edge words it from `positions.LABELS`
+                        # and an account named after somebody's own record
+                        # is left exactly as they typed it.
+                        "system_key": chart.get(
+                            line["ledger_account_id"], {}
+                        ).get("system_key", ""),
+                    }
+                    for line in db.journal_lines_of(
+                        conn, entry["id"], owner_id=owner_id
+                    )
+                ],
+            }
+            for entry in entries
+        ],
+    }

@@ -73,6 +73,18 @@ class FinanceScreen extends ConsumerWidget {
             ),
             const SizedBox(height: AppSpacing.sectionGap),
 
+            // Release 2 Phase I, and **first**: where somebody stands is
+            // the question the rest of this hub answers pieces of, and
+            // it is the one a person opening Finance most often has.
+            HubRow(
+              icon: AppIcons.netWorth,
+              tone: AppIconTone.forModule('goals'),
+              title: strings.positionTitle,
+              why: strings.positionHubWhy,
+              onTap: () => context.push(Routes.position),
+            ),
+            const SizedBox(height: AppSpacing.md),
+
             HubRow(
               icon: AppIcons.transactions,
               tone: AppIconTone.forModule('transactions'),

@@ -743,6 +743,76 @@ def records(api, tmp_path, settings_override):
         assert again.json()["minutes"], "the recording has no minutes"
         made["recording"] = again.json()
 
+        # A position, Release 2 Phase I. Three records, because the app
+        # has a fixture for each -- and then the summary and the history
+        # **read back**, for the reason the recording is read back above:
+        # a create response says nothing about the shapes a derived
+        # payload carries, and the totals and the journal lines are the
+        # whole of this feature's contract.
+        account = api.post(
+            "/api/v1/position/accounts/",
+            {
+                "name": "CRDB current",
+                "account_type": "bank",
+                "institution": "CRDB Bank",
+                "currency": "TZS",
+                "opened_on": "2026-01-15",
+                "opening_balance_minor": 450_000,
+            },
+            format="json",
+        )
+        assert account.status_code == 201, account.json()
+        made["position_account"] = account.json()
+
+        asset = api.post(
+            "/api/v1/position/assets/",
+            {
+                "name": "Plot, Mbezi Beach",
+                "category": "land",
+                "description": "Half an acre",
+                "currency": "TZS",
+                "valued_on": "2026-10-20",
+                "acquired_on": "2020-05-02",
+                "value_minor": 28_000_000,
+            },
+            format="json",
+        )
+        assert asset.status_code == 201, asset.json()
+        made["position_asset"] = asset.json()
+
+        liability = api.post(
+            "/api/v1/position/liabilities/",
+            {
+                "name": "NMB home loan",
+                "category": "mortgage",
+                "lender": "NMB Bank",
+                "repayment": "240,000 on the 5th",
+                "currency": "TZS",
+                "opened_on": "2022-01-05",
+                "original_minor": 40_000_000,
+                "outstanding_minor": 11_800_000,
+                "interest_rate_bp": 1_550,
+            },
+            format="json",
+        )
+        assert liability.status_code == 201, liability.json()
+        made["position_liability"] = liability.json()
+
+        position = api.get("/api/v1/position/")
+        assert position.status_code == 200, position.json()
+        assert position.json()["totals"], "a position with no totals proves nothing"
+        made["position"] = position.json()
+
+        history = api.get("/api/v1/position/history/")
+        assert history.status_code == 200, history.json()
+        assert history.json()["results"], "no entries behind the position"
+        assert history.json()["results"][0]["lines"], "an entry with no lines"
+        made["position_history"] = history.json()
+
+        kinds = api.get("/api/v1/position/kinds/")
+        assert kinds.status_code == 200, kinds.json()
+        made["position_kinds"] = kinds.json()
+
         # And everything derived (Stage 25, risk R73). Stage 24 left
         # twenty-three fixtures classified rather than compared, each
         # wanting "a seeded ledger or a provider stub" — and both turned
@@ -1053,6 +1123,20 @@ COMPARED = {
     "wireSyncResult": lambda r: r["sync"],
     # --- what happened to the account ----------------------------------
     "wireActivityEntry": lambda r: r["activity"]["results"][0],
+    # --- where somebody stands (Release 2 Phase I) ---------------------
+    "wirePositionAccount": lambda r: r["position_account"],
+    "wirePositionAsset": lambda r: r["position_asset"],
+    "wirePositionLiability": lambda r: r["position_liability"],
+    # The shape Rule 2 asks every amount to take. Reached through an
+    # account's balance rather than compared on its own: it has no
+    # endpoint of its own, which is the point of it.
+    "wireMoney": lambda r: r["position_account"]["current_balance"],
+    "wireFinancialPosition": lambda r: r["position"],
+    "wirePositionTotals": lambda r: r["position"]["totals"][0],
+    "wirePositionHistory": lambda r: r["position_history"],
+    "wirePositionEntry": lambda r: r["position_history"]["results"][0],
+    "wirePositionLine": lambda r: r["position_history"]["results"][0]["lines"][0],
+    "wirePositionKinds": lambda r: r["position_kinds"],
 }
 
 

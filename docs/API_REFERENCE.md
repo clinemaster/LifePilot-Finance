@@ -812,6 +812,137 @@ dates a schedule owes, how a month-end is handled, what pausing means)
 are in `src/lifepilot/recurrence.py` and
 `docs/RELEASE_2_PHASE_A_AND_B.md`; this is the wire format.
 
+## A financial position
+
+Release 2 Phase I. What somebody owns, what they owe, and the double entry
+underneath. Fourteen endpoints.
+
+The rules are in `src/lifepilot/positions.py` and the design record is
+`docs/RELEASE_2_PHASE_I.md`; this is the wire format.
+
+| Method | Path |
+|---|---|
+| GET | `/api/v1/position/` |
+| GET | `/api/v1/position/history/` |
+| GET | `/api/v1/position/kinds/` |
+| POST | `/api/v1/position/opening-balance/` |
+| GET, POST | `/api/v1/position/accounts/` |
+| GET, PATCH | `/api/v1/position/accounts/{id}/` |
+| GET, POST | `/api/v1/position/assets/` |
+| GET, PATCH | `/api/v1/position/assets/{id}/` |
+| POST | `/api/v1/position/assets/{id}/valuation/` |
+| POST, DELETE | `/api/v1/position/assets/{id}/documents/` |
+| GET, POST | `/api/v1/position/liabilities/` |
+| GET, PATCH | `/api/v1/position/liabilities/{id}/` |
+| POST | `/api/v1/position/liabilities/{id}/adjustment/` |
+| POST | `/api/v1/position/entries/{id}/reversal/` |
+
+### Every amount is an integer in a currency's minor unit
+
+Rule 2, and a balance carries its currency with it:
+
+```json
+{"amount_minor": 400000, "currency": "TZS", "currency_digits": 0}
+```
+
+`interest_rate_bp` is the one figure that is not money and is still an
+integer: **basis points**, so 12.5% is `1250`. A rate stored as `0.125`
+is the one field on a loan that would have reintroduced a float.
+
+### There is no endpoint that sets a balance
+
+A record gets an opening balance **once**, and after that every change is
+a posting that leaves the previous figure standing:
+
+- `POST /position/assets/{id}/valuation/` restates what an asset is
+  worth, dated, posting only the difference;
+- `POST /position/liabilities/{id}/adjustment/` restates what is left to
+  pay;
+- `POST /position/entries/{id}/reversal/` undoes an entry by posting its
+  mirror image, and keeps both.
+
+A second `POST /position/opening-balance/` for the same record is refused
+with `position.opening.already_set`, which names the adjustment as the
+thing to do instead. §7 of the directive asks that corrections be
+auditable, and the way to make that true is to offer no unauditable
+alternative.
+
+There is also **no journal endpoint**. Every line this product writes
+comes from a named operation on a named record.
+
+### `GET /position/`
+
+The review step: every record, the totals per currency, and whether the
+books balance.
+
+```json
+{
+  "totals": [
+    {
+      "currency": "TZS",
+      "currency_digits": 0,
+      "assets_minor": 25400000,
+      "liabilities_minor": 12000000,
+      "net_worth_minor": 13400000,
+      "balances": true
+    }
+  ],
+  "accounts": [],
+  "assets": [],
+  "liabilities": [],
+  "possible_duplicates": [],
+  "is_empty": false
+}
+```
+
+**`totals` is a list and never a sum.** There are no exchange rates in
+this product; two currencies are two positions reported side by side,
+which is the same refusal `reports.py` already makes for its own totals.
+
+**`balances`** is `assets = liabilities + net worth` for that currency,
+computed rather than asserted — so a ledger that somehow went out of
+balance says so on the screen that reads it rather than quietly reporting
+a wrong net worth.
+
+**`possible_duplicates`** names assets filed under *cash and equivalents*
+or *savings and investments* while the account also holds financial
+accounts. Reported, never refused: somebody may hold cash in a tin that
+is in no account they have recorded.
+
+### `GET /position/history/`
+
+§8's audit history, newest effective date first, paged fifty at a time
+with `offset`. Each entry carries its lines, each line the ledger account
+it moved and which side.
+
+`source` is one of `opening`, `valuation`, `adjustment` or `reversal`,
+and `reverses_id` points at the entry a reversal undoes.
+
+**`ledger_account_name` is written for the reader, and it is the one field
+here that is.** Two kinds of account meet on an entry: a record's own,
+called whatever the owner called it and sent back exactly as typed, and a
+**system** account, whose stored name is its key -- `opening_balances` --
+because the engine has no reader to word it for. So this field carries
+*Opening balances* or *Salio za kuanzia* according to `Accept-Language`,
+the way a refusal does. It is the same exception a notification is, in
+reverse: a notice is stored as a shape and worded by the app, and this is
+stored as a key and worded by the server, because the app cannot be
+expected to have a word for a system account a newer server invents.
+
+### An opening balance is not income
+
+The mandatory decision in §2 of the directive. Nothing posted by any of
+these endpoints writes a `transactions` row, so none of it can appear in
+a summary, fill a budget bar or move a savings rate. `transactions` and
+`journal_entries` are separate tables on purpose.
+
+### `POST /position/assets/{id}/documents/`
+
+Links an asset to a scan Smart Wallet already holds, by id. The bytes stay
+in the wallet (decision D67) and the id crosses between two migration
+runners, so this is the one endpoint that checks a document belongs to the
+same account before accepting it.
+
 | Method | Path |
 |---|---|
 | GET, POST | `/api/v1/recurring/` |

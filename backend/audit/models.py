@@ -99,6 +99,21 @@ class Event(models.TextChoices):
     #: minutes of access to somebody's identity document.
     DOCUMENT_DOWNLOADED = "document_downloaded", "Scan link issued"
 
+    # Release 2 Phase I. Eight, because a financial position is the one
+    # part of this product where somebody checking their own books needs
+    # to see that a figure changed and who changed it. A valuation and an
+    # adjustment are separate from an update for that reason: one moves
+    # money, the other moves a label.
+    POSITION_ACCOUNT_CREATED = "position_account_created", "Account opened"
+    POSITION_ACCOUNT_UPDATED = "position_account_updated", "Account changed"
+    POSITION_ASSET_CREATED = "position_asset_created", "Asset recorded"
+    POSITION_ASSET_UPDATED = "position_asset_updated", "Asset changed"
+    POSITION_ASSET_REVALUED = "position_asset_revalued", "Asset revalued"
+    POSITION_LIABILITY_CREATED = "position_liability_created", "Debt recorded"
+    POSITION_LIABILITY_UPDATED = "position_liability_updated", "Debt changed"
+    POSITION_LIABILITY_ADJUSTED = "position_liability_adjusted", "Debt balance adjusted"
+    POSITION_OPENING_RECORDED = "position_opening_recorded", "Opening balance recorded"
+    POSITION_ENTRY_REVERSED = "position_entry_reversed", "Entry reversed"
     SHARE_CREATED = "share_created", "Share link created"
     SHARE_RESOLVED = "share_resolved", "Share link opened"
     SHARE_REVOKED = "share_revoked", "Share link revoked"

@@ -473,6 +473,116 @@ class CategorySerializer(serializers.Serializer):
         }
 
 
+# --- a financial position -------------------------------------------------
+#
+# Release 2 Phase I. These check **shape**, never accounting: whether an
+# account type is one this server knows, whether an effective date is in
+# the future and whether an entry balances are all the engine's, worded in
+# `refusals.py` and raised from `services`. A second copy here would be a
+# second set of rules, one of which would eventually be wrong.
+#
+# Every amount is `IntegerField`. Rule 2 at the door: a client sending
+# `400000.5` is refused rather than rounded, because a half-shilling
+# arriving from a form means something upstream has already used a float.
+
+
+class FinancialAccountWriteSerializer(Refusing):
+    """Opening or correcting an account.
+
+    `currency` is write-once and is simply ignored on a PATCH — see
+    `services.update_financial_account` for why: entries are already
+    posted in it, and relabelling the ledger would relabel every figure
+    behind it without converting one of them.
+    """
+
+    name = serializers.CharField(max_length=80, required=False)
+    account_type = serializers.CharField(max_length=20, required=False)
+    institution = serializers.CharField(
+        max_length=120, required=False, allow_blank=True
+    )
+    currency = serializers.CharField(max_length=3, required=False, allow_blank=True)
+    description = serializers.CharField(
+        max_length=500, required=False, allow_blank=True
+    )
+    opened_on = serializers.DateField(required=False)
+    opening_balance_minor = serializers.IntegerField(required=False)
+    is_active = serializers.BooleanField(required=False)
+
+
+class AssetWriteSerializer(Refusing):
+    """Recording or correcting something somebody owns."""
+
+    name = serializers.CharField(max_length=80, required=False)
+    category = serializers.CharField(max_length=24, required=False)
+    description = serializers.CharField(
+        max_length=500, required=False, allow_blank=True
+    )
+    currency = serializers.CharField(max_length=3, required=False, allow_blank=True)
+    value_minor = serializers.IntegerField(required=False, min_value=0)
+    valued_on = serializers.DateField(required=False)
+    acquired_on = serializers.DateField(required=False, allow_null=True)
+    is_active = serializers.BooleanField(required=False)
+
+
+class LiabilityWriteSerializer(Refusing):
+    """Recording or correcting something somebody owes.
+
+    Two amounts, because they are two facts: `original_minor` is what was
+    borrowed and does not move, `outstanding_minor` is what is left and is
+    what the opening entry posts.
+
+    `interest_rate_bp` is **basis points** — 12.5% is 1250 — which is the
+    one field on a loan that would otherwise have been a float.
+    """
+
+    name = serializers.CharField(max_length=80, required=False)
+    category = serializers.CharField(max_length=24, required=False)
+    lender = serializers.CharField(max_length=120, required=False, allow_blank=True)
+    currency = serializers.CharField(max_length=3, required=False, allow_blank=True)
+    original_minor = serializers.IntegerField(required=False, min_value=0)
+    outstanding_minor = serializers.IntegerField(required=False, min_value=0)
+    interest_rate_bp = serializers.IntegerField(required=False, min_value=0)
+    repayment = serializers.CharField(
+        max_length=500, required=False, allow_blank=True
+    )
+    description = serializers.CharField(
+        max_length=500, required=False, allow_blank=True
+    )
+    opened_on = serializers.DateField(required=False)
+    is_active = serializers.BooleanField(required=False)
+
+
+class OpeningBalanceSerializer(Refusing):
+    """An opening balance for a record that was set up without one.
+
+    `kind` is one of the three `services.OPENING_TARGETS` keys. It is a
+    `ChoiceField` because the set is closed and small, and a wrong value
+    here is worth refusing by name rather than passing through to a
+    lookup that returns nothing.
+    """
+
+    kind = serializers.ChoiceField(choices=("account", "asset", "liability"))
+    record_id = serializers.IntegerField(min_value=1)
+    amount_minor = serializers.IntegerField()
+    effective_on = serializers.DateField(required=False)
+
+
+class PositionRevalueSerializer(Refusing):
+    """A dated restatement of what an asset is worth."""
+
+    value_minor = serializers.IntegerField(min_value=0)
+    valued_on = serializers.DateField(required=False)
+    memo = serializers.CharField(max_length=500, required=False, allow_blank=True)
+
+
+class PositionAdjustSerializer(Refusing):
+    """A dated restatement of what is left to pay."""
+
+    outstanding_minor = serializers.IntegerField(min_value=0)
+    effective_on = serializers.DateField(required=False)
+    memo = serializers.CharField(max_length=500, required=False, allow_blank=True)
+
+
 def validated(form_class, request, *, partial: bool = False):
     """One validated form, or a refusal already in the reader's language.
 

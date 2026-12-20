@@ -506,7 +506,14 @@ class TestTheRegistry:
         written, which is before anybody has a database with it in.
         """
         counted = {table for table, _ in db.CATEGORY_HOLDERS}
-        classified = counted | set(db.CATEGORY_HOLDERS_DEAD)
+        classified = (
+            counted
+            | set(db.CATEGORY_HOLDERS_DEAD)
+            # Release 2 Phase I. A third reason a table can hold a column
+            # called `category` and not be one of these: the word means
+            # something else there. See the registry's own note.
+            | set(db.CATEGORY_HOLDERS_UNRELATED)
+        )
 
         holding = set()
         for statement in re.finditer(
@@ -524,6 +531,29 @@ class TestTheRegistry:
 
         assert holding, "could not read the schema out of db.py"
         assert holding <= classified, sorted(holding - classified)
+
+    def test_nothing_deletable_can_collide_with_an_asset_category(self):
+        """The reason `CATEGORY_HOLDERS_UNRELATED` is safe, checked.
+
+        The note there first claimed the two vocabularies were disjoint.
+        They are not — `other` is a spending category, an asset category
+        **and** a liability category, and this test said so on its first
+        run.
+
+        What actually protects those rows is narrower: only an account's
+        own categories can be deleted, and every one of their ids begins
+        `custom:`. So the property to hold is that no asset or liability
+        category ever could, which is what `refile_category` relies on
+        without saying.
+        """
+        from lifepilot import categories, positions
+
+        deletable_prefix = categories.CUSTOM_PREFIX
+        for category in (
+            *positions.ASSET_CATEGORIES,
+            *positions.LIABILITY_CATEGORIES,
+        ):
+            assert not category.startswith(deletable_prefix), category
 
     def test_and_the_registry_names_real_columns(self, ledger):
         for table, column in db.CATEGORY_HOLDERS:

@@ -8819,6 +8819,720 @@ abstract class AppStrings {
   /// **'You set up a repeating entry'**
   String get eventRecurringCreated;
 
+  /// No description provided for @eventPositionAccountCreated.
+  ///
+  /// In en, this message translates to:
+  /// **'You opened an account'**
+  String get eventPositionAccountCreated;
+
+  /// No description provided for @eventPositionAccountUpdated.
+  ///
+  /// In en, this message translates to:
+  /// **'You changed an account'**
+  String get eventPositionAccountUpdated;
+
+  /// No description provided for @eventPositionAssetCreated.
+  ///
+  /// In en, this message translates to:
+  /// **'You recorded an asset'**
+  String get eventPositionAssetCreated;
+
+  /// No description provided for @eventPositionAssetUpdated.
+  ///
+  /// In en, this message translates to:
+  /// **'You changed an asset'**
+  String get eventPositionAssetUpdated;
+
+  /// No description provided for @eventPositionAssetRevalued.
+  ///
+  /// In en, this message translates to:
+  /// **'You revalued an asset'**
+  String get eventPositionAssetRevalued;
+
+  /// No description provided for @eventPositionLiabilityCreated.
+  ///
+  /// In en, this message translates to:
+  /// **'You recorded a debt'**
+  String get eventPositionLiabilityCreated;
+
+  /// No description provided for @eventPositionLiabilityUpdated.
+  ///
+  /// In en, this message translates to:
+  /// **'You changed a debt'**
+  String get eventPositionLiabilityUpdated;
+
+  /// No description provided for @eventPositionLiabilityAdjusted.
+  ///
+  /// In en, this message translates to:
+  /// **'You adjusted what is left to pay'**
+  String get eventPositionLiabilityAdjusted;
+
+  /// No description provided for @eventPositionOpeningRecorded.
+  ///
+  /// In en, this message translates to:
+  /// **'You recorded an opening balance'**
+  String get eventPositionOpeningRecorded;
+
+  /// No description provided for @eventPositionEntryReversed.
+  ///
+  /// In en, this message translates to:
+  /// **'You reversed an entry'**
+  String get eventPositionEntryReversed;
+
+  /// No description provided for @positionTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'My position'**
+  String get positionTitle;
+
+  /// No description provided for @positionSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'What you own, what you owe, and what that leaves.'**
+  String get positionSubtitle;
+
+  /// No description provided for @positionHubWhy.
+  ///
+  /// In en, this message translates to:
+  /// **'Accounts, assets, debts and your net worth'**
+  String get positionHubWhy;
+
+  /// No description provided for @positionNetWorth.
+  ///
+  /// In en, this message translates to:
+  /// **'Net worth'**
+  String get positionNetWorth;
+
+  /// No description provided for @positionAssets.
+  ///
+  /// In en, this message translates to:
+  /// **'What you own'**
+  String get positionAssets;
+
+  /// No description provided for @positionLiabilities.
+  ///
+  /// In en, this message translates to:
+  /// **'What you owe'**
+  String get positionLiabilities;
+
+  /// No description provided for @positionEmptyTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing recorded yet'**
+  String get positionEmptyTitle;
+
+  /// No description provided for @positionEmptyBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Set up your accounts, what you own and what you owe, and LifePilot works out where you stand.'**
+  String get positionEmptyBody;
+
+  /// No description provided for @positionStartSetup.
+  ///
+  /// In en, this message translates to:
+  /// **'Set up my position'**
+  String get positionStartSetup;
+
+  /// No description provided for @positionFinishSetup.
+  ///
+  /// In en, this message translates to:
+  /// **'Finish setting up'**
+  String get positionFinishSetup;
+
+  /// No description provided for @positionUnopened.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 record has no balance yet} other{{count} records have no balance yet}}'**
+  String positionUnopened(int count);
+
+  /// No description provided for @positionOutOfBalance.
+  ///
+  /// In en, this message translates to:
+  /// **'These books do not balance. Nothing has been lost — tell support what you were doing.'**
+  String get positionOutOfBalance;
+
+  /// No description provided for @positionDuplicateWarning.
+  ///
+  /// In en, this message translates to:
+  /// **'You have recorded cash or savings as an asset as well as an account. If it is the same money, it is being counted twice.'**
+  String get positionDuplicateWarning;
+
+  /// No description provided for @positionLoadFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not load your position'**
+  String get positionLoadFailed;
+
+  /// No description provided for @positionAccountsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'My accounts'**
+  String get positionAccountsTitle;
+
+  /// No description provided for @positionAccountsWhy.
+  ///
+  /// In en, this message translates to:
+  /// **'Cash, bank, mobile money, savings and investments'**
+  String get positionAccountsWhy;
+
+  /// No description provided for @positionAccountsEmptyTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'No accounts yet'**
+  String get positionAccountsEmptyTitle;
+
+  /// No description provided for @positionAccountsEmptyBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Add where your money actually sits, and its balance on the day you start.'**
+  String get positionAccountsEmptyBody;
+
+  /// No description provided for @positionAddAccount.
+  ///
+  /// In en, this message translates to:
+  /// **'Add an account'**
+  String get positionAddAccount;
+
+  /// No description provided for @positionEditAccount.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit account'**
+  String get positionEditAccount;
+
+  /// No description provided for @positionAssetsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'My assets'**
+  String get positionAssetsTitle;
+
+  /// No description provided for @positionAssetsWhy.
+  ///
+  /// In en, this message translates to:
+  /// **'Land, property, vehicles and anything else of value'**
+  String get positionAssetsWhy;
+
+  /// No description provided for @positionAssetsEmptyTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'No assets yet'**
+  String get positionAssetsEmptyTitle;
+
+  /// No description provided for @positionAssetsEmptyBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Record land, a vehicle or anything else worth keeping track of.'**
+  String get positionAssetsEmptyBody;
+
+  /// No description provided for @positionAddAsset.
+  ///
+  /// In en, this message translates to:
+  /// **'Add an asset'**
+  String get positionAddAsset;
+
+  /// No description provided for @positionEditAsset.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit asset'**
+  String get positionEditAsset;
+
+  /// No description provided for @positionLiabilitiesTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'My liabilities'**
+  String get positionLiabilitiesTitle;
+
+  /// No description provided for @positionLiabilitiesWhy.
+  ///
+  /// In en, this message translates to:
+  /// **'Loans, mortgages and anything still to pay'**
+  String get positionLiabilitiesWhy;
+
+  /// No description provided for @positionLiabilitiesEmptyTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing owed'**
+  String get positionLiabilitiesEmptyTitle;
+
+  /// No description provided for @positionLiabilitiesEmptyBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Record a loan, a mortgage or a card balance so your net worth is the real one.'**
+  String get positionLiabilitiesEmptyBody;
+
+  /// No description provided for @positionAddLiability.
+  ///
+  /// In en, this message translates to:
+  /// **'Add a debt'**
+  String get positionAddLiability;
+
+  /// No description provided for @positionEditLiability.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit debt'**
+  String get positionEditLiability;
+
+  /// No description provided for @positionNameLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Name it'**
+  String get positionNameLabel;
+
+  /// No description provided for @positionNameHint.
+  ///
+  /// In en, this message translates to:
+  /// **'CRDB current account'**
+  String get positionNameHint;
+
+  /// No description provided for @positionNameRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Give this a name you will recognise'**
+  String get positionNameRequired;
+
+  /// No description provided for @positionTypeLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'What kind?'**
+  String get positionTypeLabel;
+
+  /// No description provided for @positionInstitutionLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Bank or provider'**
+  String get positionInstitutionLabel;
+
+  /// No description provided for @positionLenderLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Lender'**
+  String get positionLenderLabel;
+
+  /// No description provided for @positionDescriptionLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Notes'**
+  String get positionDescriptionLabel;
+
+  /// No description provided for @positionCurrencyLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Currency'**
+  String get positionCurrencyLabel;
+
+  /// No description provided for @positionOpeningBalanceLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Balance today'**
+  String get positionOpeningBalanceLabel;
+
+  /// No description provided for @positionOpeningBalanceHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'What is in it right now. This is not income — it is where you are starting from.'**
+  String get positionOpeningBalanceHelp;
+
+  /// No description provided for @positionValueLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'What is it worth?'**
+  String get positionValueLabel;
+
+  /// No description provided for @positionValueHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Your own estimate is fine. You can update it later and LifePilot keeps both figures.'**
+  String get positionValueHelp;
+
+  /// No description provided for @positionOriginalLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Amount borrowed'**
+  String get positionOriginalLabel;
+
+  /// No description provided for @positionOutstandingLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Still to pay'**
+  String get positionOutstandingLabel;
+
+  /// No description provided for @positionRateLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Interest rate'**
+  String get positionRateLabel;
+
+  /// No description provided for @positionRateHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Yearly, as a percentage. Leave it blank if there is none.'**
+  String get positionRateHelp;
+
+  /// No description provided for @positionRepaymentLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Repayment'**
+  String get positionRepaymentLabel;
+
+  /// No description provided for @positionRepaymentHint.
+  ///
+  /// In en, this message translates to:
+  /// **'240,000 on the 5th of each month'**
+  String get positionRepaymentHint;
+
+  /// No description provided for @positionOpenedOnLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'In this position since'**
+  String get positionOpenedOnLabel;
+
+  /// No description provided for @positionValuedOnLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Valued on'**
+  String get positionValuedOnLabel;
+
+  /// No description provided for @positionAcquiredOnLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Acquired on'**
+  String get positionAcquiredOnLabel;
+
+  /// No description provided for @positionSave.
+  ///
+  /// In en, this message translates to:
+  /// **'Save'**
+  String get positionSave;
+
+  /// No description provided for @positionSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Saved'**
+  String get positionSaved;
+
+  /// No description provided for @positionNoBalanceYet.
+  ///
+  /// In en, this message translates to:
+  /// **'No balance recorded yet'**
+  String get positionNoBalanceYet;
+
+  /// No description provided for @positionAddBalance.
+  ///
+  /// In en, this message translates to:
+  /// **'Add a balance'**
+  String get positionAddBalance;
+
+  /// No description provided for @positionRevalue.
+  ///
+  /// In en, this message translates to:
+  /// **'Update the value'**
+  String get positionRevalue;
+
+  /// No description provided for @positionRevalueTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'What is it worth now?'**
+  String get positionRevalueTitle;
+
+  /// No description provided for @positionAdjust.
+  ///
+  /// In en, this message translates to:
+  /// **'Update what is left'**
+  String get positionAdjust;
+
+  /// No description provided for @positionAdjustTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'How much is still to pay?'**
+  String get positionAdjustTitle;
+
+  /// No description provided for @positionRestateNote.
+  ///
+  /// In en, this message translates to:
+  /// **'The figure before this one is kept, so you can always see what changed.'**
+  String get positionRestateNote;
+
+  /// No description provided for @positionMemoLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Why? (optional)'**
+  String get positionMemoLabel;
+
+  /// No description provided for @positionMemoHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Agent\'s estimate'**
+  String get positionMemoHint;
+
+  /// No description provided for @positionAcquiredAfterValued.
+  ///
+  /// In en, this message translates to:
+  /// **'This was valued before the date it was acquired'**
+  String get positionAcquiredAfterValued;
+
+  /// No description provided for @positionHistoryTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'What has been recorded'**
+  String get positionHistoryTitle;
+
+  /// No description provided for @positionHistoryWhy.
+  ///
+  /// In en, this message translates to:
+  /// **'Every change to your position, and when it took effect'**
+  String get positionHistoryWhy;
+
+  /// No description provided for @positionHistoryEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing has been recorded yet.'**
+  String get positionHistoryEmpty;
+
+  /// No description provided for @positionReverse.
+  ///
+  /// In en, this message translates to:
+  /// **'Reverse this'**
+  String get positionReverse;
+
+  /// No description provided for @positionReverseConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Reverse this entry? The original stays, and the reversal is recorded beside it.'**
+  String get positionReverseConfirm;
+
+  /// No description provided for @positionReversed.
+  ///
+  /// In en, this message translates to:
+  /// **'Entry reversed'**
+  String get positionReversed;
+
+  /// No description provided for @positionReversesEntry.
+  ///
+  /// In en, this message translates to:
+  /// **'Reverses an earlier entry'**
+  String get positionReversesEntry;
+
+  /// No description provided for @positionSourceOpening.
+  ///
+  /// In en, this message translates to:
+  /// **'Opening balance'**
+  String get positionSourceOpening;
+
+  /// No description provided for @positionSourceValuation.
+  ///
+  /// In en, this message translates to:
+  /// **'Valuation'**
+  String get positionSourceValuation;
+
+  /// No description provided for @positionSourceAdjustment.
+  ///
+  /// In en, this message translates to:
+  /// **'Adjustment'**
+  String get positionSourceAdjustment;
+
+  /// No description provided for @positionSourceReversal.
+  ///
+  /// In en, this message translates to:
+  /// **'Reversal'**
+  String get positionSourceReversal;
+
+  /// No description provided for @positionAccountCash.
+  ///
+  /// In en, this message translates to:
+  /// **'Cash'**
+  String get positionAccountCash;
+
+  /// No description provided for @positionAccountBank.
+  ///
+  /// In en, this message translates to:
+  /// **'Bank account'**
+  String get positionAccountBank;
+
+  /// No description provided for @positionAccountMobileMoney.
+  ///
+  /// In en, this message translates to:
+  /// **'Mobile money'**
+  String get positionAccountMobileMoney;
+
+  /// No description provided for @positionAccountSavings.
+  ///
+  /// In en, this message translates to:
+  /// **'Savings account'**
+  String get positionAccountSavings;
+
+  /// No description provided for @positionAccountInvestment.
+  ///
+  /// In en, this message translates to:
+  /// **'Investment account'**
+  String get positionAccountInvestment;
+
+  /// No description provided for @positionAssetCash.
+  ///
+  /// In en, this message translates to:
+  /// **'Cash and equivalents'**
+  String get positionAssetCash;
+
+  /// No description provided for @positionAssetSavings.
+  ///
+  /// In en, this message translates to:
+  /// **'Savings and investments'**
+  String get positionAssetSavings;
+
+  /// No description provided for @positionAssetLand.
+  ///
+  /// In en, this message translates to:
+  /// **'Land'**
+  String get positionAssetLand;
+
+  /// No description provided for @positionAssetBuilding.
+  ///
+  /// In en, this message translates to:
+  /// **'Building or property'**
+  String get positionAssetBuilding;
+
+  /// No description provided for @positionAssetVehicle.
+  ///
+  /// In en, this message translates to:
+  /// **'Vehicle'**
+  String get positionAssetVehicle;
+
+  /// No description provided for @positionAssetEquipment.
+  ///
+  /// In en, this message translates to:
+  /// **'Equipment or valuables'**
+  String get positionAssetEquipment;
+
+  /// No description provided for @positionDebtBankLoan.
+  ///
+  /// In en, this message translates to:
+  /// **'Bank loan'**
+  String get positionDebtBankLoan;
+
+  /// No description provided for @positionDebtPersonalLoan.
+  ///
+  /// In en, this message translates to:
+  /// **'Personal loan'**
+  String get positionDebtPersonalLoan;
+
+  /// No description provided for @positionDebtMortgage.
+  ///
+  /// In en, this message translates to:
+  /// **'Mortgage'**
+  String get positionDebtMortgage;
+
+  /// No description provided for @positionDebtVehicle.
+  ///
+  /// In en, this message translates to:
+  /// **'Vehicle financing'**
+  String get positionDebtVehicle;
+
+  /// No description provided for @positionDebtCreditCard.
+  ///
+  /// In en, this message translates to:
+  /// **'Credit card'**
+  String get positionDebtCreditCard;
+
+  /// No description provided for @positionKindOther.
+  ///
+  /// In en, this message translates to:
+  /// **'Other'**
+  String get positionKindOther;
+
+  /// No description provided for @positionSetupTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Where you stand today'**
+  String get positionSetupTitle;
+
+  /// No description provided for @positionSetupStep.
+  ///
+  /// In en, this message translates to:
+  /// **'Step {number} of {total}'**
+  String positionSetupStep(int number, int total);
+
+  /// No description provided for @positionSetupIntro.
+  ///
+  /// In en, this message translates to:
+  /// **'Record what you have, what you own and what you owe. Nothing here counts as income or spending — it is simply your starting point.'**
+  String get positionSetupIntro;
+
+  /// No description provided for @positionSetupStepAccounts.
+  ///
+  /// In en, this message translates to:
+  /// **'Your accounts'**
+  String get positionSetupStepAccounts;
+
+  /// No description provided for @positionSetupStepAssets.
+  ///
+  /// In en, this message translates to:
+  /// **'What you own'**
+  String get positionSetupStepAssets;
+
+  /// No description provided for @positionSetupStepLiabilities.
+  ///
+  /// In en, this message translates to:
+  /// **'What you owe'**
+  String get positionSetupStepLiabilities;
+
+  /// No description provided for @positionSetupStepReview.
+  ///
+  /// In en, this message translates to:
+  /// **'Where that leaves you'**
+  String get positionSetupStepReview;
+
+  /// No description provided for @positionSetupSkip.
+  ///
+  /// In en, this message translates to:
+  /// **'Skip for now'**
+  String get positionSetupSkip;
+
+  /// No description provided for @positionSetupSkipNote.
+  ///
+  /// In en, this message translates to:
+  /// **'You can come back and add this at any time.'**
+  String get positionSetupSkipNote;
+
+  /// No description provided for @positionSetupNext.
+  ///
+  /// In en, this message translates to:
+  /// **'Next'**
+  String get positionSetupNext;
+
+  /// No description provided for @positionSetupFinish.
+  ///
+  /// In en, this message translates to:
+  /// **'Looks right'**
+  String get positionSetupFinish;
+
+  /// No description provided for @positionSetupDone.
+  ///
+  /// In en, this message translates to:
+  /// **'Your position is set up'**
+  String get positionSetupDone;
+
+  /// No description provided for @positionSetupDoneBody.
+  ///
+  /// In en, this message translates to:
+  /// **'LifePilot will keep this up to date as you record money coming in and going out.'**
+  String get positionSetupDoneBody;
+
+  /// No description provided for @positionNotIncome.
+  ///
+  /// In en, this message translates to:
+  /// **'An opening balance is not income. It will not appear in your reports or budgets.'**
+  String get positionNotIncome;
+
+  /// No description provided for @positionBalanceDebit.
+  ///
+  /// In en, this message translates to:
+  /// **'In'**
+  String get positionBalanceDebit;
+
+  /// No description provided for @positionBalanceCredit.
+  ///
+  /// In en, this message translates to:
+  /// **'Out'**
+  String get positionBalanceCredit;
+
   /// No description provided for @eventRecurringUpdated.
   ///
   /// In en, this message translates to:

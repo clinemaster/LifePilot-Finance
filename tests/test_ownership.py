@@ -18,7 +18,7 @@ from datetime import date
 
 import pytest
 
-from lifepilot import db, recurrence
+from lifepilot import db, recurrence, services
 from lifepilot.models import Budget, Rule, Transaction
 
 #: The account every record in these tests belongs to.
@@ -257,6 +257,48 @@ def a_whole_ledger(conn, owner: int) -> None:
         reminder_minute=1200,
         reminder_days=(),
         enabled=True,
+    )
+    # Release 2 Phase I. One of each, because a purge that left a ledger
+    # account behind would leave the journal lines pointing at it and the
+    # account's net worth recoverable from a deleted account's books.
+    #
+    # Written through `services` rather than through `db`, deliberately:
+    # the ledger account, the domain row and the opening entry are made
+    # together there, so this fixture cannot drift into writing a
+    # combination the product never produces.
+    services.create_financial_account(
+        conn,
+        name="CRDB current",
+        account_type="bank",
+        institution="CRDB",
+        currency="TZS",
+        opened_on="2026-01-15",
+        opening_balance_minor=400_000,
+        owner_id=owner,
+    )
+    plot = services.create_asset(
+        conn,
+        name="Plot, Mbezi",
+        category="land",
+        currency="TZS",
+        value_minor=25_000_000,
+        valued_on="2026-02-01",
+        owner_id=owner,
+    )
+    # The one cross-runner reference in the schema. It holds an id and no
+    # foreign key, so nothing but the purge can clean it up.
+    db.link_asset_document(conn, plot["id"], 7, owner_id=owner)
+    services.create_liability(
+        conn,
+        name="NMB home loan",
+        category="mortgage",
+        lender="NMB",
+        currency="TZS",
+        original_minor=40_000_000,
+        outstanding_minor=12_000_000,
+        interest_rate_bp=1550,
+        opened_on="2021-03-01",
+        owner_id=owner,
     )
 
 

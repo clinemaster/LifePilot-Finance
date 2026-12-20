@@ -5300,6 +5300,394 @@ class AppStringsSw extends AppStrings {
   String get eventRecurringCreated => 'Uliweka kipengele kinachojirudia';
 
   @override
+  String get eventPositionAccountCreated => 'Ulifungua akaunti';
+
+  @override
+  String get eventPositionAccountUpdated => 'Ulibadilisha akaunti';
+
+  @override
+  String get eventPositionAssetCreated => 'Ulirekodi mali';
+
+  @override
+  String get eventPositionAssetUpdated => 'Ulibadilisha mali';
+
+  @override
+  String get eventPositionAssetRevalued => 'Ulithamini upya mali';
+
+  @override
+  String get eventPositionLiabilityCreated => 'Ulirekodi deni';
+
+  @override
+  String get eventPositionLiabilityUpdated => 'Ulibadilisha deni';
+
+  @override
+  String get eventPositionLiabilityAdjusted =>
+      'Ulirekebisha kilichobaki kulipwa';
+
+  @override
+  String get eventPositionOpeningRecorded => 'Ulirekodi salio la kuanzia';
+
+  @override
+  String get eventPositionEntryReversed => 'Ulitengua ingizo';
+
+  @override
+  String get positionTitle => 'Hali yangu ya kifedha';
+
+  @override
+  String get positionSubtitle => 'Ulivyo navyo, unavyodaiwa, na kinachobaki.';
+
+  @override
+  String get positionHubWhy => 'Akaunti, mali, madeni na thamani yako halisi';
+
+  @override
+  String get positionNetWorth => 'Thamani halisi';
+
+  @override
+  String get positionAssets => 'Ulivyo navyo';
+
+  @override
+  String get positionLiabilities => 'Unavyodaiwa';
+
+  @override
+  String get positionEmptyTitle => 'Bado hakuna kilichorekodiwa';
+
+  @override
+  String get positionEmptyBody =>
+      'Weka akaunti zako, ulivyo navyo na unavyodaiwa, kisha LifePilot itaonyesha ulipo.';
+
+  @override
+  String get positionStartSetup => 'Weka hali yangu';
+
+  @override
+  String get positionFinishSetup => 'Maliza kuweka';
+
+  @override
+  String positionUnopened(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Rekodi $count bado hazina salio',
+      one: 'Rekodi 1 bado haina salio',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get positionOutOfBalance =>
+      'Vitabu hivi havilingani. Hakuna kilichopotea — eleza msaada ulichokuwa ukifanya.';
+
+  @override
+  String get positionDuplicateWarning =>
+      'Umerekodi fedha au akiba kama mali na pia kama akaunti. Kama ni pesa ileile, inahesabiwa mara mbili.';
+
+  @override
+  String get positionLoadFailed => 'Imeshindwa kupakia hali yako';
+
+  @override
+  String get positionAccountsTitle => 'Akaunti zangu';
+
+  @override
+  String get positionAccountsWhy =>
+      'Fedha taslimu, benki, pesa ya simu, akiba na uwekezaji';
+
+  @override
+  String get positionAccountsEmptyTitle => 'Bado hakuna akaunti';
+
+  @override
+  String get positionAccountsEmptyBody =>
+      'Ongeza mahali pesa zako zilipo, na salio la siku unapoanza.';
+
+  @override
+  String get positionAddAccount => 'Ongeza akaunti';
+
+  @override
+  String get positionEditAccount => 'Hariri akaunti';
+
+  @override
+  String get positionAssetsTitle => 'Mali zangu';
+
+  @override
+  String get positionAssetsWhy =>
+      'Ardhi, majengo, magari na kitu kingine chochote cha thamani';
+
+  @override
+  String get positionAssetsEmptyTitle => 'Bado hakuna mali';
+
+  @override
+  String get positionAssetsEmptyBody =>
+      'Rekodi ardhi, gari au kitu kingine chenye thamani ya kufuatilia.';
+
+  @override
+  String get positionAddAsset => 'Ongeza mali';
+
+  @override
+  String get positionEditAsset => 'Hariri mali';
+
+  @override
+  String get positionLiabilitiesTitle => 'Madeni yangu';
+
+  @override
+  String get positionLiabilitiesWhy =>
+      'Mikopo, rehani na chochote kilichobaki kulipwa';
+
+  @override
+  String get positionLiabilitiesEmptyTitle => 'Hakuna unachodaiwa';
+
+  @override
+  String get positionLiabilitiesEmptyBody =>
+      'Rekodi mkopo, rehani au salio la kadi ili thamani yako halisi iwe sahihi.';
+
+  @override
+  String get positionAddLiability => 'Ongeza deni';
+
+  @override
+  String get positionEditLiability => 'Hariri deni';
+
+  @override
+  String get positionNameLabel => 'Lipe jina';
+
+  @override
+  String get positionNameHint => 'Akaunti ya CRDB';
+
+  @override
+  String get positionNameRequired => 'Lipe hili jina utakalolitambua';
+
+  @override
+  String get positionTypeLabel => 'Ni aina gani?';
+
+  @override
+  String get positionInstitutionLabel => 'Benki au mtoa huduma';
+
+  @override
+  String get positionLenderLabel => 'Mkopeshaji';
+
+  @override
+  String get positionDescriptionLabel => 'Maelezo';
+
+  @override
+  String get positionCurrencyLabel => 'Sarafu';
+
+  @override
+  String get positionOpeningBalanceLabel => 'Salio la leo';
+
+  @override
+  String get positionOpeningBalanceHelp =>
+      'Kilichomo sasa hivi. Haya si mapato — ni mahali unapoanzia.';
+
+  @override
+  String get positionValueLabel => 'Ina thamani gani?';
+
+  @override
+  String get positionValueHelp =>
+      'Makadirio yako yanatosha. Unaweza kuyasasisha baadaye na LifePilot huhifadhi takwimu zote mbili.';
+
+  @override
+  String get positionOriginalLabel => 'Kiasi kilichokopwa';
+
+  @override
+  String get positionOutstandingLabel => 'Kilichobaki kulipwa';
+
+  @override
+  String get positionRateLabel => 'Kiwango cha riba';
+
+  @override
+  String get positionRateHelp =>
+      'Kwa mwaka, kwa asilimia. Iache wazi kama hakuna.';
+
+  @override
+  String get positionRepaymentLabel => 'Marejesho';
+
+  @override
+  String get positionRepaymentHint => '240,000 tarehe 5 kila mwezi';
+
+  @override
+  String get positionOpenedOnLabel => 'Katika hali hii tangu';
+
+  @override
+  String get positionValuedOnLabel => 'Ilithaminiwa tarehe';
+
+  @override
+  String get positionAcquiredOnLabel => 'Ilipatikana tarehe';
+
+  @override
+  String get positionSave => 'Hifadhi';
+
+  @override
+  String get positionSaved => 'Imehifadhiwa';
+
+  @override
+  String get positionNoBalanceYet => 'Bado hakuna salio lililorekodiwa';
+
+  @override
+  String get positionAddBalance => 'Ongeza salio';
+
+  @override
+  String get positionRevalue => 'Sasisha thamani';
+
+  @override
+  String get positionRevalueTitle => 'Ina thamani gani sasa?';
+
+  @override
+  String get positionAdjust => 'Sasisha kilichobaki';
+
+  @override
+  String get positionAdjustTitle => 'Kiasi gani kimebaki kulipwa?';
+
+  @override
+  String get positionRestateNote =>
+      'Takwimu iliyotangulia huhifadhiwa, ili uweze kuona kilichobadilika.';
+
+  @override
+  String get positionMemoLabel => 'Kwa nini? (si lazima)';
+
+  @override
+  String get positionMemoHint => 'Makadirio ya dalali';
+
+  @override
+  String get positionAcquiredAfterValued =>
+      'Hii ilithaminiwa kabla ya tarehe ilipopatikana';
+
+  @override
+  String get positionHistoryTitle => 'Yaliyorekodiwa';
+
+  @override
+  String get positionHistoryWhy =>
+      'Kila mabadiliko ya hali yako, na yalipoanza kutumika';
+
+  @override
+  String get positionHistoryEmpty => 'Bado hakuna kilichorekodiwa.';
+
+  @override
+  String get positionReverse => 'Tengua hili';
+
+  @override
+  String get positionReverseConfirm =>
+      'Utengue ingizo hili? La asili linabaki, na utenguzi unarekodiwa kando yake.';
+
+  @override
+  String get positionReversed => 'Ingizo limetenguliwa';
+
+  @override
+  String get positionReversesEntry => 'Inatengua ingizo la awali';
+
+  @override
+  String get positionSourceOpening => 'Salio la kuanzia';
+
+  @override
+  String get positionSourceValuation => 'Tathmini ya thamani';
+
+  @override
+  String get positionSourceAdjustment => 'Marekebisho';
+
+  @override
+  String get positionSourceReversal => 'Utenguzi';
+
+  @override
+  String get positionAccountCash => 'Fedha taslimu';
+
+  @override
+  String get positionAccountBank => 'Akaunti ya benki';
+
+  @override
+  String get positionAccountMobileMoney => 'Pesa ya simu';
+
+  @override
+  String get positionAccountSavings => 'Akaunti ya akiba';
+
+  @override
+  String get positionAccountInvestment => 'Akaunti ya uwekezaji';
+
+  @override
+  String get positionAssetCash => 'Fedha na mfano wake';
+
+  @override
+  String get positionAssetSavings => 'Akiba na uwekezaji';
+
+  @override
+  String get positionAssetLand => 'Ardhi';
+
+  @override
+  String get positionAssetBuilding => 'Jengo au mali isiyohamishika';
+
+  @override
+  String get positionAssetVehicle => 'Gari';
+
+  @override
+  String get positionAssetEquipment => 'Vifaa au vitu vya thamani';
+
+  @override
+  String get positionDebtBankLoan => 'Mkopo wa benki';
+
+  @override
+  String get positionDebtPersonalLoan => 'Mkopo binafsi';
+
+  @override
+  String get positionDebtMortgage => 'Rehani';
+
+  @override
+  String get positionDebtVehicle => 'Mkopo wa gari';
+
+  @override
+  String get positionDebtCreditCard => 'Kadi ya mkopo';
+
+  @override
+  String get positionKindOther => 'Nyingine';
+
+  @override
+  String get positionSetupTitle => 'Ulipo leo';
+
+  @override
+  String positionSetupStep(int number, int total) {
+    return 'Hatua $number kati ya $total';
+  }
+
+  @override
+  String get positionSetupIntro =>
+      'Rekodi ulivyo navyo, unavyomiliki na unavyodaiwa. Hakuna kinachohesabika kama mapato au matumizi — ni mwanzo wako tu.';
+
+  @override
+  String get positionSetupStepAccounts => 'Akaunti zako';
+
+  @override
+  String get positionSetupStepAssets => 'Unavyomiliki';
+
+  @override
+  String get positionSetupStepLiabilities => 'Unavyodaiwa';
+
+  @override
+  String get positionSetupStepReview => 'Hali inayobaki';
+
+  @override
+  String get positionSetupSkip => 'Ruka kwa sasa';
+
+  @override
+  String get positionSetupSkipNote =>
+      'Unaweza kurudi kuongeza hii wakati wowote.';
+
+  @override
+  String get positionSetupNext => 'Endelea';
+
+  @override
+  String get positionSetupFinish => 'Inaonekana sahihi';
+
+  @override
+  String get positionSetupDone => 'Hali yako imewekwa';
+
+  @override
+  String get positionSetupDoneBody =>
+      'LifePilot itaiweka sawa unapoendelea kurekodi pesa zinazoingia na kutoka.';
+
+  @override
+  String get positionNotIncome =>
+      'Salio la kuanzia si mapato. Halitaonekana katika ripoti wala bajeti zako.';
+
+  @override
+  String get positionBalanceDebit => 'Ndani';
+
+  @override
+  String get positionBalanceCredit => 'Nje';
+
+  @override
   String get eventRecurringUpdated => 'Ulibadilisha kipengele kinachojirudia';
 
   @override

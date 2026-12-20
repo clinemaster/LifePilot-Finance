@@ -92,6 +92,19 @@ abstract final class EventLabels {
         'deletion_cancelled' => strings.eventDeletionCancelled,
         // Release 2 Phase C. Six events about repeating money: three for
         // the schedule itself, three for what it does to the ledger.
+        // Release 2 Phase I. Ten, because somebody checking their own
+        // books needs to see that a figure changed and when — which is
+        // what the audit history behind a financial position is for.
+        'position_account_created' => strings.eventPositionAccountCreated,
+        'position_account_updated' => strings.eventPositionAccountUpdated,
+        'position_asset_created' => strings.eventPositionAssetCreated,
+        'position_asset_updated' => strings.eventPositionAssetUpdated,
+        'position_asset_revalued' => strings.eventPositionAssetRevalued,
+        'position_liability_created' => strings.eventPositionLiabilityCreated,
+        'position_liability_updated' => strings.eventPositionLiabilityUpdated,
+        'position_liability_adjusted' => strings.eventPositionLiabilityAdjusted,
+        'position_opening_recorded' => strings.eventPositionOpeningRecorded,
+        'position_entry_reversed' => strings.eventPositionEntryReversed,
         'recurring_created' => strings.eventRecurringCreated,
         'recurring_updated' => strings.eventRecurringUpdated,
         'recurring_cancelled' => strings.eventRecurringCancelled,

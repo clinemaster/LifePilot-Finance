@@ -44,6 +44,7 @@ from lifepilot.recurrence import InvalidSchedule
 from lifepilot.savings import InvalidGoal
 from lifepilot.assistant import InvalidQuestion
 from lifepilot.notifications import InvalidPreference
+from lifepilot.positions import InvalidPosition
 from lifepilot.voice import InvalidTranscription
 from lifepilot.services import InvalidTransaction
 
@@ -74,6 +75,7 @@ FIELD_ERRORS = (
     InvalidPeriod,
     InvalidSchedule,
     InvalidCategory,
+    InvalidPosition,
 )
 
 #: What DRF calls its own refusals, and what this project calls them.

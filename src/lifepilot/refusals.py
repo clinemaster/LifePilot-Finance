@@ -365,6 +365,138 @@ CATALOGUE: dict[str, dict[str, str]] = {
     # `budget.type.invalid` set that precedent -- list the ids in quotes,
     # identically in both languages, and the sentence around them
     # translates cleanly.
+    # -- a financial position: accounts, assets, liabilities, the ledger --
+    #
+    # Release 2 Phase I. The four record types share one refusal class and
+    # therefore one block of wording, because they refuse for the same
+    # kinds of reason and the code says which record it was about.
+    #
+    # The four `ledger.*` codes are the ones a user should never see. They
+    # are raised when an entry would not balance, which is a defect in
+    # whatever built it rather than something somebody typed -- but they
+    # are worded anyway, in both languages, because the alternative is a
+    # 500 and the rule is that every refusal reaches the edge as a
+    # sentence.
+    "position.name.required": {
+        ENGLISH: "Give this a name you will recognise.",
+        SWAHILI: "Kipe hiki jina utakalolitambua.",
+    },
+    "position.name.too_long": {
+        ENGLISH: "A name can be up to {limit} characters.",
+        SWAHILI: "Jina linaweza kuwa na herufi {limit} kwa juu.",
+    },
+    "position.text.too_long": {
+        ENGLISH: "That is longer than the {limit} characters this field holds.",
+        SWAHILI: "Hayo ni marefu kuliko herufi {limit} ambazo sehemu hii inachukua.",
+    },
+    "position.account.type_unknown": {
+        ENGLISH: (
+            'An account is one of "cash", "bank", "mobile_money", '
+            '"savings", "investment" or "other".'
+        ),
+        SWAHILI: (
+            'Akaunti ni mojawapo ya "cash", "bank", "mobile_money", '
+            '"savings", "investment" au "other".'
+        ),
+    },
+    "position.asset.category_unknown": {
+        ENGLISH: "That is not a kind of asset this can be filed under.",
+        SWAHILI: "Hiyo si aina ya mali ambayo hii inaweza kuwekwa chini yake.",
+    },
+    "position.liability.category_unknown": {
+        ENGLISH: "That is not a kind of debt this can be filed under.",
+        SWAHILI: "Hiyo si aina ya deni ambalo hili linaweza kuwekwa chini yake.",
+    },
+    "position.rate.negative": {
+        ENGLISH: "An interest rate cannot be less than zero.",
+        SWAHILI: "Kiwango cha riba hakiwezi kuwa chini ya sifuri.",
+    },
+    "position.rate.too_high": {
+        ENGLISH: "An interest rate can be up to {limit} basis points.",
+        SWAHILI: "Kiwango cha riba kinaweza kufika pointi msingi {limit}.",
+    },
+    "position.date.required": {
+        ENGLISH: "An effective date is required.",
+        SWAHILI: "Tarehe ya kuanza kutumika inahitajika.",
+    },
+    "position.date.too_old": {
+        ENGLISH: "An effective date can be at most {limit} years in the past.",
+        SWAHILI: "Tarehe ya kuanza kutumika inaweza kuwa nyuma kwa miaka {limit}.",
+    },
+    "position.date.in_future": {
+        ENGLISH: "An effective date cannot be in the future.",
+        SWAHILI: "Tarehe ya kuanza kutumika haiwezi kuwa ya baadaye.",
+    },
+    "position.acquired.after_valued": {
+        ENGLISH: "This was valued before the date it was acquired.",
+        SWAHILI: "Hii ilithaminiwa kabla ya tarehe ilipopatikana.",
+    },
+    "position.amount.not_a_number": {
+        ENGLISH: "That amount is not a number.",
+        SWAHILI: "Kiasi hicho si namba.",
+    },
+    "position.amount.negative": {
+        ENGLISH: "That amount cannot be less than zero.",
+        SWAHILI: "Kiasi hicho hakiwezi kuwa chini ya sifuri.",
+    },
+    "position.unknown": {
+        ENGLISH: "That record is not one of yours.",
+        SWAHILI: "Rekodi hiyo si yako.",
+    },
+    "position.currency.mixed": {
+        ENGLISH: (
+            "An entry has to be in one currency. "
+            "This one mixes {first} and {second}."
+        ),
+        SWAHILI: (
+            "Ingizo linapaswa kuwa katika sarafu moja. "
+            "Hili linachanganya {first} na {second}."
+        ),
+    },
+    "position.opening.already_set": {
+        ENGLISH: (
+            "This already has an opening balance. "
+            "Correct it with an adjustment so the change is recorded."
+        ),
+        SWAHILI: (
+            "Hii tayari ina salio la kuanzia. "
+            "Lirekebishe kwa marekebisho ili mabadiliko yarekodiwe."
+        ),
+    },
+    "position.entry.already_reversed": {
+        ENGLISH: "That entry has already been reversed.",
+        SWAHILI: "Ingizo hilo tayari limetenguliwa.",
+    },
+    "position.entry.not_reversible": {
+        ENGLISH: "A reversal cannot itself be reversed.",
+        SWAHILI: "Utenguzi hauwezi kutenguliwa wenyewe.",
+    },
+    "ledger.entry.empty": {
+        ENGLISH: "There is nothing to post.",
+        SWAHILI: "Hakuna cha kuingiza.",
+    },
+    "ledger.entry.unbalanced": {
+        ENGLISH: (
+            "That entry does not balance: {debits} on one side "
+            "and {credits} on the other."
+        ),
+        SWAHILI: (
+            "Ingizo hilo halilingani: {debits} upande mmoja "
+            "na {credits} upande mwingine."
+        ),
+    },
+    "ledger.line.one_sided": {
+        ENGLISH: "Each line of an entry carries one figure, on one side.",
+        SWAHILI: "Kila mstari wa ingizo unabeba kiasi kimoja, upande mmoja.",
+    },
+    "ledger.line.negative": {
+        ENGLISH: "A figure in an entry cannot be less than zero.",
+        SWAHILI: "Kiasi katika ingizo hakiwezi kuwa chini ya sifuri.",
+    },
+    "ledger.opening.zero": {
+        ENGLISH: "An opening balance of zero records nothing.",
+        SWAHILI: "Salio la kuanzia la sifuri halirekodi chochote.",
+    },
     "recurring.kind.invalid": {
         ENGLISH: "A repeating entry is either income or an expense.",
         SWAHILI: "Kipengele kinachojirudia ni mapato au matumizi.",

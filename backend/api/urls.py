@@ -26,6 +26,7 @@ from . import (
     recurring,
     shares,
     notifications,
+    positions,
     savings,
     views,
     voice,
@@ -236,6 +237,69 @@ urlpatterns = [
     path("budgets/summary/", budgets.BudgetSummary.as_view(), name="budget-summary"),
     path("budgets/months/", budgets.BudgetMonths.as_view(), name="budget-months"),
     path("budgets/<int:pk>/", budgets.BudgetDetail.as_view(), name="budget-detail"),
+    # --- a financial position (Release 2 Phase I) ------------------------
+    path("position/", positions.PositionSummary.as_view(), name="position"),
+    path(
+        "position/history/",
+        positions.PositionHistory.as_view(),
+        name="position-history",
+    ),
+    path(
+        "position/kinds/",
+        positions.PositionVocabulary.as_view(),
+        name="position-kinds",
+    ),
+    path(
+        "position/opening-balance/",
+        positions.OpeningBalance.as_view(),
+        name="position-opening-balance",
+    ),
+    path(
+        "position/accounts/",
+        positions.AccountList.as_view(),
+        name="position-accounts",
+    ),
+    path(
+        "position/accounts/<int:pk>/",
+        positions.AccountDetail.as_view(),
+        name="position-account-detail",
+    ),
+    path("position/assets/", positions.AssetList.as_view(), name="position-assets"),
+    path(
+        "position/assets/<int:pk>/",
+        positions.AssetDetail.as_view(),
+        name="position-asset-detail",
+    ),
+    path(
+        "position/assets/<int:pk>/valuation/",
+        positions.AssetValuation.as_view(),
+        name="position-asset-valuation",
+    ),
+    path(
+        "position/assets/<int:pk>/documents/",
+        positions.AssetDocuments.as_view(),
+        name="position-asset-documents",
+    ),
+    path(
+        "position/liabilities/",
+        positions.LiabilityList.as_view(),
+        name="position-liabilities",
+    ),
+    path(
+        "position/liabilities/<int:pk>/",
+        positions.LiabilityDetail.as_view(),
+        name="position-liability-detail",
+    ),
+    path(
+        "position/liabilities/<int:pk>/adjustment/",
+        positions.LiabilityAdjustment.as_view(),
+        name="position-liability-adjustment",
+    ),
+    path(
+        "position/entries/<int:pk>/reversal/",
+        positions.EntryReversal.as_view(),
+        name="position-entry-reversal",
+    ),
     path("savings-goals/", savings.GoalList.as_view(), name="savings-goals"),
     path(
         "savings-goals/summary/",

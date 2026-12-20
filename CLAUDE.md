@@ -1002,6 +1002,66 @@ Three things to know before touching it:
   `MERCHANT_WITH_REMOVALS` is the table that does — a corpus measures a
   reader, a table measures a seam, and this needed both.
 
+### What somebody owns and owes, and the books behind both
+
+Release 2 Phase I, schema **v17**, seven engine tables and no ORM model —
+`recurring_schedules`' precedent, for the same reason: a financial position
+holds no bytes, needs no custody and computes figures, which is D67's test
+pointing the other way. `docs/RELEASE_2_PHASE_I.md` is the design record.
+
+Five things are load-bearing, and each of them is a sentence from the brief
+rather than a preference:
+
+- **A balance is derived, never stored.** There is no `current_balance`
+  column and there must never be one: `db.ledger_balances` sums the journal
+  lines. A stored balance is a second source of truth that Phase 2's
+  automatic posting would have to keep in step with, and the first thing to
+  go out of step is the one nobody watches.
+- **An opening balance is not income.** It is a balanced entry against the
+  equity account `opening_balances` with an effective date of its own, so it
+  reaches no report — every statement in `reports.py` reads `transactions`,
+  and nothing in this phase writes one. Fifteen years of savings is not
+  fifteen years of earnings because of *where the row goes*, not because of
+  a flag on it.
+- **A figure is restated, never overwritten.** A valuation or an adjustment
+  posts the **difference** against `revaluations` and leaves the earlier
+  entry standing. The edit form has **no amount field at all** and
+  `PositionRepository` has no `setBalance` — §7 asks for auditable
+  corrections, and the way to make that true is to offer no unauditable
+  alternative. `test/position/architecture_test.dart` fails the build if one
+  appears.
+- **One entry is single-currency**, with one equity account per currency, so
+  a shilling opening balance and a dollar one can never meet in the same
+  account. Totals are a list, which is Rule 2 as written; nothing converts
+  anything, because the honest combined figure needs a rate this product does
+  not have.
+- **`balances` is a comparison, not an assertion**, and that cost two
+  defects. The first version read `assets - liabilities == assets -
+  liabilities`, which is true for every input there is — *a check that cannot
+  fail is worse than no check*, because the screen says balanced over a
+  ledger that is not. The fix then summed the equity side **unsigned**, and
+  every ledger holding a debt came out of balance: an asset's opening credits
+  equity and a debt's opening **debits** it. Both halves are now held on both
+  sides of the wire.
+
+Two smaller ones worth knowing before touching it. **An asset's category is
+not a spending category** — they overlap by `other` and nothing else, and
+`db.CATEGORY_HOLDERS_UNRELATED` says so to the gate that reads `db.py`'s own
+`CREATE TABLE` statements. And **a supporting document is pointed at, never
+copied**: `asset_documents` holds a pair of ids, the bytes stay in the
+wallet, and `_document_of` checks the document is the same account's before
+the link is written — there is no foreign key that could, because the two
+runners never touch each other's tables.
+
+**A system account's name is its key, and the edge words it.** `name` holds
+`opening_balances` because the engine has no reader to word it for, so
+`_line_name` in `backend/api/positions.py` turns it into *Opening balances* /
+*Salio za kuanzia* and leaves an account named after somebody's own record
+exactly as they typed it. Sending the column through was live for one commit:
+the history screen read `opening_balances` **in both languages**, since a key
+is in neither, and no refusal gate or language sweep looks at a field that is
+neither a refusal nor a declared label.
+
 ### Repeating income and expenses are engine tables, not ORM ones
 
 Release 2. A recurring schedule **is a financial record that produces

@@ -19,13 +19,14 @@ from . import budgets as plans
 from . import categories
 from . import currencies
 from . import dialect
+from . import positions
 from . import recurrence as repeats
 from . import savings as goals
 from .dialect import Connection
 from .filters import TransactionQuery
 from .models import Budget, Rule, Transaction
 
-SCHEMA_VERSION = 16
+SCHEMA_VERSION = 17
 
 DEFAULT_DB_PATH = Path("data") / "finance.db"
 
@@ -83,6 +84,15 @@ OWNED_TABLES = (
     "notification_settings",
     "recurring_schedules",
     "custom_categories",
+    # Release 2 Phase I. Four of the seven new tables carry their owner
+    # directly; `journal_lines` and `asset_documents` reach one through
+    # their parent, the way `goal_movements` does, and `ledger_accounts`
+    # carries one because a chart of accounts is per person.
+    "financial_accounts",
+    "assets",
+    "liabilities",
+    "ledger_accounts",
+    "journal_entries",
 )
 
 #: Every table whose rows point at a category, and what to do about it.
@@ -119,6 +129,32 @@ CATEGORY_HOLDERS = (
 #: that no screen, report or import can reach.
 CATEGORY_HOLDERS_DEAD = ("rules", "budgets")
 
+#: Tables whose `category` column is a different vocabulary altogether.
+#:
+#: Release 2 Phase I. `assets.category` is one of
+#: `positions.ASSET_CATEGORIES` -- land, vehicle, equipment -- and
+#: `liabilities.category` one of `positions.LIABILITY_CATEGORIES`. Neither
+#: has anything to do with `categories.py`'s spending taxonomy.
+#:
+#: ## The two sets are **not** disjoint, and it does not matter
+#:
+#: This note first claimed they were, and the test written beside it
+#: disagreed in its first run: `other` is a spending category and also an
+#: asset category and also a liability category, and `savings` is both a
+#: spending category and an account type.
+#:
+#: What makes the overlap harmless is narrower and is the property worth
+#: holding: **only an account's own categories can be deleted**, their ids
+#: all begin `custom:` (`categories.CUSTOM_PREFIX`), and no asset or
+#: liability category does. So `refile_category` can never match a row
+#: here, whatever the system vocabularies happen to share.
+#:
+#: Classified rather than left out, because the gate that reads this
+#: module's CREATE TABLE statements is right to insist. A table carrying a
+#: column called `category` and appearing in none of the three lists is
+#: indistinguishable from one somebody forgot.
+CATEGORY_HOLDERS_UNRELATED = ("assets", "liabilities")
+
 #: Tables whose rows reach their owner through a parent row.
 #:
 #: The two `OWNED_TABLES` deliberately leaves out. They need naming for the
@@ -128,6 +164,12 @@ CATEGORY_HOLDERS_DEAD = ("rules", "budgets")
 OWNED_THROUGH = {
     "goal_movements": ("goal_id", "savings_goals"),
     "conversation_messages": ("conversation_id", "conversations"),
+    # Release 2 Phase I. A line reaches its owner through its entry and a
+    # document link through its asset, which is §7.1's rule: child tables
+    # reach their owner through their parent, so there is one place to get
+    # it wrong instead of five.
+    "journal_lines": ("entry_id", "journal_entries"),
+    "asset_documents": ("asset_id", "assets"),
 }
 
 #: Tables that predate ownership and have no `user_id` at all.
@@ -151,6 +193,11 @@ OWNED_SINCE_V10 = (
     "notification_settings",
     "recurring_schedules",
     "custom_categories",
+    "financial_accounts",
+    "assets",
+    "liabilities",
+    "ledger_accounts",
+    "journal_entries",
 )
 
 #: Tables whose primary key is a generated `id`.
@@ -177,6 +224,12 @@ TABLES_WITH_ID = frozenset(
         "notifications",
         "custom_categories",
         "recurring_schedules",
+        "financial_accounts",
+        "assets",
+        "liabilities",
+        "ledger_accounts",
+        "journal_entries",
+        "journal_lines",
     }
 )
 
@@ -1129,6 +1182,194 @@ def _to_v16(conn: Connection) -> None:
         )
 
 
+def _to_v17(conn: Connection) -> None:
+    """Somewhere to keep what somebody owns, owes, and the books behind it.
+
+    Release 2 Phase I. Seven tables, all new, every column defaulted where
+    a default is meaningful (Rule 4). Nothing existing is touched: no
+    column is added to `transactions`, no figure any report produces today
+    moves by a shilling, and a database that has run this behaves exactly
+    like one that has not until somebody records their first account.
+
+    That is deliberate and is the same split v12 made: the tables arrive
+    first and can be filled in and read; what they *do* to the rest of the
+    product arrives in the phase that earns it.
+
+    ## Why seven and not three
+
+    The three a person sees -- `financial_accounts`, `assets`,
+    `liabilities` -- are domain records: a name, a kind, a provider, the
+    dates. **None of them holds a balance.** The three underneath --
+    `ledger_accounts`, `journal_entries`, `journal_lines` -- are the
+    double entry that does, and every figure in the product's position is
+    summed from the last of them.
+
+    Keeping them apart is what makes the equation provable. If an asset
+    carried `current_value_minor`, nothing would stop that column and the
+    entries behind it from disagreeing, and `assets = liabilities + net
+    worth` would be an assertion about a cache. Summed from the lines it
+    is an assertion about the books.
+
+    The seventh, `asset_documents`, is the one cross-runner reference in
+    this schema: an asset's supporting scan is bytes, bytes are the
+    wallet's (D67), and the wallet is a Django app. It holds ids and no
+    foreign key, for the reason `user_id` holds one and no foreign key --
+    two runners over one database, and neither may constrain the other's
+    tables. The edge checks the document belongs to the same owner.
+
+    ## What has no index, and why the ones here do
+
+    `idx_journal_lines_account` is the index the whole design rests on:
+    every balance in the product is "sum the lines of one ledger account",
+    and without it that is a table scan per account per screen.
+    `idx_journal_owner_date` is the audit history read -- one owner's
+    entries, newest first.
+
+    Nothing else is indexed. The three domain tables are read a dozen rows
+    at a time by one owner, which the owner index already covers, and an
+    index on a column nothing filters by is write cost for nothing (v16's
+    reasoning, unchanged).
+
+    ## No uniqueness on a name
+
+    Two savings accounts at the same bank are two accounts, and two plots
+    of land in the same village are two plots. The thing that must not
+    happen twice is an **opening balance for one record**, and that is
+    guarded where it belongs -- `services.record_opening_balance` refuses
+    a second one and offers an adjustment instead, so the correction is
+    recorded rather than overwritten.
+    """
+    conn.execute(
+        """CREATE TABLE IF NOT EXISTS ledger_accounts (
+               id             INTEGER PRIMARY KEY AUTOINCREMENT,
+               user_id        INTEGER NOT NULL DEFAULT 0,
+               name           TEXT    NOT NULL,
+               classification TEXT    NOT NULL,
+               currency       TEXT    NOT NULL,
+               system_key     TEXT    NOT NULL DEFAULT '',
+               is_active      INTEGER NOT NULL DEFAULT 1,
+               created_at     TEXT    NOT NULL DEFAULT ''
+           )"""
+    )
+    conn.execute(
+        """CREATE INDEX IF NOT EXISTS idx_ledger_owner
+               ON ledger_accounts (user_id, classification)"""
+    )
+
+    conn.execute(
+        """CREATE TABLE IF NOT EXISTS journal_entries (
+               id                INTEGER PRIMARY KEY AUTOINCREMENT,
+               user_id           INTEGER NOT NULL DEFAULT 0,
+               entry_date        TEXT    NOT NULL,
+               currency          TEXT    NOT NULL,
+               source            TEXT    NOT NULL,
+               reference         TEXT    NOT NULL DEFAULT '',
+               memo              TEXT    NOT NULL DEFAULT '',
+               reverses_id       INTEGER NOT NULL DEFAULT 0,
+               posted_at         TEXT    NOT NULL DEFAULT ''
+           )"""
+    )
+    conn.execute(
+        """CREATE INDEX IF NOT EXISTS idx_journal_owner_date
+               ON journal_entries (user_id, entry_date)"""
+    )
+
+    conn.execute(
+        """CREATE TABLE IF NOT EXISTS journal_lines (
+               id                 INTEGER PRIMARY KEY AUTOINCREMENT,
+               entry_id           INTEGER NOT NULL
+                                  REFERENCES journal_entries(id) ON DELETE CASCADE,
+               ledger_account_id  INTEGER NOT NULL,
+               debit_minor        INTEGER NOT NULL DEFAULT 0,
+               credit_minor       INTEGER NOT NULL DEFAULT 0,
+               memo               TEXT    NOT NULL DEFAULT ''
+           )"""
+    )
+    conn.execute(
+        """CREATE INDEX IF NOT EXISTS idx_journal_lines_account
+               ON journal_lines (ledger_account_id)"""
+    )
+    conn.execute(
+        """CREATE INDEX IF NOT EXISTS idx_journal_lines_entry
+               ON journal_lines (entry_id)"""
+    )
+
+    conn.execute(
+        """CREATE TABLE IF NOT EXISTS financial_accounts (
+               id                INTEGER PRIMARY KEY AUTOINCREMENT,
+               user_id           INTEGER NOT NULL DEFAULT 0,
+               name              TEXT    NOT NULL,
+               account_type      TEXT    NOT NULL DEFAULT 'other',
+               institution       TEXT    NOT NULL DEFAULT '',
+               currency          TEXT    NOT NULL,
+               description       TEXT    NOT NULL DEFAULT '',
+               opened_on         TEXT    NOT NULL,
+               is_active         INTEGER NOT NULL DEFAULT 1,
+               ledger_account_id INTEGER NOT NULL DEFAULT 0,
+               created_at        TEXT    NOT NULL DEFAULT '',
+               updated_at        TEXT    NOT NULL DEFAULT ''
+           )"""
+    )
+    conn.execute(
+        """CREATE INDEX IF NOT EXISTS idx_financial_accounts_owner
+               ON financial_accounts (user_id, is_active)"""
+    )
+
+    conn.execute(
+        """CREATE TABLE IF NOT EXISTS assets (
+               id                INTEGER PRIMARY KEY AUTOINCREMENT,
+               user_id           INTEGER NOT NULL DEFAULT 0,
+               name              TEXT    NOT NULL,
+               category          TEXT    NOT NULL DEFAULT 'other',
+               description       TEXT    NOT NULL DEFAULT '',
+               currency          TEXT    NOT NULL,
+               acquired_on       TEXT,
+               valued_on         TEXT    NOT NULL,
+               is_active         INTEGER NOT NULL DEFAULT 1,
+               ledger_account_id INTEGER NOT NULL DEFAULT 0,
+               created_at        TEXT    NOT NULL DEFAULT '',
+               updated_at        TEXT    NOT NULL DEFAULT ''
+           )"""
+    )
+    conn.execute(
+        """CREATE INDEX IF NOT EXISTS idx_assets_owner
+               ON assets (user_id, is_active)"""
+    )
+
+    conn.execute(
+        """CREATE TABLE IF NOT EXISTS liabilities (
+               id                INTEGER PRIMARY KEY AUTOINCREMENT,
+               user_id           INTEGER NOT NULL DEFAULT 0,
+               name              TEXT    NOT NULL,
+               category          TEXT    NOT NULL DEFAULT 'other',
+               lender            TEXT    NOT NULL DEFAULT '',
+               currency          TEXT    NOT NULL,
+               original_minor    INTEGER NOT NULL DEFAULT 0,
+               interest_rate_bp  INTEGER NOT NULL DEFAULT 0,
+               repayment         TEXT    NOT NULL DEFAULT '',
+               description       TEXT    NOT NULL DEFAULT '',
+               opened_on         TEXT    NOT NULL,
+               is_active         INTEGER NOT NULL DEFAULT 1,
+               ledger_account_id INTEGER NOT NULL DEFAULT 0,
+               created_at        TEXT    NOT NULL DEFAULT '',
+               updated_at        TEXT    NOT NULL DEFAULT ''
+           )"""
+    )
+    conn.execute(
+        """CREATE INDEX IF NOT EXISTS idx_liabilities_owner
+               ON liabilities (user_id, is_active)"""
+    )
+
+    conn.execute(
+        """CREATE TABLE IF NOT EXISTS asset_documents (
+               asset_id    INTEGER NOT NULL
+                           REFERENCES assets(id) ON DELETE CASCADE,
+               document_id INTEGER NOT NULL,
+               PRIMARY KEY (asset_id, document_id)
+           )"""
+    )
+
+
 MIGRATIONS = {
     2: _to_v2,
     3: _to_v3,
@@ -1145,6 +1386,7 @@ MIGRATIONS = {
     14: _to_v14,
     15: _to_v15,
     16: _to_v16,
+    17: _to_v17,
 }
 
 
@@ -3174,3 +3416,687 @@ def refile_category(
             if cur.rowcount:
                 moved[table] = cur.rowcount
     return moved
+
+
+# --- a financial position: the ledger underneath --------------------------
+#
+# Release 2 Phase I. Every balance in this product's position is a sum of
+# `journal_lines`, and these are the only statements that read or write
+# them. Nothing above this module adds a debit to a credit.
+
+
+def _ledger_from(row: Mapping[str, object]) -> dict:
+    return {
+        "id": int(row["id"]),
+        "name": str(row["name"]),
+        "classification": str(row["classification"]),
+        "currency": str(row["currency"]),
+        "system_key": str(row["system_key"]),
+        "is_active": bool(row["is_active"]),
+    }
+
+
+def add_ledger_account(
+    conn: Connection,
+    *,
+    name: str,
+    classification: str,
+    currency: str,
+    system_key: str = "",
+    owner_id: int,
+    now: str | None = None,
+) -> int:
+    """One account in the chart. Returns its id."""
+    with conn:
+        cur = conn.execute(
+            """INSERT INTO ledger_accounts
+                   (user_id, name, classification, currency, system_key,
+                    is_active, created_at)
+               VALUES (?, ?, ?, ?, ?, 1, ?)""",
+            (
+                _owner(owner_id),
+                name,
+                classification,
+                currency,
+                system_key,
+                now or utc_now(),
+            ),
+        )
+    return cur.lastrowid
+
+
+def get_ledger_account(
+    conn: Connection, ledger_account_id: int, *, owner_id: int
+) -> dict | None:
+    row = conn.execute(
+        "SELECT * FROM ledger_accounts WHERE id = ? AND user_id = ?",
+        (int(ledger_account_id), _owner(owner_id)),
+    ).fetchone()
+    return _ledger_from(row) if row else None
+
+
+def list_ledger_accounts(
+    conn: Connection, *, owner_id: int, classification: str | None = None
+) -> list[dict]:
+    sql = "SELECT * FROM ledger_accounts WHERE user_id = ?"
+    args: list[object] = [_owner(owner_id)]
+    if classification is not None:
+        sql += " AND classification = ?"
+        args.append(classification)
+    sql += " ORDER BY classification, name, id"
+
+    return [_ledger_from(row) for row in conn.execute(sql, tuple(args))]
+
+
+def find_system_account(
+    conn: Connection, *, system_key: str, currency: str, owner_id: int
+) -> dict | None:
+    """The equity account an owner keeps for [system_key] in [currency].
+
+    One per currency, because an entry is single-currency: a shilling
+    opening balance and a dollar one post to two different equity accounts
+    and must never meet.
+    """
+    row = conn.execute(
+        """SELECT * FROM ledger_accounts
+               WHERE user_id = ? AND system_key = ? AND currency = ?""",
+        (_owner(owner_id), system_key, currency),
+    ).fetchone()
+    return _ledger_from(row) if row else None
+
+
+def add_journal_entry(
+    conn: Connection,
+    *,
+    entry_date: Date | str,
+    currency: str,
+    source: str,
+    lines: Iterable[tuple[int, int, int, str]],
+    reference: str = "",
+    memo: str = "",
+    reverses_id: int = 0,
+    owner_id: int,
+    now: str | None = None,
+) -> int:
+    """Post one balanced entry and its lines. Returns the entry's id.
+
+    `lines` is `(ledger_account_id, debit_minor, credit_minor, memo)`, and
+    this function does **not** check that they balance — `positions.balanced`
+    does, and `services` is what calls it. Keeping the check out of the
+    storage layer is the same split every other rule in this project has:
+    the engine decides, this module writes.
+
+    ## One transaction
+
+    The entry and its lines go in together or not at all. A half-posted
+    entry is an unbalanced ledger, which is the one state this design
+    cannot recover from by reading.
+    """
+    owner = _owner(owner_id)
+    when = entry_date.isoformat() if hasattr(entry_date, "isoformat") else str(entry_date)
+    stamp = now or utc_now()
+
+    with conn:
+        cur = conn.execute(
+            """INSERT INTO journal_entries
+                   (user_id, entry_date, currency, source, reference, memo,
+                    reverses_id, posted_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+            (owner, when, currency, source, reference, memo, int(reverses_id), stamp),
+        )
+        entry_id = cur.lastrowid
+
+        for ledger_account_id, debit_minor, credit_minor, line_memo in lines:
+            conn.execute(
+                """INSERT INTO journal_lines
+                       (entry_id, ledger_account_id, debit_minor, credit_minor, memo)
+                   VALUES (?, ?, ?, ?, ?)""",
+                (
+                    entry_id,
+                    int(ledger_account_id),
+                    int(debit_minor),
+                    int(credit_minor),
+                    line_memo,
+                ),
+            )
+
+    return entry_id
+
+
+def get_journal_entry(
+    conn: Connection, entry_id: int, *, owner_id: int
+) -> dict | None:
+    row = conn.execute(
+        "SELECT * FROM journal_entries WHERE id = ? AND user_id = ?",
+        (int(entry_id), _owner(owner_id)),
+    ).fetchone()
+    return _entry_from(row) if row else None
+
+
+def _entry_from(row: Mapping[str, object]) -> dict:
+    return {
+        "id": int(row["id"]),
+        "entry_date": str(row["entry_date"]),
+        "currency": str(row["currency"]),
+        "source": str(row["source"]),
+        "reference": str(row["reference"]),
+        "memo": str(row["memo"]),
+        "reverses_id": int(row["reverses_id"]),
+        "posted_at": str(row["posted_at"]),
+    }
+
+
+def list_journal_entries(
+    conn: Connection,
+    *,
+    owner_id: int,
+    limit: int = 100,
+    offset: int = 0,
+) -> list[dict]:
+    """The audit history: this owner's entries, newest effective date first.
+
+    Ordered by `entry_date` and then by `id`, so two entries dated the same
+    day come back in the order they were posted — which is the order they
+    happened, and the only tiebreak that does not make a history look
+    shuffled.
+    """
+    rows = conn.execute(
+        """SELECT * FROM journal_entries
+               WHERE user_id = ?
+               ORDER BY entry_date DESC, id DESC
+               LIMIT ? OFFSET ?""",
+        (_owner(owner_id), int(limit), int(offset)),
+    )
+    return [_entry_from(row) for row in rows]
+
+
+def count_journal_entries(conn: Connection, *, owner_id: int) -> int:
+    row = conn.execute(
+        "SELECT COUNT(*) FROM journal_entries WHERE user_id = ?",
+        (_owner(owner_id),),
+    ).fetchone()
+    return int(row[0])
+
+
+def journal_lines_of(
+    conn: Connection, entry_id: int, *, owner_id: int
+) -> list[dict]:
+    """The lines of one entry, scoped through the entry's owner.
+
+    The join is what makes this safe: `journal_lines` carries no `user_id`,
+    so a query by `entry_id` alone would return another account's lines for
+    anybody who guessed an id.
+    """
+    rows = conn.execute(
+        """SELECT l.* FROM journal_lines l
+               JOIN journal_entries e ON e.id = l.entry_id
+               WHERE l.entry_id = ? AND e.user_id = ?
+               ORDER BY l.id""",
+        (int(entry_id), _owner(owner_id)),
+    )
+    return [
+        {
+            "id": int(row["id"]),
+            "ledger_account_id": int(row["ledger_account_id"]),
+            "debit_minor": int(row["debit_minor"]),
+            "credit_minor": int(row["credit_minor"]),
+            "memo": str(row["memo"]),
+        }
+        for row in rows
+    ]
+
+
+def ledger_balances(conn: Connection, *, owner_id: int) -> dict[int, int]:
+    """Every ledger account's balance, keyed by id.
+
+    One query for the whole chart rather than one per account: a position
+    screen reads every balance at once, and `idx_journal_lines_account` is
+    what makes the group-by cheap.
+
+    The figure is **signed by classification** — an asset's debits minus
+    its credits, a liability's and equity's the other way round — so a
+    caller never has to know which way round an account goes.
+    `positions.signed` is the one place that decision lives, and this is
+    SQL written to agree with it; `tests/test_positions.py` holds the two
+    equal.
+    """
+    rows = conn.execute(
+        """SELECT a.id, a.classification,
+                  COALESCE(SUM(l.debit_minor), 0)  AS debits,
+                  COALESCE(SUM(l.credit_minor), 0) AS credits
+               FROM ledger_accounts a
+               LEFT JOIN journal_lines l ON l.ledger_account_id = a.id
+               WHERE a.user_id = ?
+               GROUP BY a.id, a.classification""",
+        (_owner(owner_id),),
+    )
+
+    balances: dict[int, int] = {}
+    for row in rows:
+        debits = int(row["debits"])
+        credits = int(row["credits"])
+        balances[int(row["id"])] = (
+            debits - credits
+            if str(row["classification"]) in positions.INCREASES_ON_DEBIT
+            else credits - debits
+        )
+    return balances
+
+
+# --- financial accounts ---------------------------------------------------
+
+
+def _financial_account_from(row: Mapping[str, object]) -> dict:
+    return {
+        "id": int(row["id"]),
+        "name": str(row["name"]),
+        "account_type": str(row["account_type"]),
+        "institution": str(row["institution"]),
+        "currency": str(row["currency"]),
+        "description": str(row["description"]),
+        "opened_on": str(row["opened_on"]),
+        "is_active": bool(row["is_active"]),
+        "ledger_account_id": int(row["ledger_account_id"]),
+        "created_at": str(row["created_at"]),
+        "updated_at": str(row["updated_at"]),
+    }
+
+
+def add_financial_account(
+    conn: Connection,
+    *,
+    name: str,
+    account_type: str,
+    institution: str,
+    currency: str,
+    description: str,
+    opened_on: Date | str,
+    ledger_account_id: int,
+    owner_id: int,
+    now: str | None = None,
+) -> int:
+    stamp = now or utc_now()
+    when = opened_on.isoformat() if hasattr(opened_on, "isoformat") else str(opened_on)
+    with conn:
+        cur = conn.execute(
+            """INSERT INTO financial_accounts
+                   (user_id, name, account_type, institution, currency,
+                    description, opened_on, is_active, ledger_account_id,
+                    created_at, updated_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?)""",
+            (
+                _owner(owner_id),
+                name,
+                account_type,
+                institution,
+                currency,
+                description,
+                when,
+                int(ledger_account_id),
+                stamp,
+                stamp,
+            ),
+        )
+    return cur.lastrowid
+
+
+def get_financial_account(
+    conn: Connection, account_id: int, *, owner_id: int
+) -> dict | None:
+    row = conn.execute(
+        "SELECT * FROM financial_accounts WHERE id = ? AND user_id = ?",
+        (int(account_id), _owner(owner_id)),
+    ).fetchone()
+    return _financial_account_from(row) if row else None
+
+
+def list_financial_accounts(
+    conn: Connection, *, owner_id: int, include_inactive: bool = False
+) -> list[dict]:
+    sql = "SELECT * FROM financial_accounts WHERE user_id = ?"
+    args: list[object] = [_owner(owner_id)]
+    if not include_inactive:
+        sql += " AND is_active = 1"
+    sql += " ORDER BY account_type, name, id"
+
+    return [_financial_account_from(row) for row in conn.execute(sql, tuple(args))]
+
+
+def update_financial_account(
+    conn: Connection,
+    account_id: int,
+    *,
+    name: str,
+    account_type: str,
+    institution: str,
+    currency: str,
+    description: str,
+    opened_on: Date | str,
+    is_active: bool,
+    owner_id: int,
+    now: str | None = None,
+) -> bool:
+    when = opened_on.isoformat() if hasattr(opened_on, "isoformat") else str(opened_on)
+    with conn:
+        cur = conn.execute(
+            """UPDATE financial_accounts
+                   SET name = ?, account_type = ?, institution = ?,
+                       currency = ?, description = ?, opened_on = ?,
+                       is_active = ?, updated_at = ?
+                   WHERE id = ? AND user_id = ?""",
+            (
+                name,
+                account_type,
+                institution,
+                currency,
+                description,
+                when,
+                int(bool(is_active)),
+                now or utc_now(),
+                int(account_id),
+                _owner(owner_id),
+            ),
+        )
+    return cur.rowcount > 0
+
+
+# --- assets ---------------------------------------------------------------
+
+
+def _asset_from(row: Mapping[str, object]) -> dict:
+    return {
+        "id": int(row["id"]),
+        "name": str(row["name"]),
+        "category": str(row["category"]),
+        "description": str(row["description"]),
+        "currency": str(row["currency"]),
+        "acquired_on": str(row["acquired_on"]) if row["acquired_on"] else None,
+        "valued_on": str(row["valued_on"]),
+        "is_active": bool(row["is_active"]),
+        "ledger_account_id": int(row["ledger_account_id"]),
+        "created_at": str(row["created_at"]),
+        "updated_at": str(row["updated_at"]),
+    }
+
+
+def add_asset(
+    conn: Connection,
+    *,
+    name: str,
+    category: str,
+    description: str,
+    currency: str,
+    acquired_on: Date | str | None,
+    valued_on: Date | str,
+    ledger_account_id: int,
+    owner_id: int,
+    now: str | None = None,
+) -> int:
+    stamp = now or utc_now()
+    with conn:
+        cur = conn.execute(
+            """INSERT INTO assets
+                   (user_id, name, category, description, currency,
+                    acquired_on, valued_on, is_active, ledger_account_id,
+                    created_at, updated_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?)""",
+            (
+                _owner(owner_id),
+                name,
+                category,
+                description,
+                currency,
+                _iso_or_none(acquired_on),
+                _iso(valued_on),
+                int(ledger_account_id),
+                stamp,
+                stamp,
+            ),
+        )
+    return cur.lastrowid
+
+
+def get_asset(conn: Connection, asset_id: int, *, owner_id: int) -> dict | None:
+    row = conn.execute(
+        "SELECT * FROM assets WHERE id = ? AND user_id = ?",
+        (int(asset_id), _owner(owner_id)),
+    ).fetchone()
+    return _asset_from(row) if row else None
+
+
+def list_assets(
+    conn: Connection, *, owner_id: int, include_inactive: bool = False
+) -> list[dict]:
+    sql = "SELECT * FROM assets WHERE user_id = ?"
+    args: list[object] = [_owner(owner_id)]
+    if not include_inactive:
+        sql += " AND is_active = 1"
+    sql += " ORDER BY category, name, id"
+
+    return [_asset_from(row) for row in conn.execute(sql, tuple(args))]
+
+
+def update_asset(
+    conn: Connection,
+    asset_id: int,
+    *,
+    name: str,
+    category: str,
+    description: str,
+    currency: str,
+    acquired_on: Date | str | None,
+    valued_on: Date | str,
+    is_active: bool,
+    owner_id: int,
+    now: str | None = None,
+) -> bool:
+    with conn:
+        cur = conn.execute(
+            """UPDATE assets
+                   SET name = ?, category = ?, description = ?, currency = ?,
+                       acquired_on = ?, valued_on = ?, is_active = ?,
+                       updated_at = ?
+                   WHERE id = ? AND user_id = ?""",
+            (
+                name,
+                category,
+                description,
+                currency,
+                _iso_or_none(acquired_on),
+                _iso(valued_on),
+                int(bool(is_active)),
+                now or utc_now(),
+                int(asset_id),
+                _owner(owner_id),
+            ),
+        )
+    return cur.rowcount > 0
+
+
+def link_asset_document(
+    conn: Connection, asset_id: int, document_id: int, *, owner_id: int
+) -> bool:
+    """Point an asset at one of the owner's wallet documents.
+
+    **No foreign key to the document**, and there cannot be one: the
+    wallet's tables go through Django's migration runner and this one's go
+    through `db.py`'s, and neither may constrain the other's (Rule 4, two
+    runners over one database). Whether that document belongs to this
+    owner is checked at the edge, where something can see both.
+
+    Scoped through the asset, so a document cannot be attached to somebody
+    else's asset by guessing an id.
+    """
+    if get_asset(conn, asset_id, owner_id=owner_id) is None:
+        return False
+    with conn:
+        conn.execute(
+            """INSERT INTO asset_documents (asset_id, document_id)
+               VALUES (?, ?)
+               ON CONFLICT (asset_id, document_id) DO NOTHING""",
+            (int(asset_id), int(document_id)),
+        )
+    return True
+
+
+def unlink_asset_document(
+    conn: Connection, asset_id: int, document_id: int, *, owner_id: int
+) -> bool:
+    if get_asset(conn, asset_id, owner_id=owner_id) is None:
+        return False
+    with conn:
+        cur = conn.execute(
+            "DELETE FROM asset_documents WHERE asset_id = ? AND document_id = ?",
+            (int(asset_id), int(document_id)),
+        )
+    return cur.rowcount > 0
+
+
+def asset_documents(conn: Connection, asset_id: int, *, owner_id: int) -> list[int]:
+    rows = conn.execute(
+        """SELECT d.document_id FROM asset_documents d
+               JOIN assets a ON a.id = d.asset_id
+               WHERE d.asset_id = ? AND a.user_id = ?
+               ORDER BY d.document_id""",
+        (int(asset_id), _owner(owner_id)),
+    )
+    return [int(row[0]) for row in rows]
+
+
+# --- liabilities ----------------------------------------------------------
+
+
+def _liability_from(row: Mapping[str, object]) -> dict:
+    return {
+        "id": int(row["id"]),
+        "name": str(row["name"]),
+        "category": str(row["category"]),
+        "lender": str(row["lender"]),
+        "currency": str(row["currency"]),
+        "original_minor": int(row["original_minor"]),
+        "interest_rate_bp": int(row["interest_rate_bp"]),
+        "repayment": str(row["repayment"]),
+        "description": str(row["description"]),
+        "opened_on": str(row["opened_on"]),
+        "is_active": bool(row["is_active"]),
+        "ledger_account_id": int(row["ledger_account_id"]),
+        "created_at": str(row["created_at"]),
+        "updated_at": str(row["updated_at"]),
+    }
+
+
+def add_liability(
+    conn: Connection,
+    *,
+    name: str,
+    category: str,
+    lender: str,
+    currency: str,
+    original_minor: int,
+    interest_rate_bp: int,
+    repayment: str,
+    description: str,
+    opened_on: Date | str,
+    ledger_account_id: int,
+    owner_id: int,
+    now: str | None = None,
+) -> int:
+    stamp = now or utc_now()
+    with conn:
+        cur = conn.execute(
+            """INSERT INTO liabilities
+                   (user_id, name, category, lender, currency, original_minor,
+                    interest_rate_bp, repayment, description, opened_on,
+                    is_active, ledger_account_id, created_at, updated_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?)""",
+            (
+                _owner(owner_id),
+                name,
+                category,
+                lender,
+                currency,
+                int(original_minor),
+                int(interest_rate_bp),
+                repayment,
+                description,
+                _iso(opened_on),
+                int(ledger_account_id),
+                stamp,
+                stamp,
+            ),
+        )
+    return cur.lastrowid
+
+
+def get_liability(
+    conn: Connection, liability_id: int, *, owner_id: int
+) -> dict | None:
+    row = conn.execute(
+        "SELECT * FROM liabilities WHERE id = ? AND user_id = ?",
+        (int(liability_id), _owner(owner_id)),
+    ).fetchone()
+    return _liability_from(row) if row else None
+
+
+def list_liabilities(
+    conn: Connection, *, owner_id: int, include_inactive: bool = False
+) -> list[dict]:
+    sql = "SELECT * FROM liabilities WHERE user_id = ?"
+    args: list[object] = [_owner(owner_id)]
+    if not include_inactive:
+        sql += " AND is_active = 1"
+    sql += " ORDER BY category, name, id"
+
+    return [_liability_from(row) for row in conn.execute(sql, tuple(args))]
+
+
+def update_liability(
+    conn: Connection,
+    liability_id: int,
+    *,
+    name: str,
+    category: str,
+    lender: str,
+    currency: str,
+    original_minor: int,
+    interest_rate_bp: int,
+    repayment: str,
+    description: str,
+    opened_on: Date | str,
+    is_active: bool,
+    owner_id: int,
+    now: str | None = None,
+) -> bool:
+    with conn:
+        cur = conn.execute(
+            """UPDATE liabilities
+                   SET name = ?, category = ?, lender = ?, currency = ?,
+                       original_minor = ?, interest_rate_bp = ?,
+                       repayment = ?, description = ?, opened_on = ?,
+                       is_active = ?, updated_at = ?
+                   WHERE id = ? AND user_id = ?""",
+            (
+                name,
+                category,
+                lender,
+                currency,
+                int(original_minor),
+                int(interest_rate_bp),
+                repayment,
+                description,
+                _iso(opened_on),
+                int(bool(is_active)),
+                now or utc_now(),
+                int(liability_id),
+                _owner(owner_id),
+            ),
+        )
+    return cur.rowcount > 0
+
+
+def _iso(value: Date | str) -> str:
+    return value.isoformat() if hasattr(value, "isoformat") else str(value)
+
+
+def _iso_or_none(value: Date | str | None) -> str | None:
+    return None if value is None else _iso(value)

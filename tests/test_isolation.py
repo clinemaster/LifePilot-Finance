@@ -677,6 +677,12 @@ READ_ENDPOINTS = [
     # chose -- "Shule", "Mradi wa Juma" -- so the list of them is as much
     # theirs as a transaction's description is.
     "/api/v1/categories/custom/",
+    # Release 2 Phase I. Three lists of records, each carrying a name
+    # somebody chose, an institution and a balance -- which makes them
+    # the most sensitive reads this sweep covers.
+    "/api/v1/position/accounts/",
+    "/api/v1/position/assets/",
+    "/api/v1/position/liabilities/",
     "/api/v1/reports/summary/?month=2026-11",
     "/api/v1/dashboard/summary/?today=2026-11-29",
     "/api/v1/budgets/summary/?year=2026&month=11",
@@ -987,6 +993,16 @@ DETAIL_ENDPOINTS = {
     "documents/<int:pk>/files/<int:file_id>/download/",
     "documents/<int:pk>/files/<int:file_id>/ocr/",
     "documents/<int:pk>/shares/",
+    # Release 2 Phase I. Each is driven as two accounts in
+    # `tests/test_api_positions.py`, which asserts a 404 rather than a
+    # 403 for somebody else's record -- a 403 would confirm it exists.
+    "position/accounts/<int:pk>/",
+    "position/assets/<int:pk>/",
+    "position/assets/<int:pk>/valuation/",
+    "position/assets/<int:pk>/documents/",
+    "position/liabilities/<int:pk>/",
+    "position/liabilities/<int:pk>/adjustment/",
+    "position/entries/<int:pk>/reversal/",
     "documents/<int:pk>/shares/<int:share_id>/",
     # Phase 2 Stage 6. Each of these is driven as two accounts by the
     # notepad tests at the end of this file.
@@ -1102,6 +1118,19 @@ NOT_ACCOUNT_SCOPED = {
     # `tests/test_api_recurring.py::test_generation_never_crosses_an_account`
     # drives it as two accounts and asserts the other one gets nothing.
     "recurring/generate/": "writes only the caller's own rows",
+    # Release 2 Phase I. Derived reads and a write, all four scoped by
+    # `owner_id` in the engine, where it is a required keyword argument.
+    #
+    # `position/` returns records *and* totals, and the records in it are
+    # the same rows the three swept lists return — so the sweep above
+    # already covers the leak that matters. What this one adds is the
+    # arithmetic, which `tests/test_api_positions.py` drives as two
+    # accounts: one account's net worth must not move when the other
+    # records a loan.
+    "position/": "derived, and its records are covered by the sweep",
+    "position/history/": "derived, scoped in the engine",
+    "position/kinds/": "a code enum",
+    "position/opening-balance/": "writes only the caller's own rows",
 }
 
 
