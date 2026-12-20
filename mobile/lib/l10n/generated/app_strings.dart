@@ -10607,12 +10607,6 @@ abstract class AppStrings {
   /// **'Not tracked'**
   String get txnAccountNone;
 
-  /// No description provided for @txnAccountHelper.
-  ///
-  /// In en, this message translates to:
-  /// **'The account this money moved through. Without one, your balances do not change.'**
-  String get txnAccountHelper;
-
   /// No description provided for @txnMovedAgainst.
   ///
   /// In en, this message translates to:

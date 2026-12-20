@@ -6330,10 +6330,6 @@ class AppStringsEn extends AppStrings {
   String get txnAccountNone => 'Not tracked';
 
   @override
-  String get txnAccountHelper =>
-      'The account this money moved through. Without one, your balances do not change.';
-
-  @override
   String get txnMovedAgainst => 'What was on the other side?';
 
   @override

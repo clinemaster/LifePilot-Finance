@@ -6336,10 +6336,6 @@ class AppStringsSw extends AppStrings {
   String get txnAccountNone => 'Haifuatiliwi';
 
   @override
-  String get txnAccountHelper =>
-      'Akaunti ambayo fedha hizi zilipitia. Bila hiyo, salio zako hazibadiliki.';
-
-  @override
   String get txnMovedAgainst => 'Upande wa pili kulikuwa na nini?';
 
   @override
