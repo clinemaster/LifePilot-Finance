@@ -514,6 +514,12 @@ class ApiPositionRepository implements PositionRepository {
   /// server sent `currency_digits` for exactly that: it gets a currency
   /// with the right number of decimals and its own code as the symbol,
   /// rather than being silently shown as shillings.
+  ///
+  /// This file had that right before the rest of the app did. Release 2
+  /// Phase L found thirteen other lookups that fell back to
+  /// `Currency.tzs` and collapsed them into `Currency.byCode`; this one
+  /// **keeps its own**, because `byCode` assumes ISO's modal two digits
+  /// for a code it does not know and this has been told the real number.
   static Currency _currencyFor(String code, int digits) {
     for (final currency in Currency.supported) {
       if (currency.code == code) return currency;

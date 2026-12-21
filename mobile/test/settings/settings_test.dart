@@ -296,9 +296,17 @@ void main() {
       );
 
       await SettingsHarness.scrollTo(tester, find.text('Currency'));
+
+      // The field shows "TZS · <name>"; the sheet's rows show the code and
+      // the name as separate columns, so the row is found by its code
+      // alone rather than by the field's joined label.
       await tester.tap(find.textContaining('TZS · ').last);
       await tester.pumpAndSettle();
-      await tester.tap(find.textContaining('EUR · ').last);
+
+      await tester.enterText(find.byType(SearchField), 'EUR');
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('EUR').last);
       await tester.pumpAndSettle();
 
       expect(
@@ -317,8 +325,16 @@ void main() {
         route: Routes.settingsPreferences,
       );
 
+      // A searchable sheet since Release 2 Phase L, because the table is
+      // 184 countries. Kenya is nowhere near the first screenful of an
+      // alphabetical list, so the search is how a test reaches it — and
+      // how a person does.
       await tester.tap(find.text('Tanzania').last);
       await tester.pumpAndSettle();
+
+      await tester.enterText(find.byType(SearchField), 'Kenya');
+      await tester.pumpAndSettle();
+
       await tester.tap(find.text('Kenya').last);
       await tester.pumpAndSettle();
 

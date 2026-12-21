@@ -3868,5 +3868,10 @@
   "stmtTrendIntro": "Tap to open the income statement.",
   "stmtWhereItWent": "Where it went",
   "stmtWhereItCame": "Where it came from",
-  "stmtExportElsewhere": "PDF and spreadsheet copies are produced by the server. They are not yet available from the phone."
+  "stmtExportElsewhere": "PDF and spreadsheet copies are produced by the server. They are not yet available from the phone.",
+  "currencySearchHint": "Search by name, code or symbol",
+  "currencySearchNone": "No currency matches that.",
+  "txnCurrency": "Currency",
+  "countrySearchHint": "Search by name, code or dialling code",
+  "countrySearchNone": "No country matches that."
 }

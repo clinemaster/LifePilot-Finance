@@ -104,9 +104,27 @@ void main() {
       expect(Currency.tzs == Currency.usd, isFalse);
     });
 
-    test('supported list leads with the launch market', () {
-      expect(Currency.supported.first, Currency.tzs);
-      expect(Currency.supported, contains(Currency.usd));
+    test('the list a person sees leads with the launch market', () {
+      // `offered`, not `supported`. Release 2 Phase L generates the
+      // catalogue from the engine's and sorts it **by code**, so that a
+      // test can check for a duplicate row — which puts AED first and TZS
+      // between TRY and UAH. The order a picker shows moved to its own
+      // getter.
+      expect(Currency.offered.first, Currency.tzs);
+      expect(Currency.offered, contains(Currency.usd));
+    });
+
+    test('and offers every currency the catalogue holds', () {
+      expect(Currency.offered, hasLength(Currency.supported.length));
+      expect(
+        Currency.offered.map((one) => one.code).toSet(),
+        Currency.supported.map((one) => one.code).toSet(),
+      );
+    });
+
+    test('the catalogue itself is sorted by code', () {
+      final codes = Currency.supported.map((one) => one.code).toList();
+      expect(codes, equals([...codes]..sort()));
     });
   });
 }

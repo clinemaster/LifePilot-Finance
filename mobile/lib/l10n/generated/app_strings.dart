@@ -11524,6 +11524,36 @@ abstract class AppStrings {
   /// In en, this message translates to:
   /// **'PDF and spreadsheet copies are produced by the server. They are not yet available from the phone.'**
   String get stmtExportElsewhere;
+
+  /// No description provided for @currencySearchHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Search by name, code or symbol'**
+  String get currencySearchHint;
+
+  /// No description provided for @currencySearchNone.
+  ///
+  /// In en, this message translates to:
+  /// **'No currency matches that.'**
+  String get currencySearchNone;
+
+  /// No description provided for @txnCurrency.
+  ///
+  /// In en, this message translates to:
+  /// **'Currency'**
+  String get txnCurrency;
+
+  /// No description provided for @countrySearchHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Search by name, code or dialling code'**
+  String get countrySearchHint;
+
+  /// No description provided for @countrySearchNone.
+  ///
+  /// In en, this message translates to:
+  /// **'No country matches that.'**
+  String get countrySearchNone;
 }
 
 class _AppStringsDelegate extends LocalizationsDelegate<AppStrings> {

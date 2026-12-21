@@ -84,6 +84,19 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
   String? _unknownMethodLabel;
 
   int? _minorUnits;
+
+  /// The currency **this** transaction is in.
+  ///
+  /// Release 2 Phase L, §3: *allow users to change the currency for
+  /// individual transactions*. Seeded from the record being edited, or
+  /// from the preferred currency for a new one — which is also what keeps
+  /// §3's other rule, that changing the preferred currency must never
+  /// silently reinterpret a record somebody already saved. The seed is the
+  /// record's own currency, so the preference cannot reach it.
+  ///
+  /// Nullable until `initState` runs, and non-null from there.
+  late Currency _chosenCurrency;
+
   bool _showErrors = false;
   bool _isSaving = false;
 
@@ -111,6 +124,9 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
     // type selector's job.
     _minorUnits =
         existing?.amount.minorUnits.abs() ?? draft?.magnitudeMinorUnits;
+    // The record's own currency wins over the preference, always: an
+    // amount is only meaningful next to the currency it was stored in.
+    _chosenCurrency = existing?.amount.currency ?? _currency;
     _amountController = TextEditingController(
       text: _minorUnits == null ? '' : _minorUnits.toString(),
     );
@@ -387,6 +403,30 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
   Currency get _currency =>
       ref.read(onboardingControllerProvider).draft?.currency ?? Currency.tzs;
 
+  /// Changing the currency re-reads what was already typed.
+  ///
+  /// The same digits mean different money under a different currency —
+  /// `12500` is TSh 12,500 and `$125.00` — and `AmountField` reports a
+  /// figure only when the **text** changes. Without this the form would go
+  /// on holding the number it parsed under the old currency, and the save
+  /// would store an amount nobody typed.
+  ///
+  /// The typed text is left exactly as it is. Somebody who wrote *12500*
+  /// and then chose dollars meant twelve and a half thousand dollars, not
+  /// a hundred and twenty-five; re-reading the text is what honours that,
+  /// and rewriting it would be the app deciding.
+  void _onCurrencyChanged(Currency? picked) {
+    if (picked == null) return;
+
+    setState(() {
+      _chosenCurrency = picked;
+      _minorUnits = AmountField.parseMinorUnits(
+        _amountController.text,
+        picked,
+      );
+    });
+  }
+
   Future<void> _save() async {
     final strings = context.strings;
     final today = ref.read(clockProvider)();
@@ -423,9 +463,12 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
       description: _descriptionController.text.trim(),
       date: _date,
       createdAt: existing?.createdAt ?? today,
-      // An edit keeps whatever the record was already in; changing it
-      // would silently reinterpret the amount.
-      currency: existing?.amount.currency ?? _currency,
+      // What the picker holds, which started as the record's own currency
+      // for an edit and as the preference for a new one. §3 forbids
+      // changing a transaction's currency *silently* — a control somebody
+      // used is not silent, and the seeding above is what keeps a changed
+      // preference from reaching a record already saved.
+      currency: _chosenCurrency,
       // Release 2 Phase G. Sent on every save, including an empty one:
       // the server reads a blank as "nobody said", so clearing a field
       // here actually clears it rather than leaving the old value.
@@ -514,13 +557,20 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
                   ),
                   const SizedBox(height: AppSpacing.xl),
 
+                  CurrencyField(
+                    label: strings.txnCurrency,
+                    value: _chosenCurrency,
+                    onChanged: _onCurrencyChanged,
+                  ),
+                  const SizedBox(height: AppSpacing.xl),
+
                   AmountField(
                     label: strings.txnAmount,
                     controller: _amountController,
-                    // The account's currency decides how many decimals
-                    // the keypad will accept: TZS has none, so a user
+                    // The chosen currency decides how many decimals the
+                    // keypad will accept: TZS has none, so somebody
                     // cannot type "12,500.50" and wonder where it went.
-                    currency: widget.existing?.amount.currency ?? _currency,
+                    currency: _chosenCurrency,
                     autofocus: !_isEditing,
                     error: amountError ?? _serverErrors['amount_minor'],
                     helper: _type.isIncome

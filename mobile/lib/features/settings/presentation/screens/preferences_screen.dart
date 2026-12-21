@@ -5,7 +5,7 @@ import '../../../../app.dart';
 import '../../../../core/l10n/strings.dart';
 import '../../../../core/design_system/design_system.dart';
 import '../../../../core/l10n/app_language.dart';
-import '../../../onboarding/domain/country.dart';
+import '../../../../core/geo/country.dart';
 import '../../../onboarding/presentation/providers/onboarding_providers.dart';
 import '../../domain/app_timezone.dart';
 import '../providers/settings_providers.dart';
@@ -67,11 +67,9 @@ class PreferencesScreen extends ConsumerWidget {
             ),
             const SizedBox(height: AppSpacing.xl),
 
-            AppDropdown<Country>(
+            CountryField(
               label: strings.prefCountry,
-              items: Country.supported,
               value: profile?.country ?? Country.initial,
-              itemLabel: (country) => country.name,
               onChanged: (country) {
                 if (country == null) return;
                 onboarding.updateCountry(country);
@@ -86,11 +84,13 @@ class PreferencesScreen extends ConsumerWidget {
             ),
             const SizedBox(height: AppSpacing.xl),
 
-            AppDropdown<Currency>(
+            // Searchable since Release 2 Phase L. This was the last
+            // `AppDropdown<Currency>` in the app, and at 155 currencies it
+            // was the worst of them: the preferred currency is the one
+            // setting every form inherits.
+            CurrencyField(
               label: strings.currencyLabel,
-              items: Currency.supported,
               value: profile?.currency ?? Currency.tzs,
-              itemLabel: (currency) => '${currency.code} · ${currency.symbol}',
               onChanged: (currency) {
                 if (currency == null) return;
                 onboarding.updateCurrency(currency);

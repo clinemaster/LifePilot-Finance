@@ -28,6 +28,11 @@ def test_the_profile_is_what_onboarding_collected(api, owner_email):
         "phone",
         "country",
         "preferred_currency",
+        # Release 2 Phase L, §6. Beside the preferred currency and not
+        # instead of it: one pre-fills a form, the other states what
+        # consolidated figures are converted into, and somebody earning in
+        # dollars in Dar wants them different.
+        "reporting_currency",
         "preferred_language",
         "created_at",
         "last_seen_at",
@@ -282,3 +287,103 @@ def test_the_page_can_be_shortened(api):
 def test_a_limit_the_server_will_not_guess_at_is_a_400(api):
     assert api.get(f"{ACTIVITY}?limit=nonsense").status_code == 400
     assert api.get(f"{ACTIVITY}?limit=0").status_code == 400
+
+
+# --- §6: what consolidated figures are stated in -------------------------
+
+
+class TestTheReportingCurrency:
+    """Release 2 Phase L, §6.
+
+    The app has let somebody read a multi-currency position in one
+    currency since Phase J, and held the choice **in memory** — so it
+    lasted until the process did. §6 asks for a setting.
+
+    The whole section turns on one sentence: *allow the user to change the
+    reporting currency without modifying historical source transactions.*
+    That is kept structurally rather than carefully — nothing writes with
+    this value. Conversion happens where a figure is read, and
+    `services._post` still refuses a cross-currency journal entry.
+    """
+
+    def test_an_account_starts_with_none_and_reads_each_on_its_own(self, api):
+        """Empty is the honest default, and the migration's safety.
+
+        Every account that existed before this column reads each currency
+        separately. Defaulting to TZS would have switched all of them into
+        converted reporting the day it shipped.
+        """
+        assert api.get(ACCOUNT).json()["reporting_currency"] is None
+
+    def test_it_can_be_set_and_comes_back(self, api):
+        api.patch(ACCOUNT, {"reporting_currency": "usd"}, format="json")
+
+        # Upper-cased on the way in, like every other currency this
+        # product stores.
+        assert api.get(ACCOUNT).json()["reporting_currency"] == "USD"
+
+    def test_it_can_be_cleared_back_to_each_on_its_own(self, api):
+        """Which is why the serializer allows a blank.
+
+        Going back is a thing somebody does, and it is the state every
+        account starts in — a setting that can only be turned on is a trap.
+        """
+        api.patch(ACCOUNT, {"reporting_currency": "EUR"}, format="json")
+        api.patch(ACCOUNT, {"reporting_currency": ""}, format="json")
+
+        assert api.get(ACCOUNT).json()["reporting_currency"] is None
+
+    def test_a_currency_the_server_cannot_convert_into_is_refused(self, api):
+        refused = api.patch(
+            ACCOUNT, {"reporting_currency": "XYZ"}, format="json"
+        )
+
+        assert refused.status_code == 400
+        assert "XYZ" in refused.json()["reporting_currency"][0]
+
+    def test_it_is_separate_from_the_preferred_currency(self, api):
+        """§2's *important* note, one layer down.
+
+        Somebody in Dar who is paid in dollars records in USD and reads
+        totals in TZS. One field decides what a form pre-fills and the
+        other what a report converts into, and setting either must leave
+        the other alone.
+        """
+        api.patch(
+            ACCOUNT,
+            {"preferred_currency": "USD", "reporting_currency": "TZS"},
+            format="json",
+        )
+
+        body = api.get(ACCOUNT).json()
+        assert body["preferred_currency"] == "USD"
+        assert body["reporting_currency"] == "TZS"
+
+    def test_changing_it_modifies_no_stored_record(self, api):
+        """§6's own sentence, checked rather than asserted.
+
+        A transaction is recorded, the reporting currency is set, changed
+        and cleared, and the transaction is read back. Its amount and its
+        currency must be exactly what they were — which they are, because
+        nothing in the write path reads this column at all.
+        """
+        made = api.post(
+            "/api/v1/transactions/",
+            {
+                "type": "expense",
+                "amount_minor": 600_000,
+                "currency": "TZS",
+                "category": "food",
+                "date": "2026-02-12",
+                "description": "Groceries",
+            },
+            format="json",
+        ).json()
+
+        for code in ("USD", "EUR", ""):
+            api.patch(ACCOUNT, {"reporting_currency": code}, format="json")
+
+        after = api.get(f"/api/v1/transactions/{made['id']}/").json()
+
+        assert after["amount_minor"] == made["amount_minor"] == -600_000
+        assert after["currency"] == "TZS"

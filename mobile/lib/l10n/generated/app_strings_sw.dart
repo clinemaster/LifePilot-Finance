@@ -6858,4 +6858,19 @@ class AppStringsSw extends AppStrings {
   @override
   String get stmtExportElsewhere =>
       'Nakala za PDF na lahajedwali huandaliwa na seva. Bado hazipatikani kwenye simu.';
+
+  @override
+  String get currencySearchHint => 'Tafuta kwa jina, msimbo au alama';
+
+  @override
+  String get currencySearchNone => 'Hakuna sarafu inayolingana na hiyo.';
+
+  @override
+  String get txnCurrency => 'Sarafu';
+
+  @override
+  String get countrySearchHint => 'Tafuta kwa jina, msimbo au msimbo wa simu';
+
+  @override
+  String get countrySearchNone => 'Hakuna nchi inayolingana na hiyo.';
 }

@@ -238,11 +238,17 @@ class ApiSavingsRepository implements SavingsRepository {
     return DateTime.tryParse(value)?.toLocal();
   }
 
+  /// The currency for [code], or [fallback] where the code is absent.
+  ///
+  /// The optional fallback is this file's own: a goal's movements carry no
+  /// currency of their own and take the goal's. It applies to an **empty**
+  /// code rather than to an unknown one — `Currency.byCode` answers an
+  /// unrecognised code with itself, which since Release 2 Phase L is the
+  /// honest reading. Falling back to the goal's currency there would have
+  /// relabelled somebody's money.
   static Currency _currencyFor(String code, [Currency? fallback]) {
-    for (final currency in Currency.supported) {
-      if (currency.code == code) return currency;
-    }
-    return fallback ?? Currency.tzs;
+    if (code.isEmpty) return fallback ?? Currency.tzs;
+    return Currency.byCode(code);
   }
 
   static int _int(Object? value) => switch (value) {

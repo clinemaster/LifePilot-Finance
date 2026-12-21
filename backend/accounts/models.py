@@ -184,9 +184,38 @@ class User(AbstractBaseUser):
     #: default rather than a required choice during sign-up.
     country = models.CharField(max_length=2, default="TZ")
 
-    #: ISO 4217. The currency new records default to, not a conversion rate:
-    #: currencies are never summed (Rule 2) and never converted.
+    #: ISO 4217. The currency new records **default to**.
+    #:
+    #: Not a conversion instruction — that is [reporting_currency], which
+    #: Release 2 Phase L added beside it. This one decides what a form
+    #: pre-fills; it never reaches a stored amount, and changing it leaves
+    #: every record already written exactly as it was (§3).
     preferred_currency = models.CharField(max_length=3, default="TZS")
+
+    #: ISO 4217, or **empty for each currency on its own**.
+    #:
+    #: Release 2 Phase L, §6. What consolidated figures are stated in: a
+    #: Tanzanian holding TZS accounts, USD savings and EUR investments can
+    #: read the lot in shillings. The app has had this choice since Phase
+    #: J and held it **in memory**, so it lasted until the process did —
+    #: §6 asks for a setting, which is a column.
+    #:
+    #: Three things it is not:
+    #:
+    #: - It is **not** `preferred_currency`. One pre-fills a form, the
+    #:   other converts a report, and a user in Dar who earns in dollars
+    #:   wants them set differently.
+    #: - It **never reaches a stored amount**. Conversion happens where a
+    #:   figure is read, carrying the rate and date it used, and
+    #:   `services._post` still refuses a cross-currency journal entry.
+    #:   §6 is explicit: changing this must not modify historical source
+    #:   transactions, and it cannot, because nothing writes with it.
+    #: - It is **not required**. Empty is the documented answer for *show
+    #:   each currency on its own*, which is what every account has today
+    #:   and what a single-currency account wants for ever. A default of
+    #:   `"TZS"` here would have silently switched every existing account
+    #:   into converted reporting on the day the column arrived.
+    reporting_currency = models.CharField(max_length=3, default="", blank=True)
 
     preferred_language = models.CharField(max_length=2, choices=LANGUAGES, default="en")
 

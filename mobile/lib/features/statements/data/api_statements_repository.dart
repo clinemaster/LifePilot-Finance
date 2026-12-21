@@ -378,6 +378,13 @@ class ApiStatementsRepository implements StatementsRepository {
   /// The app's own table first, because that is where the symbol lives. A
   /// code this build has never heard of still has to render, and the
   /// server sent `currency_digits` for exactly that.
+  ///
+  /// **This one keeps its own lookup** where Release 2 Phase L collapsed
+  /// thirteen others into `Currency.byCode`, and the difference is the
+  /// digit count: `byCode` assumes ISO's modal two for an unknown code,
+  /// and this has been *told* the right number by the server. Two is a
+  /// guess; `currency_digits` is a fact, and for a currency with no
+  /// subunit the guess is wrong by a hundred.
   static Currency _currencyFor(String code, int digits) {
     for (final currency in Currency.supported) {
       if (currency.code == code) return currency;

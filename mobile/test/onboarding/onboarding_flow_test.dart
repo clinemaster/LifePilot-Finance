@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lifepilot_finance/core/design_system/design_system.dart';
 import 'package:lifepilot_finance/features/onboarding/data/mock_auth_repository.dart';
-import 'package:lifepilot_finance/features/onboarding/domain/country.dart';
+import 'package:lifepilot_finance/core/geo/country.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'harness.dart';
@@ -153,8 +153,16 @@ void main() {
       final harness = await OnboardingHarness.pump(tester);
       await harness.reachPreferences(tester);
 
+      // A sheet with a search box since Release 2 Phase L, because the
+      // table is 184 countries. Germany is not on the first screenful of
+      // an alphabetical list, so the search is how a test reaches it —
+      // which is also how a person does.
       await tester.tap(find.text('Tanzania'));
       await tester.pumpAndSettle();
+
+      await tester.enterText(find.byType(SearchField), 'Germany');
+      await tester.pumpAndSettle();
+
       await tester.tap(find.text('Germany').last);
       await tester.pumpAndSettle();
 

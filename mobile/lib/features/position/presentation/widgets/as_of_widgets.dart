@@ -119,9 +119,38 @@ class ReportingCurrencyBar extends ConsumerWidget {
     final strings = context.strings;
     final chosen = ref.watch(reportingCurrencyProvider);
 
+    // **The currencies this account actually holds**, plus *each on its
+    // own*, rather than all 155.
+    //
+    // Release 2 Phase L. Converting a position into a currency somebody
+    // holds nothing in is a question nobody asks, and a rate for it is a
+    // rate nobody has recorded — §5's answer to a missing rate is to
+    // disclose it, which is a poor thing to walk somebody into from a
+    // picker. The held set comes from the position read, which already
+    // returns a total per currency.
+    final held = ref
+        .watch(financialPositionProvider)
+        .value
+        ?.totals
+        // `CurrencyTotals.currency` is already the ISO code, not a
+        // `Currency` — the position payload carries codes.
+        .map((one) => one.currency)
+        .toSet();
+
+    final options = <String?>[
+      null,
+      for (final one in Currency.offered)
+        if (held == null || held.contains(one.code)) one.code,
+    ];
+
+    // A currency already chosen stays on the list even if the account no
+    // longer holds it — a picker that cannot show its own value re-picks
+    // for the user the moment they open it.
+    if (chosen != null && !options.contains(chosen)) options.add(chosen);
+
     return AppDropdown<String?>(
       label: strings.positionReportIn,
-      items: [null, for (final one in Currency.supported) one.code],
+      items: options,
       value: chosen,
       itemLabel: (code) => code ?? strings.positionReportEach,
       onChanged: (picked) {
@@ -252,10 +281,10 @@ class ConvertedCard extends ConsumerWidget {
     );
   }
 
-  static Currency _currencyOf(String code) {
-    for (final one in Currency.supported) {
-      if (one.code == code) return one;
-    }
-    return Currency.tzs;
-  }
+  /// The currency for [code].
+  ///
+  /// `Currency.byCode` since Release 2 Phase L — one lookup rather than a
+  /// loop per call site, and an unknown code comes back as itself rather
+  /// than wearing the shilling's symbol.
+  static Currency _currencyOf(String code) => Currency.byCode(code);
 }

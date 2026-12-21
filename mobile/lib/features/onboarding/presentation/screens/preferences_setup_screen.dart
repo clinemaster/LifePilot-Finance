@@ -6,7 +6,6 @@ import '../../../../core/l10n/strings.dart';
 import '../../../../core/design_system/design_system.dart';
 import '../../../../core/router/routes.dart';
 import '../../../../core/l10n/app_language.dart';
-import '../../domain/country.dart';
 import '../providers/onboarding_providers.dart';
 import '../widgets/onboarding_scaffold.dart';
 
@@ -38,11 +37,11 @@ class PreferencesSetupScreen extends ConsumerWidget {
         onPressed: () => context.go(Routes.onboardingComplete),
       ),
       children: [
-        AppDropdown<Country>(
+        // Searchable since Release 2 Phase L: §2 took the table from
+        // five countries to 184, and a dropdown of 184 is not a picker.
+        CountryField(
           label: strings.prefCountry,
-          items: Country.supported,
           value: draft.country,
-          itemLabel: (country) => country.name,
           onChanged: (country) {
             if (country != null) controller.updateCountry(country);
           },

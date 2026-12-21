@@ -24,6 +24,27 @@ Finder fieldHinted(String hint) => find.byWidgetPredicate(
 );
 
 Finder get descriptionField => fieldHinted('Lunch, bus fare, airtime');
+
+/// Brings a field below the fold into the widget tree.
+///
+/// Release 2 Phase L put a currency selector on this form (§3) and the
+/// description now starts below the viewport — and a field past the
+/// viewport of a `ListView` is **absent from the widget tree**, not
+/// merely off screen, which is D391's lesson arriving from a new
+/// direction. `find` cannot see it and `enterText` throws *No element*.
+///
+/// `scrollable:` is named because the screen has more than one
+/// `Scrollable` and `scrollUntilVisible` wants exactly one.
+Future<void> scrollToField(WidgetTester tester, Finder finder) async {
+  if (finder.evaluate().isNotEmpty) return;
+
+  await tester.scrollUntilVisible(
+    finder,
+    160,
+    scrollable: find.byType(Scrollable).first,
+  );
+  await tester.pumpAndSettle();
+}
 Finder get merchantField => fieldHinted('Shop, person or company');
 Finder get notesField => fieldHinted('Anything else worth keeping');
 
@@ -181,6 +202,8 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Food'));
       await tester.pumpAndSettle();
+
+      await scrollToField(tester, descriptionField);
       await tester.enterText(descriptionField, 'Nyama choma');
       await tester.pumpAndSettle();
 
@@ -393,8 +416,12 @@ void main() {
       await openEditor(tester);
 
       expect(find.text('Edit transaction'), findsOneWidget);
-      expect(find.text('Lunch at Chef Amin'), findsOneWidget);
+      // The amount is above the fold and the description is below it
+      // since Phase L, so this asserts on each where it actually is.
       expect(find.text('12000'), findsOneWidget);
+
+      await scrollToField(tester, find.text('Lunch at Chef Amin'));
+      expect(find.text('Lunch at Chef Amin'), findsOneWidget);
     });
 
     testWidgets('a changed amount shows in the list straight away', (
@@ -418,6 +445,8 @@ void main() {
       final before = harness.repository.all.length;
 
       await openEditor(tester);
+
+      await scrollToField(tester, descriptionField);
       await tester.enterText(descriptionField, 'Lunch with Juma');
       await tester.pumpAndSettle();
       await tester.tap(find.text('Save changes'));

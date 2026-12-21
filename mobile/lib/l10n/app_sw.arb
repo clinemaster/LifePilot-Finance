@@ -1959,5 +1959,10 @@
   "stmtTrendIntro": "Gusa ili kufungua taarifa ya mapato.",
   "stmtWhereItWent": "Yalikokwenda",
   "stmtWhereItCame": "Yalikotoka",
-  "stmtExportElsewhere": "Nakala za PDF na lahajedwali huandaliwa na seva. Bado hazipatikani kwenye simu."
+  "stmtExportElsewhere": "Nakala za PDF na lahajedwali huandaliwa na seva. Bado hazipatikani kwenye simu.",
+  "currencySearchHint": "Tafuta kwa jina, msimbo au alama",
+  "currencySearchNone": "Hakuna sarafu inayolingana na hiyo.",
+  "txnCurrency": "Sarafu",
+  "countrySearchHint": "Tafuta kwa jina, msimbo au msimbo wa simu",
+  "countrySearchNone": "Hakuna nchi inayolingana na hiyo."
 }

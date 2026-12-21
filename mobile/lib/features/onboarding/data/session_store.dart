@@ -4,7 +4,7 @@ import '../../../core/money/money.dart';
 import '../../../core/storage/key_value_store.dart';
 import '../../../core/l10n/app_language.dart';
 import '../domain/auth_user.dart';
-import '../domain/country.dart';
+import '../../../core/geo/country.dart';
 import '../domain/user_profile.dart';
 
 /// Keeps the session and the profile between launches.
@@ -67,6 +67,7 @@ class SessionStore {
         email: json['email'] as String,
         phone: json['phone'] as String?,
         country: _countryFor(json['country'] as String?),
+        reportingCurrency: json['reportingCurrency'] as String?,
         currency: _currencyFor(json['currency'] as String?),
         language: _languageFor(json['language'] as String?),
       );
@@ -95,6 +96,11 @@ class SessionStore {
       'email': profile.email,
       'phone': profile.phone,
       'country': profile.country.code,
+      // Omitted when null rather than written as "", so a profile stored
+      // before Release 2 Phase L reads back as *each currency on its own*
+      // — which is what it was.
+      if (profile.reportingCurrency != null)
+        'reportingCurrency': profile.reportingCurrency,
       'currency': profile.currency.code,
       'language': profile.language.code,
     }),
@@ -113,19 +119,28 @@ class SessionStore {
   // should leave the user with a working app and a sensible default, not
   // a blank screen.
 
+  /// The country for a stored code, falling back to the launch market.
+  ///
+  /// `Country.byCode` since Release 2 Phase L — one lookup rather than a
+  /// loop per call site, the correction `Currency.byCode` took at the same
+  /// time. The fallback stays: a *session* has to restore to something,
+  /// and an unknown country code in a stored profile is a profile from a
+  /// newer build rather than a figure somebody is looking at.
   static Country _countryFor(String? code) {
-    for (final country in Country.supported) {
-      if (country.code == code) return country;
-    }
+    final found = Country.byCode(code);
+    if (found != null) return found;
     return Country.initial;
   }
 
-  static Currency _currencyFor(String? code) {
-    for (final currency in Currency.supported) {
-      if (currency.code == code) return currency;
-    }
-    return Currency.tzs;
-  }
+  /// The currency for [code].
+  ///
+  /// `Currency.byCode` rather than a loop of its own: this walked
+  /// `Currency.supported` and fell back to `Currency.tzs` until
+  /// Release 2 Phase L, which was one of fifteen copies of the same
+  /// six lines — and a mislabelling bug once the catalogue grew to
+  /// 155, because an unrecognised code came back as shillings.
+  static Currency _currencyFor(String? code) =>
+      Currency.byCode(code ?? '');
 
   static AppLanguage _languageFor(String? code) {
     for (final language in AppLanguage.values) {

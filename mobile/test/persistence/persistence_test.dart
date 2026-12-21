@@ -7,7 +7,7 @@ import 'package:lifepilot_finance/core/time/clock.dart';
 import 'package:lifepilot_finance/features/onboarding/data/mock_auth_repository.dart';
 import 'package:lifepilot_finance/features/onboarding/data/session_store.dart';
 import 'package:lifepilot_finance/core/l10n/app_language.dart';
-import 'package:lifepilot_finance/features/onboarding/domain/country.dart';
+import 'package:lifepilot_finance/core/geo/country.dart';
 import 'package:lifepilot_finance/features/onboarding/presentation/providers/auth_providers.dart';
 import 'package:lifepilot_finance/features/onboarding/presentation/providers/onboarding_providers.dart';
 import 'package:lifepilot_finance/features/transactions/data/mock_transaction_repository.dart';
@@ -107,6 +107,64 @@ void main() {
       expect(draft.country, Country.kenya);
       expect(draft.currency, Currency.kes, reason: 'followed the country');
       expect(draft.language, AppLanguage.swahili);
+    });
+
+    test('the reporting currency survives a relaunch', () async {
+      // Release 2 Phase L, §6. This choice lived in a `Notifier` that
+      // built `null` every time until that phase, so *show everything in
+      // shillings* lasted exactly as long as the process — a setting in
+      // name only. It is a field on the profile now, and the profile is
+      // what `SessionStore` writes.
+      final store = InMemoryKeyValueStore();
+
+      final first = launch(store);
+      await first.read(authControllerProvider.notifier).signInWithGoogle();
+      first.read(onboardingControllerProvider.notifier)
+        ..complete()
+        ..updateReportingCurrency('USD');
+      first.dispose();
+
+      final second = launch(store);
+      expect(
+        second.read(onboardingControllerProvider).draft!.reportingCurrency,
+        'USD',
+      );
+    });
+
+    test('and clearing it survives too', () async {
+      // The way back has to persist as well: a setting that can only be
+      // turned on is a trap, and null here means *each currency on its
+      // own* rather than *nobody has said*.
+      final store = InMemoryKeyValueStore();
+
+      final first = launch(store);
+      await first.read(authControllerProvider.notifier).signInWithGoogle();
+      first.read(onboardingControllerProvider.notifier)
+        ..complete()
+        ..updateReportingCurrency('EUR')
+        ..updateReportingCurrency(null);
+      first.dispose();
+
+      expect(
+        launch(store).read(onboardingControllerProvider).draft!.reportingCurrency,
+        isNull,
+      );
+    });
+
+    test('a profile stored before Phase L reads as each on its own', () async {
+      // The migration's safety, on this side of the wire: a stored
+      // profile with no such key must not come back having opted into
+      // converted reporting.
+      final store = InMemoryKeyValueStore();
+      final first = launch(store);
+      await first.read(authControllerProvider.notifier).signInWithGoogle();
+      first.read(onboardingControllerProvider.notifier).complete();
+      first.dispose();
+
+      expect(
+        launch(store).read(onboardingControllerProvider).draft!.reportingCurrency,
+        isNull,
+      );
     });
 
     test('an edit made after setup persists', () async {
@@ -368,9 +426,25 @@ void main() {
       expect(TransactionStore(store).read(), isEmpty);
     });
 
-    test('an unknown currency code falls back rather than failing', () async {
+    test('an unknown currency code reads as itself, not as shillings', () {
+      // **This test asserted `Currency.tzs` until Release 2 Phase L**, and
+      // the reversal is the point of that phase rather than a casualty of
+      // it.
+      //
+      // Falling back to the default was defensible while the app knew five
+      // currencies: `XXX` meant corrupt data, and showing it as shillings
+      // was as good a guess as any. With 155 it is a **mislabelling bug
+      // with money behind it** — a row genuinely stored in a currency this
+      // build has not heard of came back wearing the shilling's symbol,
+      // and a reader cannot tell that from a figure that really is in
+      // shillings.
+      //
+      // So the row keeps its code. The amount may render with the wrong
+      // number of decimals, which is visible and recoverable; wearing
+      // another currency's name is neither. `currencies.get` on the server
+      // took the same correction in the same phase.
       final store = InMemoryKeyValueStore();
-      await store.setString(
+      store.setString(
         'transactions.all',
         '[{"id":"a","type":"expense","amount":-100,"currency":"XXX",'
             '"categoryId":"food","categoryLabel":"Food","description":"",'
@@ -378,8 +452,30 @@ void main() {
             '"2026-11-26T00:00:00.000"}]',
       );
 
-      expect(TransactionStore(store).read().single.amount.currency,
-          Currency.tzs);
+      final found = TransactionStore(store).read().single.amount.currency;
+
+      expect(found.code, 'XXX');
+      expect(found.symbol, 'XXX');
+      expect(found, isNot(Currency.tzs));
+    });
+
+    test('and the app still reads the row rather than dropping it', () {
+      // The half that has not changed: an unreadable currency must never
+      // cost somebody the record. This group is called *unreadable stored
+      // state does not break the app*, and that is still what it checks.
+      final store = InMemoryKeyValueStore();
+      store.setString(
+        'transactions.all',
+        '[{"id":"a","type":"expense","amount":-100,"currency":"XXX",'
+            '"categoryId":"food","categoryLabel":"Food","description":"",'
+            '"date":"2026-11-26T00:00:00.000","createdAt":'
+            '"2026-11-26T00:00:00.000"}]',
+      );
+
+      final found = TransactionStore(store).read();
+
+      expect(found, hasLength(1));
+      expect(found.single.amount.minorUnits, -100);
     });
   });
 }

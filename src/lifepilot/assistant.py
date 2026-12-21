@@ -35,7 +35,7 @@ import re
 
 from datetime import date as Date, timedelta
 
-from . import periods, phrases, refusals
+from . import currencies, periods, phrases, refusals
 from dataclasses import dataclass, field
 
 #: What a question is asking about.
@@ -587,16 +587,30 @@ def money(amount: int, currency: str, digits: int = 0) -> str:
     else:
         body = f"{abs(amount):,}"
     sign = "-" if amount < 0 else ""
-    return f"{sign}{_SYMBOLS.get(currency, currency + ' ')}{body}"
+    return f"{sign}{_symbol(currency)}{body}"
 
 
-_SYMBOLS = {
-    "TZS": "TSh ",
-    "KES": "KSh ",
-    "USD": "$",
-    "EUR": "€",
-    "GBP": "£",
-}
+def _symbol(code: str) -> str:
+    """The symbol to put in front of an amount, with its spacing.
+
+    Reads `currencies.SUPPORTED` rather than a table of its own. This was
+    five hardcoded entries until Release 2 Phase L — which was fine while
+    the product knew five currencies and would have left the other 150
+    rendering as a bare code with a space, in the one place the product
+    speaks in sentences.
+
+    The spacing rule is this module's own: a lettered symbol wants a gap
+    (*TSh 12,500*) and a glyph does not (*$12.50*). It is not on
+    `Currency` because it is a property of **this sentence**, and a
+    screen's `MoneyText` makes the same decision with different
+    constraints.
+    """
+    found = currencies.SUPPORTED.get(code)
+    if found is None:
+        return code + " "
+
+    symbol = found.symbol
+    return symbol if len(symbol) <= 2 and not symbol.isalpha() else symbol + " "
 
 
 def percent(ratio: float) -> str:

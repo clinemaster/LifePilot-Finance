@@ -1280,12 +1280,15 @@ class MockPositionRepository implements PositionRepository, PositionPostings {
   Future<void> _wait() =>
       delay == Duration.zero ? Future.value() : Future<void>.delayed(delay);
 
-  static Currency _currencyFor(String code) {
-    for (final currency in Currency.supported) {
-      if (currency.code == code) return currency;
-    }
-    return Currency.tzs;
-  }
+  /// The currency for [code].
+  ///
+  /// `Currency.byCode` rather than a loop of its own: this walked
+  /// `Currency.supported` and fell back to `Currency.tzs` until
+  /// Release 2 Phase L, which was one of fifteen copies of the same
+  /// six lines — and a mislabelling bug once the catalogue grew to
+  /// 155, because an unrecognised code came back as shillings.
+  static Currency _currencyFor(String? code) =>
+      Currency.byCode(code ?? '');
 
   /// A plausible position for somebody in Dar es Salaam.
   ///

@@ -4,7 +4,7 @@ import '../../../../core/money/money.dart';
 import '../../../../core/storage/key_value_store.dart';
 import '../../data/session_store.dart';
 import '../../../../core/l10n/app_language.dart';
-import '../../domain/country.dart';
+import '../../../../core/geo/country.dart';
 import '../../domain/profile_validator.dart';
 import '../../domain/user_profile.dart';
 import 'auth_providers.dart';
@@ -103,6 +103,18 @@ class OnboardingController extends Notifier<OnboardingState> {
   /// minority case is one tap away rather than impossible.
   void updateCountry(Country value) => _edit(
     (draft) => draft.copyWith(country: value, currency: value.currency),
+  );
+
+  /// Set what consolidated figures are stated in, or clear it.
+  ///
+  /// Release 2 Phase L, §6. Null is *each currency on its own* and is the
+  /// way back, which is why this takes a nullable rather than offering
+  /// only a setter.
+  void updateReportingCurrency(String? code) => _edit(
+    (draft) => draft.copyWith(
+      reportingCurrency: code,
+      clearReportingCurrency: code == null,
+    ),
   );
 
   void updateCurrency(Currency value) =>

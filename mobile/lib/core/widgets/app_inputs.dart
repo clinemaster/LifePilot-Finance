@@ -193,7 +193,20 @@ class AmountField extends StatelessWidget {
 
   /// Text to integer minor units. Returns `null` for anything unparseable,
   /// so the caller can distinguish "empty" from "zero".
-  int? _parse(String raw) {
+  int? _parse(String raw) => parseMinorUnits(raw, currency);
+
+  /// What [raw] comes to in [currency]'s minor units.
+  ///
+  /// **Static, so a caller can ask.** Release 2 Phase L made the currency
+  /// changeable on a transaction form, and the same typed digits mean
+  /// different money under a different currency: `12500` is TSh 12,500 and
+  /// `$125.00`. `onChangedMinorUnits` only fires when the *text* changes,
+  /// so a form that changed the currency and nothing else would have gone
+  /// on holding the figure it parsed under the old one.
+  ///
+  /// One parser rather than two: a second copy in a screen is how the
+  /// screen and the keypad come to disagree about what somebody typed.
+  static int? parseMinorUnits(String raw, Currency currency) {
     final text = raw.trim();
     if (text.isEmpty) return null;
 
@@ -584,51 +597,6 @@ class DateField extends StatelessWidget {
 /// The foundation for global expansion: TZS leads because Tanzania ships
 /// first, and each option shows the code, the symbol and the name so a user
 /// is never guessing what "KSh" means.
-class CurrencyField extends StatelessWidget {
-  const CurrencyField({
-    required this.value,
-    required this.onChanged,
-    super.key,
-    this.label,
-    this.options = Currency.supported,
-  });
-
-  final Currency value;
-  final ValueChanged<Currency?> onChanged;
-  final String? label;
-  final List<Currency> options;
-
-  /// The name of a currency, in the reader's own language.
-  ///
-  /// A code is not enough — "KSh" means nothing to someone who has only
-  /// used shillingi — and a currency the app has not been told about
-  /// falls back to its code rather than showing nothing.
-  static String nameFor(BuildContext context, String code) {
-    final strings = context.strings;
-    return switch (code) {
-      'TZS' => strings.currencyNameTZS,
-      'KES' => strings.currencyNameKES,
-      'USD' => strings.currencyNameUSD,
-      'EUR' => strings.currencyNameEUR,
-      'GBP' => strings.currencyNameGBP,
-      _ => code,
-    };
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return AppDropdown<Currency>(
-      label: label ?? context.strings.currencyLabel,
-      items: options,
-      value: value,
-      onChanged: onChanged,
-      itemLabel: (currency) =>
-          '${currency.code} · ${currency.symbol} · '
-          '${nameFor(context, currency.code)}',
-    );
-  }
-}
-
 /// One of a small set of choices, as a pill.
 ///
 /// Release 2 Phase J promoted this out of

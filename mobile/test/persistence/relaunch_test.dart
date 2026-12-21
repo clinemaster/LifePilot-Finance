@@ -221,6 +221,21 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Food'));
     await tester.pumpAndSettle();
+
+    // Scrolled to, because Release 2 Phase L put a currency selector on
+    // this form (§3) and the description now starts below the fold — and
+    // a field past the viewport of a `ListView` is **absent from the
+    // widget tree**, not merely off screen. D391's lesson, arriving from
+    // a new direction.
+    await tester.scrollUntilVisible(
+      descriptionField(),
+      160,
+      // The form's own list. `scrollUntilVisible` wants exactly one
+      // `Scrollable` and this screen has several, which is the idiom the
+      // rest of this file already uses.
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
     await tester.enterText(descriptionField(), 'Nyama choma');
     await tester.pumpAndSettle();
     await tester.tap(find.text('Save transaction'));

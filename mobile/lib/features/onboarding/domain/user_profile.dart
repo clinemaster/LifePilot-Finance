@@ -1,7 +1,7 @@
 import '../../../core/money/money.dart';
 import '../../../core/l10n/app_language.dart';
 import 'auth_user.dart';
-import 'country.dart';
+import '../../../core/geo/country.dart';
 
 /// Everything onboarding collects, in one immutable value.
 ///
@@ -19,6 +19,7 @@ class UserProfile {
     required this.email,
     required this.country,
     required this.currency,
+    this.reportingCurrency,
     required this.language,
     this.phone,
   });
@@ -48,6 +49,18 @@ class UserProfile {
 
   final Country country;
   final Currency currency;
+
+  /// What consolidated figures are stated in, or null for each currency on
+  /// its own.
+  ///
+  /// Release 2 Phase L, §6. Separate from [currency] because the two
+  /// answer different questions: one pre-fills a form, the other converts
+  /// a report. Somebody in Dar who is paid in dollars sets them
+  /// differently, which is §2's *important* note one layer down.
+  ///
+  /// Null is the state every account starts in and the one a
+  /// single-currency account keeps for ever.
+  final String? reportingCurrency;
   final AppLanguage language;
 
   /// True when the required answers are present.
@@ -67,6 +80,8 @@ class UserProfile {
     bool clearPhone = false,
     Country? country,
     Currency? currency,
+    String? reportingCurrency,
+    bool clearReportingCurrency = false,
     AppLanguage? language,
   }) => UserProfile(
     name: name ?? this.name,
@@ -76,6 +91,12 @@ class UserProfile {
     phone: clearPhone ? null : (phone ?? this.phone),
     country: country ?? this.country,
     currency: currency ?? this.currency,
+    // An explicit clear, because null means *each on its own* here rather
+    // than *leave it alone* — the shape `StatementRequest.clearCurrency`
+    // needed for the same reason.
+    reportingCurrency: clearReportingCurrency
+        ? null
+        : (reportingCurrency ?? this.reportingCurrency),
     language: language ?? this.language,
   );
 

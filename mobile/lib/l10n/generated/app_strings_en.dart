@@ -6848,4 +6848,19 @@ class AppStringsEn extends AppStrings {
   @override
   String get stmtExportElsewhere =>
       'PDF and spreadsheet copies are produced by the server. They are not yet available from the phone.';
+
+  @override
+  String get currencySearchHint => 'Search by name, code or symbol';
+
+  @override
+  String get currencySearchNone => 'No currency matches that.';
+
+  @override
+  String get txnCurrency => 'Currency';
+
+  @override
+  String get countrySearchHint => 'Search by name, code or dialling code';
+
+  @override
+  String get countrySearchNone => 'No country matches that.';
 }

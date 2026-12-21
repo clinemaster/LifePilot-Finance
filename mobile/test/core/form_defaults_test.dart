@@ -231,7 +231,11 @@ void main() {
           findsWidgets,
           reason: 'the picker is showing something else',
         );
-        expect(find.text('TZS'), findsWidgets);
+        // `textContaining`, because Release 2 Phase L replaced the bare
+        // code with "TZS · Tanzanian Shilling" in one `Text` — a code on
+        // its own means nothing to somebody who has only used shillingi,
+        // which is why `CurrencyField.nameFor` exists.
+        expect(find.textContaining('TZS'), findsWidgets);
 
         await PositionHarness.scrollTo(tester, find.text(en.positionSave));
         await tester.tap(find.text(en.positionSave));

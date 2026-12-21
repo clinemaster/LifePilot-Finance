@@ -3,7 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/l10n/strings.dart';
 import '../../../../core/design_system/design_system.dart';
-import '../../../onboarding/domain/country.dart';
+import '../../../../core/geo/country.dart';
 import '../../../onboarding/domain/profile_validator.dart';
 import '../../../onboarding/presentation/providers/auth_providers.dart';
 import '../../../onboarding/presentation/providers/onboarding_providers.dart';
@@ -152,11 +152,9 @@ class _ProfileEditScreenState extends ConsumerState<ProfileEditScreen> {
                   ),
                   const SizedBox(height: AppSpacing.xl),
 
-                  AppDropdown<Country>(
+                  CountryField(
                     label: strings.prefCountry,
-                    items: Country.supported,
                     value: _country,
-                    itemLabel: (country) => country.name,
                     onChanged: (country) {
                       if (country == null) return;
                       setState(() => _country = country);

@@ -536,6 +536,18 @@ void main() {
 
       expect(find.text('New transaction'), findsOneWidget);
       expect(find.text('10000'), findsOneWidget);
+
+      // Release 2 Phase L put a currency selector on this form (§3), so
+      // the category picker starts below the fold — and a widget past the
+      // viewport of a `ListView` is **absent from the tree**, not merely
+      // off screen. `scrollable:` is named because the screen has more
+      // than one `Scrollable`.
+      await tester.scrollUntilVisible(
+        find.text('Chakula'),
+        160,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
       expect(find.text('Chakula'), findsOneWidget);
     });
 

@@ -160,13 +160,16 @@ class _PositionFormScreenState extends ConsumerState<PositionFormScreen> {
               // relabelling the ledger would relabel every figure behind
               // it without converting one of them.
               if (!widget.isEditing) ...[
-                AppDropdown<String>(
+                // Searchable since Release 2 Phase L. §9 asks that every
+                // account, asset and liability keep its own currency, and
+                // at 155 of them a dropdown of codes is not how somebody
+                // finds theirs.
+                CurrencyField(
                   label: strings.positionCurrencyLabel,
-                  items: [for (final one in Currency.supported) one.code],
-                  value: _currency,
-                  itemLabel: (code) => code,
-                  onChanged: (code) =>
-                      setState(() => _currency = code ?? Currency.tzs.code),
+                  value: Currency.byCode(_currency),
+                  onChanged: (picked) => setState(
+                    () => _currency = picked?.code ?? _currency,
+                  ),
                 ),
                 const SizedBox(height: AppSpacing.lg),
               ],
@@ -499,10 +502,13 @@ class _PositionFormScreenState extends ConsumerState<PositionFormScreen> {
   static String _typed(Money amount) =>
       amount.format(showSymbol: false).replaceAll(',', '');
 
-  static Currency _currencyFor(String code) {
-    for (final currency in Currency.supported) {
-      if (currency.code == code) return currency;
-    }
-    return Currency.tzs;
-  }
+  /// The currency for [code].
+  ///
+  /// `Currency.byCode` rather than a loop of its own: this walked
+  /// `Currency.supported` and fell back to `Currency.tzs` until
+  /// Release 2 Phase L, which was one of fifteen copies of the same
+  /// six lines — and a mislabelling bug once the catalogue grew to
+  /// 155, because an unrecognised code came back as shillings.
+  static Currency _currencyFor(String? code) =>
+      Currency.byCode(code ?? '');
 }

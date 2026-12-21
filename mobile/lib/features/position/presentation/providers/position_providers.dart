@@ -3,6 +3,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/api/api_client.dart';
 import '../../../../core/review/broken_reads.dart';
 import '../../../../core/time/clock.dart';
+// §6's reporting currency is a profile preference, so this feature
+// reads onboarding's controller — the arrangement
+// `transaction_form_screen` already uses for the preferred currency.
+import '../../../onboarding/presentation/providers/onboarding_providers.dart';
 import '../../data/api_position_repository.dart';
 import '../../data/mock_position_repository.dart';
 import '../../domain/position.dart';
@@ -75,15 +79,37 @@ final reportingCurrencyProvider =
     );
 
 class ReportingCurrencyController extends Notifier<String?> {
+  /// Read from the stored profile, not from nothing.
+  ///
+  /// Release 2 Phase L, §6. This returned `null` on every build until
+  /// then, so choosing *show everything in shillings* lasted exactly as
+  /// long as the process did — a setting in name only. It is a column on
+  /// the server and a field in the profile now, and this reads it.
   @override
-  String? build() => null;
+  String? build() =>
+      ref.watch(onboardingControllerProvider).draft?.reportingCurrency;
 
   /// State every figure in [code] as well as its own currency.
-  void report(String code) => state = code;
+  void report(String code) {
+    state = code;
+    _remember(code);
+  }
 
   /// Back to each currency on its own, which is what Phase I shipped and
   /// what a position with one currency never needs changed.
-  void clear() => state = null;
+  void clear() {
+    state = null;
+    _remember(null);
+  }
+
+  /// Writes the choice through the profile, which persists and syncs it.
+  ///
+  /// The local state is set first and separately: a reader should see the
+  /// figures restate immediately, and whether the write reached the
+  /// server is a different question from what this screen is showing.
+  void _remember(String? code) => ref
+      .read(onboardingControllerProvider.notifier)
+      .updateReportingCurrency(code);
 }
 
 /// What checking the books against themselves found.

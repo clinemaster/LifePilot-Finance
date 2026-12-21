@@ -2,7 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:lifepilot_finance/core/money/money.dart';
 import 'package:lifepilot_finance/features/onboarding/data/mock_auth_repository.dart';
 import 'package:lifepilot_finance/features/onboarding/domain/auth_result.dart';
-import 'package:lifepilot_finance/features/onboarding/domain/country.dart';
+import 'package:lifepilot_finance/core/geo/country.dart';
 import 'package:lifepilot_finance/features/onboarding/domain/user_profile.dart';
 
 void main() {
@@ -66,10 +66,27 @@ void main() {
       }
     });
 
-    test('Tanzania leads the list and is the default', () {
-      expect(Country.supported.first, Country.tanzania);
+    test('Tanzania leads the list a person sees, and is the default', () {
+      // `offered`, not `supported`. Release 2 Phase L generates the table
+      // from the engine's and sorts it **by code**, because a sorted table
+      // is what lets a test check for a duplicate row — so the order a
+      // person should see moved to its own getter.
+      expect(Country.offered.first, Country.tanzania);
       expect(Country.initial, Country.tanzania);
       expect(Country.initial.currency, Currency.tzs);
+    });
+
+    test('the list a person sees is otherwise alphabetical', () {
+      final rest = Country.offered.skip(1).map((one) => one.name).toList();
+      expect(rest, equals([...rest]..sort()));
+    });
+
+    test('the table itself is sorted by code', () {
+      // Which is the cheap guard against the generator emitting a row
+      // twice: a duplicate breaks the ordering before anybody has to
+      // count 184 entries.
+      final codes = Country.supported.map((one) => one.code).toList();
+      expect(codes, equals([...codes]..sort()));
     });
 
     test('country codes are unique', () {

@@ -100,6 +100,12 @@ def profile(user) -> dict:
         "phone": user.phone,
         "country": user.country,
         "preferred_currency": user.preferred_currency,
+        # Release 2 Phase L, §6. **Null for "each currency on its own"**,
+        # not an empty string: a client reads null as *not set* and would
+        # read "" as a currency code it cannot find. The column stores the
+        # empty string because a `CharField` default cannot be null
+        # without making every read ask which absence it is looking at.
+        "reporting_currency": user.reporting_currency or None,
         "preferred_language": user.preferred_language,
         "created_at": user.created_at.isoformat(timespec="seconds"),
         "last_seen_at": (
@@ -139,6 +145,13 @@ class ProfilePatch(Refusing):
     phone = serializers.CharField(max_length=32, required=False, allow_blank=True)
     country = serializers.CharField(max_length=2, required=False)
     preferred_currency = serializers.CharField(max_length=3, required=False)
+
+    #: §6. `allow_blank` because **clearing it is the point**: going back
+    #: to each-currency-on-its-own is a thing somebody does, and it is the
+    #: state every account starts in.
+    reporting_currency = serializers.CharField(
+        max_length=3, required=False, allow_blank=True
+    )
     preferred_language = serializers.CharField(max_length=2, required=False)
 
 
@@ -196,6 +209,18 @@ class Account(APIView):
                 # transaction endpoint applies to the same value.
                 return refusal(request, "preferred_currency", "currency.unsupported", code=code)
             changes["preferred_currency"] = code
+
+        if "reporting_currency" in changes:
+            code = str(changes["reporting_currency"]).strip().upper()
+            # Blank clears it, which is the documented way back to
+            # per-currency reporting. Anything else has to be a currency
+            # this server can actually convert into, refused with the same
+            # engine code the transaction endpoint uses for the same rule.
+            if code and not currencies.is_supported(code):
+                return refusal(
+                    request, "reporting_currency", "currency.unsupported", code=code
+                )
+            changes["reporting_currency"] = code
 
         if "preferred_language" in changes:
             tongue = str(changes["preferred_language"]).strip().lower()

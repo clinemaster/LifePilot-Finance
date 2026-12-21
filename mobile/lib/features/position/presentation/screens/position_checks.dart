@@ -438,13 +438,14 @@ abstract final class RateSheet {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              AppDropdown<String>(
+              // Searchable rather than a dropdown: Release 2 Phase L took
+              // the catalogue from five currencies to 155, and a rate form
+              // is exactly where somebody needs an unusual one.
+              CurrencyField(
                 label: strings.positionRateFrom,
-                items: [for (final one in Currency.supported) one.code],
-                value: source,
-                itemLabel: (code) => code,
-                onChanged: (code) =>
-                    setState(() => source = code ?? Currency.usd.code),
+                value: _currencyOf(source),
+                onChanged: (picked) =>
+                    setState(() => source = picked?.code ?? source),
               ),
               const SizedBox(height: AppSpacing.lg),
               AmountField(
@@ -453,13 +454,11 @@ abstract final class RateSheet {
                 onChangedMinorUnits: (minor) => fromMinor = minor ?? 0,
               ),
               const SizedBox(height: AppSpacing.lg),
-              AppDropdown<String>(
+              CurrencyField(
                 label: strings.positionRateTo,
-                items: [for (final one in Currency.supported) one.code],
-                value: target,
-                itemLabel: (code) => code,
-                onChanged: (code) =>
-                    setState(() => target = code ?? Currency.tzs.code),
+                value: _currencyOf(target),
+                onChanged: (picked) =>
+                    setState(() => target = picked?.code ?? target),
               ),
               const SizedBox(height: AppSpacing.lg),
               AmountField(
@@ -522,10 +521,10 @@ abstract final class RateSheet {
     }
   }
 
-  static Currency _currencyOf(String code) {
-    for (final one in Currency.supported) {
-      if (one.code == code) return one;
-    }
-    return Currency.tzs;
-  }
+  /// The currency for [code].
+  ///
+  /// `Currency.byCode` since Release 2 Phase L — one lookup rather than a
+  /// loop per call site, and an unknown code comes back as itself rather
+  /// than wearing the shilling's symbol.
+  static Currency _currencyOf(String code) => Currency.byCode(code);
 }
