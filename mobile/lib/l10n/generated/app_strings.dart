@@ -11843,18 +11843,6 @@ abstract class AppStrings {
   /// **'Start again'**
   String get liveTryAgain;
 
-  /// No description provided for @liveElapsed.
-  ///
-  /// In en, this message translates to:
-  /// **'{minutes}:{seconds} heard'**
-  String liveElapsed(String minutes, String seconds);
-
-  /// No description provided for @liveAudioKept.
-  ///
-  /// In en, this message translates to:
-  /// **'The audio is being saved to this meeting too.'**
-  String get liveAudioKept;
-
   /// No description provided for @liveAudioFailed.
   ///
   /// In en, this message translates to:
@@ -11939,12 +11927,6 @@ abstract class AppStrings {
   /// **'Nobody has corrected this line, so it still reads as it was transcribed.'**
   String get historyNone;
 
-  /// No description provided for @historyShow.
-  ///
-  /// In en, this message translates to:
-  /// **'See earlier versions'**
-  String get historyShow;
-
   /// No description provided for @historyFull.
   ///
   /// In en, this message translates to:
@@ -11993,12 +11975,6 @@ abstract class AppStrings {
   /// **'Filed meetings stay in your account and out of the main list.'**
   String get meetArchivedNote;
 
-  /// No description provided for @meetShowArchived.
-  ///
-  /// In en, this message translates to:
-  /// **'Show filed meetings'**
-  String get meetShowArchived;
-
   /// No description provided for @meetSentOffsite.
   ///
   /// In en, this message translates to:
@@ -12016,6 +11992,12 @@ abstract class AppStrings {
   /// In en, this message translates to:
   /// **'Live allowance spent'**
   String get settingsMeetingsScenarioLiveLimit;
+
+  /// No description provided for @meetTranscribeLive.
+  ///
+  /// In en, this message translates to:
+  /// **'Transcribe as it happens'**
+  String get meetTranscribeLive;
 }
 
 class _AppStringsDelegate extends LocalizationsDelegate<AppStrings> {

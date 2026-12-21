@@ -1161,3 +1161,29 @@ machine's, written lazily on the first edit.
 A transcript is evidence, and evidence somebody can silently rewrite is
 worth less than evidence nobody can.
 
+---
+
+## 20. The app catches up (Phase N)
+
+`docs/RELEASE_2_PHASE_N.md` is the record. What belongs here is the one
+sentence a person reading about meetings needs: **everything §19 describes
+is now reachable from the app** — the live screen, the speakers sheet, the
+history of a corrected line, and the four fields a meeting gained.
+
+Two things about it bear on the feature rather than on the code:
+
+- **A live meeting also keeps its audio**, so playback and re-transcribing
+  work on one. The ceiling is lower than the product's, though: PCM16 at
+  16 kHz mono is 32,000 bytes a second, so the store's 150 MB cap is about
+  **78 minutes** against the ninety D72 permits. Past it the transcript
+  still completes and the audio is dropped, and the screen says so.
+- **A live meeting cannot be paused.** The recorder can; a stream cannot,
+  because the provider's session is a continuous connection and a paused
+  one is still billed. Stopping and starting again makes two meetings.
+
+And one that bears on reviewing it: the live screen is fully reviewable in
+a build with **no backend**. `FakeTranscriptionStream` replays a bilingual
+two-speaker meeting, and Review controls reach the states a working
+provider never produces — a refused key, no network, a stream cut part
+way, and a room that said nothing.
+

@@ -7023,14 +7023,6 @@ class AppStringsEn extends AppStrings {
   String get liveTryAgain => 'Start again';
 
   @override
-  String liveElapsed(String minutes, String seconds) {
-    return '$minutes:$seconds heard';
-  }
-
-  @override
-  String get liveAudioKept => 'The audio is being saved to this meeting too.';
-
-  @override
   String get liveAudioFailed =>
       'The transcript was saved. The audio could not be uploaded, so there is nothing to play back.';
 
@@ -7079,9 +7071,6 @@ class AppStringsEn extends AppStrings {
       'Nobody has corrected this line, so it still reads as it was transcribed.';
 
   @override
-  String get historyShow => 'See earlier versions';
-
-  @override
   String get historyFull =>
       'This line has been corrected as many times as it can be. The earlier versions are kept.';
 
@@ -7108,9 +7097,6 @@ class AppStringsEn extends AppStrings {
       'Filed meetings stay in your account and out of the main list.';
 
   @override
-  String get meetShowArchived => 'Show filed meetings';
-
-  @override
   String get meetSentOffsite => 'Transcribed by a service outside this app';
 
   @override
@@ -7118,4 +7104,7 @@ class AppStringsEn extends AppStrings {
 
   @override
   String get settingsMeetingsScenarioLiveLimit => 'Live allowance spent';
+
+  @override
+  String get meetTranscribeLive => 'Transcribe as it happens';
 }

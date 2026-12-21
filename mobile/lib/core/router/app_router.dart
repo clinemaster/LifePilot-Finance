@@ -32,6 +32,7 @@ import '../../features/transactions/domain/transaction_draft.dart';
 import '../../features/notes/presentation/screens/folders_screen.dart';
 import '../../features/notes/presentation/screens/note_editor_screen.dart';
 import '../../features/meetings/presentation/screens/minutes_screen.dart';
+import '../../features/meetings/presentation/screens/live_transcription_screen.dart';
 import '../../features/meetings/presentation/screens/recorder_screen.dart';
 import '../../features/meetings/presentation/screens/recording_detail_screen.dart';
 import '../../features/meetings/presentation/screens/recordings_screen.dart';
@@ -583,6 +584,10 @@ final routerProvider = Provider<GoRouter>((ref) {
 
       // Module C, Phase 2 Stage 11. `recorder` before the detail
       // pattern, because `/recordings/new` would otherwise match `:id`.
+      GoRoute(
+        path: Routes.liveTranscription,
+        builder: (context, state) => const LiveTranscriptionScreen(),
+      ),
       GoRoute(
         path: Routes.recorder,
         builder: (context, state) => const RecorderScreen(),

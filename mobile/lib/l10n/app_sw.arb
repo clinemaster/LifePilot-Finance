@@ -2013,9 +2013,6 @@
   "liveNoNetwork": "Hakuna muunganisho na huduma ya unakili. Angalia mtandao na ujaribu tena.",
   "liveDropped": "Muunganisho ulisimama katikati. Kilichosikika hadi wakati huo kimehifadhiwa.",
   "liveTryAgain": "Anza tena",
-  "liveElapsed": "{minutes}:{seconds} zimesikika",
-  "@liveElapsed": {"placeholders": {"minutes": {"type": "String"}, "seconds": {"type": "String"}}},
-  "liveAudioKept": "Sauti pia inahifadhiwa kwenye mkutano huu.",
   "liveAudioFailed": "Nakala imehifadhiwa. Sauti haikuweza kupakiwa, kwa hiyo hakuna cha kusikiliza tena.",
   "speakersTitle": "Nani alikuwa anazungumza",
   "speakersIntro": "Huduma hutofautisha sauti na kuzipa namba. Weka jina kwenye sauti ukipenda — linabaki kwenye mkutano huu pekee.",
@@ -2031,7 +2028,6 @@
   "revisionByMachine": "Kama ilivyonakiliwa",
   "revisionByPerson": "Marekebisho yako",
   "historyNone": "Hakuna aliyerekebisha mstari huu, kwa hiyo bado unasomeka kama ulivyonakiliwa.",
-  "historyShow": "Ona matoleo ya awali",
   "historyFull": "Mstari huu umerekebishwa mara nyingi kadri inavyowezekana. Matoleo ya awali yamehifadhiwa.",
   "meetDescription": "Ilihusu nini",
   "meetDescriptionHint": "Nani aliuitisha, na kwa ajili ya nini",
@@ -2040,8 +2036,8 @@
   "meetUnarchive": "Rudisha kutoka kwenye hifadhi",
   "meetArchived": "Imehifadhiwa",
   "meetArchivedNote": "Mikutano iliyohifadhiwa inabaki kwenye akaunti yako na nje ya orodha kuu.",
-  "meetShowArchived": "Onyesha mikutano iliyohifadhiwa",
   "meetSentOffsite": "Imenakiliwa na huduma iliyo nje ya programu hii",
   "settingsMeetingsScenarioLiveOff": "Unakili wa moja kwa moja haujawekwa",
-  "settingsMeetingsScenarioLiveLimit": "Kiasi cha moja kwa moja kimeisha"
+  "settingsMeetingsScenarioLiveLimit": "Kiasi cha moja kwa moja kimeisha",
+  "meetTranscribeLive": "Nakili inavyoendelea"
 }

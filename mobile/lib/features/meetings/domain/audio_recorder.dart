@@ -81,6 +81,22 @@ class RecorderStatus {
 /// completes, and never writes it anywhere — the same posture the wallet's
 /// upload queue takes for a scan, and for the same reason
 /// (decision **D123**).
+/// How many streamed bytes may be kept for upload.
+///
+/// `lifepilot_api.storage.MAX_BYTES` for audio, which the store enforces
+/// and which this must not exceed — a ticket is refused before any bytes
+/// move, so accumulating past it would mean discovering at the end that
+/// none of it could be sent.
+const int pcmCeilingBytes = 150 * 1024 * 1024;
+
+/// The sample rate and width the streaming mode uses.
+///
+/// Named so the WAV header and the ceiling arithmetic read from one place
+/// rather than three literals that can disagree.
+const int pcmSampleRate = 16000;
+const int pcmChannels = 1;
+const int pcmBitsPerSample = 16;
+
 class CapturedAudio {
   const CapturedAudio({
     required this.bytes,
@@ -142,6 +158,31 @@ abstract class AudioRecorder {
   /// `RecorderController` is the only caller and it holds the state that
   /// prevents it.
   Future<void> start();
+
+  /// Start capturing and hand the bytes over as they arrive.
+  ///
+  /// Release 2 Phase N, for live transcription: something has to be able
+  /// to send audio onward while it is still being spoken, and [start]
+  /// above writes a file nobody can read until it closes.
+  ///
+  /// The stream yields **16-bit PCM at 16 kHz, mono** — not the `m4a`
+  /// [start] produces. A container cannot be streamed usefully; its
+  /// headers are written at the end.
+  ///
+  /// [stop] still answers with a [CapturedAudio], built from the same
+  /// bytes as a WAV, so a live meeting can keep its audio. That has a
+  /// ceiling and it is **lower than the product's**, which is the one
+  /// thing to know before relying on it:
+  ///
+  /// > PCM16 at 16 kHz mono is 32,000 bytes a second, so the store's
+  /// > 150 MB cap is about **78 minutes** — where D72 permits ninety. Past
+  /// > that the transcript still completes and the audio is dropped, with
+  /// > the screen saying so. See [pcmCeilingBytes].
+  ///
+  /// There is **one caller of this**, for the same reason there is one
+  /// caller of [start]: `test/meetings/architecture_test.dart` holds it,
+  /// because a second way to open a microphone is a second thing to audit.
+  Future<Stream<Uint8List>> startStreaming();
 
   /// Stop the clock without ending the recording.
   ///

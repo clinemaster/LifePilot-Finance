@@ -137,6 +137,8 @@ void main() {
     'folders': Routes.folders,
     'recordings': Routes.recordings,
     'the recorder': Routes.recorder,
+    // Release 2 Phase N.
+    'transcribing as it happens': Routes.liveTranscription,
     'a recording': Routes.recordingDetail('1'),
     'a transcript': Routes.transcript('1'),
     'the minutes': Routes.minutes('1'),

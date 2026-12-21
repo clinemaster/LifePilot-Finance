@@ -130,6 +130,13 @@ void main() {
     ) async {
       final h = await MeetingsHarness.pump(tester, route: Routes.recorder);
 
+      // Release 2 Phase N. Scrolled to first: the recorder form gained a
+      // description field, so the button sits below the fold on a test
+      // viewport — and a `ListView` builds lazily, which means a widget
+      // past the viewport is **absent from the tree** rather than merely
+      // off screen (D391). The screen itself is fine; the layout sweep
+      // measures it at three widths and three text scales.
+      await MeetingsHarness.scrollTo(tester, find.text('Start recording'));
       await tester.tap(find.text('Start recording'));
       await tester.pumpAndSettle();
 
@@ -144,6 +151,13 @@ void main() {
     ) async {
       // Section 8.6's third requirement, as four sentences.
       await MeetingsHarness.pump(tester, route: Routes.recorder);
+      // Release 2 Phase N. Scrolled to first: the recorder form gained a
+      // description field, so the button sits below the fold on a test
+      // viewport — and a `ListView` builds lazily, which means a widget
+      // past the viewport is **absent from the tree** rather than merely
+      // off screen (D391). The screen itself is fine; the layout sweep
+      // measures it at three widths and three text scales.
+      await MeetingsHarness.scrollTo(tester, find.text('Start recording'));
       await tester.tap(find.text('Start recording'));
       await tester.pumpAndSettle();
 
@@ -158,6 +172,13 @@ void main() {
     ) async {
       final h = await MeetingsHarness.pump(tester, route: Routes.recorder);
 
+      // Release 2 Phase N. Scrolled to first: the recorder form gained a
+      // description field, so the button sits below the fold on a test
+      // viewport — and a `ListView` builds lazily, which means a widget
+      // past the viewport is **absent from the tree** rather than merely
+      // off screen (D391). The screen itself is fine; the layout sweep
+      // measures it at three widths and three text scales.
+      await MeetingsHarness.scrollTo(tester, find.text('Start recording'));
       await tester.tap(find.text('Start recording'));
       await tester.pumpAndSettle();
       await tester.tap(find.textContaining('Everyone has been told'));
@@ -171,12 +192,24 @@ void main() {
     testWidgets('backing out of the notice records nothing', (tester) async {
       final h = await MeetingsHarness.pump(tester, route: Routes.recorder);
 
+      // Release 2 Phase N. Scrolled to first: the recorder form gained a
+      // description field, so the button sits below the fold on a test
+      // viewport — and a `ListView` builds lazily, which means a widget
+      // past the viewport is **absent from the tree** rather than merely
+      // off screen (D391). The screen itself is fine; the layout sweep
+      // measures it at three widths and three text scales.
+      await MeetingsHarness.scrollTo(tester, find.text('Start recording'));
       await tester.tap(find.text('Start recording'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Cancel'));
       await tester.pumpAndSettle();
 
       expect(h.recorder.startCalls, 0);
+      // Scrolled to before asserting, for the same reason as the tap: the
+      // screen is back at the top of a form that is now taller than the
+      // viewport, so the button is built nowhere until the list is
+      // scrolled to it.
+      await MeetingsHarness.scrollTo(tester, find.text('Start recording'));
       expect(find.text('Start recording'), findsOneWidget);
     });
 
@@ -186,6 +219,13 @@ void main() {
       // The gate's hardest case: a paused recorder is still a recorder in
       // the room.
       await MeetingsHarness.pump(tester, route: Routes.recorder);
+      // Release 2 Phase N. Scrolled to first: the recorder form gained a
+      // description field, so the button sits below the fold on a test
+      // viewport — and a `ListView` builds lazily, which means a widget
+      // past the viewport is **absent from the tree** rather than merely
+      // off screen (D391). The screen itself is fine; the layout sweep
+      // measures it at three widths and three text scales.
+      await MeetingsHarness.scrollTo(tester, find.text('Start recording'));
       await tester.tap(find.text('Start recording'));
       await tester.pumpAndSettle();
       await tester.tap(find.textContaining('Everyone has been told'));
@@ -205,6 +245,13 @@ void main() {
       // Which is what *at all times* means: leaving the recorder does not
       // hide that the phone is listening.
       final h = await MeetingsHarness.pump(tester, route: Routes.recorder);
+      // Release 2 Phase N. Scrolled to first: the recorder form gained a
+      // description field, so the button sits below the fold on a test
+      // viewport — and a `ListView` builds lazily, which means a widget
+      // past the viewport is **absent from the tree** rather than merely
+      // off screen (D391). The screen itself is fine; the layout sweep
+      // measures it at three widths and three text scales.
+      await MeetingsHarness.scrollTo(tester, find.text('Start recording'));
       await tester.tap(find.text('Start recording'));
       await tester.pumpAndSettle();
       await tester.tap(find.textContaining('Everyone has been told'));
@@ -240,6 +287,14 @@ void main() {
         recorder: FakeAudioRecorder(blocker: RecorderBlocker.noMicrophone),
       );
 
+      // Below the fold since the description field was added, and a
+      // lazy list builds nothing it cannot see — so the widget has to be
+      // scrolled to before it can be read, not merely found.
+      await MeetingsHarness.scrollTo(
+        tester,
+        find.widgetWithText(AppButton, 'Start recording'),
+      );
+
       final button = tester.widget<AppButton>(
         find.widgetWithText(AppButton, 'Start recording'),
       );
@@ -258,6 +313,13 @@ void main() {
 
     testWidgets('stopping saves it and opens what it made', (tester) async {
       final h = await MeetingsHarness.pump(tester, route: Routes.recorder);
+      // Release 2 Phase N. Scrolled to first: the recorder form gained a
+      // description field, so the button sits below the fold on a test
+      // viewport — and a `ListView` builds lazily, which means a widget
+      // past the viewport is **absent from the tree** rather than merely
+      // off screen (D391). The screen itself is fine; the layout sweep
+      // measures it at three widths and three text scales.
+      await MeetingsHarness.scrollTo(tester, find.text('Start recording'));
       await tester.tap(find.text('Start recording'));
       await tester.pumpAndSettle();
       await tester.tap(find.textContaining('Everyone has been told'));
@@ -611,6 +673,7 @@ void main() {
         locale: const Locale('sw'),
       );
 
+      await MeetingsHarness.scrollTo(tester, find.text('Anza kurekodi'));
       await tester.tap(find.text('Anza kurekodi'));
       await tester.pumpAndSettle();
 

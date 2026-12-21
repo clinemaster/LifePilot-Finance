@@ -112,6 +112,105 @@ class DeviceAudioRecorder implements AudioRecorder {
     }
   }
 
+  /// Release 2 Phase N. The streaming config: raw PCM, because a
+  /// container's headers are written when it closes and a live stream
+  /// never does.
+  static const plugin.RecordConfig _streamConfig = plugin.RecordConfig(
+    encoder: plugin.AudioEncoder.pcm16bits,
+    sampleRate: pcmSampleRate,
+    numChannels: pcmChannels,
+  );
+
+  /// What was streamed, kept so [stop] can hand back a WAV.
+  ///
+  /// In **memory**, like every other recording in this module — D123's
+  /// rule, and the reason `architecture_test.dart` fails the build on a
+  /// `File` or a key-value store anywhere in this feature. A meeting on a
+  /// phone's filesystem outliving the upload is the thing being avoided,
+  /// and a live meeting is no different.
+  final BytesBuilder _streamed = BytesBuilder(copy: false);
+
+  var _streaming = false;
+
+  /// Set when the ceiling is reached and the rest is dropped.
+  var _overflowed = false;
+
+  /// Whether the audio that was streamed can still be uploaded.
+  ///
+  /// False once [pcmCeilingBytes] is passed. The transcript is unaffected
+  /// — the words went to the provider as they were spoken — and only the
+  /// copy for playback is lost.
+  bool get keptTheAudio => !_overflowed;
+
+  @override
+  Future<Stream<Uint8List>> startStreaming() async {
+    final granted = await prepare();
+    if (!granted.canRecord) {
+      throw RecordFailed(granted.blocker ?? RecorderBlocker.permissionDenied);
+    }
+
+    try {
+      final chunks = await _recorder.startStream(_streamConfig);
+      _streaming = true;
+      _streamed.clear();
+      _overflowed = false;
+
+      // Tee'd: the caller gets every chunk to send onward, and a copy is
+      // kept so the meeting can also have its audio. One capture, two
+      // uses — rather than recording twice, which no platform allows.
+      return chunks.map((chunk) {
+        if (!_overflowed) {
+          if (_streamed.length + chunk.length > pcmCeilingBytes) {
+            // Stop keeping, keep streaming. The words still arrive; the
+            // playback copy is what is given up, and the screen says so.
+            _overflowed = true;
+            _streamed.clear();
+          } else {
+            _streamed.add(chunk);
+          }
+        }
+        return chunk;
+      });
+    } on Object catch (error) {
+      throw RecordFailed(
+        RecorderBlocker.unavailable,
+        detail: error.runtimeType.toString(),
+      );
+    }
+  }
+
+  /// Stop a streaming capture and hand back a WAV, or nothing.
+  ///
+  /// Nothing where the ceiling was passed: the words are already with the
+  /// provider and the playback copy is what was given up. The caller
+  /// tells the owner, which is `liveAudioFailed`.
+  Future<CapturedAudio?> _stopStreaming() async {
+    try {
+      await _recorder.stop();
+    } on Object catch (error) {
+      throw RecordFailed(
+        RecorderBlocker.unavailable,
+        detail: error.runtimeType.toString(),
+      );
+    }
+
+    _streaming = false;
+    final pcm = _streamed.takeBytes();
+
+    if (_overflowed || pcm.isEmpty) return null;
+
+    return CapturedAudio(
+      bytes: wavFromPcm(pcm),
+      contentType: 'audio/wav',
+      // Measured from the **bytes**, which is the one figure here that is
+      // not a guess: PCM has a fixed byte rate, so its length is its
+      // duration. Better than a wall clock, which counts the time a
+      // socket spent waiting as audio.
+      durationMs: (pcm.length / (pcmSampleRate * pcmChannels * 2) * 1000)
+          .round(),
+    );
+  }
+
   @override
   Future<void> pause() async {
     try {
@@ -138,6 +237,8 @@ class DeviceAudioRecorder implements AudioRecorder {
 
   @override
   Future<CapturedAudio?> stop() async {
+    if (_streaming) return _stopStreaming();
+
     final String? written;
     try {
       written = await _recorder.stop();
@@ -246,4 +347,48 @@ class DeviceAudioRecorder implements AudioRecorder {
       // screen somebody is using.
     }
   }
+}
+
+/// Turning streamed PCM into something the store accepts.
+///
+/// Release 2 Phase N. The provider is sent raw PCM because that is what a
+/// live socket wants; the **store** accepts `audio/wav`, which is the same
+/// samples behind a 44-byte header. So the upload costs no re-encoding —
+/// it is the bytes already in memory with a header in front of them.
+///
+/// Written here rather than taken from a package because it is forty-four
+/// bytes of arithmetic with a specification, and a dependency for that
+/// would be a dependency to audit.
+Uint8List wavFromPcm(
+  Uint8List pcm, {
+  int sampleRate = pcmSampleRate,
+  int channels = pcmChannels,
+  int bitsPerSample = pcmBitsPerSample,
+}) {
+  final byteRate = sampleRate * channels * (bitsPerSample ~/ 8);
+  final blockAlign = channels * (bitsPerSample ~/ 8);
+  final header = ByteData(44);
+
+  void ascii(int at, String tag) {
+    for (var i = 0; i < tag.length; i++) {
+      header.setUint8(at + i, tag.codeUnitAt(i));
+    }
+  }
+
+  ascii(0, 'RIFF');
+  // Everything after this field: the header's remaining 36 plus the data.
+  header.setUint32(4, 36 + pcm.length, Endian.little);
+  ascii(8, 'WAVE');
+  ascii(12, 'fmt ');
+  header.setUint32(16, 16, Endian.little); // PCM block size
+  header.setUint16(20, 1, Endian.little); // PCM, uncompressed
+  header.setUint16(22, channels, Endian.little);
+  header.setUint32(24, sampleRate, Endian.little);
+  header.setUint32(28, byteRate, Endian.little);
+  header.setUint16(32, blockAlign, Endian.little);
+  header.setUint16(34, bitsPerSample, Endian.little);
+  ascii(36, 'data');
+  header.setUint32(40, pcm.length, Endian.little);
+
+  return Uint8List.fromList([...header.buffer.asUint8List(), ...pcm]);
 }

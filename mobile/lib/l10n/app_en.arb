@@ -3922,9 +3922,6 @@
   "liveNoNetwork": "There is no connection to the transcription service. Check the network and try again.",
   "liveDropped": "The connection stopped part way. What was heard up to then has been kept.",
   "liveTryAgain": "Start again",
-  "liveElapsed": "{minutes}:{seconds} heard",
-  "@liveElapsed": {"placeholders": {"minutes": {"type": "String"}, "seconds": {"type": "String"}}},
-  "liveAudioKept": "The audio is being saved to this meeting too.",
   "liveAudioFailed": "The transcript was saved. The audio could not be uploaded, so there is nothing to play back.",
   "speakersTitle": "Who was speaking",
   "speakersIntro": "The service tells the voices apart and numbers them. Put a name to a voice if you like — it stays on this meeting only.",
@@ -3940,7 +3937,6 @@
   "revisionByMachine": "As transcribed",
   "revisionByPerson": "Your correction",
   "historyNone": "Nobody has corrected this line, so it still reads as it was transcribed.",
-  "historyShow": "See earlier versions",
   "historyFull": "This line has been corrected as many times as it can be. The earlier versions are kept.",
   "meetDescription": "What it was about",
   "meetDescriptionHint": "Who called it, and what for",
@@ -3949,8 +3945,8 @@
   "meetUnarchive": "Take out of the file",
   "meetArchived": "Filed away",
   "meetArchivedNote": "Filed meetings stay in your account and out of the main list.",
-  "meetShowArchived": "Show filed meetings",
   "meetSentOffsite": "Transcribed by a service outside this app",
   "settingsMeetingsScenarioLiveOff": "Live transcription not set up",
-  "settingsMeetingsScenarioLiveLimit": "Live allowance spent"
+  "settingsMeetingsScenarioLiveLimit": "Live allowance spent",
+  "meetTranscribeLive": "Transcribe as it happens"
 }

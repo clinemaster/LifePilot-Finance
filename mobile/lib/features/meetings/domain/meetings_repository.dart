@@ -148,6 +148,10 @@ abstract class MeetingsRepository {
     required LanguageHint languageHint,
     RecordingSource source,
     DateTime? startedAt,
+    // Release 2 Phase N. Optional, and sent only when it is not blank —
+    // a client from before this phase sends nothing and the server reads
+    // that as *nobody was asked*.
+    String description,
   });
 
   Future<Recording> rename(String id, {String? title, LanguageHint? hint});

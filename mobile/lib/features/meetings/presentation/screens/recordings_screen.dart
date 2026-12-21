@@ -106,13 +106,39 @@ class _RecordingsScreenState extends ConsumerState<RecordingsScreen> {
                 AppSpacing.screenH,
                 AppSpacing.lg,
               ),
-              child: AppButton(
-                label: capture.isLive
-                    ? strings.meetBackToRecording
-                    : strings.meetRecordMeeting,
-                icon: capture.isLive ? AppIcons.meeting : AppIcons.record,
-                onPressed: () => context.push(Routes.recorder),
-                isFullWidth: true,
+              child: Column(
+                children: [
+                  AppButton(
+                    label: capture.isLive
+                        ? strings.meetBackToRecording
+                        : strings.meetRecordMeeting,
+                    icon: capture.isLive ? AppIcons.meeting : AppIcons.record,
+                    onPressed: () => context.push(Routes.recorder),
+                    isFullWidth: true,
+                  ),
+                  // Release 2 Phase N. **The way in**, and it is here
+                  // rather than anywhere cleverer because a screen with
+                  // no way in is a screen nobody reaches —
+                  // `/position/rates` shipped in Phase J tested, swept
+                  // and unreachable, and no gate caught it because every
+                  // gate asks *is this screen correct?* and none asks
+                  // *can anybody get to it?*.
+                  //
+                  // Hidden while a recording is in progress: two
+                  // captures cannot run at once, and a button that would
+                  // be refused is a button that should not be there.
+                  if (!capture.isLive) ...[
+                    const SizedBox(height: AppSpacing.sm),
+                    AppButton(
+                      label: strings.meetTranscribeLive,
+                      icon: AppIcons.transcript,
+                      variant: AppButtonVariant.secondary,
+                      onPressed: () =>
+                          context.push(Routes.liveTranscription),
+                      isFullWidth: true,
+                    ),
+                  ],
+                ],
               ),
             ),
           ],

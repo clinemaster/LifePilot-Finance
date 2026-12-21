@@ -93,6 +93,7 @@ class ApiMeetingsRepository implements MeetingsRepository {
     required LanguageHint languageHint,
     RecordingSource source = RecordingSource.device,
     DateTime? startedAt,
+    String description = '',
   }) async {
     final body = await client.post(_recordings, {
       // Sent as it is, always — including `false`. A client that left it
@@ -100,6 +101,10 @@ class ApiMeetingsRepository implements MeetingsRepository {
       // and the server's answer to a guess is the same refusal either way.
       'consent_acknowledged': consentAcknowledged,
       if (title.trim().isNotEmpty) 'title': title.trim(),
+      // Release 2 Phase N. Omitted when blank, so a client that has
+      // nothing to say sends nothing — which the server reads as *nobody
+      // was asked* rather than as an empty answer.
+      if (description.trim().isNotEmpty) 'description': description.trim(),
       'duration_ms': durationMs,
       'language_hint': languageHint.wire,
       'source': source.wire,

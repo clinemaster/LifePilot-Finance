@@ -60,6 +60,14 @@ class FakeAudioRecorder implements AudioRecorder {
   int discardCalls = 0;
 
   bool _running = false;
+  bool _streaming = false;
+
+  /// Whether a streamed capture may be kept for upload.
+  ///
+  /// False reaches the case the device hits past `pcmCeilingBytes`: the
+  /// transcript completes and the playback copy is gone. A reviewer sees
+  /// it through Review controls; a test sets it directly.
+  bool keepsTheAudio = true;
   bool _paused = false;
 
   bool get isPaused => _paused;
@@ -97,6 +105,31 @@ class FakeAudioRecorder implements AudioRecorder {
     _paused = false;
   }
 
+  /// Release 2 Phase N. Canned PCM, so a live meeting can be reviewed and
+  /// tested without a microphone.
+  ///
+  /// The chunks are **silence**, deliberately: what a test asserts about
+  /// them is that they were sent, and the words come from
+  /// `FakeTranscriptionStream`, which is the other half of the same
+  /// pretence. Putting a tone in here would be inventing audio nobody
+  /// listens to.
+  @override
+  Future<Stream<Uint8List>> startStreaming() async {
+    startCalls++;
+    asked.add('startStreaming');
+    if (blocker != null) throw RecordFailed(blocker!);
+    _running = true;
+    _paused = false;
+    _streaming = true;
+
+    // Twenty chunks of a tenth of a second each — enough that a screen
+    // sees several frames and a test does not wait.
+    return Stream.periodic(
+      const Duration(milliseconds: 100),
+      (_) => Uint8List(pcmSampleRate ~/ 10 * 2),
+    ).take(20);
+  }
+
   @override
   Future<void> pause() async {
     asked.add('pause');
@@ -117,6 +150,19 @@ class FakeAudioRecorder implements AudioRecorder {
 
     if (failsOnStop) throw const RecordFailed(RecorderBlocker.unavailable);
     if (capturesNothing) return null;
+
+    if (_streaming) {
+      _streaming = false;
+      // A live capture answers with a WAV, like the device does — and
+      // `keepsTheAudio` is how a test reaches the case where the ceiling
+      // was passed and only the transcript survived.
+      if (!keepsTheAudio) return null;
+      return CapturedAudio(
+        bytes: bytes,
+        contentType: 'audio/wav',
+        durationMs: durationMs,
+      );
+    }
 
     return CapturedAudio(
       bytes: bytes,

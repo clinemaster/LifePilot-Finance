@@ -117,6 +117,41 @@ void main() {
           fits(tester, 'recording');
         });
 
+        // --- Release 2 Phase N ---------------------------------------
+
+        testWidgets('transcribing as it happens', (tester) async {
+          await open(tester, Routes.liveTranscription, seed: []);
+          fits(tester, 'the live screen');
+        });
+
+        testWidgets('its consent notice, which says two things', (
+          tester,
+        ) async {
+          // The densest text in this feature: the ordinary consent
+          // notice **plus** the sentence about sending the room's words
+          // to a service outside the app. If anything here overflows at
+          // 2.0x it is this.
+          await open(tester, Routes.liveTranscription, seed: []);
+          await reach(tester, 'Start listening');
+          fits(tester, 'the live consent notice');
+        });
+
+        testWidgets('while it is listening', (tester) async {
+          await open(tester, Routes.liveTranscription, seed: []);
+          await reach(tester, 'Start listening');
+          await MeetingsHarness.scrollTo(
+            tester,
+            find.textContaining('Everyone has been told'),
+          );
+          await tester.tap(find.textContaining('Everyone has been told').first);
+          // Long enough for the fake to settle several frames, so the
+          // transcript being drawn is the thing measured rather than an
+          // empty list.
+          await tester.pump(const Duration(seconds: 1));
+          await tester.pump(const Duration(milliseconds: 300));
+          fits(tester, 'listening');
+        });
+
         testWidgets('one meeting', (tester) async {
           await open(tester, Routes.recordingDetail('1'));
           fits(tester, 'one meeting');

@@ -7034,14 +7034,6 @@ class AppStringsSw extends AppStrings {
   String get liveTryAgain => 'Anza tena';
 
   @override
-  String liveElapsed(String minutes, String seconds) {
-    return '$minutes:$seconds zimesikika';
-  }
-
-  @override
-  String get liveAudioKept => 'Sauti pia inahifadhiwa kwenye mkutano huu.';
-
-  @override
   String get liveAudioFailed =>
       'Nakala imehifadhiwa. Sauti haikuweza kupakiwa, kwa hiyo hakuna cha kusikiliza tena.';
 
@@ -7090,9 +7082,6 @@ class AppStringsSw extends AppStrings {
       'Hakuna aliyerekebisha mstari huu, kwa hiyo bado unasomeka kama ulivyonakiliwa.';
 
   @override
-  String get historyShow => 'Ona matoleo ya awali';
-
-  @override
   String get historyFull =>
       'Mstari huu umerekebishwa mara nyingi kadri inavyowezekana. Matoleo ya awali yamehifadhiwa.';
 
@@ -7119,9 +7108,6 @@ class AppStringsSw extends AppStrings {
       'Mikutano iliyohifadhiwa inabaki kwenye akaunti yako na nje ya orodha kuu.';
 
   @override
-  String get meetShowArchived => 'Onyesha mikutano iliyohifadhiwa';
-
-  @override
   String get meetSentOffsite =>
       'Imenakiliwa na huduma iliyo nje ya programu hii';
 
@@ -7132,4 +7118,7 @@ class AppStringsSw extends AppStrings {
   @override
   String get settingsMeetingsScenarioLiveLimit =>
       'Kiasi cha moja kwa moja kimeisha';
+
+  @override
+  String get meetTranscribeLive => 'Nakili inavyoendelea';
 }

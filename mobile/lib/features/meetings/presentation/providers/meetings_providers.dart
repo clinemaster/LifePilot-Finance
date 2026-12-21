@@ -11,6 +11,9 @@ import '../../data/fake_audio_player.dart';
 import '../../data/fake_audio_recorder.dart';
 import '../../data/mock_meetings_repository.dart';
 import '../../domain/audio_player.dart';
+import '../../data/device_transcription_stream.dart';
+import '../../data/fake_transcription_stream.dart';
+import '../../domain/transcription_stream.dart';
 import '../../domain/audio_recorder.dart';
 import '../../domain/language_hint.dart';
 import '../../domain/meetings_repository.dart';
@@ -44,6 +47,20 @@ const String kAudioRecorder = String.fromEnvironment('AUDIO_RECORDER');
 /// recorder is the thing Module C is *for* and a reviewer needs to see it
 /// work; playback needs audio that exists.
 const String kAudioPlayer = String.fromEnvironment('AUDIO_PLAYER');
+
+/// Which live transcription socket to use.
+///
+/// Release 2 Phase N. `fake` replays a canned bilingual meeting and needs
+/// no network; the absence of the define selects the real socket, which
+/// is why `test/core/device_seams.dart` has to override it — a widget
+/// test must never open one.
+///
+/// Also fake **whenever there is no backend**, like the player: without
+/// an API there is nothing to mint a key, so a real socket would have
+/// nothing to connect with.
+const String kTranscriptionStream = String.fromEnvironment(
+  'TRANSCRIPTION_STREAM',
+);
 
 /// Which awkward state a mock build is playing.
 class MockMeetingsScenarioController extends Notifier<MockMeetingsScenario> {
@@ -92,6 +109,30 @@ final audioRecorderProvider = Provider<AudioRecorder>((ref) {
   // microphone does not outlive the app's interest in it.
   ref.onDispose(recorder.dispose);
   return recorder;
+});
+
+/// The live transcription socket.
+///
+/// `autoDispose` and one per screen, for the player's reason doubled: a
+/// socket that outlived its screen would be a socket still sending
+/// somebody's meeting to a provider after they had left the room, and it
+/// would still be being billed for.
+final transcriptionStreamProvider = Provider.autoDispose<TranscriptionStream>((
+  ref,
+) {
+  final stream =
+      kTranscriptionStream == 'fake' ||
+          !ApiConfig.fromEnvironment.isConfigured
+      ? FakeTranscriptionStream(
+          scenario: switch (ref.watch(mockMeetingsScenarioProvider)) {
+            MockMeetingsScenario.liveUnavailable => LiveScenario.refuses,
+            _ => LiveScenario.speaks,
+          },
+        )
+      : DeviceTranscriptionStream();
+
+  ref.onDispose(stream.close);
+  return stream;
 });
 
 /// The player.

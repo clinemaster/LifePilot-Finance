@@ -65,6 +65,7 @@ class CaptureProgress {
     this.amplitude,
     this.hint = LanguageHint.initial,
     this.title = '',
+    this.description = '',
     this.blocker,
     this.error,
     this.savedRecordingId,
@@ -91,6 +92,10 @@ class CaptureProgress {
 
   final LanguageHint hint;
   final String title;
+
+  /// Release 2 Phase N. What the meeting was for, carried from the form
+  /// to the row the save writes.
+  final String description;
 
   /// Why the microphone is unavailable, when it is.
   final RecorderBlocker? blocker;
@@ -125,6 +130,7 @@ class CaptureProgress {
     bool clearAmplitude = false,
     LanguageHint? hint,
     String? title,
+    String? description,
     RecorderBlocker? blocker,
     bool clearBlocker = false,
     String? error,
@@ -137,6 +143,7 @@ class CaptureProgress {
     amplitude: clearAmplitude ? null : (amplitude ?? this.amplitude),
     hint: hint ?? this.hint,
     title: title ?? this.title,
+    description: description ?? this.description,
     blocker: clearBlocker ? null : (blocker ?? this.blocker),
     error: clearError ? null : (error ?? this.error),
     savedRecordingId: savedRecordingId ?? this.savedRecordingId,
@@ -259,6 +266,7 @@ class RecorderController extends Notifier<CaptureProgress> {
   Future<void> consentGiven({
     required LanguageHint hint,
     String title = '',
+    String description = '',
   }) async {
     if (state.state != CaptureState.askingConsent) return;
 
@@ -288,6 +296,7 @@ class RecorderController extends Notifier<CaptureProgress> {
       elapsedMs: 0,
       hint: hint,
       title: title,
+      description: description,
       clearBlocker: true,
       clearError: true,
     );
@@ -437,6 +446,7 @@ class RecorderController extends Notifier<CaptureProgress> {
               title: state.title,
               durationMs: held.durationMs,
               languageHint: state.hint,
+              description: state.description,
               source: RecordingSource.device,
               startedAt: clock().subtract(Duration(milliseconds: held.durationMs)),
             )

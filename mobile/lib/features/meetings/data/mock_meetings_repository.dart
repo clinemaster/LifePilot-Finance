@@ -312,6 +312,7 @@ class MockMeetingsRepository implements MeetingsRepository {
     required LanguageHint languageHint,
     RecordingSource source = RecordingSource.device,
     DateTime? startedAt,
+    String description = '',
   }) async {
     await _wait();
 
@@ -340,6 +341,7 @@ class MockMeetingsRepository implements MeetingsRepository {
       startedAt: began,
       durationMs: durationMs,
       languageHint: languageHint,
+      description: description.trim(),
       // The server stamps this, which is the whole point of it, so the
       // mock does too — and never from a value a caller passed.
       consentAt: now(),

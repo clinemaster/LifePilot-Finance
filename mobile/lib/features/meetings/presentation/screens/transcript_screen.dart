@@ -4,11 +4,13 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../core/design_system/design_system.dart';
 import '../../../../core/l10n/strings.dart';
 import '../../domain/language_hint.dart';
+import '../../domain/live.dart';
 import '../../domain/transcript.dart';
 import '../providers/playback.dart';
 import '../providers/transcript_editor.dart';
 import '../widgets/meeting_widgets.dart';
 import '../widgets/player_bar.dart';
+import '../widgets/transcript_sheets.dart';
 
 /// What was said, editable.
 ///
@@ -237,6 +239,17 @@ class _Segments extends ConsumerWidget {
           onPlayFrom: () => ref
               .read(playbackProvider.notifier)
               .seekTo(segment.startMs, thenPlay: true),
+          // Release 2 Phase N. Only for a line somebody has corrected:
+          // the row shows the affordance only then, and offering the
+          // sheet from a line with no history would open it onto a
+          // sentence explaining that there is none.
+          onShowHistory: segment.isEdited
+              ? () => showSegmentHistory(
+                  context,
+                  transcriptId: page.transcriptId,
+                  index: segment.index,
+                )
+              : null,
           onOpen: () => onOpen(segment.index),
           onCancel: onClose,
           onSave: (text) async {
@@ -303,6 +316,7 @@ class _Header extends StatelessWidget {
 /// on large text.
 class SegmentRow extends StatefulWidget {
   const SegmentRow({
+    this.onShowHistory,
     required this.segment,
     required this.isEditing,
     required this.isSaving,
@@ -333,6 +347,14 @@ class SegmentRow extends StatefulWidget {
   /// Play from this segment's start. Null where there is no player —
   /// the row is used by the layout sweeps on its own.
   final VoidCallback? onPlayFrom;
+
+  /// Opens the sheet showing every version of this line.
+  ///
+  /// Release 2 Phase N. Null where there is nothing to open it from —
+  /// the layout sweeps use this row on its own, as they do for
+  /// [onPlayFrom], and a line nobody has corrected shows no affordance
+  /// anyway.
+  final VoidCallback? onShowHistory;
 
   @override
   State<SegmentRow> createState() => _SegmentRowState();
@@ -408,8 +430,17 @@ class _SegmentRowState extends State<SegmentRow> {
                       onPlayFrom: widget.isEditing ? null : widget.onPlayFrom,
                     ),
                     if (segment.speakerLabel.isNotEmpty)
+                      // Release 2 Phase N. The owner's name for this
+                      // voice where they have given one, and the
+                      // provider's label otherwise. `SpeakerVoice.shown`
+                      // is the one place that fallback lives, because
+                      // three screens ask the same question and a
+                      // fallback written three times eventually differs.
                       Text(
-                        segment.speakerLabel,
+                        SpeakerVoice(
+                          label: segment.speakerLabel,
+                          name: segment.speakerName,
+                        ).shown(strings),
                         style: AppTypography.labelSmall.copyWith(
                           color: finance.info,
                         ),
@@ -418,10 +449,19 @@ class _SegmentRowState extends State<SegmentRow> {
                 ),
               ),
               if (segment.isEdited)
-                Text(
-                  strings.meetEdited,
-                  style: AppTypography.caption.copyWith(
-                    color: finance.textTertiary,
+                // Tappable since Phase N: *edited* is the one word on
+                // this screen a reader may want to follow up, and what
+                // it used to say is now recoverable. A line nobody has
+                // corrected has no history to show, which is why this is
+                // the only place the sheet opens from.
+                GestureDetector(
+                  onTap: widget.onShowHistory,
+                  child: Text(
+                    strings.meetEdited,
+                    style: AppTypography.caption.copyWith(
+                      color: finance.info,
+                      decoration: TextDecoration.underline,
+                    ),
                   ),
                 ),
               if (widget.isSaving)

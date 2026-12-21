@@ -13,7 +13,9 @@ import '../../domain/recording.dart';
 import '../../../../core/platform/open_link.dart';
 import '../providers/meetings_providers.dart';
 import '../widgets/export_sheet.dart';
+import '../../../../core/api/failure_message.dart';
 import '../widgets/meeting_widgets.dart';
+import '../widgets/transcript_sheets.dart';
 import '../widgets/player_bar.dart';
 
 /// One meeting: what it was, what was said, what was decided.
@@ -74,6 +76,31 @@ class _RecordingDetailScreenState
     );
   }
 
+  /// File a meeting away, or take it back out.
+  ///
+  /// The server stamps the time, so this sends only the intent — a client
+  /// that chose the moment could file a meeting away last year.
+  Future<void> _archive(Recording recording) async {
+    final strings = context.strings;
+
+    try {
+      await ref
+          .read(meetingsRepositoryProvider)
+          .describe(recording.id, archived: !recording.isArchived);
+
+      if (!mounted) return;
+      AppSnackbar.success(
+        context,
+        recording.isArchived ? strings.meetUnarchive : strings.meetArchived,
+      );
+      ref.read(recordingProvider.notifier).refresh();
+      ref.read(recordingListProvider.notifier).refresh();
+    } catch (error) {
+      if (!mounted) return;
+      AppSnackbar.error(context, apiMessageIn(context, error));
+    }
+  }
+
   Future<void> _menu(Recording recording) async {
     final strings = context.strings;
 
@@ -98,6 +125,23 @@ class _RecordingDetailScreenState
             icon: AppIcons.share,
             onTap: () => Navigator.of(context).pop('export'),
           ),
+          // Release 2 Phase N. Only where there is a transcript to have
+          // voices in: a sheet that opened to *this transcript does not
+          // tell the voices apart* from a meeting with no transcript at
+          // all would be answering the wrong question.
+          if (recording.hasTranscript)
+            SettingsRow(
+              title: strings.speakersTitle,
+              icon: AppIcons.voice,
+              onTap: () => Navigator.of(context).pop('speakers'),
+            ),
+          SettingsRow(
+            title: recording.isArchived
+                ? strings.meetUnarchive
+                : strings.meetArchive,
+            icon: AppIcons.history,
+            onTap: () => Navigator.of(context).pop('archive'),
+          ),
           SettingsRow(
             title: strings.meetDeleteRecording,
             icon: AppIcons.delete,
@@ -114,6 +158,10 @@ class _RecordingDetailScreenState
         await _rename(recording);
       case 'language':
         await _changeLanguage(recording);
+      case 'speakers':
+        await showSpeakers(context, ref, recordingId: recording.id);
+      case 'archive':
+        await _archive(recording);
       case 'export':
         await showExportSheet(context, recording: recording);
       case 'delete':
@@ -227,9 +275,25 @@ class _Body extends ConsumerWidget {
           spacing: AppSpacing.xs,
           runSpacing: AppSpacing.xs,
           children: [
+            // Release 2 Phase N. **First**, because it is the one state
+            // to read: `status` is the server's derivation over the three
+            // state columns, and the chips after it answer narrower
+            // questions.
+            _Pill(
+              label: recording.status.label(strings),
+              icon: AppIcons.meeting,
+            ),
+            if (recording.isArchived)
+              _Pill(label: strings.meetArchived, icon: AppIcons.history),
             TranscriptionChip(state: recording.transcriptionState),
             if (recording.minutes case final summary?)
               MinutesChip(summary: summary),
+            // Whether the audio left this server to be transcribed. Shown
+            // beside the engine rather than buried, because *was my
+            // meeting sent somewhere* is a question the owner is entitled
+            // to answer without knowing a provider's name.
+            if (recording.hasRemoteTranscript)
+              _Pill(label: strings.meetSentOffsite, icon: AppIcons.upload),
             _Pill(
               label: recording.languageHint.label(strings),
               icon: AppIcons.voice,
@@ -242,6 +306,44 @@ class _Body extends ConsumerWidget {
             ),
           ],
         ),
+        // Release 2 Phase N. What it was about, in the owner's own
+        // words. Absent rather than shown empty: a labelled blank is a
+        // reader wondering whether something failed to load.
+        if (recording.description.isNotEmpty) ...[
+          const SizedBox(height: AppSpacing.md),
+          Text(
+            strings.meetDescription,
+            style: AppTypography.labelSmall.copyWith(
+              color: finance.textSecondary,
+            ),
+          ),
+          const SizedBox(height: 2),
+          Text(recording.description, style: AppTypography.bodyMedium),
+        ],
+
+        // When it ended, where somebody said. **Not** derived from the
+        // audio's length: the two are separate facts, and the server
+        // keeps them apart for that reason.
+        if (recording.endedAt case final ended?) ...[
+          const SizedBox(height: AppSpacing.md),
+          Text(
+            '${strings.meetEnded} · ${dates.time(ended)}',
+            style: AppTypography.bodySmall.copyWith(
+              color: finance.textSecondary,
+            ),
+          ),
+        ],
+
+        if (recording.isArchived) ...[
+          const SizedBox(height: AppSpacing.md),
+          Text(
+            strings.meetArchivedNote,
+            style: AppTypography.caption.copyWith(
+              color: finance.textTertiary,
+            ),
+          ),
+        ],
+
         const SizedBox(height: AppSpacing.sectionGap),
 
         // The consent stamp, shown rather than hidden. It is the owner's

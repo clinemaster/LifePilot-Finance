@@ -2,6 +2,8 @@ import 'package:flutter_riverpod/misc.dart';
 import 'package:lifepilot_finance/core/platform/link_opener.dart';
 import 'package:lifepilot_finance/features/meetings/data/fake_audio_player.dart';
 import 'package:lifepilot_finance/features/meetings/data/fake_audio_recorder.dart';
+import 'package:lifepilot_finance/features/meetings/data/fake_transcription_stream.dart';
+import 'package:lifepilot_finance/features/meetings/domain/transcription_stream.dart';
 import 'package:lifepilot_finance/features/meetings/domain/audio_player.dart';
 import 'package:lifepilot_finance/features/meetings/domain/audio_recorder.dart';
 import 'package:lifepilot_finance/features/meetings/presentation/providers/meetings_providers.dart';
@@ -19,11 +21,15 @@ import '../api/recording_notifier.dart';
 /// Every device seam, as a fake. Pass these to any container that boots
 /// the real app.
 ///
-/// Phase 2 Stage 40, risk **R83**.
+/// Phase 2 Stage 40, risk **R83**. **Seven** seams since Release 2 Phase
+/// N, and the seventh is the one with the sharpest edge: a live
+/// transcription socket left unfaked does not merely reach a device, it
+/// opens a connection to a **paid** third-party service and streams a
+/// microphone to it.
 ///
 /// ## The hole this closes
 ///
-/// Six seams exist so that a test never has to reach a device, and each
+/// Seven seams exist so that a test never has to reach a device, and each
 /// is chosen by a `--dart-define` with the **device** implementation as
 /// the default. A test passes no defines, so in a widget test four of
 /// the six resolved to the real thing: `DeviceSpeechService`,
@@ -63,11 +69,18 @@ List<Override> deviceSeams({
   AudioRecorder? recorder,
   AudioPlayer? player,
   LinkOpener? opener,
+  TranscriptionStream? stream,
 }) => [
   speechServiceProvider.overrideWithValue(speech ?? FakeSpeechService()),
   documentPickerProvider.overrideWithValue(picker ?? FakeDocumentPicker()),
   deviceNotifierProvider.overrideWithValue(notifier ?? RecordingNotifier()),
   audioRecorderProvider.overrideWithValue(recorder ?? FakeAudioRecorder()),
+  // Release 2 Phase N. `speaks` by default, so a harness that opens the
+  // live screen sees a bilingual meeting rather than silence — the other
+  // scenarios are reached by passing one.
+  transcriptionStreamProvider.overrideWithValue(
+    stream ?? FakeTranscriptionStream(),
+  ),
   audioPlayerProvider.overrideWithValue(player ?? FakeAudioPlayer()),
   linkOpenerProvider.overrideWithValue(opener ?? FakeLinkOpener()),
 ];

@@ -360,6 +360,15 @@ abstract final class Routes {
   /// name promises to begin recording.
   static const String recorder = '/recordings/new';
 
+  /// Transcribing a meeting while it happens.
+  ///
+  /// Release 2 Phase N. Above `/recordings/:id` for the reason
+  /// `/recordings/new` is: `:id` would otherwise match `live` and open a
+  /// meeting that does not exist. An errand over the shell, like the
+  /// recorder — a bottom bar under a meeting being recorded is a bar
+  /// somebody taps by accident.
+  static const String liveTranscription = '/recordings/live';
+
   static const String recordingDetailPattern = '/recordings/:id';
 
   static String recordingDetail(String id) => '/recordings/$id';

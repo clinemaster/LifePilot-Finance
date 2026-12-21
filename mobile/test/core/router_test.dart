@@ -145,6 +145,10 @@ void main() {
     'noteEditorPattern': overShell,
     'folders': overShell,
     'recorder': overShell,
+    // Release 2 Phase N. An errand, like the recorder beside it: a
+    // bottom bar under a meeting being transcribed is a bar somebody
+    // taps by accident.
+    'liveTranscription': overShell,
     'recordingDetailPattern': overShell,
     'transcriptPattern': overShell,
     'minutesPattern': overShell,

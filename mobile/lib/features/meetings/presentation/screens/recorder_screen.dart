@@ -42,6 +42,7 @@ class RecorderScreen extends ConsumerStatefulWidget {
 
 class _RecorderScreenState extends ConsumerState<RecorderScreen> {
   final TextEditingController _title = TextEditingController();
+  final TextEditingController _description = TextEditingController();
   LanguageHint _hint = LanguageHint.initial;
 
   @override
@@ -55,6 +56,7 @@ class _RecorderScreenState extends ConsumerState<RecorderScreen> {
   @override
   void dispose() {
     _title.dispose();
+    _description.dispose();
     super.dispose();
   }
 
@@ -172,6 +174,17 @@ class _RecorderScreenState extends ConsumerState<RecorderScreen> {
         strings.meetWhichLanguageWhy,
         style: AppTypography.caption.copyWith(color: finance.textSecondary),
       ),
+      const SizedBox(height: AppSpacing.lg),
+
+      // Release 2 Phase N. What the meeting was for. Optional, and after
+      // the title because a title is what finds a meeting again and this
+      // is what explains it — somebody in a hurry fills in one of them.
+      AppTextField(
+        controller: _description,
+        label: strings.meetDescription,
+        hint: strings.meetDescriptionHint,
+        maxLines: 3,
+      ),
       const SizedBox(height: AppSpacing.sm),
       for (final hint in LanguageHint.offered) ...[
         _HintRow(
@@ -263,7 +276,11 @@ class _RecorderScreenState extends ConsumerState<RecorderScreen> {
         icon: AppIcons.record,
         onPressed: () => ref
             .read(recorderProvider.notifier)
-            .consentGiven(hint: _hint, title: _title.text),
+            .consentGiven(
+              hint: _hint,
+              title: _title.text,
+              description: _description.text,
+            ),
         isFullWidth: true,
       ),
       const SizedBox(height: AppSpacing.sm),

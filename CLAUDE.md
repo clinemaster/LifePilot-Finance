@@ -521,6 +521,7 @@ flutter run --dart-define=DOCUMENT_PICKER=fake                     # no camera (
 flutter run --dart-define=AUDIO_RECORDER=fake                      # no microphone (desktop, review)
 flutter run --dart-define=AUDIO_PLAYER=fake                        # no playback (the default without a backend)
 flutter run --dart-define=LINK_OPENER=fake                         # no browser (the default without a backend)
+flutter run --dart-define=TRANSCRIPTION_STREAM=fake                 # no live socket (the default without a backend)
 ```
 
 **The goldens are a local review artefact, not a gate.** Font hinting differs between
@@ -1470,6 +1471,60 @@ to a finalise**, because the view caught `FieldCryptUnavailable` where
 then read `str(exception)`, which is the rendered English sentence, where
 `.code` was wanted.
 
+### The recorder in the app, and the seam that streams a meeting
+
+Release 2 Phase N, the Flutter half of Phase M. No endpoint and no column:
+`docs/RELEASE_2_PHASE_N.md` is the record, and `docs/RELEASE_2_PHASE_M.md`
+is the server it talks to.
+
+Five things are load-bearing:
+
+- **`TranscriptionStream` is the seventh device seam**, and the one with
+  the sharpest edge — left unfaked it opens a socket to a **paid** service
+  and streams a microphone into it. `dart:io`'s `WebSocket`, no new
+  dependency, because it can set the `Authorization` header the provider
+  wants. It is **not the microphone**: `AudioRecorder` is, and
+  `startStreaming` has exactly one caller for the reason `start` has one.
+- **The order in `LiveTranscriptionController` is the whole class.**
+  Consent, register, *ask for a key*, open the socket, **then** the
+  microphone. The key is asked for before the microphone opens so that a
+  server with live transcription switched off says so rather than
+  recording somebody pointlessly; the socket opens before the microphone
+  because a microphone with nowhere to send audio is a recording nobody
+  asked for. On stop the **transcript** is stored before the audio, because
+  the words exist only on the device until the finalise lands.
+- **The status is the server's and the mock's copy is paid for.**
+  `MeetingStatus` is read off the payload and never computed in an API
+  build. The mock computes it so a build with no backend does not draw
+  every seeded meeting as `completed`, and
+  `tests/test_app_meeting_status.py` reads **both sides** — the clauses,
+  their order, and the two facts that are columns rather than derivations.
+- **Keeping a live meeting's audio has a ceiling the product does not.**
+  The capture is tee'd — the socket gets each PCM chunk, a copy is kept
+  and uploaded as WAV — and PCM16 at 16 kHz mono is 32,000 bytes a second,
+  so the store's 150 MB cap is about **78 minutes** against D72's ninety.
+  Past it the transcript still completes and the audio is dropped, with
+  the screen saying so.
+- **Grouping tokens into lines happens twice, deliberately.** In the app
+  so something can be drawn while somebody is talking, and on the server,
+  which is the authority because it assigns the indexes everything else
+  addresses a segment by. What is **stored** is always the server's
+  reading of the raw tokens.
+
+**`CapturePhase` is not `CaptureState`.** The second already existed in
+`presentation/providers/recorder.dart` and is that screen's state machine —
+idle, asking for consent, paused, saving. The first is three values in a
+column. Two types with one name in one feature is how somebody reads the
+wrong docstring, and the analyzer caught it before a human did.
+
+Two gate lessons worth keeping. **A fake that plays a provider is exempt
+from *no arithmetic above the repository*** — it is the *source* of those
+timestamps rather than a screen re-deriving one the server sent, which is
+the same exemption the mock repository has. And **a `noteFailure` label is
+skipped by context, not excused by name**: `diagnostics.dart` requires it
+to be a literal written at the call site, so it is a log label by
+construction and never a sentence anybody reads.
+
 ### Repeating income and expenses are engine tables, not ORM ones
 
 Release 2. A recurring schedule **is a financial record that produces
@@ -1763,9 +1818,18 @@ memory and never in `KeyValueStore`, for D123's reason.
 Anything the device owns rather than the server — the microphone, the camera, the
 notification tray — sits behind an **interface with a device implementation and a fake**
 (`SpeechService`, `DocumentPicker`, `DeviceNotifier`, `AudioRecorder`, `AudioPlayer`,
-`LinkOpener`), chosen by a `--dart-define` or by a test override. That is what makes the states worth testing
+`LinkOpener`, `TranscriptionStream`), chosen by a `--dart-define` or by a test override. That is what makes the states worth testing
 reachable: a permission refused, a pick cancelled, a send that fails, an alarm scheduled
 for a moment that has not come, a recording that captured nothing.
+
+`TranscriptionStream` (Release 2 Phase N) is the **seventh**, and the one with the
+sharpest edge: left unfaked it does not merely reach a device, it opens a socket to a
+**paid** third-party service and streams a microphone into it. `dart:io`'s `WebSocket` and
+no new dependency — it can set the `Authorization` header, which is what the provider
+wants and what the protocols-list form only exists as a browser fallback for. It is **not
+the microphone**: `AudioRecorder` is, and the one caller of `startStreaming` is
+`LiveTranscriptionController.consentGiven`, held by `test/meetings/architecture_test.dart`
+for the reason the recorder's single caller is held.
 
 `LinkOpener` (Phase 2 Stage 21, risk **R56**) is the sixth and the only one in `core/`,
 because three features hand somebody a link: a copy of their data, a document's scan, a

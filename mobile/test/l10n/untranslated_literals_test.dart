@@ -220,6 +220,20 @@ List<Literal> prose(String source) {
     // *is this particular wording excused*.
     if (line.contains('what:')) continue;
 
+    // `noteFailure('Live transcription failed ', error)` — the same kind
+    // of string for the same reason (Release 2 Phase N). It is the label
+    // on a **log** line, and `core/platform/diagnostics.dart` requires it
+    // to be a literal written at the call site: `logging_test.dart` fails
+    // the build on a label that is assembled, because the label is the
+    // only half a call site controls and an interpolated one could carry
+    // data.
+    //
+    // So a label here is a literal by construction and never a sentence
+    // anybody reads. Skipped by context like `what:` above rather than
+    // listed in `_allowed`, because the question is *what kind of string
+    // is this*.
+    if (line.contains('noteFailure(')) continue;
+
     for (final text in _literals(_withoutInterpolations(line))) {
       if (text.isEmpty) continue;
       if (text.endsWith('.dart')) continue;
