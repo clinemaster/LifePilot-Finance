@@ -180,6 +180,12 @@ def everything(api, tmp_path, settings_override, owner_email):
             Transcript,
             TranscriptSegment,
         )
+        from meetings.models import (
+            LiveSession,
+            LiveState,
+            SegmentRevision,
+            SpeakerAlias,
+        )
 
         recording = Recording.objects.create_for(
             owner,
@@ -206,6 +212,33 @@ def everything(api, tmp_path, settings_override, owner_email):
             kind="decision",
             text="The bridge budget rises by ten per cent.",
             source_segment=segment,
+        )
+
+        # --- Release 2 Phase M ---------------------------------------
+        #
+        # Three tables, and two of them reach an owner only through a
+        # recording — so what this is really checking is that deleting an
+        # account takes rows it has no foreign key to, two joins away.
+        SegmentRevision.objects.create(
+            segment=segment,
+            index=0,
+            source="machine",
+            text_cipher=b"",
+            text_key_id="",
+        )
+        SpeakerAlias.objects.create(
+            recording=recording,
+            label="1",
+            name_cipher=b"",
+            name_key_id="",
+        )
+        LiveSession.objects.create_for(
+            owner,
+            recording=recording,
+            provider="soniox",
+            client_reference_id="lp-purge-test",
+            state=LiveState.FINISHED,
+            expires_at=timezone.now(),
         )
 
         # --- accounts.AccountExport ----------------------------------

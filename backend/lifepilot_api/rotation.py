@@ -169,6 +169,26 @@ COLUMNS: tuple[Column, ...] = (
         key_id="responsible_key_id",
         what="who an action was given to",
     ),
+    # Release 2 Phase M. Both of these are the same kind of value as the
+    # four above and are registered with the tables that hold them, which
+    # is the lesson R82 cost three stages: a column a key writes and this
+    # walk cannot see is a column the operator drops a key out from under.
+    Column(
+        label="meetings.SegmentRevision",
+        app="meetings",
+        model="SegmentRevision",
+        cipher="text_cipher",
+        key_id="text_key_id",
+        what="what a sentence in a meeting used to say",
+    ),
+    Column(
+        label="meetings.SpeakerAlias",
+        app="meetings",
+        model="SpeakerAlias",
+        cipher="name_cipher",
+        key_id="name_key_id",
+        what="what the owner calls one of the voices",
+    ),
 )
 
 

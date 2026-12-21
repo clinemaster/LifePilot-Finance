@@ -190,6 +190,34 @@ class Event(models.TextChoices):
     #: comparing it against the audio is entitled to know happened.
     TRANSCRIPT_EDITED = "transcript_edited", "Transcript edited"
 
+    # Live transcription. Release 2 Phase M.
+    #
+    #: A credential was issued to a device.
+    #:
+    #: Its own event rather than a second `transcription_requested`, and
+    #: the distinction is the whole reason this one exists. Every other
+    #: expensive operation in this product is *asked for* here and
+    #: *carried out* here; this one hands a key to a phone, which then
+    #: streams a room full of people's voices straight to a third party
+    #: without passing through this server at all.
+    #:
+    #: So the audit answer to *"when did audio leave my account"* depends
+    #: on this row, and on nothing else — there is no job, no stored file
+    #: and no provider call to infer it from.
+    LIVE_TRANSCRIPTION_STARTED = (
+        "live_transcription_started",
+        "Live transcription started",
+    )
+
+    #: The owner put a name to one of the voices in their own meeting.
+    #:
+    #: Auditable because it is the one place this product holds a name for
+    #: a person who may never have used it, attached to a recording of
+    #: them speaking — the same reason `MinutesItem.responsible_name` is
+    #: encrypted. The name itself is **not** in the entry: there is no
+    #: free-text column, which is the oldest rule this table has.
+    SPEAKER_NAMED = "speaker_named", "Speaker named"
+
     # Minutes. Phase 2 Stage 10.
     #
     #: Drafting was asked for. The operation that hands a whole meeting's

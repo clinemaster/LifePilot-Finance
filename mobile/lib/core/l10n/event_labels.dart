@@ -81,6 +81,9 @@ abstract final class EventLabels {
         'recording_downloaded' => strings.eventRecordingDownloaded,
         'transcription_requested' => strings.eventTranscriptionRequested,
         'transcript_edited' => strings.eventTranscriptEdited,
+        // Release 2 Phase M.
+        'live_transcription_started' => strings.eventLiveTranscriptionStarted,
+        'speaker_named' => strings.eventSpeakerNamed,
         'minutes_requested' => strings.eventMinutesRequested,
         'minutes_edited' => strings.eventMinutesEdited,
         'minutes_approved' => strings.eventMinutesApproved,

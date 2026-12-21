@@ -1588,6 +1588,68 @@ CATALOGUE: dict[str, dict[str, str]] = {
         ENGLISH: "{kind} is not a kind of item. Use one of: {options}.",
         SWAHILI: "{kind} si aina ya kipengele. Tumia moja ya: {options}.",
     },
+    # Release 2 Phase M. Live transcription, the speakers somebody names,
+    # and a sentence's history.
+    #
+    # The first of these is the one that matters most. A live session is
+    # the only thing in this product that hands a credential to a client,
+    # and when it cannot be arranged the owner has to be told something
+    # that is true of *this server* rather than of their meeting -- they
+    # are about to record other people and the question is whether to
+    # press record at all.
+    "meetings.live.unavailable": {
+        ENGLISH: (
+            "Live transcription is not set up on this server. You can still "
+            "record the meeting and transcribe it afterwards."
+        ),
+        SWAHILI: (
+            "Unakili wa moja kwa moja haujawekwa kwenye seva hii. Bado unaweza "
+            "kurekodi mkutano na kuunakili baadaye."
+        ),
+    },
+    "meetings.live.limit": {
+        ENGLISH: (
+            "You have started {count} live transcriptions today, which is the "
+            "limit. Record the meeting and transcribe it afterwards."
+        ),
+        SWAHILI: (
+            "Umeanzisha unakili wa moja kwa moja {count} leo, ambayo ni kikomo. "
+            "Rekodi mkutano na uunakili baadaye."
+        ),
+    },
+    "meetings.live.unknown": {
+        ENGLISH: "That live session is not in your account.",
+        SWAHILI: "Kipindi hicho cha moja kwa moja hakipo katika akaunti yako.",
+    },
+    "meetings.live.closed": {
+        ENGLISH: "That live session has already finished.",
+        SWAHILI: "Kipindi hicho cha moja kwa moja kimeshamalizika.",
+    },
+    "meetings.live.nothing": {
+        ENGLISH: "No words came through from that live session.",
+        SWAHILI: "Hakuna maneno yaliyofika kutoka kipindi hicho cha moja kwa moja.",
+    },
+    # Naming a voice, which is the owner stating something they knew --
+    # never this product working out who somebody is. See
+    # `meetings/models.py`, `SpeakerAlias`.
+    "meetings.speaker.unknown": {
+        ENGLISH: "There is no speaker {label} in this transcript.",
+        SWAHILI: "Hakuna mzungumzaji {label} katika nakala hii.",
+    },
+    "meetings.transcript.segment.history_full": {
+        ENGLISH: (
+            "This sentence has been corrected as many times as it can be. "
+            "The earlier versions are kept."
+        ),
+        SWAHILI: (
+            "Sentensi hii imesahihishwa mara nyingi kadri inavyowezekana. "
+            "Matoleo ya awali yamehifadhiwa."
+        ),
+    },
+    "meetings.capture.unknown": {
+        ENGLISH: "{state} is not something a recording can be doing.",
+        SWAHILI: "{state} si jambo ambalo rekodi inaweza kuwa inafanya.",
+    },
     "meetings.export.format.unsupported": {
         ENGLISH: "{format} is not a format this can be exported as. Use one of: {options}.",
         SWAHILI: "{format} si muundo ambao hii inaweza kuhamishwa kwake. Tumia moja ya: {options}.",

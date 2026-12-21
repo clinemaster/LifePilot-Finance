@@ -6933,4 +6933,11 @@ class AppStringsSw extends AppStrings {
 
   @override
   String get exchangeWhy => 'Badilisha sarafu yako moja kuwa nyingine';
+
+  @override
+  String get eventLiveTranscriptionStarted =>
+      'Unakili wa moja kwa moja umeanza';
+
+  @override
+  String get eventSpeakerNamed => 'Mzungumzaji amepewa jina';
 }

@@ -11662,6 +11662,18 @@ abstract class AppStrings {
   /// In en, this message translates to:
   /// **'Change one of your currencies for another'**
   String get exchangeWhy;
+
+  /// No description provided for @eventLiveTranscriptionStarted.
+  ///
+  /// In en, this message translates to:
+  /// **'Live transcription started'**
+  String get eventLiveTranscriptionStarted;
+
+  /// No description provided for @eventSpeakerNamed.
+  ///
+  /// In en, this message translates to:
+  /// **'Speaker named'**
+  String get eventSpeakerNamed;
 }
 
 class _AppStringsDelegate extends LocalizationsDelegate<AppStrings> {

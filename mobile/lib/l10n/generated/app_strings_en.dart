@@ -6923,4 +6923,10 @@ class AppStringsEn extends AppStrings {
 
   @override
   String get exchangeWhy => 'Change one of your currencies for another';
+
+  @override
+  String get eventLiveTranscriptionStarted => 'Live transcription started';
+
+  @override
+  String get eventSpeakerNamed => 'Speaker named';
 }

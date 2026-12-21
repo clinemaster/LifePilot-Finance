@@ -20,6 +20,7 @@ from . import (
     documents,
     files,
     jobs_views,
+    live_views,
     minutes_views,
     notes_views,
     recordings,
@@ -528,12 +529,49 @@ urlpatterns = [
         recordings.RecordingTranscript.as_view(),
         name="recording-transcript",
     ),
+    # Release 2 Phase M. Live transcription and the voices in a meeting.
+    # Above `recordings/<int:pk>/` for the same reason every path here is:
+    # `<int:pk>` would otherwise be tried first and match.
+    path(
+        "recordings/<int:pk>/live/",
+        live_views.RecordingLive.as_view(),
+        name="recording-live",
+    ),
+    path(
+        "recordings/<int:pk>/speakers/<str:label>/",
+        live_views.RecordingSpeakerDetail.as_view(),
+        name="recording-speaker",
+    ),
+    path(
+        "recordings/<int:pk>/speakers/",
+        live_views.RecordingSpeakers.as_view(),
+        name="recording-speakers",
+    ),
     # Last of the recording paths, because `<int:pk>` would otherwise be
     # tried before the named ones above it.
     path(
         "recordings/<int:pk>/",
         recordings.RecordingDetail.as_view(),
         name="recording-detail",
+    ),
+    # A live session is addressed on its own rather than under its
+    # recording, because a client holds the id it was given and a session
+    # belongs to one recording for its whole life -- repeating the
+    # recording in the path would let a client send a pair that disagree.
+    path(
+        "live/<int:pk>/finalise/",
+        live_views.LiveSessionFinalise.as_view(),
+        name="live-finalise",
+    ),
+    path(
+        "live/<int:pk>/",
+        live_views.LiveSessionDetail.as_view(),
+        name="live-detail",
+    ),
+    path(
+        "transcripts/<int:transcript_id>/segments/<int:index>/revisions/",
+        live_views.SegmentRevisions.as_view(),
+        name="transcript-segment-revisions",
     ),
     path(
         "transcripts/<int:transcript_id>/segments/<int:index>/",

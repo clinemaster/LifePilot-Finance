@@ -73,7 +73,10 @@ from jobs.models import Kind, ProcessingJob, State
 from lifepilot_api import quota, storage
 from lifepilot_api.storage import StorageRefused
 from meetings import encrypted
-from meetings import consent, languages, limits, segments
+from django.db import transaction as db_transaction
+
+from meetings import consent, languages, limits, revisions, segments
+from meetings import status as meeting_status
 from meetings.models import (
     Recording,
     Source,
@@ -133,8 +136,18 @@ def recording_payload(recording: Recording, *, transcript=None, minutes=None) ->
     return {
         "id": recording.pk,
         "title": recording.title,
+        "description": recording.description,
         "source": recording.source,
         "started_at": recording.started_at.isoformat(timespec="seconds"),
+        # Null where nobody said, which is every row written before Phase M
+        # and every meeting still running. Deliberately not derived from
+        # `started_at + duration_ms` -- see `models.Recording.ended_at` on
+        # why the audio's length is not the meeting's.
+        "ended_at": (
+            recording.ended_at.isoformat(timespec="seconds")
+            if recording.ended_at
+            else None
+        ),
         "duration_ms": recording.duration_ms,
         # Null when the container did not say — see `meetings/audio.py`.
         # On the payload so a client can tell a measured length from a
@@ -154,6 +167,19 @@ def recording_payload(recording: Recording, *, transcript=None, minutes=None) ->
         "byte_size": recording.byte_size,
         "checksum_sha256": recording.checksum_sha256,
         "transcription_state": recording.transcription_state,
+        # Phase M, section 4. What the device says it is doing, and the
+        # one status a client should actually show -- `status` is
+        # **derived** from the three state columns plus the two
+        # timestamps, by `meetings/status.py`, which is the only thing
+        # that decides. A client showing anything else is reading a column
+        # that answers a narrower question than it looks like it does.
+        "capture_state": recording.capture_state,
+        "status": recording.status,
+        "archived_at": (
+            recording.archived_at.isoformat(timespec="seconds")
+            if recording.archived_at
+            else None
+        ),
         # A summary rather than the segments: a list of recordings must not
         # carry a thousand segments per row.
         "transcript": transcript_summary(transcript) if transcript else None,
@@ -184,6 +210,12 @@ def transcript_summary(transcript: Transcript) -> dict:
         "character_count": transcript.character_count,
         "confidence": transcript.confidence,
         "was_edited": transcript.was_edited,
+        # Phase M. Which engine's words these are, and whether the audio
+        # left this server to produce them. On the summary rather than
+        # only on the provider's name, because *was this meeting sent
+        # somewhere* is a question about the transcript a reader should
+        # not have to look a provider name up in a table to answer.
+        "sends_file_offsite": _offsite(transcript.provider),
         "created_at": transcript.created_at.isoformat(timespec="seconds"),
         "edited_at": (
             transcript.edited_at.isoformat(timespec="seconds")
@@ -191,6 +223,40 @@ def transcript_summary(transcript: Transcript) -> dict:
             else None
         ),
     }
+
+
+def speaker_names(recording) -> dict[str, str]:
+    """What the owner calls each voice in [recording], by label.
+
+    Decrypted here, which is where every other value in this module is
+    decrypted and the only place a transcript is read out to a client.
+    Empty for a recording nobody has named anybody in, which is most of
+    them.
+    """
+    from meetings.models import SpeakerAlias
+
+    return {
+        alias.label: encrypted.speaker(alias)
+        for alias in SpeakerAlias.objects.filter(recording=recording)
+    }
+
+
+def _offsite(provider_name: str) -> bool:
+    """Whether the engine that produced a transcript sends audio away.
+
+    Read from the seam's own `PROVIDERS` map rather than from a list here,
+    so a provider added later is answered for without anybody remembering
+    this function exists. Unknown names answer **False**, which is the
+    honest reading: every transcript written before Phase M came from
+    `local`, and a name this build does not know is a transcript from a
+    server we cannot speak for.
+    """
+    from meetings.transcribe import PROVIDERS
+
+    built = PROVIDERS.get(provider_name)
+    if built is None:
+        return False
+    return bool(getattr(built, "sends_file_offsite", False))
 
 
 def minutes_summary(minutes) -> dict:
@@ -225,7 +291,7 @@ def minutes_summary(minutes) -> dict:
     }
 
 
-def segment_payload(segment: TranscriptSegment) -> dict:
+def segment_payload(segment: TranscriptSegment, *, speakers: dict | None = None) -> dict:
     """One stretch of somebody talking.
 
     `index` and not the database id, because that is how a client addresses
@@ -243,6 +309,15 @@ def segment_payload(segment: TranscriptSegment) -> dict:
         # how (Stage 15).
         "text": encrypted.said(segment),
         "is_edited": segment.is_edited,
+        # Phase M, section 6. Whether the words have settled. Always true
+        # for an uploaded transcript -- nothing in one was ever
+        # provisional -- and meaningful only on a live one.
+        "is_final": segment.is_final,
+        # What the owner calls this voice, where they have said. Blank
+        # rather than absent, so a client has one shape to render; the
+        # label is still there beside it, because an alias is the owner's
+        # note about a label and never a replacement for it.
+        "speaker_name": speakers.get(segment.speaker_label, "") if speakers else "",
     }
 
 
@@ -261,10 +336,29 @@ class RecordingWrite(Refusing):
     title = serializers.CharField(
         max_length=limits.MAX_TITLE, required=False, allow_blank=True
     )
+    description = serializers.CharField(
+        max_length=limits.MAX_DESCRIPTION, required=False, allow_blank=True
+    )
     source = serializers.ChoiceField(choices=Source.choices, required=False)
     started_at = serializers.DateTimeField(required=False)
+    ended_at = serializers.DateTimeField(required=False, allow_null=True)
     duration_ms = serializers.IntegerField(required=False, min_value=0)
     language_hint = serializers.CharField(max_length=8, required=False, allow_blank=True)
+
+    #: Phase M, section 4. What the device says it is doing. A
+    #: `CharField` checked against `status.CAPTURE_STATES` rather than a
+    #: `ChoiceField`, so the refusal is this product's own coded sentence
+    #: in the reader's language instead of DRF's English list -- the rule
+    #: `api/serializers.py` exists to enforce.
+    capture_state = serializers.CharField(
+        max_length=16, required=False, allow_blank=True
+    )
+
+    #: Filing a meeting away, or taking it back out. A flag and not a
+    #: timestamp, for `consent_acknowledged`'s reason: the server stamps
+    #: the time, because a client that chose it could file a meeting away
+    #: last year.
+    archived = serializers.BooleanField(required=False)
 
     #: Deliberately **not** `BooleanField`, and this is the one place in
     #: the module where the choice of field is load-bearing.
@@ -531,17 +625,32 @@ class RecordingList(APIView):
                 count=limits.MAX_RECORDINGS_PER_ACCOUNT,
             )
 
+        # Phase M. Checked here rather than by a `ChoiceField`, so the
+        # sentence is this product's own and comes back in the language
+        # that asked -- `api/serializers.py`'s rule.
+        capture = (sent.get("capture_state") or "").strip().lower()
+        if capture and not meeting_status.is_capture_state(capture):
+            return refusal(
+                request, "capture_state", "meetings.capture.unknown", state=capture
+            )
+
         started_at = sent.get("started_at") or timezone.now()
         title = (sent.get("title") or "").strip() or _default_title(started_at)
 
         recording = Recording.objects.create_for(
             request.user,
             title=title,
+            description=(sent.get("description") or "").strip(),
             source=sent.get("source") or Source.DEVICE,
             started_at=started_at,
+            ended_at=sent.get("ended_at"),
             duration_ms=int(sent.get("duration_ms") or 0),
             language_hint=languages.normalised(hint),
             consent_acknowledged_at=acknowledged_at,
+            # A client that says nothing is a client from before this
+            # phase, and `captured` is the truth about what those send:
+            # they register a recording they have already finished making.
+            capture_state=capture or meeting_status.DEFAULT_CAPTURE,
         )
 
         _audit(Event.RECORDING_CREATED, request, recording.pk)
@@ -579,6 +688,8 @@ class RecordingDetail(APIView):
         )
 
     def patch(self, request, pk: int):
+        from django.utils import timezone
+
         recording = _found(request, pk)
         if recording is None:
             return detail(
@@ -606,6 +717,41 @@ class RecordingDetail(APIView):
                 )
             recording.language_hint = languages.normalised(hint)
             fields.append("language_hint")
+
+        # --- Phase M ------------------------------------------------------
+
+        if "description" in sent:
+            recording.description = (sent.get("description") or "").strip()
+            fields.append("description")
+
+        if "ended_at" in sent:
+            # Null is a real value here -- *I do not know when it ended*
+            # -- so `allow_null` on the field and no `or` on this line.
+            recording.ended_at = sent.get("ended_at")
+            fields.append("ended_at")
+
+        if "capture_state" in sent:
+            capture = (sent.get("capture_state") or "").strip().lower()
+            if not meeting_status.is_capture_state(capture):
+                return refusal(
+                    request, "capture_state", "meetings.capture.unknown", state=capture
+                )
+            recording.capture_state = capture
+            fields.append("capture_state")
+
+        if "archived" in sent:
+            # The server stamps the time, for `consent_acknowledged`'s
+            # reason: a client that chose it could file a meeting away
+            # last year. Setting it twice does not move the stamp --
+            # *when was this archived* has one answer and re-sending the
+            # same flag is not a new one.
+            wanted = bool(sent.get("archived"))
+            if wanted and recording.archived_at is None:
+                recording.archived_at = timezone.now()
+                fields.append("archived_at")
+            elif not wanted and recording.archived_at is not None:
+                recording.archived_at = None
+                fields.append("archived_at")
 
         if fields:
             recording.touch()
@@ -1112,6 +1258,12 @@ class RecordingTranscript(APIView):
         count = rows.count()
         page = list(rows[offset : offset + limit])
 
+        # One query for the whole page's aliases, not one per segment:
+        # there are at most fifteen voices in a meeting and up to five
+        # hundred segments on a page, so the dictionary is tiny and the
+        # alternative is the N+1 `_transcripts_for` exists to avoid.
+        named = speaker_names(recording)
+
         return Response(
             {
                 "recording_id": recording.pk,
@@ -1120,7 +1272,9 @@ class RecordingTranscript(APIView):
                 "limit": limit,
                 "offset": offset,
                 "next_offset": (offset + limit) if offset + limit < count else None,
-                "results": [segment_payload(segment) for segment in page],
+                "results": [
+                    segment_payload(segment, speakers=named) for segment in page
+                ],
             }
         )
 
@@ -1214,18 +1368,37 @@ class TranscriptSegmentDetail(APIView):
                     "meetings.transcript.unstorable",
                     http.HTTP_503_SERVICE_UNAVAILABLE,
                 )
-            segment.text_cipher = cipher
-            segment.text_key_id = key_id
-            segment.text = ""
-            segment.is_edited = True
-            segment.save(
-                update_fields=[
-                    "text_cipher",
-                    "text_key_id",
+
+            # Phase M, section 6. The previous version is written
+            # **before** the segment is overwritten and in one transaction
+            # with it, which is the whole of what this phase added to this
+            # endpoint: before it, an edit set `is_edited` and the
+            # original was gone.
+            #
+            # `was` is passed rather than re-read, because this handler
+            # has already decrypted it and doing so twice is a decryption
+            # nobody needed.
+            try:
+                with db_transaction.atomic():
+                    revisions.record(segment, text=text, was=was)
+                    segment.text_cipher = cipher
+                    segment.text_key_id = key_id
+                    segment.text = ""
+                    segment.is_edited = True
+                    segment.save(
+                        update_fields=[
+                            "text_cipher",
+                            "text_key_id",
+                            "text",
+                            "is_edited",
+                        ]
+                    )
+            except revisions.TooManyRevisions:
+                return refusal(
+                    request,
                     "text",
-                    "is_edited",
-                ]
-            )
+                    "meetings.transcript.segment.history_full",
+                )
 
             # The transcript's own figure moves with it: a client drawing a
             # character count from a stale row would be drawing a figure

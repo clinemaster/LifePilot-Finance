@@ -91,6 +91,7 @@ from lifepilot_api.ownership import OwnedManager
 
 from . import languages, limits
 from . import minutes as minutes_rules
+from . import status as meeting_status
 
 
 class Source(models.TextChoices):
@@ -230,6 +231,48 @@ class Recording(models.Model):
         default=TranscriptionState.NONE,
     )
 
+    # --- Phase M, section 4 ----------------------------------------------
+
+    #: What the meeting was for, in the owner's own words.
+    #:
+    #: Blank is ordinary and not a gap: somebody taps record in a meeting
+    #: that has already started and writes nothing. A description that
+    #: held the minutes would be a description nobody reads --
+    #: `Minutes.note` is where the long version belongs.
+    description = models.TextField(blank=True)
+
+    #: When the meeting finished.
+    #:
+    #: Null where nobody said, which is every row written before this
+    #: phase and every recording still going. Deliberately **not** derived
+    #: from `started_at + duration_ms`: the audio's length is not the
+    #: meeting's, because somebody stops recording before the room empties
+    #: and sometimes starts after it filled. Two facts, two columns, and a
+    #: reader can tell which is which.
+    ended_at = models.DateTimeField(null=True, blank=True)
+
+    #: Filed away by the owner, and the only one of these a reader cannot
+    #: work out from anything else -- see `status.py` on why this is a
+    #: column where the other six statuses are not.
+    #:
+    #: Beside `deleted_at`, which is the neighbour it behaves most like:
+    #: both are a timestamp rather than a flag, because *when* somebody
+    #: filed a meeting away is worth as much as *that* they did.
+    archived_at = models.DateTimeField(null=True, blank=True)
+
+    #: What the device says it is doing: `draft`, `recording`, `captured`.
+    #:
+    #: The server cannot tell a meeting somebody is talking into now from
+    #: one registered and abandoned -- both have consent and no bytes --
+    #: so the client says. `captured` is the default because it is the
+    #: truth about every row written before this phase, which is what
+    #: makes the migration additive in meaning as well as in schema.
+    capture_state = models.CharField(
+        max_length=16,
+        choices=[(one, one) for one in meeting_status.CAPTURE_STATES],
+        default=meeting_status.DEFAULT_CAPTURE,
+    )
+
     created_at = models.DateTimeField(default=timezone.now)
     updated_at = models.DateTimeField(default=timezone.now)
     deleted_at = models.DateTimeField(null=True, blank=True)
@@ -267,6 +310,26 @@ class Recording(models.Model):
         first byte has no audio and is not an error.
         """
         return bool(self.storage_key)
+
+    @property
+    def is_archived(self) -> bool:
+        return self.archived_at is not None
+
+    @property
+    def status(self) -> str:
+        """The one status a client shows, derived and never stored.
+
+        Phase M, section 4. `status.of` is the only thing that decides;
+        see that module on why seven statuses are not a seventh column.
+        """
+        return meeting_status.of(
+            capture_state=self.capture_state,
+            upload_state=self.upload_state,
+            transcription_state=self.transcription_state,
+            has_audio=self.has_audio,
+            is_archived=self.is_archived,
+            is_deleted=self.is_deleted,
+        )
 
     def touch(self) -> None:
         self.updated_at = timezone.now()
@@ -379,6 +442,18 @@ class TranscriptSegment(models.Model):
     #: deciding whether to trust a sentence is entitled to know whether a
     #: human or a model wrote it.
     is_edited = models.BooleanField(default=False)
+
+    #: Whether the words have settled (Phase M, section 6).
+    #:
+    #: A real-time provider emits a token twice: once as a guess the next
+    #: second of audio may revise, and again once it has settled. This is
+    #: that distinction reaching the row, and `True` is the right default
+    #: for every row that already exists -- an uploaded recording is
+    #: transcribed in one pass and nothing in it was ever provisional.
+    #:
+    #: Stage 10's minutes read only settled segments, because citing a
+    #: word that later changed is a citation that points at nothing.
+    is_final = models.BooleanField(default=True)
 
     class Meta:
         constraints = [
@@ -655,3 +730,282 @@ class MinutesItem(models.Model):
 
     def __str__(self) -> str:
         return f"{self.kind} #{self.pk}"
+
+
+class RevisionSource(models.TextChoices):
+    """Who wrote one version of a segment.
+
+    Two values and no third. `MACHINE` is whatever provider produced the
+    transcript, `PERSON` is the owner correcting it, and there is no
+    `imported` or `unknown` because every revision this product writes is
+    written by one of those two at a moment it knows about.
+    """
+
+    MACHINE = "machine", "Transcribed"
+    PERSON = "person", "Corrected by the owner"
+
+
+class SegmentRevision(models.Model):
+    """One version of one segment's words.
+
+    Release 2 Phase M, section 6: *the original machine-generated
+    transcript* **and** *user-edited transcript versions*. Before this,
+    `TranscriptSegment.text_cipher` was overwritten by an edit and
+    `is_edited` was set -- so the product could say a sentence had been
+    changed and could not say what it used to be.
+
+    ## Revision zero is always the machine's
+
+    The first edit writes **two** rows: revision 0 holding what the
+    provider said, then revision 1 holding the correction. That ordering
+    is what makes the original recoverable from a transcript somebody has
+    already edited, and `revisions.record` is the only thing that writes
+    either.
+
+    A segment nobody has touched has **no** rows here, which is
+    deliberate: a revision table carrying one row per segment for every
+    transcript would double the largest table in the product to say
+    nothing. The current text lives on the segment, where every read path
+    already looks.
+
+    ## No owner column
+
+    It reaches one through `segment -> transcript -> recording`, which is
+    `Transcript`'s own arrangement and for the same reason.
+    """
+
+    segment = models.ForeignKey(
+        TranscriptSegment,
+        on_delete=models.CASCADE,
+        related_name="revisions",
+        db_index=True,
+    )
+
+    #: Contiguous from zero within a segment. Zero is the machine's.
+    index = models.PositiveIntegerField()
+
+    source = models.CharField(
+        max_length=16,
+        choices=RevisionSource.choices,
+        default=RevisionSource.PERSON,
+    )
+
+    #: What this version said, **encrypted** -- the same envelope the
+    #: segment itself uses (Stage 15, risk R49). A history of a meeting's
+    #: words is still a meeting's words, and storing the old version in
+    #: the clear beside an encrypted current one would be the hole the
+    #: encryption exists to close.
+    text_cipher = models.BinaryField(blank=True, default=b"")
+    text_key_id = models.CharField(max_length=16, blank=True)
+
+    created_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["segment", "index"],
+                name="meetings_revision_index_unique",
+            )
+        ]
+        indexes = [models.Index(fields=["segment", "index"])]
+        ordering = ["index"]
+
+    def __str__(self) -> str:
+        return f"revision {self.index} of segment {self.segment_id}"
+
+
+class SpeakerAlias(models.Model):
+    """A name the owner gives one of the voices in their own meeting.
+
+    Release 2 Phase M, section 7's *managing speakers*, and the boundary
+    it sits on is the thing to understand before touching it.
+
+    ## This is naming, not identification
+
+    A provider returns `Speaker 1`. Nothing in this product works out who
+    `Speaker 1` is -- `limits.MAX_SPEAKER_LABEL` has said so since Stage
+    9, because a voice is biometric data and matching one to a person is
+    a different product with a different assessment behind it. This table
+    does not change that. It records the owner **telling** us that the
+    first voice in their meeting was Asha, which is a fact they already
+    had and we never derive.
+
+    Three things follow, and all three are enforced rather than intended:
+
+    - The alias is scoped to **one recording**. A name given in Monday's
+      meeting does not travel to Tuesday's, because `Speaker 1` in two
+      recordings is two unrelated labels -- the provider numbers voices
+      per session, and carrying a name across would be the matching this
+      product refuses to do.
+    - Nothing writes a row here except the owner. There is no inference,
+      no suggestion from a previous meeting and no cross-meeting lookup.
+    - The name is **encrypted**, like `MinutesItem.responsible_name` and
+      for the same reason: it is a person's name, and often a person who
+      is not the account holder.
+    """
+
+    recording = models.ForeignKey(
+        Recording,
+        on_delete=models.CASCADE,
+        related_name="speaker_aliases",
+        db_index=True,
+    )
+
+    #: The provider's own label -- `1`, `S2`, `Speaker 3`. Stored exactly
+    #: as the segments carry it, because that is the join.
+    label = models.CharField(max_length=limits.MAX_SPEAKER_LABEL)
+
+    #: What the owner calls that voice, **encrypted**. Read through
+    #: `meetings.encrypted.speaker`.
+    name_cipher = models.BinaryField(blank=True, default=b"")
+    name_key_id = models.CharField(max_length=16, blank=True)
+
+    created_at = models.DateTimeField(default=timezone.now)
+    updated_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["recording", "label"],
+                name="meetings_speaker_alias_unique",
+            )
+        ]
+        indexes = [models.Index(fields=["recording", "label"])]
+        ordering = ["label"]
+
+    def __str__(self) -> str:
+        return f"{self.label} in recording {self.recording_id}"
+
+
+class LiveState(models.TextChoices):
+    """How far a live transcription session got.
+
+    Section 5 asks that transcription requests and their statuses be
+    tracked, and a live session is the one request this server starts and
+    does not carry out -- the audio goes from the device straight to the
+    provider. So these states are what the server can honestly know:
+    that it issued a key, that the client said it was streaming, and how
+    it ended.
+    """
+
+    #: A key was minted. Whether the client ever connected is not known.
+    REQUESTED = "requested", "Key issued"
+
+    #: The client reported that audio is flowing.
+    STREAMING = "streaming", "Streaming"
+
+    #: The client handed back a transcript and it was stored.
+    FINISHED = "finished", "Finished"
+
+    #: The client reported a failure, or finalised nothing.
+    FAILED = "failed", "Failed"
+
+    #: Neither finished nor failed before the key's life ran out. Written
+    #: by the sweep, never by a request -- a session nobody closed is the
+    #: ordinary consequence of an app being killed mid-meeting.
+    EXPIRED = "expired", "Abandoned"
+
+    @classmethod
+    def open_states(cls) -> tuple[str, ...]:
+        """The two a sweep may still expire."""
+        return (cls.REQUESTED, cls.STREAMING)
+
+
+class LiveSession(models.Model):
+    """One live transcription session, as everything except the key.
+
+    Release 2 Phase M, section 5. The device streams its audio directly to
+    the provider under a short-lived key this server mints, so what lives
+    here is the record of *having asked* -- who, for which meeting, when,
+    for how long, and how it ended.
+
+    ## There is no key column, and there must never be one
+
+    The temporary key is returned to the client once and never written
+    down. A column holding it would be a column that turns one database
+    read into provider credentials, and the whole reason the key is
+    temporary, single-use and session-capped is that it is not worth
+    stealing. Storing it would undo all three.
+
+    `client_reference_id` is what ties a row here to the provider's own
+    usage log, and it is an opaque identifier this server generates --
+    never the owner's address, and never anything that says what the
+    meeting was about.
+
+    ## An owner column, unlike the rest of this module
+
+    `Transcript` and the two tables above reach an owner through their
+    recording. This one carries its own, because the daily allowance is
+    counted from it the way `_transcriptions_today` counts jobs -- a
+    question about an account, asked without a recording in hand.
+    """
+
+    owner = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="live_sessions",
+        db_index=True,
+    )
+
+    recording = models.ForeignKey(
+        Recording,
+        on_delete=models.CASCADE,
+        related_name="live_sessions",
+        db_index=True,
+    )
+
+    state = models.CharField(
+        max_length=16, choices=LiveState.choices, default=LiveState.REQUESTED
+    )
+
+    #: Which engine was asked. Never a key, a URL or a model identifier --
+    #: `Transcript.provider`'s rule, for the same reason.
+    provider = models.CharField(max_length=40, blank=True)
+
+    #: The provider's own tracking identifier for this request, so a bill
+    #: can be reconciled against a row here. Opaque, generated by this
+    #: server, and holding nothing about the meeting.
+    client_reference_id = models.CharField(max_length=64, blank=True, db_index=True)
+
+    #: When the minted key stops working. The sweep reads this.
+    expires_at = models.DateTimeField()
+
+    requested_at = models.DateTimeField(default=timezone.now, db_index=True)
+    started_at = models.DateTimeField(null=True, blank=True)
+    finished_at = models.DateTimeField(null=True, blank=True)
+
+    #: How much audio the client says it streamed, in milliseconds. A
+    #: claim and not a measurement -- the bytes never reached this server
+    #: -- which is why it is named for what it is and why the provider's
+    #: own usage log is the figure a bill is checked against.
+    claimed_audio_ms = models.BigIntegerField(default=0)
+
+    #: How many settled segments the finalise step stored. Zero on a
+    #: session that produced nothing, which is a real outcome rather than
+    #: a failure: a microphone in a bag streams fine and says nothing.
+    segment_count = models.PositiveIntegerField(default=0)
+
+    #: A refusal code where it failed, worded at the edge like every other
+    #: one in this product. Never a provider's own error text, which is
+    #: English and written for an engineer.
+    failure_code = models.CharField(max_length=60, blank=True)
+
+    objects = OwnedManager()
+    across_accounts = models.Manager()
+
+    class Meta:
+        base_manager_name = "across_accounts"
+        default_manager_name = "across_accounts"
+        indexes = [
+            models.Index(fields=["owner", "-requested_at"]),
+            # The expiry sweep's query, across accounts.
+            models.Index(fields=["state", "expires_at"]),
+        ]
+
+    def __str__(self) -> str:
+        return f"live session {self.pk} ({self.state})"
+
+    @property
+    def is_open(self) -> bool:
+        return self.state in LiveState.open_states()
+

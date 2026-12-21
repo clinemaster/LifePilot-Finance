@@ -96,6 +96,24 @@ class Command(BaseCommand):
                 )
             )
 
+        # Release 2 Phase M. A live transcription session is not a job --
+        # the work happens on a device and reaches no worker -- so it has
+        # its own closing sweep here rather than a `Kind` of its own.
+        #
+        # Beside the two above because it is the same kind of tidy-up: a
+        # row left saying `streaming` because an app was killed
+        # mid-meeting is the ordinary case, and one left saying it for
+        # ever would make both the history and the daily allowance wrong.
+        from meetings import live as live_sessions
+
+        abandoned = live_sessions.expire_stale()
+        if abandoned:
+            self.stdout.write(
+                self.style.WARNING(
+                    f"Closed {abandoned} abandoned live transcription session(s)."
+                )
+            )
+
         if options["reclaim_only"]:
             return
 

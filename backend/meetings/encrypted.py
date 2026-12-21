@@ -107,10 +107,11 @@ def read(cipher: bytes | memoryview | None, key_id: str, legacy: str = "") -> st
 
 # --- the four fields, named where they are read ---------------------------
 #
-# Four readers rather than one `text_of(row, field)`, because the call
+# Six readers rather than one `text_of(row, field)`, because the call
 # sites read better for it and because each of these is a different kind
 # of sensitive: what somebody said, what a reviewer concluded, what the
-# engine extracted, and whose name is on an action.
+# engine extracted, whose name is on an action, what a sentence used to
+# say, and what the owner calls one of the voices.
 
 
 def said(segment) -> str:
@@ -140,3 +141,27 @@ def responsible(item) -> str:
         item.responsible_key_id,
         item.responsible_name,
     )
+
+
+def earlier(revision) -> str:
+    """What one version of a segment said.
+
+    Phase M. The same envelope the segment itself uses: a previous version
+    of a meeting's words is still a meeting's words, and keeping the
+    history in the clear beside an encrypted present would be the hole the
+    encryption exists to close.
+
+    No legacy column -- this table was born after Stage 15, so there has
+    never been a plaintext row to fall back to.
+    """
+    return read(revision.text_cipher, revision.text_key_id)
+
+
+def speaker(alias) -> str:
+    """What the owner calls one of the voices in their meeting.
+
+    A person's name, often somebody who has never used this product --
+    `responsible` above is the same kind of value for the same reason.
+    """
+    return read(alias.name_cipher, alias.name_key_id)
+

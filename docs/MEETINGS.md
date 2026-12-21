@@ -294,7 +294,13 @@ transcribe it is not a reason to lose it.
 
 ---
 
-## 7. The provider seam, and the cloud provider that is not there
+## 7. The provider seam, and the cloud provider that is now in it
+
+> **This section's title read *"the cloud provider that is not there"*
+> from Stage 9 until Release 2 Phase M**, and was right for fifty stages.
+> `soniox` is in the map now. What has not changed is the reason the
+> absence existed — see *Which engine may hear a meeting* below, and
+> `docs/RELEASE_2_PHASE_M.md` §4.
 
 The **fifth** seam in this project and shaped exactly like the four before
 it — `api.extraction`, `api.assistant`, `lifepilot_api.storage`,
@@ -412,6 +418,27 @@ assessment behind it.
 Stage 10's `responsible_name` on an action item is a name **as spoken** in
 the meeting, which is a different thing entirely: it is what somebody
 said, not an identification the server made.
+
+### Naming a voice is a third thing again (Release 2 Phase M)
+
+`SpeakerAlias` lets the owner write *Asha Mwinamira* over `1`, and it does
+**not** reverse the paragraph above. The distinction is who is doing the
+knowing:
+
+| | Who decides | Where it comes from |
+|---|---|---|
+| `speaker_label` | the provider | diarization — *who spoke when*, never *who they are* |
+| `responsible_name` | the meeting | somebody said a name out loud |
+| `SpeakerAlias.name` | **the owner** | a fact they already had |
+
+Nothing is inferred, nothing is matched, and nothing is carried between
+meetings — an alias is scoped to one recording, because the provider
+numbers voices per session and `1` in two recordings is two unrelated
+labels. Carrying a name across would be exactly the matching this section
+refuses to do.
+
+The name is encrypted, like `responsible_name` and for the same reason: it
+is a person's name, and often a person who has never used this product.
 
 ---
 
@@ -1064,3 +1091,73 @@ Three properties worth keeping:
   `queue.stale_after(TRANSCRIPTION)` is 6h. If that ordering inverted, a
   transcription still inside its own timeout would be reclaimed and run
   a second time, which is the defect Stage 43 measured.
+
+
+---
+
+## 19. A cloud provider, and a meeting transcribed as it happens (Phase M)
+
+`docs/RELEASE_2_PHASE_M.md` is the full record. What belongs here is the
+part a person reading about meetings needs to know.
+
+### Which engine may hear a meeting
+
+`soniox` is the **first provider in any of this project's seven seams that
+sends a file offsite**. Everything above about `local` still holds, and
+the default is still `local`: turning a cloud provider on is a decision
+about where a room full of people's voices may go, and a default that made
+it for every deployment would be the thing R5 exists to stop.
+
+`sends_file_offsite` has been on the Protocol since Stage 9 for exactly
+this day, and it reaches the client — `transcript.sends_file_offsite` on
+the payload — because *was this meeting sent somewhere* is a question the
+owner is entitled to answer without looking a provider name up in a table.
+
+**The audio does not stay there.** Their files are kept thirty days and
+must be deleted by the caller, so `listen` removes the upload and the
+transcription in a `finally` whatever happened. A failed deletion is
+logged loudly and swallowed: a transcript that was produced is worth more
+than a tidy remote account.
+
+**Kiswahili is in their language table, which is not the same as good.**
+R16 is narrowed and open. A vendor's table is a claim about coverage; what
+the feature's value rests on is accuracy on Tanzanian meeting audio, and
+nobody has measured that.
+
+### Live transcription, and why the audio does not come through here
+
+This backend is WSGI. A relay needs ASGI, a channel layer and a second
+process, so the app streams **directly** to the provider under a
+short-lived key this server mints: temporary, single-use, and capped at
+the ninety minutes D72 already allows a recording. The server's own key
+never leaves the server.
+
+**`LiveSession` has no column for the minted key and must never have
+one.** A row holding one would turn a database read into provider
+credentials.
+
+Two consequences, both deliberate and both costs:
+
+- **This server never holds the live audio.** A live meeting is not stored
+  unless the client also uploads it.
+- **The finalised transcript arrives from the client**, which is the one
+  transcript here the server did not fetch itself. The same parser, the
+  same `is_final` filter and the same ceilings apply, and the session row
+  says it came from a live stream — but nothing proves the words came from
+  the provider rather than from a client that invented them. The owner can
+  already edit every segment by hand, so this grants no new authority; it
+  is still worth knowing.
+
+Diarization is **less accurate live than on an upload**, by the provider's
+own documentation. The upload path is still there, which is the answer.
+
+### A sentence now has a history
+
+`PATCH .../segments/{index}/` used to overwrite the words and set
+`is_edited`, so the product could say *somebody changed this* and not what
+it used to say. `SegmentRevision` keeps both: revision zero is the
+machine's, written lazily on the first edit.
+
+A transcript is evidence, and evidence somebody can silently rewrite is
+worth less than evidence nobody can.
+

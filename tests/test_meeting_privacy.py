@@ -459,6 +459,25 @@ def test_running_it_twice_changes_nothing_the_second_time(
 
 # --- the gate -------------------------------------------------------------
 
+#: What each model is called in the tables below.
+#:
+#: One map, read by both gates. It was written out twice until Release 2
+#: Phase M, and the second copy was what failed when that phase added
+#: three tables -- with a `KeyError` on a model name rather than a
+#: sentence naming the columns nobody had classified. A gate whose own
+#: failure is unreadable is a gate somebody will be tempted to delete.
+SHORT_NAMES = {
+    "Recording": "recording",
+    "Transcript": "transcript",
+    "TranscriptSegment": "segment",
+    "Minutes": "minutes",
+    "MinutesItem": "item",
+    # Release 2 Phase M.
+    "SegmentRevision": "revision",
+    "SpeakerAlias": "speaker",
+    "LiveSession": "live",
+}
+
 #: Text columns in `meetings` that are deliberately **not** encrypted,
 #: each with the reason. The gate below reads this.
 IN_THE_CLEAR = {
@@ -486,6 +505,29 @@ IN_THE_CLEAR = {
     "minutes.language": "a two-letter language code, not content",
     "item.kind": "decision, action or risk — a value from a closed list",
     "item.state": "a state from a closed list",
+    # Release 2 Phase M.
+    "recording.description": (
+        "the owner's own words about their own meeting, which is the same "
+        "kind of value as the title above it — encrypting one and not the "
+        "other would be inconsistent rather than safer, and a note's body "
+        "is in the clear by D128 for a related reason. What this is *not* "
+        "is a transcript: nothing a third party said reaches it"
+    ),
+    "recording.capture_state": "a state from a closed list",
+    "revision.source": "`machine` or `person`, from a closed list",
+    "speaker.label": (
+        "the provider's own `S1`, which names nobody — the same reasoning "
+        "as `segment.speaker_label`, and it is the join between this row "
+        "and the segments"
+    ),
+    "live.state": "a state from a closed list",
+    "live.provider": "which engine was asked, never a credential",
+    "live.client_reference_id": (
+        "an opaque identifier this server generated to reconcile a bill "
+        "against — it holds nothing about the meeting, and is in the "
+        "clear because the provider's usage log has it too"
+    ),
+    "live.failure_code": "a refusal code from this product's own catalogue",
 }
 
 #: The encrypted ones, by their plaintext column's name.
@@ -495,6 +537,49 @@ ENCRYPTED = {
     "item.text",
     "item.responsible_name",
 }
+
+#: Encrypted columns with **no** plaintext column beside them.
+#:
+#: Release 2 Phase M. The four above are `*_cipher` plus a legacy
+#: plaintext column kept because Rule 4 does not drop one -- these two
+#: tables were born after Stage 15, so there has never been a plaintext
+#: row to fall back to and there is no column for one.
+#:
+#: Named here rather than left out, because *absent from a table of text
+#: columns* and *deliberately encrypted* look identical to a gate that
+#: only walks `CharField` and `TextField`.
+ENCRYPTED_WITHOUT_PLAINTEXT = {
+    "revision.text_cipher": "what a sentence in a meeting used to say",
+    "speaker.name_cipher": (
+        "what the owner calls one of the voices — a person's name, and "
+        "often somebody who has never used this product"
+    ),
+}
+
+
+def test_the_new_tables_keep_no_plaintext_column():
+    """Phase M's two encrypted tables have a cipher and nothing else.
+
+    The thing this catches is a well-meant addition: somebody adding a
+    `text` column beside `text_cipher` "for the legacy path" on a table
+    that has no legacy, which would be a plaintext copy of a meeting's
+    words with nothing to migrate away from.
+    """
+    from django.apps import apps
+
+    for label, reason in ENCRYPTED_WITHOUT_PLAINTEXT.items():
+        short, cipher = label.split(".")
+        model = next(
+            one
+            for one in apps.get_app_config("meetings").get_models()
+            if SHORT_NAMES[one.__name__] == short
+        )
+        names = {field.name for field in model._meta.get_fields()}
+
+        assert cipher in names, label
+        assert cipher.replace("_cipher", "") not in names, (
+            f"{label} gained a plaintext column beside its cipher: {reason}"
+        )
 
 
 def test_every_text_column_in_meetings_is_classified():
@@ -508,14 +593,7 @@ def test_every_text_column_in_meetings_is_classified():
 
     found = set()
     for model in apps.get_app_config("meetings").get_models():
-        label = model.__name__.replace("Transcript", "").replace("Minutes", "")
-        short = {
-            "Recording": "recording",
-            "Transcript": "transcript",
-            "TranscriptSegment": "segment",
-            "Minutes": "minutes",
-            "MinutesItem": "item",
-        }[model.__name__]
+        short = SHORT_NAMES[model.__name__]
 
         for field in model._meta.get_fields():
             if not hasattr(field, "get_internal_type"):
@@ -540,17 +618,11 @@ def test_nothing_is_classified_that_does_not_exist():
     from django.apps import apps
 
     names = set()
-    short = {
-        "Recording": "recording",
-        "Transcript": "transcript",
-        "TranscriptSegment": "segment",
-        "Minutes": "minutes",
-        "MinutesItem": "item",
-    }
     for model in apps.get_app_config("meetings").get_models():
+        short = SHORT_NAMES[model.__name__]
         for field in model._meta.get_fields():
             if hasattr(field, "attname"):
-                names.add(f"{short[model.__name__]}.{field.name}")
+                names.add(f"{short}.{field.name}")
 
     stale = (ENCRYPTED | set(IN_THE_CLEAR)) - names
     assert stale == set(), sorted(stale)

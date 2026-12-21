@@ -1982,5 +1982,7 @@
   "exchangeWillRecordWithFee": "Maingizo mawili yenye uwiano yatarekodiwa, moja kwa kila sarafu, na ada peke yake kama matumizi. Ubadilishaji wenyewe hauhesabiwi kama mapato wala matumizi.",
   "exchangeNeedsTwoTitle": "Akaunti mbili zinahitajika",
   "exchangeNeedsTwoBody": "Ubadilishaji huhamisha fedha kati ya akaunti mbili zenye sarafu tofauti. Ongeza akaunti ya pili kwanza.",
-  "exchangeWhy": "Badilisha sarafu yako moja kuwa nyingine"
+  "exchangeWhy": "Badilisha sarafu yako moja kuwa nyingine",
+  "eventLiveTranscriptionStarted": "Unakili wa moja kwa moja umeanza",
+  "eventSpeakerNamed": "Mzungumzaji amepewa jina"
 }

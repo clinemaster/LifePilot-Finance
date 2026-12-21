@@ -110,3 +110,20 @@ class AccountRateThrottle(AccountScopedThrottle):
     """The floor under every endpoint. Configured by `LIFEPILOT_DEFAULT_RATE`."""
 
     scope = "account"
+
+
+class LiveSessionThrottle(AccountScopedThrottle):
+    """Minting a key to stream a meeting with.
+
+    Release 2 Phase M. Tighter than the floor, because this is the one
+    endpoint in the product that hands out a **provider credential**:
+    every other expensive operation spends an allowance and this spends an
+    allowance *and* issues something a client holds afterwards.
+
+    The daily allowance (`LIFEPILOT_LIVE_DAILY_LIMIT`) is the cost
+    ceiling; this is the burst one. Two different questions — *how much
+    may this account spend today* and *how fast may it ask* — and a
+    client looping on a failed mint is the second without being the first.
+    """
+
+    scope = "live"

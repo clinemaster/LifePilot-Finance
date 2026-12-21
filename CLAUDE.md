@@ -156,8 +156,8 @@ curl -s "https://api.github.com/repos/clinemaster/LifePilot-Finance/actions/runs
 and dispatch it in the meantime — `gh workflow run ci.yml --ref main`, which needs a
 token, where every status *read* above needs none because the repository is public.
 
-**Between the two engines, every test executes.** SQLite reports *3708 passed, 23
-skipped* (measured on 2026-12-21, after Release 2 Phase L), and on PostgreSQL those 23 are
+**Between the two engines, every test executes.** SQLite reports *3836 passed, 23
+skipped* (measured on 2026-12-21, after Release 2 Phase M), and on PostgreSQL those 23 are
 the ones that unskip — so nothing in this suite is skipped everywhere. Worth knowing
 because a test skipped on both engines reads as covered and is not.
 
@@ -170,10 +170,11 @@ whole suite, which is the expensive thing the nightly is for.
 
 **The count here is a measurement with a date on it, and it goes stale every phase** —
 it read *3209 passed, 22 skipped* until Phase K added 130 tests and a second
-dialect-dependent one, and *3664* until Phase L added the catalogues and *3708* once §5
-and §10 landed. Re-measure rather than trusting it; what does not go stale is the
-property, which is that the skip count on SQLite equals the number of tests PostgreSQL
-unskips.
+dialect-dependent one, *3664* until Phase L added the catalogues, *3708* once §5
+and §10 landed, and *3836* after Phase M's recorder work. Re-measure rather than
+trusting it; what does not go stale is the property, which is that the skip count on
+SQLite equals the number of tests PostgreSQL unskips — Phase M added 128 tests and **no**
+dialect-dependent one, which is why the 23 did not move.
 
 The PostgreSQL **total** is deliberately not quoted here any more. It was, as *"3139
 passed, 0 skipped"*, and that stopped being true the moment the suite grew — which is
@@ -1389,6 +1390,86 @@ Two things this phase found the hard way, both worth keeping:
   audit migration was written by hand first and `--check` rejected it.
   Generate it.
 
+### A meeting transcribed as it happens, and the first provider that sends it away
+
+Release 2 Phase M, two Django migrations — `meetings/0006_phase_m_recorder`
+and `audit/0014_phase_m_recorder_events`. The Smart Meeting Recorder
+directive. `docs/RELEASE_2_PHASE_M.md` is the design record and §10's
+report; `docs/MEETINGS.md` §19 is the feature view.
+
+**The module already existed**, which is the first thing to know. The
+directive is written as though the recorder is new; `backend/meetings/` has
+had five tables, a provider seam, a consent gate and an upload path since
+Phase 2 Stage 9. This phase **extended** it — no table, endpoint or module
+was duplicated — and what was genuinely absent was live transcription, a
+cloud provider, provisional/final states, the original transcript kept
+beside its edits, speaker **names**, and four columns on the recording.
+
+Five things are load-bearing:
+
+- **`soniox` is the first provider in any seam here that sends a file
+  offsite**, and the default is still `local`. `transcribe.py` said for
+  fifty stages that a cloud provider was *deliberately absent rather than
+  present and broken*; the gate that pinned `set(PROVIDERS) == {"local"}`
+  was **rewritten rather than deleted**, and now pins what it was really
+  protecting — every name in the map answers with something that can
+  actually transcribe, nothing is a stub, and the one that sends audio
+  away says so. R5 and R13 are narrowed and not closed.
+- **The audio does not stay on somebody else's disk.** Their files are
+  kept thirty days and must be deleted by the caller, so `listen` removes
+  the upload *and* the transcription in a `finally` whatever happened. A
+  failed deletion is logged loudly and swallowed: a transcript that was
+  produced is worth more than a tidy remote account.
+- **Live transcription does not come through this server.** The backend is
+  WSGI, a relay would need ASGI plus a channel layer plus a second
+  process, so the app streams **directly** to the provider under a key
+  this server mints — temporary, single-use, and capped at the ninety
+  minutes D72 already allows. **`LiveSession` has no column for that key
+  and must never have one**: a row holding one would turn a database read
+  into provider credentials. The honest costs are that this server never
+  holds the live audio, and that the finalised transcript arrives from a
+  client.
+- **A status is derived, never stored.** §4 asks for seven, and
+  `meetings/status.py` derives all of them from the three state columns
+  that already hold facts — `positions.event_for`'s argument, because a
+  second source of truth could say `completed` over a recording whose
+  audio never arrived. Only two things are columns, because only two are
+  underivable: `archived_at` (the owner's filing decision) and
+  `capture_state` (a draft and a meeting being recorded look identical to
+  a server — both have consent, no bytes and no ticket). `captured` is the
+  default, which is what makes the migration additive in **meaning**.
+- **A sentence now has a history.** An edit used to overwrite the words and
+  set `is_edited`, so the product could say *somebody changed this* and not
+  what it used to say. `SegmentRevision` keeps both, revision zero being
+  the machine's, written **lazily** on the first edit — a ninety-minute
+  meeting is a thousand segments and almost none are ever touched. Not a
+  `JSONField` of versions, and the deciding reason is that
+  `rotate_field_keys` walks `*_cipher`/`*key_id` **columns** and would have
+  skipped every previous version of every sentence.
+
+**Naming a voice is not identifying one.** `SpeakerAlias` is the owner
+writing *Asha* over the provider's `1` — a fact they already had.
+`limits.MAX_SPEAKER_LABEL` has refused voice matching since Stage 9 and
+that is unchanged: nothing is inferred, and an alias is scoped to **one
+recording**, because the provider numbers voices per session and carrying a
+name across would be exactly the matching this product refuses to do.
+
+**Every name in `soniox.py` came from the documentation on 2026-12-21**,
+which is §5's *do not invent API parameters* honoured rather than claimed.
+The one with a date on it: their WebSocket `api_key` start field is refused
+from **15 January 2027**, so the key must travel in the `Authorization`
+header or the protocols list — `start_payload` tells the client which,
+rather than leaving the app to break in February.
+
+Two defects worth keeping. **`live.start` was `@transaction.atomic` and its
+own docstring promised the opposite** — it writes a `failed` session so the
+owner can see where their allowance went, and an atomic block rolls that
+back on the way out through the raise. And **a keyless server answered 500
+to a finalise**, because the view caught `FieldCryptUnavailable` where
+`transcribe._store` raises `JobFailed` carrying a refusal code; the fix
+then read `str(exception)`, which is the rendered English sentence, where
+`.code` was wanted.
+
 ### Repeating income and expenses are engine tables, not ORM ones
 
 Release 2. A recurring schedule **is a financial record that produces
@@ -2076,9 +2157,10 @@ all followed. Read the code before trusting them:
   network access. Keep it that way: no JavaScript dependency (every chart has a "Table"
   toggle holding the same values as text), no outbound requests, descriptions HTML-escaped
   and tooltips built with `textContent`.
-- **Six provider seams, all shaped the same way on purpose** — a Protocol, named
+- **Seven provider seams, all shaped the same way on purpose** — a Protocol, named
   classes, a `PROVIDERS` map, and a `provider()` factory that fails loudly rather
-  than quietly falling back. Voice extraction, the assistant and file storage
+  than quietly falling back. (`backend/lifepilot_api/rates.py` is the seventh,
+  Release 2 Phase L.) Voice extraction, the assistant and file storage
   (`backend/api/extraction.py`, `backend/api/assistant.py`,
   `backend/lifepilot_api/storage.py`), then OCR (`backend/wallet/ocr.py`,
   Stage 3), transcription (`backend/meetings/transcribe.py`, Stage 9) and minutes
@@ -2141,11 +2223,20 @@ all followed. Read the code before trusting them:
   here — in the reader **and** again in the seam, which is deliberate
   duplication and is why breaking the reader's half needed its own test.
 
-  **No cloud or model provider is implemented in any of the six**, and in the last
-  two that absence is the open question rather than tidiness. A transcription
-  provider hears a room; a drafting provider is handed the **whole transcript**,
-  which is the most sensitive text this product holds. Which engine may read it,
-  and what its terms allow, is R5, R13 and R49.
+  **One cloud provider is implemented, and it arrived in Release 2 Phase M.**
+  `soniox` in `backend/meetings/transcribe.py` is the first in any of these seams
+  that sends a file offsite, and the sentence above read *"no cloud or model
+  provider is implemented in any of the six"* until that phase. What did **not**
+  change is the reason that absence existed: a transcription provider hears a
+  room, a drafting provider is handed the **whole transcript**, and which engine
+  may read either — and what its terms allow — is R5, R13 and R49, which are
+  questions about a contract that no code can answer.
+
+  Two things keep it honest. `sends_file_offsite` is on the Protocol, is `True`
+  for exactly one provider, and reaches the client. And **the default is still
+  `local`**: turning a cloud provider on is a decision about where a room full of
+  people's voices may go, and a default that made it for every deployment would be
+  the thing R5 is about. Nothing is implemented in the other six.
 
   **A provider's budget is proportional to its input** (Stage 45, risk R88).
   `transcribe.TIMEOUT_SECONDS` was a constant twenty minutes under a comment

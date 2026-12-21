@@ -391,6 +391,179 @@ def from_whisper(payload: object) -> Transcribed:
     return normalise(raw, language=language, has_speaker_labels=labelled)
 
 
+def from_soniox(payload: object, *, finals_only: bool = True) -> Transcribed:
+    """Soniox's tokens, grouped into segments.
+
+    Release 2 Phase M. The shape both of that provider's APIs answer in —
+    the async `GET /v1/transcriptions/{id}/transcript` and every real-time
+    response frame — which is why one parser serves both:
+
+    ```json
+    {"tokens": [
+      {"text": "Habari", "start_ms": 600, "end_ms": 760,
+       "confidence": 0.97, "is_final": true, "speaker": "1",
+       "language": "sw"}
+    ]}
+    ```
+
+    ## A token is not a segment, and that is the whole of this function
+
+    Soniox emits **subwords** — `"fan"`, `"tastic"`, `" you"` — where
+    whisper emits sentences. Every other part of this product addresses a
+    *segment*: `TranscriptSegment.index` is what the API patches, and
+    Stage 10's minutes cite one as evidence. A citation into a subword
+    points at nothing, so the tokens have to be grouped before anything
+    else in this product can use them.
+
+    Grouping breaks on the first of three things, in this order:
+
+    1. **The speaker changes.** Not negotiable — a segment holding two
+       voices is a segment no speaker label is true of.
+    2. **A gap in the audio** longer than `_GAP_MS`. Somebody stopping for
+       a second and a half is the end of a sentence far more often than it
+       is a pause inside one, and it is the only boundary available in a
+       stream with no punctuation guarantee.
+    3. **Sentence-ending punctuation**, where the token carries it. This
+       is last because it is the least reliable: Soniox punctuates well in
+       English and a transcript in Kiswahili may arrive with very little.
+
+    `normalise` still has the final word on ordering, splitting and the
+    ceilings, so a provider that emitted one enormous token is handled by
+    the code that already handles that.
+
+    ## Non-final tokens are dropped by default
+
+    `is_final: false` means *this may still change* — the token is a guess
+    that later audio can revise. Keeping one would write a provisional
+    word into a stored transcript as though it were settled, and the whole
+    point of the flag is that it is not. The live path passes
+    `finals_only=False` for the on-screen draft, which is the one place a
+    word that might change is still worth showing.
+    """
+    if isinstance(payload, dict):
+        rows = payload.get("tokens")
+    elif isinstance(payload, list):
+        rows = payload
+    else:
+        return Transcribed()
+
+    if not isinstance(rows, list):
+        return Transcribed()
+
+    tokens = [token for token in rows if isinstance(token, dict)]
+    if finals_only:
+        # `is_final` **absent** counts as final: the async transcript does
+        # not carry the flag at all, because everything in it has settled
+        # by the time it is fetched. Reading a missing flag as provisional
+        # would drop every word of every uploaded recording.
+        tokens = [one for one in tokens if one.get("is_final", True)]
+
+    if not tokens:
+        return Transcribed(language=_language_of(rows))
+
+    grouped: list[tuple[int, int, str, str]] = []
+    labelled = False
+
+    text: list[str] = []
+    label = ""
+    start = 0
+    end = 0
+    open_group = False
+
+    def close() -> None:
+        joined = "".join(text).strip()
+        if joined:
+            grouped.append((start, end, joined, label))
+
+    for one in tokens:
+        piece = one.get("text")
+        if not isinstance(piece, str) or not piece:
+            continue
+
+        speaker = _label(one.get("speaker") or "")
+        if speaker:
+            labelled = True
+
+        began = _milliseconds(one.get("start_ms"))
+        finished = _milliseconds(one.get("end_ms"))
+
+        if open_group and (
+            speaker != label or began - end > _GAP_MS
+        ):
+            close()
+            open_group = False
+
+        if not open_group:
+            text = []
+            label = speaker
+            start = began
+            end = finished
+            open_group = True
+
+        text.append(piece)
+        # The furthest point reached, not the last token's end: tokens are
+        # ordered by `normalise` and not necessarily by the provider, and a
+        # segment that ended before it started is a duration of nonsense.
+        end = max(end, finished)
+
+        if piece.rstrip().endswith((".", "?", "!", "。", "؟")):
+            close()
+            open_group = False
+
+    if open_group:
+        close()
+
+    return normalise(
+        grouped,
+        language=_language_of(tokens),
+        has_speaker_labels=labelled,
+        confidence=_mean_confidence(tokens),
+    )
+
+
+#: How long a silence has to be before it ends a segment.
+#:
+#: A second and a half. Short enough that a speaker's turn does not become
+#: one paragraph, long enough that the pause between two words in the same
+#: clause does not split it. Measured in nothing — it is a judgement, and
+#: it is a constant so that `tests/test_soniox_tokens.py` can state it.
+_GAP_MS = 1_500
+
+
+def _language_of(tokens: object) -> str:
+    """The language the tokens agree on, or blank where they disagree.
+
+    Soniox reports a language **per token** when language identification
+    is on, and a meeting held in two languages genuinely has no single
+    answer. Blank is the honest value there: `Recording.language_hint`
+    already carries `mixed`, and a transcript claiming `sw` for a
+    conversation that was half English would be a worse answer than none.
+    """
+    if not isinstance(tokens, list):
+        return ""
+    found = {
+        str(one.get("language")).strip().lower()
+        for one in tokens
+        if isinstance(one, dict) and one.get("language")
+    }
+    return found.pop() if len(found) == 1 else ""
+
+
+def _mean_confidence(tokens: list) -> float | None:
+    """The average of whatever confidences the tokens carry.
+
+    None where none of them says, which is different from zero. Stored as
+    provenance and never acted on — `Transcript.confidence` already says
+    why: a confidence is a property of a model's guess, not of the meeting.
+    """
+    scores = []
+    for one in tokens:
+        value = one.get("confidence")
+        if isinstance(value, (int, float)) and not isinstance(value, bool):
+            scores.append(float(value))
+    return sum(scores) / len(scores) if scores else None
+
+
 # --- the small shared pieces ----------------------------------------------
 
 

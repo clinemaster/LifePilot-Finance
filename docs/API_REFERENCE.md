@@ -3443,6 +3443,211 @@ owner column, so the join through its recording *is* the authorization.
 
 ---
 
+### `GET /api/v1/transcripts/{id}/segments/{index}/revisions/`
+
+Release 2 Phase M. What this sentence has said, oldest first.
+
+```json
+{
+  "transcript_id": 12,
+  "index": 0,
+  "current": "Tuanze kikao cha bodi.",
+  "is_edited": true,
+  "count": 2,
+  "results": [
+    {"index": 0, "source": "machine", "text": "Tuanze kikao cha boda.",
+     "created_at": "2026-12-21T10:04:00"},
+    {"index": 1, "source": "person", "text": "Tuanze kikao cha bodi.",
+     "created_at": "2026-12-21T10:06:12"}
+  ]
+}
+```
+
+**Revision zero is always the machine's.** Before this phase an edit
+overwrote the segment and set `is_edited` — so the product could say *a
+person changed this* and could not say what it used to be, which is the
+half that matters when the question is whether the correction was right.
+
+`results` is **empty** for a segment nobody has corrected, and a reader
+should take that as *one version, the one in `current`* rather than as no
+words. Revisions are written lazily, on the first edit, because a
+ninety-minute meeting is over a thousand segments and almost none of them
+are ever touched.
+
+The fifty-first correction to one sentence is a 400
+(`meetings.transcript.segment.history_full`). It is refused rather than
+rotated, because the row that would be dropped to make room is revision
+zero — the original, which is the thing this endpoint exists for.
+
+---
+
+### `POST /api/v1/recordings/{id}/live/`
+
+Release 2 Phase M, §5. Mints a **short-lived key** and answers with it
+once. The audio then goes from the device straight to the provider; it
+does not pass through this server.
+
+```json
+{
+  "session": {
+    "id": 7, "recording_id": 12, "state": "requested",
+    "provider": "soniox", "client_reference_id": "lp-9f2c…",
+    "expires_at": "2026-12-21T10:14:00",
+    "requested_at": "2026-12-21T10:04:00",
+    "started_at": null, "finished_at": null,
+    "claimed_audio_ms": 0, "segment_count": 0,
+    "failure_code": null, "is_open": true
+  },
+  "stream": {
+    "session_id": 7,
+    "websocket_url": "wss://stt-rt.soniox.com/transcribe-websocket",
+    "api_key": "snx_temp_…",
+    "expires_at": "2026-12-21T10:14:00",
+    "authorization": {
+      "header": "Authorization: Bearer <api_key>",
+      "protocols": ["soniox-api-key", "<api_key>"],
+      "in_start_message": false
+    },
+    "config": {
+      "model": "stt-rt-v6", "audio_format": "auto",
+      "enable_speaker_diarization": true,
+      "enable_language_identification": true,
+      "language_hints": ["sw"]
+    },
+    "max_session_duration_seconds": 5400
+  }
+}
+```
+
+**`stream.api_key` is the only credential this API ever returns, and it is
+returned exactly once.** It is temporary, single-use and session-capped,
+and **nothing writes it down** — `LiveSession` has no column for it. The
+server's own key never leaves the server, which is what makes this safe to
+give a phone.
+
+`authorization` says *how* to send it, because the provider deprecates the
+`api_key` field of the start message on **15 January 2027** and a client
+that sends it there is refused from that date. Use the header or the
+protocols list, never both, and never the start message.
+
+`config` is built by the server rather than by the app: what this product
+asks a transcription engine for is a decision about the product. Send it
+as the first message on the socket, unchanged.
+
+A server with no `LIFEPILOT_SONIOX_API_KEY` answers **503**
+(`meetings.live.unavailable`), and the sentence says the owner can still
+record and transcribe afterwards — which is true, and is what somebody
+needs to hear before a meeting starts. The eleventh session in a day is a
+400 (`meetings.live.limit`); the burst ceiling is `LIFEPILOT_LIVE_RATE`.
+
+Audited as `live_transcription_started`. It is its own event rather than a
+second `transcription_requested`, because this is the moment audio leaves
+the account and there is no job, no stored file and no provider call to
+infer it from.
+
+---
+
+### `GET /api/v1/recordings/{id}/live/`
+
+Every live session this recording has had, newest first — §5's *track
+transcription requests and their statuses*. Same `session` shape as above
+and **never a key**.
+
+`claimed_audio_ms` is named for what it is. The audio never passed through
+this server, so that figure is what the client said; the provider's own
+usage log, keyed on `client_reference_id`, is what a bill is checked
+against.
+
+---
+
+### `GET` / `PATCH /api/v1/live/{id}/`
+
+`PATCH` takes `state`, and only `streaming` or `failed`:
+
+```json
+{"state": "streaming"}
+```
+
+A client may **not** set `finished` — that is what `finalise` below means,
+and a client that could set it directly could mark a session finished with
+no transcript behind it. A session that has already finished is a 400
+(`meetings.live.closed`).
+
+---
+
+### `POST /api/v1/live/{id}/finalise/`
+
+Stores what the client streamed as the recording's transcript.
+
+```json
+{"tokens": [{"text": "Habari", "start_ms": 600, "end_ms": 760,
+             "is_final": true, "speaker": "1"}],
+ "claimed_audio_ms": 61000}
+```
+
+`tokens` is the provider's own token list, passed through untouched.
+Anything `is_final: false` is **dropped** — a provisional guess must not be
+stored as settled — and the same normaliser, ceilings and splits apply as
+to an uploaded transcript. One transcript per recording, so finalising
+replaces whatever stood.
+
+Tokens that hold no words are a 400 (`meetings.live.nothing`): a microphone
+in a bag streams perfectly and says nothing, which is a real outcome rather
+than a failure.
+
+**An expired key can still be finalised**, deliberately — the stream ran
+and the words are on the device, and refusing them because a clock passed
+would throw away a meeting somebody recorded. Finalising twice is refused.
+
+This is the one transcript in the product the server did not fetch itself,
+which is inherent in a direct stream; see `docs/MEETINGS.md` for what that
+does and does not guarantee.
+
+---
+
+### `GET /api/v1/recordings/{id}/speakers/`
+
+Every voice the transcript tells apart, and what the owner calls each one.
+
+```json
+{"recording_id": 12, "max_speakers": 15,
+ "results": [{"label": "1", "name": "Asha Mwinamira"},
+             {"label": "2", "name": ""}]}
+```
+
+`label` is the provider's own identifier. `name` is **the owner telling us**
+who that voice was — a fact they already had. Nothing in this product works
+out who `1` is: a voice is biometric data, and matching one to a person is a
+different product with a different assessment behind it.
+
+Labels are read from the segments, so a transcript with no diarization
+answers an empty list. `max_speakers` is the provider's own ceiling.
+
+---
+
+### `PUT` / `DELETE /api/v1/recordings/{id}/speakers/{label}/`
+
+```json
+{"name": "Asha Mwinamira"}
+```
+
+An **empty name removes** the alias rather than storing a blank one, which
+is what clearing a field means. A label that is not in the transcript is a
+400 (`meetings.speaker.unknown`) — an alias for a voice that is not in the
+meeting is a row that could never be shown.
+
+The name is **encrypted at rest**, like `responsible_name` on a minutes
+item and for the same reason: it is a person's name, and often a person who
+has never used this product. It is scoped to **one recording** — `1` in two
+meetings is two unrelated voices, and carrying a name across would be the
+matching this product refuses to do.
+
+Audited as `speaker_named`. The entry holds the recording and not the name:
+there is no free-text column on the audit trail, which is the oldest rule
+that table has.
+
+---
+
 ### `POST /api/v1/recordings/{id}/minutes/`
 
 Drafts the minutes. Transcribing does not do this; **asking does** — the

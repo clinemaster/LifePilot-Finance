@@ -780,6 +780,21 @@ def test_the_rule_modules_still_import_no_django():
         # setting for the keys. Listing it here says that out loud rather
         # than letting it pass a check it only passes on a technicality.
         "encrypted.py",
+        # Release 2 Phase M. Three, and each is here for a reason worth
+        # reading rather than because it was convenient:
+        #
+        # `soniox.py` reads a Django setting for its credentials and is a
+        # provider, which is `transcribe.py`'s own category.
+        # `live.py` writes rows and reads settings.
+        # `revisions.py` writes rows in a transaction.
+        #
+        # None of them holds a *rule* — the rules this phase added are in
+        # `status.py` and in `segments.from_soniox`, both of which are
+        # checked below. That is the division D67 is about, and these
+        # three are on the custody side of it.
+        "soniox.py",
+        "live.py",
+        "revisions.py",
     }
 
     checked = []
@@ -804,4 +819,10 @@ def test_the_rule_modules_still_import_no_django():
         "limits.py",
         "minutes.py",
         "segments.py",
+        # Release 2 Phase M. Deriving a meeting's status from the columns
+        # that hold facts is a rule and nothing else — no database, no
+        # framework, no clock — which is what lets
+        # `tests/test_meeting_status.py` cross every combination of its
+        # inputs as a table.
+        "status.py",
     }

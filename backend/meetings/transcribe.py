@@ -374,9 +374,22 @@ class LocalWhisper:
 
 #: Every engine this server knows how to listen with.
 #:
-#: One entry. See the module docstring on why a cloud provider is
-#: deliberately absent rather than stubbed, and why that absence is R5 and
-#: R13 rather than an oversight.
+#: Two entries since Release 2 Phase M, and the second is the first cloud
+#: provider in any seam in this project. The module docstring above still
+#: describes why there was none for fifty stages; what changed is that one
+#: was **asked for by name** in a directive, with its documentation
+#: consulted and its behaviour pinned — not that the concern went away.
+#:
+#: `soniox` sends the audio offsite and says so (`sends_file_offsite`),
+#: which is the disclosure this seam has carried since Stage 9 for exactly
+#: this day. R5 and R13 are narrowed and not closed: what a vendor's terms
+#: allow is a question about a contract, and no code here can answer it.
+#:
+#: A plain name-to-class map, which is the shape every other seam in this
+#: project has and which `tests/test_api_recordings.py` holds this one to.
+#: `soniox` is imported at the foot of this module rather than here,
+#: because it is defined below and the import has to come after the two
+#: exceptions it raises.
 PROVIDERS: dict[str, type] = {LocalWhisper.name: LocalWhisper}
 
 
@@ -615,3 +628,22 @@ def _recording_for(job) -> Recording | None:
 def _set_state(recording: Recording, state: str) -> None:
     recording.transcription_state = state
     recording.save(update_fields=["transcription_state"])
+
+
+# --- the cloud provider ---------------------------------------------------
+#
+# Registered at the **foot** of this module, which is the one unusual
+# thing about this seam and is forced rather than chosen: `soniox.Soniox`
+# raises `TranscriptionUnavailable` and `NothingSpoken`, both defined
+# above, so the import cannot sit at the top beside the others.
+#
+# `soniox` imports this module back, but only *inside* the functions that
+# need those two names — so nothing circular happens at import time. If a
+# future edit moves that import to its module scope, this line is what
+# will break, and it will break at startup rather than on somebody's first
+# meeting.
+
+from .soniox import Soniox  # noqa: E402  (see above)
+
+PROVIDERS[Soniox.name] = Soniox
+

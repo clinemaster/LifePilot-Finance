@@ -1059,6 +1059,24 @@ DETAIL_ENDPOINTS = {
     "recordings/<int:pk>/export/",
     "minutes/<int:pk>/",
     "minutes/<int:pk>/approve/",
+    # Release 2 Phase M. Each of these is driven as two accounts at the
+    # end of this file, and two of them are the ones that matter most.
+    #
+    # `recordings/<id>/live/` is the only endpoint in this product that
+    # answers with a **provider credential**, so a failure of scope here
+    # would let one account mint a key against another account's meeting
+    # -- and then stream audio under it.
+    #
+    # `live/<id>/finalise/` writes a transcript, so a failure of scope
+    # there would let one account put words into another account's
+    # meeting. That is the `minutes/<id>/approve/` risk above with the
+    # same shape: a leak the victim finds by reading their own records.
+    "recordings/<int:pk>/live/",
+    "recordings/<int:pk>/speakers/",
+    "recordings/<int:pk>/speakers/<str:label>/",
+    "live/<int:pk>/",
+    "live/<int:pk>/finalise/",
+    "transcripts/<int:transcript_id>/segments/<int:index>/revisions/",
 }
 
 #: Paths that hold no account's records, with the reason each one is here.
@@ -1866,6 +1884,11 @@ def both_have_recordings(two_accounts, settings_override):
             start_ms=0,
             end_ms=2_000,
             text=f"{marker} said this out loud.",
+            # Phase M. A label, so the speaker endpoints have a voice to
+            # be asked about -- `_labels_in` reads these rather than
+            # trusting a client, so a transcript with none refuses every
+            # alias as unknown.
+            speaker_label="1",
         )
 
         held[marker] = {"recording": recording_id, "transcript": transcript.pk}
@@ -2399,3 +2422,196 @@ def test_another_accounts_category_cannot_be_deleted_or_refiled(two_accounts):
     ]
     theirs = juma.get("/api/v1/transactions/").json()["results"]
     assert [row["category"] for row in theirs] == ["custom:shule"]
+
+
+# --- Release 2 Phase M, over HTTP ----------------------------------------
+#
+# Six endpoints, and the classification above promises each is driven as
+# two accounts. The credential one is first because it is the one with
+# something worse than a leak behind it.
+
+
+def test_a_live_key_cannot_be_minted_against_another_account(
+    both_have_recordings, settings_override
+):
+    """The only endpoint in this product that answers with a credential.
+
+    A failure of scope here is not *somebody read my meeting*: it is
+    somebody minting a provider key against a recording that is not
+    theirs, and then streaming under it. The 404 is the whole of the
+    defence, and it has to be a 404 rather than a 403 for Phase 1B step
+    5's reason -- a stranger learns nothing from the difference.
+    """
+    amina, juma, held = both_have_recordings
+    mine = held["Amina"]["recording"]
+
+    # Configured, so the refusal that comes back is about **ownership**
+    # and not about the server being unable to do it at all. A test that
+    # passes because the feature is switched off proves nothing.
+    with settings_override(LIFEPILOT_SONIOX_API_KEY="test-key-not-used"):
+        theirs = juma.post(f"/api/v1/recordings/{mine}/live/", {}, format="json")
+
+    assert theirs.status_code == 404
+    assert "Amina" not in theirs.content.decode()
+
+    # And nothing was written against Amina's recording.
+    from meetings.models import LiveSession
+
+    assert LiveSession.across_accounts.filter(recording_id=mine).count() == 0
+
+
+def test_live_sessions_cannot_be_listed_across_accounts(both_have_recordings):
+    amina, juma, held = both_have_recordings
+    mine = held["Amina"]["recording"]
+
+    assert amina.get(f"/api/v1/recordings/{mine}/live/").status_code == 200
+    assert juma.get(f"/api/v1/recordings/{mine}/live/").status_code == 404
+
+
+def test_a_live_session_cannot_be_read_or_changed_across_accounts(
+    both_have_recordings,
+):
+    """`live/<id>/` names a row by an id a client holds.
+
+    The session carries its own owner column, unlike a transcript, so this
+    is checking the manager rather than a join -- and it is checked
+    anyway, because *which* mechanism scopes a row is exactly the sort of
+    thing that changes under somebody later.
+    """
+    from datetime import timedelta
+
+    from django.utils import timezone
+
+    from meetings.models import LiveSession, LiveState, Recording
+
+    amina, juma, held = both_have_recordings
+
+    recording = Recording.across_accounts.get(pk=held["Amina"]["recording"])
+    session = LiveSession.objects.create_for(
+        recording.owner,
+        recording=recording,
+        provider="soniox",
+        client_reference_id="lp-test",
+        state=LiveState.REQUESTED,
+        expires_at=timezone.now() + timedelta(minutes=10),
+    )
+
+    assert amina.get(f"/api/v1/live/{session.pk}/").status_code == 200
+    assert juma.get(f"/api/v1/live/{session.pk}/").status_code == 404
+
+    refused = juma.patch(
+        f"/api/v1/live/{session.pk}/", {"state": "streaming"}, format="json"
+    )
+    assert refused.status_code == 404
+
+    # Still untouched.
+    session.refresh_from_db()
+    assert session.state == LiveState.REQUESTED
+
+
+def test_a_live_session_cannot_be_finalised_across_accounts(both_have_recordings):
+    """Writing words into somebody else's meeting.
+
+    The same shape of risk as approving another account's minutes: the
+    victim finds out by reading their own transcript.
+    """
+    from django.utils import timezone
+    from datetime import timedelta
+
+    from meetings.models import LiveSession, LiveState, Recording, Transcript
+
+    amina, juma, held = both_have_recordings
+    recording = Recording.across_accounts.get(pk=held["Amina"]["recording"])
+    session = LiveSession.objects.create_for(
+        recording.owner,
+        recording=recording,
+        provider="soniox",
+        client_reference_id="lp-test",
+        state=LiveState.STREAMING,
+        expires_at=timezone.now() + timedelta(minutes=10),
+    )
+
+    refused = juma.post(
+        f"/api/v1/live/{session.pk}/finalise/",
+        {
+            "tokens": [
+                {
+                    "text": "Juma put this in somebody else's meeting.",
+                    "start_ms": 0,
+                    "end_ms": 1000,
+                    "is_final": True,
+                }
+            ]
+        },
+        format="json",
+    )
+    assert refused.status_code == 404
+
+    # Amina's transcript is the one the fixture wrote, unchanged.
+    standing = Transcript.objects.get(recording=recording)
+    assert standing.pk == held["Amina"]["transcript"]
+    said = amina.get(f"/api/v1/recordings/{recording.pk}/transcript/")
+    assert "Juma" not in said.content.decode()
+
+
+def test_speakers_cannot_be_read_or_named_across_accounts(both_have_recordings):
+    """Naming a voice in a meeting that is not yours.
+
+    Worth its own test rather than folding into the 404 sweep, because
+    this is the one Phase M table that holds a **name** -- and often a
+    name belonging to somebody who has never used this product.
+    """
+    amina, juma, held = both_have_recordings
+    mine = held["Amina"]["recording"]
+
+    ours = amina.get(f"/api/v1/recordings/{mine}/speakers/")
+    assert ours.status_code == 200
+    assert [one["label"] for one in ours.json()["results"]] == ["1"]
+
+    assert juma.get(f"/api/v1/recordings/{mine}/speakers/").status_code == 404
+
+    refused = juma.put(
+        f"/api/v1/recordings/{mine}/speakers/1/",
+        {"name": "Somebody Juma invented"},
+        format="json",
+    )
+    assert refused.status_code == 404
+
+    from meetings.models import SpeakerAlias
+
+    assert SpeakerAlias.objects.filter(recording_id=mine).count() == 0
+
+    # The owner can, and it comes back on the transcript.
+    assert amina.put(
+        f"/api/v1/recordings/{mine}/speakers/1/",
+        {"name": "Asha Mwinamira"},
+        format="json",
+    ).status_code == 200
+
+    said = amina.get(f"/api/v1/recordings/{mine}/transcript/")
+    assert said.json()["results"][0]["speaker_name"] == "Asha Mwinamira"
+
+    # And not to the other account, which cannot see the recording at all.
+    assert "Asha" not in juma.get(f"/api/v1/recordings/{mine}/speakers/").content.decode()
+
+
+def test_a_segments_history_cannot_be_read_across_accounts(both_have_recordings):
+    """What a sentence used to say is still what was said in a meeting."""
+    amina, juma, held = both_have_recordings
+    mine = held["Amina"]["transcript"]
+
+    assert amina.patch(
+        f"/api/v1/transcripts/{mine}/segments/0/",
+        {"text": "Amina corrected this."},
+        format="json",
+    ).status_code == 200
+
+    ours = amina.get(f"/api/v1/transcripts/{mine}/segments/0/revisions/")
+    assert ours.status_code == 200
+    assert [one["source"] for one in ours.json()["results"]] == ["machine", "person"]
+    assert ours.json()["results"][0]["text"] == "Amina said this out loud."
+
+    theirs = juma.get(f"/api/v1/transcripts/{mine}/segments/0/revisions/")
+    assert theirs.status_code == 404
+    assert "Amina" not in theirs.content.decode()
+

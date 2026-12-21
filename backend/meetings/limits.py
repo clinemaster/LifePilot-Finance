@@ -86,3 +86,47 @@ MAX_SPEAKER_LABEL = 16
 #: than a real limit on use. The storage quota is the real constraint, and
 #: it is counted in bytes where it belongs (`lifepilot_api/quota.py`).
 MAX_RECORDINGS_PER_ACCOUNT = 1_000
+
+#: A meeting's description.
+#:
+#: Release 2 Phase M, §4. Longer than a title because it is prose — what
+#: the meeting was for, who called it — and shorter than a note's body
+#: because a description that holds the minutes is a description nobody
+#: reads. A note is what this product offers for the long version, and
+#: `Minutes.note` already links the two.
+MAX_DESCRIPTION = 2_000
+
+#: A name somebody gives one of the voices in their own meeting.
+#:
+#: Phase M, §7's *managing speakers*. This is the **alias**, not the
+#: label: `MAX_SPEAKER_LABEL` above bounds the provider's `Speaker 1`,
+#: and this bounds the *Asha Mwinamira* the owner types over it.
+#:
+#: The distinction is the whole safety property. Nothing in this product
+#: works out who `Speaker 1` is — a voice is biometric data and matching
+#: one to a person is a different product with a different assessment
+#: behind it. An alias is the owner stating a fact they already knew, and
+#: it travels no further than their own account.
+MAX_SPEAKER_NAME = 120
+
+#: How many voices one meeting may be told apart into.
+#:
+#: Soniox documents fifteen per transcription session and says accuracy
+#: falls as voices get similar, so this is the provider's own number
+#: rather than one chosen here. A sixteenth is not refused — the label
+#: is simply never produced — and the alias table stops at this many.
+MAX_SPEAKERS = 15
+
+#: How many versions of one segment are kept.
+#:
+#: Phase M, §6 asks for the original machine-generated transcript **and**
+#: the user-edited versions. Revision zero is always the machine's, so
+#: this is one original and forty-nine corrections — far past anything a
+#: person does to one sentence, and a stop on a client that PATCHes in a
+#: loop.
+#:
+#: Reached by **refusing** the fifty-first edit rather than by dropping
+#: the oldest, because the oldest is the machine's original and that is
+#: the one §6 names. Dropping it to make room would answer the
+#: requirement by deleting the thing it asked for.
+MAX_SEGMENT_REVISIONS = 50

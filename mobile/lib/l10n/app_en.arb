@@ -3891,5 +3891,7 @@
   "exchangeWillRecordWithFee": "Two balanced entries will be recorded, one in each currency, and the fee separately as an expense. The exchange itself counts as neither income nor spending.",
   "exchangeNeedsTwoTitle": "Two accounts are needed",
   "exchangeNeedsTwoBody": "An exchange moves money between two accounts in different currencies. Add a second account first.",
-  "exchangeWhy": "Change one of your currencies for another"
+  "exchangeWhy": "Change one of your currencies for another",
+  "eventLiveTranscriptionStarted": "Live transcription started",
+  "eventSpeakerNamed": "Speaker named"
 }

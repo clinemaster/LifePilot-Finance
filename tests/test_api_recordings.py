@@ -28,6 +28,7 @@ states and the endpoints are tested without waiting for a model.
 
 from __future__ import annotations
 
+import inspect
 import re
 from datetime import datetime
 from datetime import timezone as tz
@@ -1320,16 +1321,84 @@ class TestTheSeamIsShapedLikeTheOtherFour:
             with pytest.raises(transcribe.TranscriptionUnavailable):
                 transcribe.provider()
 
-    def test_no_cloud_provider_is_stubbed_in(self):
-        """Deliberately absent rather than present and broken — the same
+    def test_no_provider_is_stubbed_in(self):
+        """Present and working, or not present at all.
+
+        ## This assertion was reversed in Release 2 Phase M, deliberately
+
+        It read `set(PROVIDERS) == {"local"}` from Stage 9 until that
+        phase, and it was right for fifty stages: a cloud provider was
+        *deliberately absent rather than present and broken*, the same
         decision as `s3` in the storage map and `celery` in the runner
-        map. Which cloud provider, and what its privacy terms allow, is
-        **R5 and R13**, and a meeting is the most sensitive thing this
-        product will ever hold.
+        map, because which engine may read a meeting — and what its terms
+        allow — is **R5 and R13**.
+
+        Phase M added `soniox` because a directive named it and its
+        documentation was consulted. What has **not** changed is the
+        reason the old assertion existed, so this is what is pinned now:
+        every name in the map answers with something that can actually
+        transcribe. A name that resolved to a stub is the failure the old
+        test was really about — a server that accepts a configuration and
+        then cannot honour it fails on somebody's first meeting.
+
+        R5 and R13 are narrowed and not closed, and nothing in a test can
+        close them: they are questions about a contract.
         """
         from meetings import transcribe
 
-        assert set(transcribe.PROVIDERS) == {"local"}
+        assert set(transcribe.PROVIDERS) == {"local", "soniox"}
+
+        for name, built in transcribe.PROVIDERS.items():
+            # A class, not a factory and not an instance: the shape every
+            # other seam in this project has.
+            assert isinstance(built, type), name
+            listen = getattr(built, "listen", None)
+            assert callable(listen), name
+            # A stub is a method with no body. Nothing here may be one.
+            source = inspect.getsource(listen)
+            assert "NotImplementedError" not in source, name
+            assert len(source.strip().splitlines()) > 3, name
+
+    def test_a_provider_that_sends_audio_away_needs_configuring_first(
+        self, settings_override
+    ):
+        """Phase M. The disclosure is not enough on its own.
+
+        `sends_file_offsite` tells a client what happened. What stops it
+        happening by accident is that the only provider for which it is
+        true needs a credential, and answers
+        `meetings.transcription.unavailable` without one — so a
+        deployment that sets `LIFEPILOT_TRANSCRIPTION_PROVIDER=soniox`
+        and forgets the key sends nothing anywhere rather than failing
+        open.
+        """
+        from meetings import soniox, transcribe
+
+        with settings_override(
+            LIFEPILOT_TRANSCRIPTION_PROVIDER="soniox",
+            LIFEPILOT_SONIOX_API_KEY="",
+        ):
+            engine = transcribe.provider()
+            assert engine.name == "soniox"
+            assert engine.sends_file_offsite is True
+
+            with pytest.raises(transcribe.TranscriptionUnavailable) as refused:
+                engine.listen(None, content_type="audio/mp4", language=None)
+
+        assert refused.value.code == "meetings.transcription.unavailable"
+        assert not soniox.configured_key()
+
+    def test_the_shipped_default_still_sends_nothing_anywhere(self):
+        """The default is `local`, and that is the half Phase M did not
+        change. Turning a cloud provider on is a decision about where a
+        room full of people's voices may go, and a default that made it
+        for every deployment would be the thing R5 is about."""
+        from django.conf import settings
+
+        from meetings import transcribe
+
+        assert settings.LIFEPILOT_TRANSCRIPTION_PROVIDER == "local"
+        assert transcribe.PROVIDERS["local"].sends_file_offsite is False
 
     def test_every_provider_discloses_whether_audio_leaves_the_server(self):
         """Sending a room full of people's voices to a third party is the

@@ -12,6 +12,7 @@ import pytest
 
 from lifepilot import assistant as brain
 from lifepilot import db
+from lifepilot import refusals
 from lifepilot.models import Transaction
 
 #: The account every record in these tests belongs to.
@@ -198,6 +199,20 @@ NOT_SWEPT = {
 SAME_IN_BOTH: dict[str, str] = {}
 
 
+def _refusal_code(answer) -> str:
+    """The code an answer carries, or empty.
+
+    `errors.detail` puts the code beside the sentence (Phase 2 Stage 11),
+    which is what lets a 5xx be told from a crash without reading the
+    sentence in either language.
+    """
+    try:
+        payload = answer.json()
+    except Exception:  # noqa: BLE001 - an unparseable body is not a code
+        return ""
+    return payload.get("code", "") if isinstance(payload, dict) else ""
+
+
 def _writable_paths():
     """Every URL the API serves, with its placeholders filled in.
 
@@ -224,6 +239,13 @@ def _writable_paths():
             # reaches the view rather than its 404, which is what makes
             # the answer a *refusal* worth checking the language of.
             .replace("<str:kind>", "income")
+            # Release 2 Phase M. A speaker label is the provider's own
+            # `1` -- see `meetings/models.py`, `SpeakerAlias`. Any value
+            # reaches the view, which is what the sweep is about: a label
+            # that is not in the transcript answers
+            # `meetings.speaker.unknown`, and that sentence has to come
+            # back in the language that asked for it.
+            .replace("<str:label>", "1")
         )
         # Any remaining `<int:…>` is an id, and 1 is as good as any: the
         # sweep is about the *language* of an answer, and a 404 in
@@ -423,8 +445,28 @@ class TestEveryRefusalIsTranslated:
                 # ends where validation ends, which is the honest limit of
                 # a test that refuses everything on purpose.
                 for answer in (swahili, english):
-                    if answer.status_code >= 500:
-                        broke.append(f"{method.upper()} {url} -> {answer.status_code}")
+                    if answer.status_code < 500:
+                        continue
+                    # Release 2 Phase M. A 5xx carrying one of **this
+                    # product's own codes** is a refusal, not a crash.
+                    #
+                    # `errors.detail` answers 503 for six existing things
+                    # — a transcript a keyless server cannot store, a
+                    # provider that is not installed — and Phase M added
+                    # `meetings.live.unavailable`, which is the first one
+                    # reachable before validation and therefore the first
+                    # this sweep ever saw. Those are deliberate, worded
+                    # from the catalogue, and still checked for their
+                    # language by everything below.
+                    #
+                    # What stays a failure is a 5xx with no code: DRF's
+                    # own 500 page, an unhandled exception, anything whose
+                    # sentence did not come from `refusals.py`. That is
+                    # what this clause was written to catch and it still
+                    # catches it.
+                    if _refusal_code(answer) in refusals.CATALOGUE:
+                        continue
+                    broke.append(f"{method.upper()} {url} -> {answer.status_code}")
 
                 # Only refusals. An empty body is a **valid** no-op patch
                 # on some endpoints, and a 200 carrying somebody's email

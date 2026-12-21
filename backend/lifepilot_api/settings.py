@@ -299,14 +299,70 @@ LIFEPILOT_OCR_DAILY_LIMIT = int(
 #: the way a PDF's text layer is one for OCR. A server without it says
 #: `meetings.transcription.unavailable` rather than pretending.
 #:
-#: **No cloud provider is implemented**, deliberately rather than by
-#: omission: which one, and what its privacy terms allow, is R5 and R13,
-#: and a meeting recording is the most sensitive thing this product holds
-#: because unlike every other row it contains other people's words. See
-#: `docs/MEETINGS.md`.
+#: `soniox` is the second, added in Release 2 Phase M, and it is the
+#: **first provider in any seam in this project that sends a file
+#: offsite**. It needs `LIFEPILOT_SONIOX_API_KEY` below and answers
+#: `meetings.transcription.unavailable` without one, which is the same
+#: answer `local` gives with no binary — a provider that cannot work says
+#: so rather than pretending.
+#:
+#: The default stays `local`. Turning this on is a decision about where a
+#: room full of people's voices may go, and a default that sent them
+#: somewhere would make that decision for every deployment that never read
+#: this file. R5 and R13 are narrowed and not closed: what a vendor's
+#: terms allow is a question about a contract, and no setting can answer
+#: it. See `docs/MEETINGS.md`.
 LIFEPILOT_TRANSCRIPTION_PROVIDER = os.environ.get(
     "LIFEPILOT_TRANSCRIPTION_PROVIDER", "local"
 ).strip().lower()
+
+# --- Soniox (Release 2 Phase M) -------------------------------------------
+#
+# Every one of these is read through `meetings/soniox.py`'s accessors
+# rather than imported, so a test can override one and a deployment that
+# changes one needs no code change.
+
+#: The secret. **No default, and never a guessed one** — the reason
+#: `LIFEPILOT_SECRET_KEY` has none and `LIFEPILOT_CELERY_BROKER` has none:
+#: a placeholder makes a misconfigured server look healthy right up until
+#: somebody's first meeting.
+#:
+#: This value never leaves the server. The app is given a **temporary**
+#: key minted per session (`meetings/live.py`), which is §5's *never
+#: expose secret API credentials in Flutter* and is what Soniox's own
+#: documentation tells integrators to do.
+LIFEPILOT_SONIOX_API_KEY = os.environ.get("LIFEPILOT_SONIOX_API_KEY", "")
+
+#: Where the service is. Overridable because their projects are
+#: region-scoped, and because every test in this suite points it at a fake
+#: — no automated test may make a paid request (§9).
+LIFEPILOT_SONIOX_BASE_URL = os.environ.get("LIFEPILOT_SONIOX_BASE_URL", "")
+
+#: The real-time socket the **client** connects to. This server never
+#: opens it; it is handed to the app with a temporary key.
+LIFEPILOT_SONIOX_REALTIME_URL = os.environ.get("LIFEPILOT_SONIOX_REALTIME_URL", "")
+
+#: The two models, settable because their v5 pair retires on 2027-02-01
+#: and a deployment should be able to move without waiting for a release.
+#: Blank means the current default in `meetings/soniox.py`.
+LIFEPILOT_SONIOX_ASYNC_MODEL = os.environ.get("LIFEPILOT_SONIOX_ASYNC_MODEL", "")
+LIFEPILOT_SONIOX_REALTIME_MODEL = os.environ.get("LIFEPILOT_SONIOX_REALTIME_MODEL", "")
+
+#: How fast an account may ask for a live key, as a burst ceiling
+#: separate from the daily allowance below. Six a minute is more than any
+#: person starting meetings needs and far less than a client in a retry
+#: loop would manage.
+LIFEPILOT_LIVE_RATE = os.environ.get("LIFEPILOT_LIVE_RATE", "6/min")
+
+#: How many live sessions one account may start in a day.
+#:
+#: Counted separately from `LIFEPILOT_TRANSCRIPTION_DAILY_LIMIT` because
+#: the two are different costs with different shapes: a transcription is
+#: billed for a file whose length this server measured, and a live session
+#: is billed for however long somebody leaves a socket open. Ten of each
+#: rather than ten between them, because a person who transcribes their
+#: uploads should not find they can no longer record.
+LIFEPILOT_LIVE_DAILY_LIMIT = int(os.environ.get("LIFEPILOT_LIVE_DAILY_LIMIT", "10"))
 
 #: How many recordings one account may have transcribed in a day.
 #:
@@ -475,6 +531,7 @@ REST_FRAMEWORK = {
         "shares": LIFEPILOT_SHARE_RATE,
         "voice": LIFEPILOT_VOICE_RATE,
         "assistant": LIFEPILOT_ASSISTANT_RATE,
+        "live": LIFEPILOT_LIVE_RATE,
     },
 }
 
