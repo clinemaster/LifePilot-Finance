@@ -261,6 +261,29 @@ class _Loaded extends ConsumerWidget {
             onTap: () => context.push(Routes.positionLiabilities),
           ),
           const SizedBox(height: AppSpacing.cardGap),
+          // Release 2 Phase L, §10.
+          HubRow(
+            icon: AppIcons.currency,
+            tone: AppIconTone.calm,
+            title: strings.exchangeTitle,
+            why: strings.exchangeWhy,
+            onTap: () => context.push(Routes.positionExchange),
+          ),
+          const SizedBox(height: AppSpacing.cardGap),
+          // **Phase J shipped this screen with no way into it.** Every
+          // other destination in this feature is reached from a row or an
+          // app-bar button; `Routes.positionRates` was referenced by the
+          // router and by tests and by nothing a person could tap, so the
+          // exchange rates a conversion depends on could be neither seen
+          // nor recorded. Found while adding the row above.
+          HubRow(
+            icon: AppIcons.insights,
+            tone: AppIconTone.neutral,
+            title: strings.positionRatesTitle,
+            why: strings.positionRatesIntro,
+            onTap: () => context.push(Routes.positionRates),
+          ),
+          const SizedBox(height: AppSpacing.cardGap),
           HubRow(
             icon: AppIcons.history,
             tone: AppIconTone.neutral,

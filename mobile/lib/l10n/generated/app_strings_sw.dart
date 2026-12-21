@@ -6873,4 +6873,64 @@ class AppStringsSw extends AppStrings {
 
   @override
   String get countrySearchNone => 'Hakuna nchi inayolingana na hiyo.';
+
+  @override
+  String get eventPositionExchanged => 'Sarafu imebadilishwa';
+
+  @override
+  String get exchangeTitle => 'Badilisha sarafu';
+
+  @override
+  String get exchangeIntro =>
+      'Hamisha fedha kati ya akaunti zako mbili zenye sarafu tofauti. Weka kilichotoka na kilichoingia — kiwango kinafuata kutoka hizo.';
+
+  @override
+  String get exchangeFrom => 'Kutoka';
+
+  @override
+  String get exchangeTo => 'Kwenda';
+
+  @override
+  String get exchangeLeaving => 'Kiasi kinachotoka';
+
+  @override
+  String get exchangeArriving => 'Kiasi kinachoingia';
+
+  @override
+  String get exchangeFee => 'Ada';
+
+  @override
+  String get exchangeFeeHelper =>
+      'Inatozwa kwenye akaunti fedha ilipotoka, na inarekodiwa kama matumizi.';
+
+  @override
+  String get exchangeOn => 'Tarehe';
+
+  @override
+  String get exchangeSave => 'Rekodi ubadilishaji';
+
+  @override
+  String get exchangeSaved => 'Ubadilishaji umerekodiwa';
+
+  @override
+  String get exchangeSameCurrency =>
+      'Akaunti zote mbili ziko katika sarafu moja. Rekodi uhamisho badala yake.';
+
+  @override
+  String get exchangeWillRecord =>
+      'Maingizo mawili yenye uwiano yatarekodiwa, moja kwa kila sarafu. Hakuna linalohesabiwa kama mapato au matumizi.';
+
+  @override
+  String get exchangeWillRecordWithFee =>
+      'Maingizo mawili yenye uwiano yatarekodiwa, moja kwa kila sarafu, na ada peke yake kama matumizi. Ubadilishaji wenyewe hauhesabiwi kama mapato wala matumizi.';
+
+  @override
+  String get exchangeNeedsTwoTitle => 'Akaunti mbili zinahitajika';
+
+  @override
+  String get exchangeNeedsTwoBody =>
+      'Ubadilishaji huhamisha fedha kati ya akaunti mbili zenye sarafu tofauti. Ongeza akaunti ya pili kwanza.';
+
+  @override
+  String get exchangeWhy => 'Badilisha sarafu yako moja kuwa nyingine';
 }

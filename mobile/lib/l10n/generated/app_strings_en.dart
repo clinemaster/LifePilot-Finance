@@ -6863,4 +6863,64 @@ class AppStringsEn extends AppStrings {
 
   @override
   String get countrySearchNone => 'No country matches that.';
+
+  @override
+  String get eventPositionExchanged => 'Currency exchanged';
+
+  @override
+  String get exchangeTitle => 'Exchange currency';
+
+  @override
+  String get exchangeIntro =>
+      'Move money between two of your own accounts in different currencies. Enter what left and what arrived — the rate follows from the two.';
+
+  @override
+  String get exchangeFrom => 'From';
+
+  @override
+  String get exchangeTo => 'To';
+
+  @override
+  String get exchangeLeaving => 'Amount leaving';
+
+  @override
+  String get exchangeArriving => 'Amount arriving';
+
+  @override
+  String get exchangeFee => 'Fee';
+
+  @override
+  String get exchangeFeeHelper =>
+      'Charged on the account the money left, and recorded as an expense.';
+
+  @override
+  String get exchangeOn => 'Date';
+
+  @override
+  String get exchangeSave => 'Record the exchange';
+
+  @override
+  String get exchangeSaved => 'Exchange recorded';
+
+  @override
+  String get exchangeSameCurrency =>
+      'Both accounts are in the same currency. Record a transfer instead.';
+
+  @override
+  String get exchangeWillRecord =>
+      'Two balanced entries will be recorded, one in each currency. Neither counts as income or spending.';
+
+  @override
+  String get exchangeWillRecordWithFee =>
+      'Two balanced entries will be recorded, one in each currency, and the fee separately as an expense. The exchange itself counts as neither income nor spending.';
+
+  @override
+  String get exchangeNeedsTwoTitle => 'Two accounts are needed';
+
+  @override
+  String get exchangeNeedsTwoBody =>
+      'An exchange moves money between two accounts in different currencies. Add a second account first.';
+
+  @override
+  String get exchangeWhy => 'Change one of your currencies for another';
 }

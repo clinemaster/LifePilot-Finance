@@ -72,6 +72,14 @@ void main() {
           (tester) => check(tester, Routes.positionRates),
         );
 
+        // Release 2 Phase L, §10. Two account pickers, two amount fields
+        // in two different currencies, a fee and a date -- the densest
+        // form in this feature and the one most likely to overflow.
+        testWidgets(
+          'exchanging currency',
+          (tester) => check(tester, Routes.positionExchange),
+        );
+
         testWidgets(
           'the setup flow',
           (tester) => check(tester, Routes.positionSetup),

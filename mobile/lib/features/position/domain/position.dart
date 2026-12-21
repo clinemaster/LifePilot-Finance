@@ -107,6 +107,10 @@ abstract final class EntrySources {
   static const String adjustment = 'adjustment';
   static const String reversal = 'reversal';
 
+  /// Release 2 Phase L, §10. Both halves of a currency exchange, and the
+  /// fee entry beside them, carry this.
+  static const String exchange = 'currency_exchange';
+
   /// The seven a transaction posts (Release 2 Phase J).
   ///
   /// The source of a transaction's entry is the **event**, not the word
@@ -530,6 +534,97 @@ class RateDraft {
 
   bool get isPair => source != target;
   bool get hasFigures => fromMinor > 0 && toMinor > 0;
+}
+
+/// Changing one of somebody's own currencies for another (§10).
+///
+/// Release 2 Phase L. **Both amounts, never a rate**: what somebody was
+/// actually given is the fact worth storing, and the rate it implies is
+/// readable from the two. Deriving one from the other here would make a
+/// stored figure depend on arithmetic done in the app, which is Rule 1
+/// pointing the other way.
+class ExchangeDraft {
+  const ExchangeDraft({
+    required this.fromAccountId,
+    required this.toAccountId,
+    required this.fromMinor,
+    required this.toMinor,
+    required this.effectiveOn,
+    this.feeMinor = 0,
+    this.feeCategory = '',
+    this.memo = '',
+  });
+
+  final String fromAccountId;
+  final String toAccountId;
+
+  /// What leaves the source account, in **its** currency's minor units.
+  final int fromMinor;
+
+  /// What arrives in the destination account, in **its** currency's.
+  final int toMinor;
+
+  final DateTime effectiveOn;
+
+  /// Taken from the **source** account, because that is where it was
+  /// charged. §10 asks for fees to be recorded separately as expenses,
+  /// and the server posts this as an ordinary expense rather than folding
+  /// it into either half of the exchange.
+  final int feeMinor;
+
+  final String feeCategory;
+  final String memo;
+
+  /// Whether the form has enough to send.
+  ///
+  /// Two different accounts and two positive amounts. Whether the two are
+  /// in **different currencies** is the server's to refuse — the app
+  /// knows each account's currency and could check, and the screen does
+  /// so it can say something useful before a round trip, but the rule
+  /// lives in one place and that place is the engine.
+  bool get isComplete =>
+      fromAccountId.isNotEmpty &&
+      toAccountId.isNotEmpty &&
+      fromAccountId != toAccountId &&
+      fromMinor > 0 &&
+      toMinor > 0;
+}
+
+/// What the server wrote for one exchange.
+///
+/// Three entry ids at most, because §10's one financial event is two
+/// balanced entries — one per currency, since an entry is
+/// single-currency — plus a third for a fee. A screen shows what was
+/// recorded rather than claiming the ledger moved and hoping.
+class ExchangeResult {
+  const ExchangeResult({
+    required this.group,
+    required this.fromEntryId,
+    required this.toEntryId,
+    required this.fromCurrency,
+    required this.toCurrency,
+    required this.fromMinor,
+    required this.toMinor,
+    this.feeEntryId,
+    this.feeMinor = 0,
+  });
+
+  /// The id both halves carry, so the two can be found as one event.
+  final String group;
+
+  final String fromEntryId;
+  final String toEntryId;
+
+  /// Null where no fee was charged, which is the ordinary case.
+  final String? feeEntryId;
+
+  final String fromCurrency;
+  final String toCurrency;
+  final int fromMinor;
+  final int toMinor;
+  final int feeMinor;
+
+  bool get hadFee => (feeEntryId ?? '').isNotEmpty && feeMinor > 0;
 }
 
 /// What checking the books against themselves found.

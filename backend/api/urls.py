@@ -297,6 +297,21 @@ urlpatterns = [
         name="position-rates",
     ),
     path(
+        # Release 2 Phase L, §10.
+        "position/exchange/",
+        positions.CurrencyExchange.as_view(),
+        name="position-exchange",
+    ),
+    path(
+        # Release 2 Phase L, §5. Before the `<int:pk>` route, so `fetch`
+        # is not read as an id -- the ordering rule `/documents/new`
+        # settled, which a literal segment beside a numeric one always
+        # needs.
+        "position/rates/fetch/",
+        positions.FetchExchangeRate.as_view(),
+        name="position-rate-fetch",
+    ),
+    path(
         "position/rates/<int:pk>/",
         positions.ExchangeRateDetail.as_view(),
         name="position-rate-detail",

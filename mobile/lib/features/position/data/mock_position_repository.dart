@@ -183,6 +183,19 @@ class MockPositionRepository implements PositionRepository, PositionPostings {
     currency: currency,
   );
 
+  /// Where the two halves of a currency exchange meet (§10).
+  ///
+  /// **Equity**, matching `positions.FX_CLEARING`, which is what makes
+  /// the exchanged principal neither income nor expense in this mock the
+  /// same way it is on the server. A mock that classified it as income
+  /// would show a screen a reviewer could not trust.
+  int _clearingLedger(Currency currency) => _systemLedger(
+    key: 'fx_clearing',
+    name: 'Currency exchange',
+    classification: _equity,
+    currency: currency,
+  );
+
   int _categoryLedger(
     String classification,
     String category,
@@ -595,6 +608,99 @@ class MockPositionRepository implements PositionRepository, PositionPostings {
     // Newest first, as the server lists them.
     _rates.insert(0, made);
     return made;
+  }
+
+  @override
+  Future<ExchangeResult> exchangeCurrency(ExchangeDraft draft) async {
+    await _wait();
+
+    // Accounts only: §10 is an exchange between two **accounts**, and an
+    // asset or a liability has no currency to change.
+    final from = _recordFor(RecordKinds.account, draft.fromAccountId);
+    final to = _recordFor(RecordKinds.account, draft.toAccountId);
+    if (from == null || to == null) {
+      throw const ApiRejected('That account could not be found.');
+    }
+    if (draft.fromAccountId == draft.toAccountId) {
+      throw const ApiRejected(
+        'A transfer has to be between two different accounts.',
+      );
+    }
+    if (from.currency.code == to.currency.code) {
+      throw const ApiRejected(
+        'Both accounts are in the same currency. Record a transfer instead.',
+      );
+    }
+    if (draft.fromMinor <= 0 || draft.toMinor <= 0) {
+      throw const ApiRejected('An amount has to be greater than zero.');
+    }
+    _checkEffective(draft.effectiveOn);
+
+    // **Two entries, one per currency**, exactly as the server posts
+    // them: an entry is single-currency, and `_post` here balances each
+    // one on its own just as `services._post` does. A mock that wrote one
+    // mixed entry would balance and mean nothing, and would let a screen
+    // be reviewed against arithmetic that cannot ship.
+    final leaving = _post(
+      on: draft.effectiveOn,
+      source: EntrySources.exchange,
+      reference: '',
+      memo: draft.memo.trim(),
+      currency: from.currency,
+      lines: [
+        _Line(ledger: _clearingLedger(from.currency), debit: draft.fromMinor),
+        _Line(ledger: _ledgerFor(from), credit: draft.fromMinor),
+      ],
+    );
+
+    final arriving = _post(
+      on: draft.effectiveOn,
+      source: EntrySources.exchange,
+      reference: '',
+      memo: draft.memo.trim(),
+      currency: to.currency,
+      lines: [
+        _Line(ledger: _ledgerFor(to), debit: draft.toMinor),
+        _Line(ledger: _clearingLedger(to.currency), credit: draft.toMinor),
+      ],
+    );
+
+    // §10's fee: an ordinary expense in the **source** currency, never
+    // folded into either half, where it would be an expense hiding inside
+    // equity.
+    _Entry? fee;
+    if (draft.feeMinor > 0) {
+      fee = _post(
+        on: draft.effectiveOn,
+        source: EntrySources.exchange,
+        reference: '',
+        memo: draft.memo.trim(),
+        currency: from.currency,
+        lines: [
+          _Line(
+            ledger: _categoryLedger(
+              _expense,
+              draft.feeCategory.isEmpty ? 'other' : draft.feeCategory,
+              from.currency,
+            ),
+            debit: draft.feeMinor,
+          ),
+          _Line(ledger: _ledgerFor(from), credit: draft.feeMinor),
+        ],
+      );
+    }
+
+    return ExchangeResult(
+      group: leaving.id,
+      fromEntryId: leaving.id,
+      toEntryId: arriving.id,
+      feeEntryId: fee?.id,
+      fromCurrency: from.currency.code,
+      toCurrency: to.currency.code,
+      fromMinor: draft.fromMinor,
+      toMinor: draft.toMinor,
+      feeMinor: draft.feeMinor,
+    );
   }
 
   @override

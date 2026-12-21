@@ -101,6 +101,12 @@ abstract final class Routes {
   static const String positionReconcile = '/position/reconcile';
   static const String positionRates = '/position/rates';
 
+  /// Changing one of somebody's own currencies for another.
+  ///
+  /// Release 2 Phase L, §10. An errand over the shell like the two above:
+  /// somebody comes here to record one exchange and goes back to the hub.
+  static const String positionExchange = '/position/exchange';
+
   /// The forms. Declared before their `:id` siblings in the router,
   /// because `/position/accounts/new` would otherwise match `:id` and
   /// open an account called "new" — the rule `/documents/new` settled.

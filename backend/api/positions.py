@@ -56,6 +56,8 @@ from .ledger import ledger
 from .serializers import (
     ExchangeRateSerializer,
     AssetWriteSerializer,
+    CurrencyExchangeSerializer,
+    FetchRateSerializer,
     FinancialAccountWriteSerializer,
     LiabilityWriteSerializer,
     OpeningBalanceSerializer,
@@ -933,9 +935,17 @@ class ExchangeRates(APIView):
     correcting one means recording the right one for that date and both
     stay — the same decision an asset's valuation history rests on.
 
-    Nothing here fetches a rate from anywhere. There is no provider seam
-    for it and no outbound request in this product; a rate is what the
-    person was given, which is also what makes it auditable.
+    **This no longer fetches nothing.** The paragraph here used to read
+    *"there is no provider seam for it and no outbound request in this
+    product"*, which was true until Release 2 Phase L built one for §5 —
+    see `POST /position/rates/fetch/` below and
+    `backend/lifepilot_api/rates.py`.
+
+    What has not changed is the part that mattered: a fetched rate is
+    **recorded like any other**, through the same `services` function,
+    carrying the date it applies to and now the name of whatever said so.
+    A rate nobody can trace is a figure nobody can question, and the
+    product ships no provider that invents one.
     """
 
     def get(self, request):
@@ -955,6 +965,130 @@ class ExchangeRates(APIView):
                 to_minor=data.get("to_minor", 0),
                 effective_on=data.get("effective_on"),
                 note=data.get("note", ""),
+                today=_today(request),
+                owner_id=request.user.pk,
+            )
+
+        trail.record(
+            Event.POSITION_RATE_RECORDED,
+            user_id=request.user.pk,
+            target_kind=TARGET,
+            target_id=made["id"],
+            request=request,
+        )
+        return Response(_rate_payload(made), status=http.HTTP_201_CREATED)
+
+
+class CurrencyExchange(APIView):
+    """`POST /api/v1/position/exchange/`.
+
+    §10. *TZS 2,700,000 into USD 1,000* between two accounts the same
+    person holds, recorded as **one linked financial event with balanced
+    accounting entries**.
+
+    ## Two entries, because an entry is single-currency
+
+    Phase I's rule is not negotiable and this is the one event that
+    genuinely spans two currencies, so it posts two entries bridged by
+    `positions.FX_CLEARING` — one per currency, each balanced in its own —
+    sharing an `exchange_of` group. `services.record_currency_exchange`
+    has the whole argument.
+
+    Both amounts are sent, not a rate. What somebody was actually given is
+    the fact worth storing, and the rate it implies is readable from the
+    two; deriving one amount from the other at the edge would make a
+    stored figure depend on arithmetic nobody can audit afterwards.
+
+    ## The principal is not income or an expense, and the fee is
+
+    §10 asks for both. The clearing account is equity so neither half can
+    reach an income statement, and a fee is a third entry that is an
+    ordinary expense in the source account's currency. The response names
+    all three entries so a client can show what was written.
+    """
+
+    def post(self, request):
+        data = validated(CurrencyExchangeSerializer, request)
+
+        with ledger() as conn:
+            made = services.record_currency_exchange(
+                conn,
+                from_account_id=data.get("from_account_id", 0),
+                to_account_id=data.get("to_account_id", 0),
+                from_minor=data.get("from_minor", 0),
+                to_minor=data.get("to_minor", 0),
+                effective_on=data.get("effective_on"),
+                fee_minor=data.get("fee_minor", 0),
+                fee_category=data.get("fee_category", ""),
+                memo=data.get("memo", ""),
+                today=_today(request),
+                owner_id=request.user.pk,
+            )
+
+        trail.record(
+            Event.POSITION_EXCHANGED,
+            user_id=request.user.pk,
+            target_kind=TARGET,
+            target_id=made["exchange_of"],
+            request=request,
+        )
+        return Response(made, status=http.HTTP_201_CREATED)
+
+
+class FetchExchangeRate(APIView):
+    """`POST /api/v1/position/rates/fetch/`.
+
+    §5's *live exchange-rate retrieval*. Asks the configured provider what
+    a pair was worth on a day and **records the answer** — it does not
+    return a figure the ledger has not seen, because a rate that converted
+    a report once and was never stored is a report nobody can reproduce.
+
+    ## It is a POST, and it writes
+
+    A `GET` would read better and would be wrong twice: the call has a
+    side effect (a row), and it costs money or a rate limit at whoever is
+    on the other end. Both are things a cache or a retry would do silently
+    behind a `GET`.
+
+    ## What it does when there is no provider
+
+    Refuses with `rate.fetch.unavailable`, which says *record one yourself
+    and it will be used* — a sentence with the way forward in it. That is
+    the default on every deployment of this product, because the only
+    provider it ships is `Manual`, which fetches nothing. §14 asks for no
+    mock rates in production and this is how: there is nothing to
+    configure it to.
+
+    A provider that answers for a different date than the one asked for is
+    believed: a Sunday has no fixing, and a rate stamped with the day it
+    was really quoted for is checkable where one stamped with the day it
+    was asked for is not.
+    """
+
+    def post(self, request):
+        from lifepilot_api import rates
+
+        data = validated(FetchRateSerializer, request)
+        asked = data.get("effective_on") or _today(request)
+
+        quote = rates.provider().quote(
+            source=str(data.get("source", "")).upper(),
+            target=str(data.get("target", "")).upper(),
+            on=asked,
+        )
+
+        with ledger() as conn:
+            # Through `services`, not `db`: the pair, the integers and the
+            # date are validated in one place, and a provider is not
+            # trusted more than a person typing.
+            made = services.record_exchange_rate(
+                conn,
+                source=quote.source,
+                target=quote.target,
+                from_minor=quote.from_minor,
+                to_minor=quote.to_minor,
+                effective_on=quote.effective_on,
+                rate_source=quote.origin,
                 today=_today(request),
                 owner_id=request.user.pk,
             )
@@ -1010,6 +1144,11 @@ def _rate_payload(row: dict) -> dict:
         "target_digits": currencies.get(row["target"]).decimal_digits,
         "from_minor": row["from_minor"],
         "to_minor": row["to_minor"],
+        # Release 2 Phase L, §5's *exchange-rate source identification*.
+        # **Null for a rate somebody typed**, rather than an empty string:
+        # a client reads null as *nobody else said this* and would read ""
+        # as a provider whose name it cannot find.
+        "rate_source": row.get("rate_source") or None,
         "effective_on": row["effective_on"],
         "note": row["note"],
         "created_at": row["created_at"],

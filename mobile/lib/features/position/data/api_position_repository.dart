@@ -152,6 +152,36 @@ class ApiPositionRepository implements PositionRepository {
   }
 
   @override
+  Future<ExchangeResult> exchangeCurrency(ExchangeDraft draft) async {
+    final body = await client.post('${_root}exchange/', {
+      'from_account_id': int.tryParse(draft.fromAccountId) ?? 0,
+      'to_account_id': int.tryParse(draft.toAccountId) ?? 0,
+      'from_minor': draft.fromMinor,
+      'to_minor': draft.toMinor,
+      'effective_on': _date(draft.effectiveOn),
+      if (draft.feeMinor > 0) 'fee_minor': draft.feeMinor,
+      if (draft.feeCategory.isNotEmpty) 'fee_category': draft.feeCategory,
+      if (draft.memo.trim().isNotEmpty) 'memo': draft.memo.trim(),
+    });
+
+    return ExchangeResult(
+      group: '${body['exchange_of']}',
+      fromEntryId: '${body['from_entry_id']}',
+      toEntryId: '${body['to_entry_id']}',
+      // Null rather than "null": the server sends null where no fee was
+      // charged, and interpolating that would give a client the string.
+      feeEntryId: body['fee_entry_id'] == null
+          ? null
+          : '${body['fee_entry_id']}',
+      fromCurrency: '${body['from_currency'] ?? ''}',
+      toCurrency: '${body['to_currency'] ?? ''}',
+      fromMinor: _int(body['from_minor']),
+      toMinor: _int(body['to_minor']),
+      feeMinor: _int(body['fee_minor']),
+    );
+  }
+
+  @override
   Future<void> forgetRate(String id) => client.delete('${_root}rates/$id/');
 
   @override

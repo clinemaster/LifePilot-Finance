@@ -120,6 +120,11 @@ class Event(models.TextChoices):
     # the kind this column exists to remember.
     POSITION_RATE_RECORDED = "position_rate_recorded", "Exchange rate recorded"
     POSITION_RATE_REMOVED = "position_rate_removed", "Exchange rate removed"
+    # Release 2 Phase L, §10. Changing money between two of your own
+    # currencies moves two accounts and leaves a realised exchange
+    # difference behind, which is exactly the kind of event a reader of
+    # their own trail would want to find again.
+    POSITION_EXCHANGED = "position_exchanged", "Currency exchanged"
     # Release 2 Phase K. Exporting a statement hands a document holding
     # every figure at once to whoever receives it, which is the same
     # reason `export_downloaded` is on the trail -- and saving one is the

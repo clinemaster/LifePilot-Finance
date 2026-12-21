@@ -439,6 +439,12 @@ CATALOGUE: dict[str, dict[str, str]] = {
         ENGLISH: "That amount cannot be less than zero.",
         SWAHILI: "Kiasi hicho hakiwezi kuwa chini ya sifuri.",
     },
+    # Release 2 Phase L, §10. An exchange of nothing is not an exchange,
+    # and zero would post two empty entries that balance and say nothing.
+    "position.amount.not_positive": {
+        ENGLISH: "An amount has to be greater than zero.",
+        SWAHILI: "Kiasi kinapaswa kuwa zaidi ya sifuri.",
+    },
     "position.unknown": {
         ENGLISH: "That record is not one of yours.",
         SWAHILI: "Rekodi hiyo si yako.",
@@ -483,6 +489,21 @@ CATALOGUE: dict[str, dict[str, str]] = {
     "position.account.same": {
         ENGLISH: "A transfer has to be between two different accounts.",
         SWAHILI: "Uhamisho unapaswa kuwa kati ya akaunti mbili tofauti.",
+    },
+    # Release 2 Phase L, §10. Two accounts in one currency is a
+    # **transfer**, which this product already records and which needs no
+    # rate and no clearing account. Routing it through an exchange would
+    # post two entries where one is right and leave a rate on a thing that
+    # had none.
+    "position.exchange.same_currency": {
+        ENGLISH: (
+            "Both accounts are in the same currency. Record a transfer "
+            "instead."
+        ),
+        SWAHILI: (
+            "Akaunti zote mbili ziko katika sarafu moja. Rekodi uhamisho "
+            "badala yake."
+        ),
     },
     "position.account.currency": {
         ENGLISH: (
@@ -554,6 +575,29 @@ CATALOGUE: dict[str, dict[str, str]] = {
     "rate.same_currency": {
         ENGLISH: "A currency does not need a rate against itself.",
         SWAHILI: "Sarafu haihitaji kiwango dhidi yake yenyewe.",
+    },
+    # Release 2 Phase L, §5. Nothing fetched a rate, which is not the same
+    # as a rate being wrong: the way forward is to type one, and the
+    # sentence says so rather than leaving somebody to guess.
+    "rate.fetch.unavailable": {
+        ENGLISH: (
+            "This server cannot look up a rate for {pair}. "
+            "Record one yourself and it will be used."
+        ),
+        SWAHILI: (
+            "Seva hii haiwezi kutafuta kiwango cha {pair}. "
+            "Rekodi kimoja mwenyewe na kitatumika."
+        ),
+    },
+    "rate.provider.unknown": {
+        ENGLISH: (
+            "This server is configured to fetch rates from something it "
+            "does not have ({code})."
+        ),
+        SWAHILI: (
+            "Seva hii imewekwa kuchukua viwango kutoka kitu isichokuwa "
+            "nacho ({code})."
+        ),
     },
     "ledger.entry.empty": {
         ENGLISH: "There is nothing to post.",

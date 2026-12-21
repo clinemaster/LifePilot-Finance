@@ -659,6 +659,52 @@ class ExchangeRateSerializer(Refusing):
     note = serializers.CharField(max_length=500, required=False, allow_blank=True)
 
 
+class FetchRateSerializer(Refusing):
+    """Which pair to go and ask about (Release 2 Phase L, §5).
+
+    A pair and a date, and **no figures**: the point of fetching is that
+    the client does not know them. A client that did would POST to
+    `/position/rates/` instead, which is still the way a person records
+    what a bureau told them.
+
+    `effective_on` is optional and defaults to the device's today, which
+    is what *what is it worth now* means. It is a `DateField` rather than
+    free text so a malformed date is a field refusal in the reader's own
+    language rather than something the provider has to interpret.
+    """
+
+    source = serializers.CharField(max_length=3)
+    target = serializers.CharField(max_length=3)
+    effective_on = serializers.DateField(required=False)
+
+
+class CurrencyExchangeSerializer(Refusing):
+    """Changing one of somebody's own currencies for another (§10).
+
+    Both amounts, because an exchange has **two** of them and neither can
+    be derived from the other without the rate — and asking for the rate
+    instead would make the stored figures depend on arithmetic done at the
+    edge. What somebody was actually given is the fact worth storing; the
+    rate it implies is readable from the two.
+
+    The fee is optional and is in the **source** account's currency, which
+    is where it was taken from. `fee_category` is optional too and
+    defaults to `other`, because a fee is an expense either way and has to
+    land somewhere a picker offers.
+    """
+
+    from_account_id = serializers.IntegerField(min_value=1)
+    to_account_id = serializers.IntegerField(min_value=1)
+    from_minor = serializers.IntegerField(min_value=1)
+    to_minor = serializers.IntegerField(min_value=1)
+    effective_on = serializers.DateField()
+    fee_minor = serializers.IntegerField(min_value=0, required=False)
+    fee_category = serializers.CharField(
+        max_length=64, required=False, allow_blank=True
+    )
+    memo = serializers.CharField(max_length=500, required=False, allow_blank=True)
+
+
 class PositionRevalueSerializer(Refusing):
     """A dated restatement of what an asset is worth."""
 

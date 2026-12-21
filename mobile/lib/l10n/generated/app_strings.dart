@@ -11554,6 +11554,114 @@ abstract class AppStrings {
   /// In en, this message translates to:
   /// **'No country matches that.'**
   String get countrySearchNone;
+
+  /// No description provided for @eventPositionExchanged.
+  ///
+  /// In en, this message translates to:
+  /// **'Currency exchanged'**
+  String get eventPositionExchanged;
+
+  /// No description provided for @exchangeTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Exchange currency'**
+  String get exchangeTitle;
+
+  /// No description provided for @exchangeIntro.
+  ///
+  /// In en, this message translates to:
+  /// **'Move money between two of your own accounts in different currencies. Enter what left and what arrived — the rate follows from the two.'**
+  String get exchangeIntro;
+
+  /// No description provided for @exchangeFrom.
+  ///
+  /// In en, this message translates to:
+  /// **'From'**
+  String get exchangeFrom;
+
+  /// No description provided for @exchangeTo.
+  ///
+  /// In en, this message translates to:
+  /// **'To'**
+  String get exchangeTo;
+
+  /// No description provided for @exchangeLeaving.
+  ///
+  /// In en, this message translates to:
+  /// **'Amount leaving'**
+  String get exchangeLeaving;
+
+  /// No description provided for @exchangeArriving.
+  ///
+  /// In en, this message translates to:
+  /// **'Amount arriving'**
+  String get exchangeArriving;
+
+  /// No description provided for @exchangeFee.
+  ///
+  /// In en, this message translates to:
+  /// **'Fee'**
+  String get exchangeFee;
+
+  /// No description provided for @exchangeFeeHelper.
+  ///
+  /// In en, this message translates to:
+  /// **'Charged on the account the money left, and recorded as an expense.'**
+  String get exchangeFeeHelper;
+
+  /// No description provided for @exchangeOn.
+  ///
+  /// In en, this message translates to:
+  /// **'Date'**
+  String get exchangeOn;
+
+  /// No description provided for @exchangeSave.
+  ///
+  /// In en, this message translates to:
+  /// **'Record the exchange'**
+  String get exchangeSave;
+
+  /// No description provided for @exchangeSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Exchange recorded'**
+  String get exchangeSaved;
+
+  /// No description provided for @exchangeSameCurrency.
+  ///
+  /// In en, this message translates to:
+  /// **'Both accounts are in the same currency. Record a transfer instead.'**
+  String get exchangeSameCurrency;
+
+  /// No description provided for @exchangeWillRecord.
+  ///
+  /// In en, this message translates to:
+  /// **'Two balanced entries will be recorded, one in each currency. Neither counts as income or spending.'**
+  String get exchangeWillRecord;
+
+  /// No description provided for @exchangeWillRecordWithFee.
+  ///
+  /// In en, this message translates to:
+  /// **'Two balanced entries will be recorded, one in each currency, and the fee separately as an expense. The exchange itself counts as neither income nor spending.'**
+  String get exchangeWillRecordWithFee;
+
+  /// No description provided for @exchangeNeedsTwoTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Two accounts are needed'**
+  String get exchangeNeedsTwoTitle;
+
+  /// No description provided for @exchangeNeedsTwoBody.
+  ///
+  /// In en, this message translates to:
+  /// **'An exchange moves money between two accounts in different currencies. Add a second account first.'**
+  String get exchangeNeedsTwoBody;
+
+  /// No description provided for @exchangeWhy.
+  ///
+  /// In en, this message translates to:
+  /// **'Change one of your currencies for another'**
+  String get exchangeWhy;
 }
 
 class _AppStringsDelegate extends LocalizationsDelegate<AppStrings> {

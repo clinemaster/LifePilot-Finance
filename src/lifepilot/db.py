@@ -26,7 +26,7 @@ from .dialect import Connection
 from .filters import TransactionQuery
 from .models import Budget, Rule, Transaction
 
-SCHEMA_VERSION = 19
+SCHEMA_VERSION = 20
 
 DEFAULT_DB_PATH = Path("data") / "finance.db"
 
@@ -1497,6 +1497,61 @@ def _to_v18(conn: Connection) -> None:
     )
 
 
+def _to_v20(conn: Connection) -> None:
+    """Where a rate came from, and what an exchange linked.
+
+    Release 2 Phase L. Two additive columns and one index, both defaulted
+    to the truth about every row that already exists.
+
+    ## `exchange_rates.rate_source` (§5)
+
+    §5 asks for *exchange-rate source identification*, and the obvious
+    column name was taken: `source` on this table is the **source
+    currency** — the USD in USD→TZS — and has been since Phase J. So this
+    is `rate_source`, which is unambiguous at every call site, and the
+    cost of the clumsier name is a good deal less than the cost of two
+    columns a reader has to tell apart by context.
+
+    The default is the **empty string**, which means *somebody typed it*.
+    Every rate in the product today was entered by hand, so an empty
+    column is a true statement about all of them rather than a gap — the
+    same reasoning `payments.UNSTATED` rests on, where the blank means
+    nobody was asked rather than *cash*.
+
+    ## `journal_entries.exchange_of` (§10)
+
+    A currency exchange is **two** balanced entries, one in each currency,
+    because Phase I's rule that one entry is single-currency is not up for
+    negotiation — see `positions.exchange_lines`. This column is what makes
+    them one financial event: both rows carry the same group id, so a
+    reader can find the other half, and `reconcile` can tell a lone half
+    from a pair.
+
+    Zero means *not part of an exchange*, which is every entry written
+    before this phase.
+    """
+    # Checked rather than assumed, because a step has to be safe to run
+    # twice: the runner stamps a version only after the step has committed,
+    # so an interrupted migration is retried rather than skipped, and a
+    # bare ADD COLUMN on the retry fails with "duplicate column" and leaves
+    # the database stuck at 19. The idiom `_to_v9` wrote down.
+    if "rate_source" not in conn.dialect.table_columns(conn, "exchange_rates"):
+        conn.execute(
+            "ALTER TABLE exchange_rates ADD COLUMN rate_source TEXT NOT NULL DEFAULT ''"
+        )
+    if "exchange_of" not in conn.dialect.table_columns(conn, "journal_entries"):
+        conn.execute(
+            "ALTER TABLE journal_entries "
+            "ADD COLUMN exchange_of INTEGER NOT NULL DEFAULT 0"
+        )
+    # Finding the other half of an exchange, which is the only read this
+    # column has: both halves share the group and there are exactly two.
+    conn.execute(
+        """CREATE INDEX IF NOT EXISTS idx_entries_exchange
+               ON journal_entries (user_id, exchange_of)"""
+    )
+
+
 def _to_v19(conn: Connection) -> None:
     """A statement as it was issued, and the parameters that made it.
 
@@ -1579,6 +1634,7 @@ MIGRATIONS = {
     17: _to_v17,
     18: _to_v18,
     19: _to_v19,
+    20: _to_v20,
 }
 
 
@@ -3729,6 +3785,7 @@ def add_journal_entry(
     reference: str = "",
     memo: str = "",
     reverses_id: int = 0,
+    exchange_of: int = 0,
     owner_id: int,
     now: str | None = None,
 ) -> int:
@@ -3754,9 +3811,19 @@ def add_journal_entry(
         cur = conn.execute(
             """INSERT INTO journal_entries
                    (user_id, entry_date, currency, source, reference, memo,
-                    reverses_id, posted_at)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
-            (owner, when, currency, source, reference, memo, int(reverses_id), stamp),
+                    reverses_id, posted_at, exchange_of)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            (
+                owner,
+                when,
+                currency,
+                source,
+                reference,
+                memo,
+                int(reverses_id),
+                stamp,
+                int(exchange_of),
+            ),
         )
         entry_id = cur.lastrowid
 
@@ -3787,6 +3854,51 @@ def get_journal_entry(
     return _entry_from(row) if row else None
 
 
+def link_exchange(
+    conn: Connection, entry_id: int, *, group: int, owner_id: int
+) -> None:
+    """Stamp an entry with the exchange group it belongs to.
+
+    Release 2 Phase L, §10. The **only** update this module makes to a
+    journal entry, and it is narrow on purpose: one column, on a row
+    written moments earlier inside the same transaction, naming the group
+    the caller has just created.
+
+    It exists because the group id *is* the first entry's id — which is
+    self-describing and needs no sequence table, and which cannot be known
+    until that row has been written. The alternative was a group id
+    allocated from somewhere else, which is a second thing to keep unique.
+
+    Nothing else here rewrites an entry, and nothing may: a correction is
+    a reversal, which is a new entry. This does not change a figure, a
+    date, an account or a line — only which event the entry is part of.
+    """
+    with conn:
+        conn.execute(
+            """UPDATE journal_entries
+                   SET exchange_of = ?
+                 WHERE id = ? AND user_id = ?""",
+            (int(group), int(entry_id), _owner(owner_id)),
+        )
+
+
+def entries_in_exchange(
+    conn: Connection, group: int, *, owner_id: int
+) -> list[dict]:
+    """Every entry in one exchange, oldest first.
+
+    Two of them, or three where a fee was charged. The index added in v20
+    is this read.
+    """
+    rows = conn.execute(
+        """SELECT * FROM journal_entries
+               WHERE user_id = ? AND exchange_of = ?
+               ORDER BY id ASC""",
+        (_owner(owner_id), int(group)),
+    )
+    return [_entry_from(row) for row in rows]
+
+
 def _entry_from(row: Mapping[str, object]) -> dict:
     return {
         "id": int(row["id"]),
@@ -3797,6 +3909,10 @@ def _entry_from(row: Mapping[str, object]) -> dict:
         "memo": str(row["memo"]),
         "reverses_id": int(row["reverses_id"]),
         "posted_at": str(row["posted_at"]),
+        # Release 2 Phase L, §10. The group a currency exchange's two
+        # halves share; zero means this entry is not part of one, which is
+        # every entry written before v20.
+        "exchange_of": int(row["exchange_of"]),
     }
 
 
@@ -3845,6 +3961,10 @@ def _rate_from(row) -> dict:
         "effective_on": str(row["effective_on"]),
         "note": str(row["note"]),
         "created_at": str(row["created_at"]),
+        # Release 2 Phase L, §5's *exchange-rate source identification*.
+        # Empty means somebody typed it, which is true of every rate
+        # written before v20 and of every rate written by hand since.
+        "rate_source": str(row["rate_source"]),
     }
 
 
@@ -3857,6 +3977,7 @@ def add_exchange_rate(
     to_minor: int,
     effective_on: Date | str,
     note: str = "",
+    rate_source: str = "",
     owner_id: int,
     now: str | None = None,
 ) -> int:
@@ -3878,8 +3999,8 @@ def add_exchange_rate(
         cur = conn.execute(
             """INSERT INTO exchange_rates
                    (user_id, source, target, from_minor, to_minor,
-                    effective_on, note, created_at)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+                    effective_on, note, created_at, rate_source)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
             (
                 _owner(owner_id),
                 str(source),
@@ -3889,6 +4010,7 @@ def add_exchange_rate(
                 when,
                 str(note),
                 now or utc_now(),
+                str(rate_source),
             ),
         )
     return int(cur.lastrowid)

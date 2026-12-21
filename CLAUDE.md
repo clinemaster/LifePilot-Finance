@@ -156,8 +156,8 @@ curl -s "https://api.github.com/repos/clinemaster/LifePilot-Finance/actions/runs
 and dispatch it in the meantime — `gh workflow run ci.yml --ref main`, which needs a
 token, where every status *read* above needs none because the repository is public.
 
-**Between the two engines, every test executes.** SQLite reports *3597 passed, 23
-skipped* (measured on 2026-12-20, after Release 2 Phase K), and on PostgreSQL those 23 are
+**Between the two engines, every test executes.** SQLite reports *3708 passed, 23
+skipped* (measured on 2026-12-21, after Release 2 Phase L), and on PostgreSQL those 23 are
 the ones that unskip — so nothing in this suite is skipped everywhere. Worth knowing
 because a test skipped on both engines reads as covered and is not.
 
@@ -170,7 +170,8 @@ whole suite, which is the expensive thing the nightly is for.
 
 **The count here is a measurement with a date on it, and it goes stale every phase** —
 it read *3209 passed, 22 skipped* until Phase K added 130 tests and a second
-dialect-dependent one. Re-measure rather than trusting it; what does not go stale is the
+dialect-dependent one, and *3664* until Phase L added the catalogues and *3708* once §5
+and §10 landed. Re-measure rather than trusting it; what does not go stale is the
 property, which is that the skip count on SQLite equals the number of tests PostgreSQL
 unskips.
 
@@ -1308,6 +1309,85 @@ counter reversed the semantic deliberately, and because the test takes the
 `postgres_conn` fixture it never ran. That is the argument for §12's *test
 against both engines* being something somebody runs rather than a line in a
 report.
+
+### Every currency, and the one event that spans two
+
+Release 2 Phase L, schema **v20**. The global-currency directive.
+`docs/RELEASE_2_PHASE_L.md` is the design record and §14's report.
+
+**155 ISO 4217 currencies and 184 countries**, where there were five of
+each. `currencies.py` and `countries.py` are the authority and the Flutter
+app's tables are **generated** from them by `tools/generate_dart_*.py`,
+held equal by `tests/test_countries.py` — in both directions, and
+separately for the country-to-currency map, because a dial code drifting
+is cosmetic where a wrong suggested currency pre-fills somebody's ledger
+with the wrong unit on their first screen.
+
+Five things are load-bearing:
+
+- **TZS keeps 0 decimal places, against ISO and against §8 of the
+  directive.** ISO assigns it two; `transactions.amount_cents` holds whole
+  shillings, so `12500` means TSh 12,500 and the ISO reading would make
+  the same stored integer mean TSh 125.00 — every transaction, budget,
+  goal, opening balance and journal line in every Tanzanian ledger out by
+  a hundred, with nothing able to say which reading a row was written
+  under. The owner was **asked** and chose to keep 0. `TZS_DEPARTS`
+  records it beside the table; do not "fix" it without reading that.
+- **An unknown currency code comes back as itself**, never as the default.
+  It came back as *shillings* until this phase, which was close to
+  unreachable at five currencies and is a mislabelling bug with money
+  behind it at 155 — a reader cannot tell *TSh 12,500* that is wrong from
+  one that is right. `Currency.byCode` is the app's one lookup; thirteen
+  hand-rolled loops with the same fallback were collapsed into it.
+- **A catalogue is not a menu.** `supported` is sorted **by code**, which
+  is what catches a duplicate row the generator emitted twice and is not
+  an order anybody should scroll. `offered` is what a person sees. Pickers
+  read the second; the gates read the first.
+- **An exchange is two entries, and Phase I's rule stands.** An entry is
+  single-currency and `_post` enforces it, so a currency exchange posts
+  **two** balanced entries — one per currency — bridged by the new equity
+  account `positions.FX_CLEARING` and sharing `journal_entries.exchange_of`
+  (the first entry's own id). The obvious shortcut was to relax the
+  single-currency check, which would have let every future caller post an
+  entry that balances and means nothing. The exchanged principal is
+  therefore neither income nor expense **structurally** — the clearing
+  account is equity — and a **fee** is a third entry that is an ordinary
+  expense in the source currency. A group is two entries, or three.
+- **No live rate provider is implemented**, and that is §14's own
+  instruction rather than a gap. `backend/lifepilot_api/rates.py` is the
+  **seventh** provider seam, shaped like the six before it; the only
+  provider shipped is `Manual`, which fetches nothing and refuses with
+  `rate.fetch.unavailable` — *record one yourself and it will be used*. A
+  guessed rate converts somebody's net worth into a number nobody can
+  check.
+
+**Caching a rate is the table, not a cache.** A fetched rate is written to
+`exchange_rates` and every reader goes through *the newest rate for this
+pair on or before this date*, so a second read on the same day costs no
+network call and a March rate is still what a March statement converts at.
+
+**`rate_source`, not `source`.** `exchange_rates.source` is the source
+**currency** — the USD in USD→TZS — and has been since Phase J, so §5's
+provenance column needed the clumsier name. Two columns a reader tells
+apart by context would have cost more.
+
+**`db.link_exchange` is the only update this product makes to a journal
+entry.** One column, on a row written moments earlier inside the same
+transaction, naming the group the caller just created — it exists because
+the group id *is* the first entry's id and cannot be known until that row
+is written. Nothing else rewrites an entry and nothing may: a correction
+is a reversal, which is a new entry.
+
+Two things this phase found the hard way, both worth keeping:
+
+- **v20's first draft was not retry-safe.** A bare `ADD COLUMN` fails with
+  *duplicate column* on a retry and leaves the database stuck, because the
+  runner stamps a version only after the step commits. `_to_v9` had
+  written that down and the new step ignored it; *the step survives being
+  retried* caught it.
+- **A hand-written Django migration does not match `makemigrations`.** The
+  audit migration was written by hand first and `--check` rejected it.
+  Generate it.
 
 ### Repeating income and expenses are engine tables, not ORM ones
 

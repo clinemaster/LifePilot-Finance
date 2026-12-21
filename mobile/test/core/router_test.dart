@@ -128,6 +128,9 @@ void main() {
     // from. Both errands.
     'positionReconcile': overShell,
     'positionRates': overShell,
+    // Release 2 Phase L, §10. An errand: somebody records one exchange
+    // and goes back to the hub.
+    'positionExchange': overShell,
     'positionAccountNew': overShell,
     'positionAccountEditPattern': overShell,
     'positionAssetNew': overShell,

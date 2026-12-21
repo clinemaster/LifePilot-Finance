@@ -1100,6 +1100,17 @@ NOT_ACCOUNT_SCOPED = {
     # Writes and derived reads with no record id in the path. Each is
     # scoped by `owner_id` in the engine; the list sweep covers the ones
     # that return records.
+    # Release 2 Phase L, §5. A **write** with no record id in the path:
+    # it asks the configured provider for a rate and records the answer
+    # against `owner_id=request.user.pk`, so there is nothing a caller
+    # could substitute. The row it writes is then covered by the sweep
+    # over `position/rates/` above.
+    "position/rates/fetch/": "covered by the sweep",
+    # Release 2 Phase L, §10. A write with no record id in the path: both
+    # account ids in the body are resolved through `financial_account`,
+    # which takes the owner, so another account's id is *not found* rather
+    # than another account's money moving.
+    "position/exchange/": "covered by the sweep",
     "transactions/": "covered by the sweep",
     "budgets/": "covered by the sweep",
     "budgets/summary/": "covered by the sweep",

@@ -54,6 +54,23 @@ abstract interface class PositionRepository {
   /// stay. There is deliberately no `updateRate`.
   Future<ExchangeRate> recordRate(RateDraft draft);
 
+  /// Change one of somebody's own currencies for another (§10).
+  ///
+  /// Release 2 Phase L. One call, because it is **one financial event**:
+  /// the server writes two balanced entries, one per currency, bridged by
+  /// a clearing account and sharing a group — an entry is
+  /// single-currency and an exchange is the one event that spans two.
+  ///
+  /// Two calls from here would be two events and could half-fail, which
+  /// is the worst shape an inconsistency can take: each entry balances on
+  /// its own, so every per-entry check passes and only the event is
+  /// wrong.
+  ///
+  /// There is deliberately **no `undoExchange`**. An exchange is undone
+  /// the way every other posting is — by reversing its entries, which
+  /// `reverseEntry` already does and which keeps both standing.
+  Future<ExchangeResult> exchangeCurrency(ExchangeDraft draft);
+
   /// Remove one recorded rate.
   ///
   /// Allowed, unlike removing a journal entry, because a rate records

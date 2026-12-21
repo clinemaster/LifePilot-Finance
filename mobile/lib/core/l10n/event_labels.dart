@@ -107,6 +107,8 @@ abstract final class EventLabels {
         'position_entry_reversed' => strings.eventPositionEntryReversed,
         'position_rate_recorded' => strings.eventPositionRateRecorded,
         'position_rate_removed' => strings.eventPositionRateRemoved,
+        // Release 2 Phase L, §10.
+        'position_exchanged' => strings.eventPositionExchanged,
         'statement_exported' => strings.eventStatementExported,
         'statement_saved' => strings.eventStatementSaved,
         'statement_removed' => strings.eventStatementRemoved,

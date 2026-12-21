@@ -413,4 +413,172 @@ void main() {
       expect(found.totals.single.assets.minorUnits, 39125000);
     });
   });
+
+  group('a currency exchange', () {
+    /// Two accounts in two currencies, which the seeded ledger has not
+    /// got — every seeded record is in shillings.
+    Future<(MockPositionRepository, FinancialAccount, FinancialAccount)>
+    twoCurrencies() async {
+      final repository = mock(seed: const []);
+
+      final shillings = await repository.createAccount(
+        AccountDraft(
+          name: 'CRDB current',
+          accountType: AccountTypes.bank,
+          currency: 'TZS',
+          openingBalanceMinor: 5000000,
+          openedOn: PositionHarness.now,
+        ),
+      );
+      final dollars = await repository.createAccount(
+        AccountDraft(
+          name: 'Offshore',
+          accountType: AccountTypes.bank,
+          currency: 'USD',
+          openingBalanceMinor: 0,
+          openedOn: PositionHarness.now,
+        ),
+      );
+
+      return (repository, shillings, dollars);
+    }
+
+    ExchangeDraft draftFor(
+      FinancialAccount from,
+      FinancialAccount to, {
+      int feeMinor = 0,
+    }) => ExchangeDraft(
+      fromAccountId: from.id,
+      toAccountId: to.id,
+      fromMinor: 2700000,
+      toMinor: 100000,
+      feeMinor: feeMinor,
+      effectiveOn: PositionHarness.now,
+    );
+
+    test('moves both accounts and names both entries', () async {
+      final (repository, shillings, dollars) = await twoCurrencies();
+
+      final done = await repository.exchangeCurrency(
+        draftFor(shillings, dollars),
+      );
+
+      expect(done.fromCurrency, 'TZS');
+      expect(done.toCurrency, 'USD');
+      expect(done.fromEntryId, isNotEmpty);
+      expect(done.toEntryId, isNotEmpty);
+      expect(done.feeEntryId, isNull);
+
+      final found = await repository.position();
+      final byCurrency = {
+        for (final total in found.totals) total.currency: total,
+      };
+      expect(byCurrency['TZS']!.assets.minorUnits, 2300000);
+      expect(byCurrency['USD']!.assets.minorUnits, 100000);
+    });
+
+    test('and both currencies still balance', () async {
+      // The property the two-entry design exists for, asked of the mock
+      // the way `tests/test_exchange_event.py` asks it of the server.
+      final (repository, shillings, dollars) = await twoCurrencies();
+      await repository.exchangeCurrency(
+        draftFor(shillings, dollars, feeMinor: 15000),
+      );
+
+      final found = await repository.position();
+      for (final total in found.totals) {
+        expect(total.balances, isTrue, reason: total.currency);
+      }
+    });
+
+    test('a fee leaves the source account and is an expense', () async {
+      final (repository, shillings, dollars) = await twoCurrencies();
+
+      final done = await repository.exchangeCurrency(
+        draftFor(shillings, dollars, feeMinor: 15000),
+      );
+
+      expect(done.feeEntryId, isNotNull);
+      expect(done.hadFee, isTrue);
+
+      final found = await repository.position();
+      final tzs = found.totals.firstWhere((one) => one.currency == 'TZS');
+      // 5,000,000 - 2,700,000 - 15,000
+      expect(tzs.assets.minorUnits, 2285000);
+    });
+
+    test('two accounts in one currency are refused, with advice', () async {
+      final repository = mock(seed: const []);
+      final first = await repository.createAccount(
+        AccountDraft(
+          name: 'A',
+          accountType: AccountTypes.bank,
+          currency: 'TZS',
+          openingBalanceMinor: 1000000,
+          openedOn: PositionHarness.now,
+        ),
+      );
+      final second = await repository.createAccount(
+        AccountDraft(
+          name: 'B',
+          accountType: AccountTypes.bank,
+          currency: 'TZS',
+          openingBalanceMinor: 0,
+          openedOn: PositionHarness.now,
+        ),
+      );
+
+      await expectLater(
+        repository.exchangeCurrency(draftFor(first, second)),
+        throwsA(
+          isA<ApiRejected>().having(
+            (one) => one.message,
+            'message',
+            contains('transfer'),
+          ),
+        ),
+      );
+    });
+
+    test('an exchange of nothing is refused', () async {
+      final (repository, shillings, dollars) = await twoCurrencies();
+
+      await expectLater(
+        repository.exchangeCurrency(
+          ExchangeDraft(
+            fromAccountId: shillings.id,
+            toAccountId: dollars.id,
+            fromMinor: 0,
+            toMinor: 100000,
+            effectiveOn: PositionHarness.now,
+          ),
+        ),
+        throwsA(isA<ApiRejected>()),
+      );
+    });
+
+    test('the clearing account is equity, so neither half is a result', () async {
+      // §10: *do not classify the exchanged principal as income or
+      // expense*. Read off the history rather than asserted, because the
+      // mock's own chart is what a screen renders.
+      final (repository, shillings, dollars) = await twoCurrencies();
+      await repository.exchangeCurrency(draftFor(shillings, dollars));
+
+      final history = await repository.history();
+      final exchanges = [
+        for (final entry in history)
+          if (entry.source == EntrySources.exchange) entry,
+      ];
+
+      expect(exchanges, hasLength(2));
+      for (final entry in exchanges) {
+        for (final line in entry.lines) {
+          // The classification, not a rendered name: that is the rule,
+          // and a name is a label somebody could translate.
+          expect(line.classification, isNot('income'));
+          expect(line.classification, isNot('expense'));
+        }
+      }
+    });
+  });
 }

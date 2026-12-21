@@ -45,6 +45,7 @@ import '../../features/voice/presentation/screens/voice_entry_screen.dart';
 import '../../features/wallet/presentation/screens/document_detail_screen.dart';
 import '../../features/wallet/presentation/screens/document_file_screen.dart';
 import '../../features/position/presentation/screens/position_form_screen.dart';
+import '../../features/position/presentation/screens/currency_exchange_screen.dart';
 import '../../features/position/presentation/screens/position_checks.dart';
 import '../../features/position/presentation/screens/position_lists.dart';
 import '../../features/position/presentation/screens/position_screen.dart';
@@ -492,6 +493,10 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: Routes.positionReconcile,
         builder: (context, state) => const PositionChecksScreen(),
+      ),
+      GoRoute(
+        path: Routes.positionExchange,
+        builder: (context, state) => const CurrencyExchangeScreen(),
       ),
       GoRoute(
         path: Routes.positionRates,

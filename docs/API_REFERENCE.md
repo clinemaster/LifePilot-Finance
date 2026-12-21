@@ -1024,6 +1024,8 @@ The rules are in `src/lifepilot/positions.py` and the design record is
 | POST | `/api/v1/position/entries/{id}/reversal/` |
 | GET | `/api/v1/position/reconcile/` |
 | GET, POST | `/api/v1/position/rates/` |
+| POST | `/api/v1/position/rates/fetch/` |
+| POST | `/api/v1/position/exchange/` |
 | DELETE | `/api/v1/position/rates/{id}/` |
 
 ### Every amount is an integer in a currency's minor unit
@@ -1215,11 +1217,111 @@ anybody storing the reciprocal — which would be a second figure to keep in
 step, and one that cannot be exactly the reciprocal of the first in
 integers.
 
-Nothing here fetches a rate from anywhere: there is no provider seam for
-it and no outbound request in this product. A rate is what the person was
-given, which is also what makes it auditable. `DELETE` is allowed, unlike
-on a journal entry, because a rate records nothing that happened to
-anybody's money.
+`DELETE` is allowed, unlike on a journal entry, because a rate records
+nothing that happened to anybody's money.
+
+A rate now carries **`rate_source`**: the name of whatever said so, or
+**null** where somebody typed it. §5's *exchange-rate source
+identification*, and null rather than `""` for the usual reason — a
+client reads null as *nobody else said this* and would read an empty
+string as a provider whose name it cannot find.
+
+### `POST /position/rates/fetch/`
+
+§5's *live exchange-rate retrieval*. Takes a pair and an optional
+`effective_on` (defaulting to the device's today) and **no figures** —
+the point of asking is that the client does not know them.
+
+It **records** the answer rather than returning a figure the ledger has
+not seen: a rate that converted a report once and was never stored is a
+report nobody can reproduce. So this is a `POST`, which is honest twice
+over — the call has a side effect, and it costs money or a rate limit at
+whoever is on the other end, both of which a cache or a retry would do
+silently behind a `GET`.
+
+**On every deployment of this product it refuses.** The only provider
+shipped is `manual`, which fetches nothing and answers
+`rate.fetch.unavailable` — a sentence with the way forward in it: *record
+one yourself and it will be used*. That is §14's *do not introduce mock
+exchange rates into production* kept structurally; there is nothing to
+configure `LIFEPILOT_RATE_PROVIDER` to. See
+`backend/lifepilot_api/rates.py`, the **seventh** provider seam, shaped
+like the six before it.
+
+A provider that answers for a different date than the one asked for is
+believed. A Sunday has no fixing, and a rate stamped with the day it was
+really quoted for is checkable where one stamped with the day it was
+requested is not.
+
+Caching is **the table**, not a cache. A fetched rate goes into
+`exchange_rates` and every reader goes through *the newest rate for this
+pair on or before this date*, so a second read on the same day costs no
+network call and a rate fetched in March is still what a March statement
+converts at. A separate cache would be a second place a rate lives, and
+the first thing to go out of step is the one nobody watches.
+
+### `POST /position/exchange/`
+
+§10. Changing one of somebody's own currencies for another — *TZS
+2,700,000 into USD 1,000* between two accounts they hold — recorded as
+**one linked financial event with balanced accounting entries**.
+
+#### It is two entries, and that is the only honest arrangement
+
+Phase I's rule is that **an entry is single-currency**, enforced against
+the chart: an entry debiting a shilling account and crediting a dollar one
+would *balance* — the integers would match — and mean nothing, because the
+two figures are not in the same unit.
+
+An exchange is the one event that genuinely spans two currencies. So it
+posts **two** entries bridged by the `fx_clearing` account, one per
+currency, each balanced in its own:
+
+```
+TZS entry:  Cr CRDB current  2,700,000  /  Dr fx_clearing (TZS)  2,700,000
+USD entry:  Dr Offshore          1,000  /  Cr fx_clearing (USD)      1,000
+```
+
+Both balance, neither mixes a unit, and both carry the same
+**`exchange_of`** — the first entry's own id, which is self-describing and
+needs no sequence table. The response names every entry written so a
+client can show what happened.
+
+#### Both amounts, never a rate
+
+What somebody was actually given is the fact worth storing. The rate it
+implies is readable from the two, where deriving one amount from the other
+at the edge would make a stored figure depend on arithmetic nobody can
+audit afterwards.
+
+#### The principal is not income or an expense; the fee is
+
+§10 asks for both, and both are structural. `fx_clearing` is **equity**,
+so neither half can reach an income statement however it is read — the
+same guarantee a transfer has, and for the same reason: moving your own
+money between your own holdings earns nothing and spends nothing.
+
+A **fee** is a third entry, an ordinary expense in the **source**
+account's currency, linked by the same `exchange_of`. So a group is two
+entries, or three where a fee was charged. Folding the fee into either
+half would be an expense hiding inside equity.
+
+What the clearing account is left holding is offsetting balances in two
+currencies whose *values* differ by whatever the rate was. That is the
+realised exchange difference, and leaving it in a named account is §7's
+*exchange differences must be handled consistently and transparently*
+rather than absorbing it into a balance where nobody would find it.
+
+#### What it refuses
+
+Two accounts in the **same** currency is `position.exchange.same_currency`
+— that is a transfer, which this product already records and which needs
+no rate and no clearing account. The same account twice, an amount of
+zero, and an account that is not the caller's are each their own refusal.
+
+All of it is written inside one transaction. A half-written exchange is
+the worst shape an inconsistency can take, because each entry it managed
+to write balances on its own and only the event is wrong.
 
 ### An opening balance is not income
 

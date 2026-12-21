@@ -48,6 +48,7 @@ from lifepilot.exchange import InvalidRate
 from lifepilot.positions import InvalidPosition
 from lifepilot.statements import InvalidStatement
 from lifepilot_api.documents import ExportUnavailable
+from lifepilot_api.rates import RateUnavailable
 from lifepilot.voice import InvalidTranscription
 from lifepilot.services import InvalidTransaction
 
@@ -95,6 +96,10 @@ FIELD_ERRORS = (
     # named here so the answer is a sentence in the reader's language
     # rather than a 500 from the middle of a render.
     ExportUnavailable,
+    # Release 2 Phase L, §5. A rate that could not be fetched is a
+    # field refusal with a way forward in it -- *record one yourself
+    # and it will be used* -- not a 500 and not a silent guess.
+    RateUnavailable,
 )
 
 #: What DRF calls its own refusals, and what this project calls them.

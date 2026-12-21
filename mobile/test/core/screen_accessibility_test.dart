@@ -117,6 +117,8 @@ void main() {
     // Release 2 Phase J.
     'checking the books': Routes.positionReconcile,
     'exchange rates': Routes.positionRates,
+    // Release 2 Phase L, §10.
+    'exchanging currency': Routes.positionExchange,
     'setting up a position': Routes.positionSetup,
     'a new account': Routes.positionAccountNew,
     'editing an account': Routes.positionAccountEdit('1'),

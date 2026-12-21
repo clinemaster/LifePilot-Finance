@@ -2573,6 +2573,7 @@ def _post(
     reference: str = "",
     memo: str = "",
     reverses_id: int = 0,
+    exchange_of: int = 0,
     owner_id: int,
     now: str | None = None,
 ) -> int:
@@ -2625,6 +2626,7 @@ def _post(
         reference=reference,
         memo=memo,
         reverses_id=reverses_id,
+        exchange_of=exchange_of,
         owner_id=owner_id,
         now=now,
     )
@@ -4903,6 +4905,218 @@ _EVERY_ENTRY = 1_000_000
 # --- exchange rates (§8) --------------------------------------------------
 
 
+#: What an exchange's entries are stamped with, for the audit history.
+EXCHANGE = "currency_exchange"
+
+
+def record_currency_exchange(
+    conn,
+    *,
+    from_account_id: int,
+    to_account_id: int,
+    from_minor: int,
+    to_minor: int,
+    effective_on: Date | str,
+    fee_minor: int = 0,
+    fee_category: str = "",
+    memo: str = "",
+    today: Date | str | None = None,
+    owner_id: int,
+) -> dict:
+    """Exchange one of somebody's own currencies for another.
+
+    Release 2 Phase L, §10. *TZS 2,700,000 into USD 1,000* between two
+    accounts the same person holds.
+
+    ## It is two entries, and that is not a compromise
+
+    Phase I's rule is that **one entry is single-currency**, enforced by
+    `_post` against the chart: an entry debiting a shilling account and
+    crediting a dollar one would *balance* — the integers would match —
+    and mean nothing, because the two figures are not in the same unit.
+
+    An exchange is the one event that genuinely spans two currencies, so
+    it is posted as two entries bridged by `positions.FX_CLEARING`, one
+    per currency:
+
+        TZS:  Cr the shilling account 2,700,000 / Dr fx_clearing 2,700,000
+        USD:  Dr the dollar account       1,000 / Cr fx_clearing     1,000
+
+    Each balances in its own currency, neither mixes a unit, and both
+    carry the same `exchange_of` so a reader can find the other half. That
+    is how double entry has always handled a cross-currency transfer, and
+    it needed no exception to a rule this product already had.
+
+    §10 asks for *one linked financial event with balanced accounting
+    entries*, and this is the only arrangement that is both.
+
+    ## The principal is not income and not an expense
+
+    `FX_CLEARING` is **equity**, so neither half can reach an income
+    statement however it is read — §3's exclusions are structural here for
+    the same reason a transfer's are. §10 says it directly: *do not
+    classify the exchanged principal as income or expense.*
+
+    What the clearing account is left holding is offsetting balances in
+    two currencies whose *values* differ by whatever the rate was. That
+    difference is the realised exchange difference, and leaving it in a
+    named account is §7's *exchange differences must be handled
+    consistently and transparently* — rather than absorbing it into an
+    asset's carrying value where nobody would find it.
+
+    ## A fee is an expense, separately
+
+    §10: *record applicable exchange fees separately as expenses.* So a
+    fee is a **third** entry, an ordinary expense in the source account's
+    currency, linked by the same `exchange_of` — part of the same event
+    for a reader, and an expense for every report. Folding it into either
+    half would be an expense hiding inside equity.
+
+    A group is therefore two entries, or three when a fee was charged.
+
+    ## Atomicity
+
+    All of it inside one `with conn:`. A half-written exchange is a ledger
+    that does not balance *across the event* even though each entry it
+    managed to write balances on its own — which is the worst shape an
+    inconsistency can take, because every per-entry check passes. Phase
+    J's depth-counting connection is what makes the nesting safe.
+    """
+    when = _valid_effective_date(
+        effective_on,
+        field="effective_on",
+        today=parse_date(today) if isinstance(today, str) else today,
+    )
+
+    if int(from_minor) <= 0 or int(to_minor) <= 0:
+        raise positions.InvalidPosition("amount", "position.amount.not_positive")
+    if int(fee_minor) < 0:
+        raise positions.InvalidPosition("fee_minor", "position.amount.negative")
+
+    if int(from_account_id) == int(to_account_id):
+        raise positions.InvalidPosition("to_account_id", "position.account.same")
+
+    source = financial_account(conn, from_account_id, owner_id=owner_id)
+    target = financial_account(conn, to_account_id, owner_id=owner_id)
+    for field, found in (("from_account_id", source), ("to_account_id", target)):
+        if found is None:
+            raise positions.InvalidPosition(field, "position.unknown")
+
+    # The one check that makes this an *exchange* rather than a transfer.
+    # Two accounts in the same currency is `transfer_lines`' job, and
+    # routing it here would post it through a clearing account for no
+    # reason and leave a rate on a thing that needed none.
+    if source["currency"] == target["currency"]:
+        raise positions.InvalidPosition(
+            "to_account_id", "position.exchange.same_currency"
+        )
+
+    text = positions.valid_text(
+        memo, field="memo", limit=positions.MAX_DESCRIPTION
+    )
+
+    with conn:
+        out_clearing = _system_account(
+            conn,
+            system_key=positions.FX_CLEARING,
+            classification=positions.EQUITY,
+            currency=source["currency"],
+            owner_id=owner_id,
+        )
+        in_clearing = _system_account(
+            conn,
+            system_key=positions.FX_CLEARING,
+            classification=positions.EQUITY,
+            currency=target["currency"],
+            owner_id=owner_id,
+        )
+
+        leaving = _post(
+            conn,
+            lines=positions.exchange_lines(
+                account_id=source["ledger_account_id"],
+                clearing_account_id=out_clearing,
+                minor=int(from_minor),
+                out=True,
+            ),
+            entry_date=when,
+            currency=source["currency"],
+            source=EXCHANGE,
+            memo=text,
+            owner_id=owner_id,
+        )
+
+        # The **first entry's id is the group**, which is self-describing:
+        # `exchange_of != 0` means part of an exchange and the value says
+        # which, with no second table and no sequence to allocate from.
+        group = leaving
+
+        arriving = _post(
+            conn,
+            lines=positions.exchange_lines(
+                account_id=target["ledger_account_id"],
+                clearing_account_id=in_clearing,
+                minor=int(to_minor),
+                out=False,
+            ),
+            entry_date=when,
+            currency=target["currency"],
+            source=EXCHANGE,
+            memo=text,
+            exchange_of=group,
+            owner_id=owner_id,
+        )
+
+        fee_entry = 0
+        if int(fee_minor):
+            # In the **source** account's currency, because that is the
+            # account it was taken from. A fee in the destination currency
+            # would be a different event and would need its own.
+            fee_account = _category_account(
+                conn,
+                classification=positions.EXPENSE,
+                # `other` where the caller named nothing. The fee is an
+                # expense either way and has to land in a category a
+                # picker offers, and there is no constant for it because
+                # the id *is* the word -- `categories.label_for` renders
+                # it in the reader's language.
+                category=fee_category or "other",
+                currency=source["currency"],
+                owner_id=owner_id,
+            )
+            fee_entry = _post(
+                conn,
+                lines=positions.movement_lines(
+                    debit_account_id=fee_account,
+                    credit_account_id=source["ledger_account_id"],
+                    minor=int(fee_minor),
+                ),
+                entry_date=when,
+                currency=source["currency"],
+                source=EXCHANGE,
+                memo=text,
+                exchange_of=group,
+                owner_id=owner_id,
+            )
+
+        # The first half points at itself, so every entry in the group
+        # carries the group and none of them is a special case to read.
+        db.link_exchange(conn, leaving, group=group, owner_id=owner_id)
+
+    return {
+        "exchange_of": group,
+        "from_entry_id": leaving,
+        "to_entry_id": arriving,
+        "fee_entry_id": fee_entry or None,
+        "from_currency": source["currency"],
+        "to_currency": target["currency"],
+        "from_minor": int(from_minor),
+        "to_minor": int(to_minor),
+        "fee_minor": int(fee_minor),
+        "effective_on": when.isoformat(),
+    }
+
+
 def record_exchange_rate(
     conn,
     *,
@@ -4912,6 +5126,7 @@ def record_exchange_rate(
     to_minor: int,
     effective_on: Date | str,
     note: str = "",
+    rate_source: str = "",
     today: Date | str | None = None,
     owner_id: int,
 ) -> dict:
@@ -4950,6 +5165,14 @@ def record_exchange_rate(
         to_minor=rate.to_minor,
         effective_on=when,
         note=positions.valid_text(note, field="note", limit=positions.MAX_DESCRIPTION),
+        # §5's source identification. The caller says where the rate came
+        # from; empty is *somebody typed it*, which is what a hand-entered
+        # rate is and what every rate written before Phase L was. The
+        # engine does not validate it against a list of providers: which
+        # services exist is a deployment's business, and a rate from a
+        # provider this build has never heard of is still a rate whose
+        # provenance a reader should see.
+        rate_source=str(rate_source or ""),
         owner_id=owner_id,
     )
     found = [

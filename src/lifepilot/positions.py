@@ -279,7 +279,47 @@ INCREASES_ON_DEBIT = frozenset({ASSET, EXPENSE})
 OPENING_BALANCES = "opening_balances"
 REVALUATIONS = "revaluations"
 
-SYSTEM_EQUITY = (OPENING_BALANCES, REVALUATIONS)
+#: Where the two halves of a currency exchange meet.
+#:
+#: Release 2 Phase L, §10, and the account that makes the whole event
+#: possible without breaking anything.
+#:
+#: ## Why an exchange is two entries and not one
+#:
+#: Phase I's rule is that **one entry is single-currency**, and
+#: `services._post` enforces it against the chart: an entry debiting a
+#: shilling account and crediting a dollar one would *balance* — the
+#: integers would match — and mean nothing, because the two figures are
+#: not in the same unit.
+#:
+#: An exchange is the one event that genuinely spans two currencies. So it
+#: is **two entries**, one per currency, each balanced in its own:
+#:
+#:     TZS entry:  credit the shilling account   2,700,000
+#:                 debit  fx_clearing (TZS)      2,700,000
+#:     USD entry:  debit  the dollar account         1,000
+#:                 credit fx_clearing (USD)          1,000
+#:
+#: Both balance, neither mixes a unit, and `journal_entries.exchange_of`
+#: ties them into one financial event. That is how double entry has always
+#: handled a cross-currency transfer, and it needed no exception to a rule
+#: this product already had.
+#:
+#: ## What the account holds afterwards
+#:
+#: Offsetting balances in two currencies whose *values* differ by whatever
+#: the rate was. That difference is the realised exchange difference, and
+#: leaving it visible in a named account is what §7 asks for — *exchange
+#: differences must be handled consistently and transparently* — rather
+#: than being absorbed into an asset's carrying value where nobody would
+#: find it.
+#:
+#: It is classified as **equity** rather than income or expense,
+#: deliberately: moving your own money between your own currencies is not
+#: earning or spending, which is §10's own instruction in as many words.
+FX_CLEARING = "fx_clearing"
+
+SYSTEM_EQUITY = (OPENING_BALANCES, REVALUATIONS, FX_CLEARING)
 
 #: What selling something for more or less than its carrying value makes.
 #:
@@ -306,9 +346,11 @@ SYSTEM_EXPENSE = (LOSS_ON_DISPOSAL,)
 #: takes the classification from here instead of being told it at each
 #: call site — a gain created as an expense would balance every entry it
 #: appeared in and be wrong in every report.
+
 SYSTEM_ACCOUNTS = {
     OPENING_BALANCES: EQUITY,
     REVALUATIONS: EQUITY,
+    FX_CLEARING: EQUITY,
     GAIN_ON_DISPOSAL: INCOME,
     LOSS_ON_DISPOSAL: EXPENSE,
 }
@@ -862,6 +904,51 @@ def asset_sale_lines(
     elif difference < 0:
         lines.append(Line(ledger_account_id=loss_account_id, debit_minor=-difference))
     return lines
+
+
+def exchange_lines(
+    *, account_id: int, clearing_account_id: int, minor: int, out: bool
+) -> list[Line]:
+    """One side of a currency exchange, in one currency.
+
+    Release 2 Phase L, §10. Called **twice** for one exchange — once for
+    the currency leaving and once for the currency arriving — because
+    Phase I's rule that one entry is single-currency is not negotiable and
+    an exchange is the one event that genuinely spans two.
+
+    `out=True` is the money leaving: `Cr Account / Dr fx_clearing`, so the
+    account falls and the clearing account carries what left.
+    `out=False` is the money arriving: `Dr Account / Cr fx_clearing`.
+
+    ## Neither side is income or an expense
+
+    §10 says it plainly — *do not classify the exchanged principal as
+    income or expense* — and [FX_CLEARING] is **equity**, so neither half
+    can reach an income statement however it is read. That is the same
+    structural guarantee a transfer has, and for the same reason: moving
+    your own money between your own currencies earns nothing and spends
+    nothing.
+
+    A **fee** is different and is not in here. §10 asks for fees to be
+    recorded separately as expenses, and they are: an ordinary expense
+    posting in the fee's own currency, which is why this builder takes no
+    fee parameter at all. A fee folded in here would be an expense hiding
+    inside equity.
+    """
+    if minor <= 0:
+        raise InvalidPosition("amount", "position.amount.not_positive")
+
+    if out:
+        return movement_lines(
+            debit_account_id=clearing_account_id,
+            credit_account_id=account_id,
+            minor=minor,
+        )
+    return movement_lines(
+        debit_account_id=account_id,
+        credit_account_id=clearing_account_id,
+        minor=minor,
+    )
 
 
 def reversing(lines: list[Line]) -> list[Line]:
