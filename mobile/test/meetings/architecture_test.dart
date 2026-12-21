@@ -44,6 +44,13 @@ void main() {
     // true to show in a mock build. Checked against the real endpoints by
     // `tests/test_api_recordings.py`.
     'mock_meetings_repository.dart': 'plays the server while the data is mocked',
+    // Release 2 Phase N. Plays the **provider** while there is nothing to
+    // stream to: it invents the token timestamps for a canned meeting, so
+    // it is the *source* of those figures rather than a screen working out
+    // one the server already sent. That is the distinction this gate is
+    // about, and it is the same exemption the mock repository has one line
+    // above for the same reason.
+    'fake_transcription_stream.dart': 'plays the provider while there is no socket',
     // Owns the one clock the app is allowed: how long capture has been
     // running. The server has no decoder, so the phone is the only thing
     // that knows — see `CaptureProgress.elapsedMs`.

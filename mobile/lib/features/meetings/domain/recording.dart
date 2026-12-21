@@ -39,6 +39,111 @@ enum AudioUploadState {
   };
 }
 
+/// What the device last told the server it was doing.
+///
+/// Release 2 Phase N. The server cannot tell a meeting somebody is talking
+/// into right now from one registered and abandoned — both have consent,
+/// no bytes and no ticket — so the client says, and this is what it says.
+///
+/// `captured` is what every recording made before this existed was, which
+/// is why it is the fallback: a reading that guessed `draft` would turn
+/// every old meeting into one somebody never finished.
+///
+/// **Not `CaptureState`**, which already exists in
+/// `presentation/providers/recorder.dart` and is a different thing: that
+/// one is the recorder screen's own state machine — idle, asking for
+/// consent, paused, saving — and lives for as long as a screen does. This
+/// is a column on a row, and it is the three values the server stores.
+/// Two types with one name in one feature is how somebody eventually
+/// reads the wrong docstring.
+enum CapturePhase {
+  /// Registered and consented, nothing captured.
+  draft,
+
+  /// Being talked into now.
+  recording,
+
+  /// Capture finished. Says nothing about whether the bytes arrived.
+  captured;
+
+  static CapturePhase fromName(String? value) => switch (value) {
+    'draft' => CapturePhase.draft,
+    'recording' => CapturePhase.recording,
+    _ => CapturePhase.captured,
+  };
+
+  String get wire => name;
+}
+
+/// The one state a meeting should be shown as.
+///
+/// Release 2 Phase N, and **the server derives this** — `meetings/status.py`
+/// reads the three state columns plus the two timestamps and answers one of
+/// these. The app does not compute it, which is Rule 1 applied to something
+/// that is not a figure: a second derivation here could disagree with the
+/// one that ships, and the one on screen would be the wrong one.
+///
+/// Read from `status` on the payload. The three state fields are still
+/// there and still useful — each answers a narrower question — but a list
+/// row shows this.
+enum MeetingStatus {
+  /// Registered, nothing captured. Resumable.
+  draft,
+
+  /// Being recorded now.
+  recording,
+
+  /// Bytes promised and not yet there.
+  uploading,
+
+  /// Something is listening to it.
+  processing,
+
+  /// Capture done, bytes there, nothing pending.
+  completed,
+
+  /// The upload was lost, or transcribing failed.
+  failed,
+
+  /// Filed away by the owner.
+  archived,
+
+  /// In the bin, awaiting the retention sweep.
+  deleted;
+
+  static MeetingStatus fromName(String? value) => switch (value) {
+    'draft' => MeetingStatus.draft,
+    'recording' => MeetingStatus.recording,
+    'uploading' => MeetingStatus.uploading,
+    'processing' => MeetingStatus.processing,
+    'failed' => MeetingStatus.failed,
+    'archived' => MeetingStatus.archived,
+    'deleted' => MeetingStatus.deleted,
+    _ => MeetingStatus.completed,
+  };
+
+  String get wire => name;
+
+  /// Whether this meeting is in the middle of something.
+  ///
+  /// What a list uses to decide whether to keep asking, and deliberately
+  /// **not** `recording`: a meeting being talked into is not waiting on
+  /// this server for anything.
+  bool get isBusy =>
+      this == MeetingStatus.uploading || this == MeetingStatus.processing;
+
+  String label(AppStrings strings) => switch (this) {
+    MeetingStatus.draft => strings.meetStatusDraft,
+    MeetingStatus.recording => strings.meetStatusRecording,
+    MeetingStatus.uploading => strings.meetStatusUploading,
+    MeetingStatus.processing => strings.meetStatusProcessing,
+    MeetingStatus.completed => strings.meetStatusCompleted,
+    MeetingStatus.failed => strings.meetStatusFailed,
+    MeetingStatus.archived => strings.meetStatusArchived,
+    MeetingStatus.deleted => strings.meetStatusDeleted,
+  };
+}
+
 /// Whether anything has listened to this recording yet.
 ///
 /// Six, and the two at the end are the pair a client has to tell apart:
@@ -105,6 +210,7 @@ class TranscriptSummary {
     this.confidence,
     this.wasEdited = false,
     this.editedAt,
+    this.sendsFileOffsite = false,
   });
 
   final String id;
@@ -130,6 +236,16 @@ class TranscriptSummary {
   /// should know whether a human or a model wrote it.
   final bool wasEdited;
   final DateTime? editedAt;
+
+  /// Whether the audio **left this server** to produce this transcript.
+  ///
+  /// Release 2 Phase N. The server reads it from the provider seam and
+  /// puts it on the payload, so a reader does not have to look a provider
+  /// name up in a table to answer *was my meeting sent somewhere*.
+  ///
+  /// False for every transcript made before Phase M, which is the honest
+  /// reading: they all came from an engine running on that machine.
+  final bool sendsFileOffsite;
 }
 
 /// What a list row needs to know about a set of minutes.
@@ -189,6 +305,11 @@ class Recording {
     required this.languageHint,
     required this.consentAcknowledgedAt,
     required this.transcriptionState,
+    this.description = '',
+    this.endedAt,
+    this.archivedAt,
+    this.capturePhase = CapturePhase.captured,
+    this.status = MeetingStatus.completed,
     this.hasAudio = false,
     this.uploadState = AudioUploadState.ticketed,
     this.contentType = '',
@@ -221,6 +342,33 @@ class Recording {
 
   final TranscriptionState transcriptionState;
 
+  // --- Release 2 Phase N ---------------------------------------------
+
+  /// What the meeting was for, in the owner's own words. Blank is
+  /// ordinary: somebody taps record in a meeting that has already
+  /// started and writes nothing.
+  final String description;
+
+  /// When the meeting finished, where somebody said.
+  ///
+  /// **Not** `startedAt + durationMs`. The audio's length is not the
+  /// meeting's — somebody stops recording before the room empties, and
+  /// sometimes starts after it filled — and the server keeps the two as
+  /// separate facts for that reason. Null where nobody said.
+  final DateTime? endedAt;
+
+  /// When the owner filed this away. Null for a meeting in the list.
+  final DateTime? archivedAt;
+
+  /// What the device last told the server it was doing.
+  final CapturePhase capturePhase;
+
+  /// The one state to show, **derived by the server**.
+  ///
+  /// See `MeetingStatus`: the app does not compute this, because a second
+  /// derivation could disagree with the one that ships.
+  final MeetingStatus status;
+
   final bool hasAudio;
   final AudioUploadState uploadState;
   final String contentType;
@@ -239,7 +387,18 @@ class Recording {
 
   bool get isDeleted => deletedAt != null;
 
+  bool get isArchived => archivedAt != null;
+
   bool get isStored => uploadState == AudioUploadState.stored && hasAudio;
+
+  /// Whether this meeting was transcribed as it happened.
+  ///
+  /// Read from the transcript's provider rather than from a flag of its
+  /// own, because that is the fact — a live transcript and an uploaded
+  /// one differ by which engine produced them and by nothing else on this
+  /// row. `sendsFileOffsite` on the summary is what a reader needs beside
+  /// it, and both come from the server.
+  bool get hasRemoteTranscript => transcript?.sendsFileOffsite ?? false;
 
   bool get hasTranscript => transcript != null;
 
@@ -264,8 +423,15 @@ class Recording {
 
   Recording copyWith({
     String? title,
+    String? description,
     LanguageHint? languageHint,
     TranscriptionState? transcriptionState,
+    CapturePhase? capturePhase,
+    MeetingStatus? status,
+    DateTime? endedAt,
+    bool clearEndedAt = false,
+    DateTime? archivedAt,
+    bool clearArchivedAt = false,
     TranscriptSummary? transcript,
     MinutesSummary? minutes,
     DateTime? deletedAt,
@@ -273,8 +439,16 @@ class Recording {
   }) => Recording(
     id: id,
     title: title ?? this.title,
+    description: description ?? this.description,
     source: source,
     startedAt: startedAt,
+    // Null is a real value for both of these — *nobody said when it
+    // ended*, *this is not filed away* — so each needs an explicit clear
+    // rather than being indistinguishable from "leave it alone".
+    endedAt: clearEndedAt ? null : (endedAt ?? this.endedAt),
+    archivedAt: clearArchivedAt ? null : (archivedAt ?? this.archivedAt),
+    capturePhase: capturePhase ?? this.capturePhase,
+    status: status ?? this.status,
     durationMs: durationMs,
     languageHint: languageHint ?? this.languageHint,
     consentAcknowledgedAt: consentAcknowledgedAt,

@@ -11674,6 +11674,348 @@ abstract class AppStrings {
   /// In en, this message translates to:
   /// **'Speaker named'**
   String get eventSpeakerNamed;
+
+  /// No description provided for @meetStatusDraft.
+  ///
+  /// In en, this message translates to:
+  /// **'Draft'**
+  String get meetStatusDraft;
+
+  /// No description provided for @meetStatusRecording.
+  ///
+  /// In en, this message translates to:
+  /// **'Recording'**
+  String get meetStatusRecording;
+
+  /// No description provided for @meetStatusUploading.
+  ///
+  /// In en, this message translates to:
+  /// **'Uploading'**
+  String get meetStatusUploading;
+
+  /// No description provided for @meetStatusProcessing.
+  ///
+  /// In en, this message translates to:
+  /// **'Transcribing'**
+  String get meetStatusProcessing;
+
+  /// No description provided for @meetStatusCompleted.
+  ///
+  /// In en, this message translates to:
+  /// **'Done'**
+  String get meetStatusCompleted;
+
+  /// No description provided for @meetStatusFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Did not finish'**
+  String get meetStatusFailed;
+
+  /// No description provided for @meetStatusArchived.
+  ///
+  /// In en, this message translates to:
+  /// **'Filed away'**
+  String get meetStatusArchived;
+
+  /// No description provided for @meetStatusDeleted.
+  ///
+  /// In en, this message translates to:
+  /// **'In the bin'**
+  String get meetStatusDeleted;
+
+  /// No description provided for @liveStateRequested.
+  ///
+  /// In en, this message translates to:
+  /// **'Ready to start'**
+  String get liveStateRequested;
+
+  /// No description provided for @liveStateStreaming.
+  ///
+  /// In en, this message translates to:
+  /// **'Listening'**
+  String get liveStateStreaming;
+
+  /// No description provided for @liveStateFinished.
+  ///
+  /// In en, this message translates to:
+  /// **'Finished'**
+  String get liveStateFinished;
+
+  /// No description provided for @liveStateFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Did not work'**
+  String get liveStateFailed;
+
+  /// No description provided for @liveStateExpired.
+  ///
+  /// In en, this message translates to:
+  /// **'Abandoned'**
+  String get liveStateExpired;
+
+  /// No description provided for @liveTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Live transcription'**
+  String get liveTitle;
+
+  /// No description provided for @liveIntro.
+  ///
+  /// In en, this message translates to:
+  /// **'The words appear as people speak. The audio goes straight to the transcription service and is also saved to this meeting.'**
+  String get liveIntro;
+
+  /// No description provided for @liveOffsiteWarning.
+  ///
+  /// In en, this message translates to:
+  /// **'This sends what is said in the room to a transcription service outside this app. Everyone should be told that before you start.'**
+  String get liveOffsiteWarning;
+
+  /// No description provided for @liveStart.
+  ///
+  /// In en, this message translates to:
+  /// **'Start listening'**
+  String get liveStart;
+
+  /// No description provided for @liveStop.
+  ///
+  /// In en, this message translates to:
+  /// **'Stop'**
+  String get liveStop;
+
+  /// No description provided for @liveSaving.
+  ///
+  /// In en, this message translates to:
+  /// **'Saving the transcript'**
+  String get liveSaving;
+
+  /// No description provided for @liveSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Transcript saved'**
+  String get liveSaved;
+
+  /// No description provided for @liveWaitingForWords.
+  ///
+  /// In en, this message translates to:
+  /// **'Listening. Nothing has been said yet.'**
+  String get liveWaitingForWords;
+
+  /// No description provided for @liveProvisionalNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Faint words are still settling and may change.'**
+  String get liveProvisionalNote;
+
+  /// No description provided for @liveNothingHeard.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing was said while this was listening, so there is no transcript to save.'**
+  String get liveNothingHeard;
+
+  /// No description provided for @liveUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Live transcription is not set up on this server. You can still record the meeting and transcribe it afterwards.'**
+  String get liveUnavailable;
+
+  /// No description provided for @liveKeyRefused.
+  ///
+  /// In en, this message translates to:
+  /// **'The transcription service would not accept this session. Try starting it again.'**
+  String get liveKeyRefused;
+
+  /// No description provided for @liveNoNetwork.
+  ///
+  /// In en, this message translates to:
+  /// **'There is no connection to the transcription service. Check the network and try again.'**
+  String get liveNoNetwork;
+
+  /// No description provided for @liveDropped.
+  ///
+  /// In en, this message translates to:
+  /// **'The connection stopped part way. What was heard up to then has been kept.'**
+  String get liveDropped;
+
+  /// No description provided for @liveTryAgain.
+  ///
+  /// In en, this message translates to:
+  /// **'Start again'**
+  String get liveTryAgain;
+
+  /// No description provided for @liveElapsed.
+  ///
+  /// In en, this message translates to:
+  /// **'{minutes}:{seconds} heard'**
+  String liveElapsed(String minutes, String seconds);
+
+  /// No description provided for @liveAudioKept.
+  ///
+  /// In en, this message translates to:
+  /// **'The audio is being saved to this meeting too.'**
+  String get liveAudioKept;
+
+  /// No description provided for @liveAudioFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'The transcript was saved. The audio could not be uploaded, so there is nothing to play back.'**
+  String get liveAudioFailed;
+
+  /// No description provided for @speakersTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Who was speaking'**
+  String get speakersTitle;
+
+  /// No description provided for @speakersIntro.
+  ///
+  /// In en, this message translates to:
+  /// **'The service tells the voices apart and numbers them. Put a name to a voice if you like — it stays on this meeting only.'**
+  String get speakersIntro;
+
+  /// No description provided for @speakerUnnamed.
+  ///
+  /// In en, this message translates to:
+  /// **'Speaker {label}'**
+  String speakerUnnamed(String label);
+
+  /// No description provided for @speakerName.
+  ///
+  /// In en, this message translates to:
+  /// **'Name'**
+  String get speakerName;
+
+  /// No description provided for @speakerSave.
+  ///
+  /// In en, this message translates to:
+  /// **'Save the name'**
+  String get speakerSave;
+
+  /// No description provided for @speakerClear.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove the name'**
+  String get speakerClear;
+
+  /// No description provided for @speakerSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Name saved'**
+  String get speakerSaved;
+
+  /// No description provided for @speakersNone.
+  ///
+  /// In en, this message translates to:
+  /// **'This transcript does not tell the voices apart.'**
+  String get speakersNone;
+
+  /// No description provided for @speakersNotIdentification.
+  ///
+  /// In en, this message translates to:
+  /// **'This is you writing down who you know was speaking. Nothing here works out whose voice it is.'**
+  String get speakersNotIdentification;
+
+  /// No description provided for @historyTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'What this line has said'**
+  String get historyTitle;
+
+  /// No description provided for @revisionByMachine.
+  ///
+  /// In en, this message translates to:
+  /// **'As transcribed'**
+  String get revisionByMachine;
+
+  /// No description provided for @revisionByPerson.
+  ///
+  /// In en, this message translates to:
+  /// **'Your correction'**
+  String get revisionByPerson;
+
+  /// No description provided for @historyNone.
+  ///
+  /// In en, this message translates to:
+  /// **'Nobody has corrected this line, so it still reads as it was transcribed.'**
+  String get historyNone;
+
+  /// No description provided for @historyShow.
+  ///
+  /// In en, this message translates to:
+  /// **'See earlier versions'**
+  String get historyShow;
+
+  /// No description provided for @historyFull.
+  ///
+  /// In en, this message translates to:
+  /// **'This line has been corrected as many times as it can be. The earlier versions are kept.'**
+  String get historyFull;
+
+  /// No description provided for @meetDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'What it was about'**
+  String get meetDescription;
+
+  /// No description provided for @meetDescriptionHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Who called it, and what for'**
+  String get meetDescriptionHint;
+
+  /// No description provided for @meetEnded.
+  ///
+  /// In en, this message translates to:
+  /// **'Ended'**
+  String get meetEnded;
+
+  /// No description provided for @meetArchive.
+  ///
+  /// In en, this message translates to:
+  /// **'File this away'**
+  String get meetArchive;
+
+  /// No description provided for @meetUnarchive.
+  ///
+  /// In en, this message translates to:
+  /// **'Take out of the file'**
+  String get meetUnarchive;
+
+  /// No description provided for @meetArchived.
+  ///
+  /// In en, this message translates to:
+  /// **'Filed away'**
+  String get meetArchived;
+
+  /// No description provided for @meetArchivedNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Filed meetings stay in your account and out of the main list.'**
+  String get meetArchivedNote;
+
+  /// No description provided for @meetShowArchived.
+  ///
+  /// In en, this message translates to:
+  /// **'Show filed meetings'**
+  String get meetShowArchived;
+
+  /// No description provided for @meetSentOffsite.
+  ///
+  /// In en, this message translates to:
+  /// **'Transcribed by a service outside this app'**
+  String get meetSentOffsite;
+
+  /// No description provided for @settingsMeetingsScenarioLiveOff.
+  ///
+  /// In en, this message translates to:
+  /// **'Live transcription not set up'**
+  String get settingsMeetingsScenarioLiveOff;
+
+  /// No description provided for @settingsMeetingsScenarioLiveLimit.
+  ///
+  /// In en, this message translates to:
+  /// **'Live allowance spent'**
+  String get settingsMeetingsScenarioLiveLimit;
 }
 
 class _AppStringsDelegate extends LocalizationsDelegate<AppStrings> {

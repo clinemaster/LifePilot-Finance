@@ -548,6 +548,11 @@ String _meetingsScenarioLabel(
     strings.settingsMeetingsScenarioNothing,
   MockMeetingsScenario.uploadFails => strings.settingsMeetingsScenarioUpload,
   MockMeetingsScenario.outOfSpace => strings.settingsMeetingsScenarioNoSpace,
+  // Release 2 Phase N.
+  MockMeetingsScenario.liveUnavailable =>
+    strings.settingsMeetingsScenarioLiveOff,
+  MockMeetingsScenario.liveOutOfAllowance =>
+    strings.settingsMeetingsScenarioLiveLimit,
 };
 
 /// Offers Module C's eight, keeping the seeded meetings while switching —

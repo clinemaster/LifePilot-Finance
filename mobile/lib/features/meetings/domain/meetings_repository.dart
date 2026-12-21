@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import 'language_hint.dart';
 import 'minutes.dart';
+import 'live.dart';
 import 'recording.dart';
 import 'transcript.dart';
 
@@ -16,6 +17,26 @@ import 'transcript.dart';
 /// list against `src/lifepilot/refusals.py` so a renamed code cannot go
 /// unnoticed on this side.
 abstract final class MeetingCode {
+  /// Release 2 Phase N. Live transcription is not configured on this
+  /// server. A **configuration** answer rather than a failed request, and
+  /// the screen says what the owner can still do instead.
+  static const String liveUnavailable = 'meetings.live.unavailable';
+
+  /// Today's allowance of live sessions is spent.
+  static const String liveLimit = 'meetings.live.limit';
+
+  /// The session is already finished, or already failed.
+  static const String liveClosed = 'meetings.live.closed';
+
+  /// The stream produced no words. A real outcome, not an error.
+  static const String liveNothing = 'meetings.live.nothing';
+
+  /// That voice is not in this transcript.
+  static const String speakerUnknown = 'meetings.speaker.unknown';
+
+  /// This line has been corrected as many times as it may be.
+  static const String historyFull = 'meetings.transcript.segment.history_full';
+
   const MeetingCode._();
 
   /// Still being transcribed. Keep polling.
@@ -130,6 +151,87 @@ abstract class MeetingsRepository {
   });
 
   Future<Recording> rename(String id, {String? title, LanguageHint? hint});
+
+  /// Change what this phase added, and nothing the owner cannot change.
+  ///
+  /// Release 2 Phase N. Separate from [rename] rather than widening it,
+  /// because that method is *what a meeting is called* and this is *what
+  /// it was and where it is filed* — and a method with seven optional
+  /// parameters is one where a caller eventually passes the wrong null.
+  ///
+  /// Every parameter is optional and `null` means **leave it**. Clearing
+  /// a value that may legitimately be empty needs its own flag, which is
+  /// why [clearEndedAt] exists: *nobody said when it ended* and *do not
+  /// touch the end time* are different requests.
+  Future<Recording> describe(
+    String id, {
+    String? description,
+    DateTime? endedAt,
+    bool clearEndedAt,
+    CapturePhase? capturePhase,
+    bool? archived,
+  });
+
+  // --- live transcription, §5 -------------------------------------------
+
+  /// Ask for a key and the details needed to stream with it.
+  ///
+  /// The answer carries a **credential**, once. See `LiveStream`.
+  ///
+  /// Throws [MeetingsUnavailable] with `MeetingCode.liveUnavailable` where
+  /// the server cannot offer it at all — which is a configuration answer,
+  /// not a failure of the request, and the screen says the owner can
+  /// still record and transcribe afterwards.
+  Future<(LiveSession, LiveStream)> startLive(String recordingId);
+
+  /// Every live session this meeting has had, newest first.
+  Future<List<LiveSession>> liveSessions(String recordingId);
+
+  /// Tell the server the stream is running, or that it failed.
+  ///
+  /// A client may say `streaming` or `failed` and **not** `finished` —
+  /// that is what [finaliseLive] means, and a client that could set it
+  /// directly could mark a session finished with no transcript behind it.
+  Future<LiveSession> markLive(
+    String sessionId, {
+    required LiveSessionState state,
+    String? failureCode,
+  });
+
+  /// Hand back the settled tokens and have them stored as the transcript.
+  ///
+  /// [tokens] are the provider's own, untouched, so the server reads them
+  /// with the same parser it uses for an uploaded recording.
+  ///
+  /// Throws [MeetingsUnavailable] with `MeetingCode.liveNothing` where the
+  /// tokens hold no words — which is a real outcome and not an error: a
+  /// microphone in a bag streams perfectly and says nothing.
+  Future<Recording> finaliseLive(
+    String sessionId, {
+    required List<Map<String, Object?>> tokens,
+    int claimedAudioMs,
+  });
+
+  // --- speakers, §7 -------------------------------------------------------
+
+  /// Every voice this transcript tells apart, and its name where there is
+  /// one.
+  Future<List<SpeakerVoice>> speakers(String recordingId);
+
+  /// Put a name to a voice, or clear it with an empty [name].
+  ///
+  /// Scoped to one meeting by the server, deliberately — see
+  /// `SpeakerVoice`.
+  Future<SpeakerVoice> nameSpeaker(
+    String recordingId, {
+    required String label,
+    required String name,
+  });
+
+  // --- what a sentence used to say, §6 -------------------------------------
+
+  /// Every version of one line, oldest first.
+  Future<SegmentHistory> segmentHistory(String transcriptId, int index);
 
   Future<void> delete(String id);
 

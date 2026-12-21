@@ -6929,4 +6929,193 @@ class AppStringsEn extends AppStrings {
 
   @override
   String get eventSpeakerNamed => 'Speaker named';
+
+  @override
+  String get meetStatusDraft => 'Draft';
+
+  @override
+  String get meetStatusRecording => 'Recording';
+
+  @override
+  String get meetStatusUploading => 'Uploading';
+
+  @override
+  String get meetStatusProcessing => 'Transcribing';
+
+  @override
+  String get meetStatusCompleted => 'Done';
+
+  @override
+  String get meetStatusFailed => 'Did not finish';
+
+  @override
+  String get meetStatusArchived => 'Filed away';
+
+  @override
+  String get meetStatusDeleted => 'In the bin';
+
+  @override
+  String get liveStateRequested => 'Ready to start';
+
+  @override
+  String get liveStateStreaming => 'Listening';
+
+  @override
+  String get liveStateFinished => 'Finished';
+
+  @override
+  String get liveStateFailed => 'Did not work';
+
+  @override
+  String get liveStateExpired => 'Abandoned';
+
+  @override
+  String get liveTitle => 'Live transcription';
+
+  @override
+  String get liveIntro =>
+      'The words appear as people speak. The audio goes straight to the transcription service and is also saved to this meeting.';
+
+  @override
+  String get liveOffsiteWarning =>
+      'This sends what is said in the room to a transcription service outside this app. Everyone should be told that before you start.';
+
+  @override
+  String get liveStart => 'Start listening';
+
+  @override
+  String get liveStop => 'Stop';
+
+  @override
+  String get liveSaving => 'Saving the transcript';
+
+  @override
+  String get liveSaved => 'Transcript saved';
+
+  @override
+  String get liveWaitingForWords => 'Listening. Nothing has been said yet.';
+
+  @override
+  String get liveProvisionalNote =>
+      'Faint words are still settling and may change.';
+
+  @override
+  String get liveNothingHeard =>
+      'Nothing was said while this was listening, so there is no transcript to save.';
+
+  @override
+  String get liveUnavailable =>
+      'Live transcription is not set up on this server. You can still record the meeting and transcribe it afterwards.';
+
+  @override
+  String get liveKeyRefused =>
+      'The transcription service would not accept this session. Try starting it again.';
+
+  @override
+  String get liveNoNetwork =>
+      'There is no connection to the transcription service. Check the network and try again.';
+
+  @override
+  String get liveDropped =>
+      'The connection stopped part way. What was heard up to then has been kept.';
+
+  @override
+  String get liveTryAgain => 'Start again';
+
+  @override
+  String liveElapsed(String minutes, String seconds) {
+    return '$minutes:$seconds heard';
+  }
+
+  @override
+  String get liveAudioKept => 'The audio is being saved to this meeting too.';
+
+  @override
+  String get liveAudioFailed =>
+      'The transcript was saved. The audio could not be uploaded, so there is nothing to play back.';
+
+  @override
+  String get speakersTitle => 'Who was speaking';
+
+  @override
+  String get speakersIntro =>
+      'The service tells the voices apart and numbers them. Put a name to a voice if you like — it stays on this meeting only.';
+
+  @override
+  String speakerUnnamed(String label) {
+    return 'Speaker $label';
+  }
+
+  @override
+  String get speakerName => 'Name';
+
+  @override
+  String get speakerSave => 'Save the name';
+
+  @override
+  String get speakerClear => 'Remove the name';
+
+  @override
+  String get speakerSaved => 'Name saved';
+
+  @override
+  String get speakersNone => 'This transcript does not tell the voices apart.';
+
+  @override
+  String get speakersNotIdentification =>
+      'This is you writing down who you know was speaking. Nothing here works out whose voice it is.';
+
+  @override
+  String get historyTitle => 'What this line has said';
+
+  @override
+  String get revisionByMachine => 'As transcribed';
+
+  @override
+  String get revisionByPerson => 'Your correction';
+
+  @override
+  String get historyNone =>
+      'Nobody has corrected this line, so it still reads as it was transcribed.';
+
+  @override
+  String get historyShow => 'See earlier versions';
+
+  @override
+  String get historyFull =>
+      'This line has been corrected as many times as it can be. The earlier versions are kept.';
+
+  @override
+  String get meetDescription => 'What it was about';
+
+  @override
+  String get meetDescriptionHint => 'Who called it, and what for';
+
+  @override
+  String get meetEnded => 'Ended';
+
+  @override
+  String get meetArchive => 'File this away';
+
+  @override
+  String get meetUnarchive => 'Take out of the file';
+
+  @override
+  String get meetArchived => 'Filed away';
+
+  @override
+  String get meetArchivedNote =>
+      'Filed meetings stay in your account and out of the main list.';
+
+  @override
+  String get meetShowArchived => 'Show filed meetings';
+
+  @override
+  String get meetSentOffsite => 'Transcribed by a service outside this app';
+
+  @override
+  String get settingsMeetingsScenarioLiveOff => 'Live transcription not set up';
+
+  @override
+  String get settingsMeetingsScenarioLiveLimit => 'Live allowance spent';
 }

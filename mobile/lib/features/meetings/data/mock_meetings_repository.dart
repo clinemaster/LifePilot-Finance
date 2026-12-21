@@ -5,6 +5,8 @@ import '../../../core/l10n/strings.dart';
 import '../../../core/api/api_client.dart';
 import '../../../core/review/broken_reads.dart';
 import '../domain/language_hint.dart';
+import '../domain/live.dart';
+import '../domain/transcription_stream.dart';
 import '../domain/meetings_repository.dart';
 import '../domain/minutes.dart';
 import '../domain/recording.dart';
@@ -32,6 +34,20 @@ enum MockMeetingsScenario {
   /// which is what a real deployment with no Whisper binary does, and the
   /// most likely thing a reviewer will meet.
   transcriptionUnavailable,
+
+  /// Release 2 Phase N. Live transcription is not configured, which is
+  /// what **every** deployment answers until somebody sets a key — so it
+  /// is the first thing a reviewer should be able to see, and it is a
+  /// different sentence from `transcriptionUnavailable`: that one says
+  /// *this recording cannot be transcribed*, and this one says *you can
+  /// still record and transcribe afterwards*.
+  liveUnavailable,
+
+  /// The day's live allowance is spent. Counted separately from
+  /// `outOfAllowance` because the server counts the two separately — a
+  /// person who transcribes their uploads should not find they can no
+  /// longer record.
+  liveOutOfAllowance,
 
   /// The recording holds no speech. A 409 that means *stop asking*.
   nothingSpoken,
@@ -68,6 +84,13 @@ class HeldRecording {
     this.said,
     this.minutesState,
     this.deletedAt,
+    // --- Release 2 Phase N ---------------------------------------------
+    this.description = '',
+    this.endedAt,
+    this.archivedAt,
+    this.capturePhase = CapturePhase.captured,
+    this.transcriptProvider = 'local',
+    this.transcriptSendsOffsite = false,
   }) : startedAt = startedAt ?? DateTime(2026, 12, 9, 14, 30),
        consentAcknowledgedAt =
            consentAt ?? startedAt ?? DateTime(2026, 12, 9, 14, 29);
@@ -81,6 +104,26 @@ class HeldRecording {
   final DateTime consentAcknowledgedAt;
   bool stored;
   TranscriptionState transcriptionState;
+
+  // --- Release 2 Phase N ---------------------------------------------
+
+  String description;
+  DateTime? endedAt;
+  DateTime? archivedAt;
+
+  /// `captured` by default, which is what every seeded meeting is and
+  /// what every row written before this phase was.
+  CapturePhase capturePhase;
+
+  /// Which engine produced the transcript, and whether the audio left the
+  /// server to do it.
+  ///
+  /// Two fields on the *recording* rather than on a transcript object,
+  /// because this mock has no transcript row — it keys segments on the
+  /// recording — and these are the two things the summary carries that a
+  /// live transcript differs from an uploaded one by.
+  String transcriptProvider;
+  bool transcriptSendsOffsite;
 
   /// What was said, as `(startMs, endMs, text, speaker)`.
   ///
@@ -187,6 +230,28 @@ class MockMeetingsRepository implements MeetingsRepository {
   /// thing that screen must never do: the answer will not change, and the
   /// button would spend somebody's allowance to say so twice.
   final Set<String> _foundNothing = {};
+
+  // --- Release 2 Phase N --------------------------------------------------
+
+  /// Live sessions, newest last, keyed by their own id.
+  final Map<String, LiveSession> _live = {};
+
+  /// What the owner calls each voice, per recording. **Per recording**,
+  /// which is the server's rule and the one worth reproducing: an alias
+  /// that leaked between meetings would be the voice matching this
+  /// product refuses to do.
+  final Map<String, Map<String, String>> _aliases = {};
+
+  /// Every version of a sentence, keyed `recordingId:index`. Written
+  /// lazily on the first edit, exactly as the server writes it.
+  final Map<String, List<SegmentRevision>> _revisions = {};
+
+  /// `meetings.limits.MAX_SEGMENT_REVISIONS`.
+  static const int maxSegmentRevisions = 50;
+
+  /// `LIFEPILOT_LIVE_DAILY_LIMIT`.
+  static const int liveDailyLimit = 10;
+
   int _nextId = 100;
 
   /// What was asked of it, for a test that wants to know an upload happened
@@ -555,6 +620,308 @@ class MockMeetingsRepository implements MeetingsRepository {
 
   // --- minutes ------------------------------------------------------------
 
+  // --- Release 2 Phase N --------------------------------------------------
+
+  @override
+  Future<Recording> describe(
+    String id, {
+    String? description,
+    DateTime? endedAt,
+    bool clearEndedAt = false,
+    CapturePhase? capturePhase,
+    bool? archived,
+  }) async {
+    await _wait();
+    final held = _find(id);
+
+    if (description != null) held.description = description;
+    if (clearEndedAt) {
+      held.endedAt = null;
+    } else if (endedAt != null) {
+      held.endedAt = endedAt;
+    }
+    if (capturePhase != null) held.capturePhase = capturePhase;
+    if (archived != null) {
+      // The server stamps the time and does not move it on a second
+      // identical request — *when was this filed away* has one answer.
+      if (archived) {
+        held.archivedAt ??= now();
+      } else {
+        held.archivedAt = null;
+      }
+    }
+
+    asked.add('describe:$id');
+    return _recordingOf(held);
+  }
+
+  @override
+  Future<(LiveSession, LiveStream)> startLive(String recordingId) async {
+    await _wait();
+    final held = _find(recordingId);
+
+    if (scenario == MockMeetingsScenario.liveUnavailable) {
+      throw MeetingsUnavailable(
+        strings.liveUnavailable,
+        code: MeetingCode.liveUnavailable,
+      );
+    }
+    if (scenario == MockMeetingsScenario.liveOutOfAllowance ||
+        _live.length >= liveDailyLimit) {
+      throw MeetingsUnavailable(
+        strings.meetTranscribeLimit(liveDailyLimit),
+        code: MeetingCode.liveLimit,
+      );
+    }
+
+    asked.add('startLive:$recordingId');
+
+    final id = '${_nextId++}';
+    final session = LiveSession(
+      id: id,
+      recordingId: held.id,
+      state: LiveSessionState.requested,
+      expiresAt: now().add(const Duration(minutes: 10)),
+      provider: 'soniox',
+      clientReferenceId: 'lp-mock-$id',
+      requestedAt: now(),
+    );
+    _live[id] = session;
+
+    // A key shaped like the real one and worth nothing. The mock is the
+    // one place in this app a reviewer sees this flow, so the **shape**
+    // has to be right — a client that only ever saw an empty string here
+    // would not be exercising the code that carries one.
+    return (
+      session,
+      LiveStream(
+        sessionId: id,
+        websocketUrl: 'wss://stt-rt.example.invalid/transcribe-websocket',
+        apiKey: 'snx_temp_mock_not_a_real_key',
+        expiresAt: session.expiresAt,
+        config: {
+          'model': 'stt-rt-v6',
+          'audio_format': 'auto',
+          'enable_speaker_diarization': true,
+          'enable_language_identification': true,
+          // Only a real language code travels. `mixed` and `unknown`
+          // are not language codes, and sending one would be inventing a
+          // parameter value — the server omits the key for both.
+          if (held.languageHint == LanguageHint.english ||
+              held.languageHint == LanguageHint.swahili)
+            'language_hints': [held.languageHint.wire],
+        },
+        authHeader: 'Authorization: Bearer <api_key>',
+        protocols: const ['soniox-api-key', '<api_key>'],
+        maxSessionDurationSeconds: maxDurationMs ~/ 1000,
+      ),
+    );
+  }
+
+  @override
+  Future<List<LiveSession>> liveSessions(String recordingId) async {
+    await _wait();
+    if (readsFail()) throw const ApiUnreachable();
+    _find(recordingId);
+
+    return [
+      for (final one in _live.values)
+        if (one.recordingId == recordingId) one,
+    ].reversed.toList();
+  }
+
+  @override
+  Future<LiveSession> markLive(
+    String sessionId, {
+    required LiveSessionState state,
+    String? failureCode,
+  }) async {
+    await _wait();
+    final standing = _live[sessionId];
+    if (standing == null) {
+      throw MeetingsUnavailable(
+        strings.liveKeyRefused,
+        code: 'meetings.live.unknown',
+      );
+    }
+    if (!standing.isOpen) {
+      throw MeetingsUnavailable(
+        strings.liveKeyRefused,
+        code: MeetingCode.liveClosed,
+      );
+    }
+
+    final moved = LiveSession(
+      id: standing.id,
+      recordingId: standing.recordingId,
+      state: state,
+      expiresAt: standing.expiresAt,
+      provider: standing.provider,
+      clientReferenceId: standing.clientReferenceId,
+      requestedAt: standing.requestedAt,
+      startedAt: state == LiveSessionState.streaming
+          ? now()
+          : standing.startedAt,
+      finishedAt: state == LiveSessionState.failed ? now() : null,
+      claimedAudioMs: standing.claimedAudioMs,
+      segmentCount: standing.segmentCount,
+      failureCode: failureCode,
+    );
+    _live[sessionId] = moved;
+    asked.add('markLive:$sessionId:${state.wire}');
+    return moved;
+  }
+
+  @override
+  Future<Recording> finaliseLive(
+    String sessionId, {
+    required List<Map<String, Object?>> tokens,
+    int claimedAudioMs = 0,
+  }) async {
+    await _wait();
+    final standing = _live[sessionId];
+    if (standing == null) {
+      throw MeetingsUnavailable(
+        strings.liveKeyRefused,
+        code: 'meetings.live.unknown',
+      );
+    }
+    if (standing.state == LiveSessionState.finished ||
+        standing.state == LiveSessionState.failed) {
+      throw MeetingsUnavailable(
+        strings.liveKeyRefused,
+        code: MeetingCode.liveClosed,
+      );
+    }
+
+    // The same reading the server does: group the settled tokens, and
+    // refuse a stream that produced no words. `groupTokens` is the
+    // display grouping rather than the server's own — which is honest for
+    // a mock, because what it is standing in for is a *stored* transcript
+    // and the shape is what a screen is reviewed against.
+    final settled = [
+      for (final token in tokens)
+        if (token['is_final'] != false) token,
+    ];
+    final heard = groupTokens(settled);
+
+    if (heard.isEmpty) {
+      throw MeetingsUnavailable(
+        strings.liveNothingHeard,
+        code: MeetingCode.liveNothing,
+      );
+    }
+
+    final held = _find(standing.recordingId);
+    _segments[held.id] = heard;
+    held.transcriptionState = TranscriptionState.done;
+    // The one fact that tells a live transcript from an uploaded one.
+    held.transcriptProvider = 'soniox';
+    held.transcriptSendsOffsite = true;
+
+    _live[sessionId] = LiveSession(
+      id: standing.id,
+      recordingId: standing.recordingId,
+      state: LiveSessionState.finished,
+      expiresAt: standing.expiresAt,
+      provider: standing.provider,
+      clientReferenceId: standing.clientReferenceId,
+      requestedAt: standing.requestedAt,
+      startedAt: standing.startedAt,
+      finishedAt: now(),
+      claimedAudioMs: claimedAudioMs,
+      segmentCount: heard.length,
+    );
+
+    asked.add('finaliseLive:$sessionId');
+    return _recordingOf(held);
+  }
+
+  @override
+  Future<List<SpeakerVoice>> speakers(String recordingId) async {
+    await _wait();
+    if (readsFail()) throw const ApiUnreachable();
+
+    final held = _find(recordingId);
+    final rows = _segments[held.id];
+    if (rows == null) {
+      throw MeetingsUnavailable(
+        strings.meetTranscriptMissing,
+        code: 'meetings.transcript.unknown',
+      );
+    }
+
+    // Read from the segments, never trusted from a caller — the server's
+    // rule, and what makes an invented label a refusal rather than a row.
+    final labels = <String>{
+      for (final one in rows)
+        if (one.speakerLabel.isNotEmpty) one.speakerLabel,
+    }.toList()..sort();
+
+    final named = _aliases[held.id] ?? const <String, String>{};
+    return [
+      for (final label in labels)
+        SpeakerVoice(label: label, name: named[label] ?? ''),
+    ];
+  }
+
+  @override
+  Future<SpeakerVoice> nameSpeaker(
+    String recordingId, {
+    required String label,
+    required String name,
+  }) async {
+    await _wait();
+    final voices = await speakers(recordingId);
+
+    if (!voices.any((one) => one.label == label)) {
+      throw MeetingsUnavailable(
+        strings.speakerUnnamed(label),
+        code: MeetingCode.speakerUnknown,
+      );
+    }
+
+    final tidied = name.trim();
+    final named = _aliases.putIfAbsent(recordingId, () => {});
+    if (tidied.isEmpty) {
+      // Clearing a name removes the row, which is what the server does
+      // and what a person clearing a field means.
+      named.remove(label);
+    } else {
+      named[label] = tidied;
+    }
+
+    asked.add('nameSpeaker:$recordingId:$label');
+    return SpeakerVoice(label: label, name: tidied);
+  }
+
+  @override
+  Future<SegmentHistory> segmentHistory(String transcriptId, int index) async {
+    await _wait();
+    if (readsFail()) throw const ApiUnreachable();
+
+    // The mock keys a transcript on its recording, which is what
+    // `transcript()` hands back as `transcriptId` — one id, not two.
+    final rows = _segments[transcriptId];
+    if (rows == null || index >= rows.length) {
+      throw MeetingsUnavailable(
+        strings.meetTranscriptMissing,
+        code: 'meetings.transcript.segment.unknown',
+      );
+    }
+
+    final standing = rows[index];
+    return SegmentHistory(
+      transcriptId: transcriptId,
+      index: index,
+      current: standing.text,
+      isEdited: standing.isEdited,
+      revisions: List.unmodifiable(
+        _revisions['$transcriptId:$index'] ?? const <SegmentRevision>[],
+      ),
+    );
+  }
+
   @override
   Future<Minutes?> draftMinutes(String recordingId) async {
     await _wait();
@@ -772,6 +1139,46 @@ class MockMeetingsRepository implements MeetingsRepository {
 
   // --- building what it hands back ----------------------------------------
 
+  /// The one status to show, derived the way the **server** derives it.
+  ///
+  /// Release 2 Phase N. This is a second copy of `meetings/status.py`'s
+  /// `of()`, and it is deliberate rather than an oversight: an API build
+  /// reads `status` off the payload and never computes it, so this exists
+  /// only so that a build with **no backend** shows the same thing. A
+  /// mock that left it at the default would draw every seeded meeting as
+  /// `completed`, including the ones seeded mid-upload — and every screen
+  /// would then be reviewed against a state that cannot happen.
+  ///
+  /// The cost is the one this project always pays for a mock that
+  /// reproduces a server rule, and it is paid the same way:
+  /// `tests/test_api_recordings.py` reads **both sides** and fails if the
+  /// two disagree about any combination. A mock quietly disagreeing with
+  /// the server is worse than no mock.
+  ///
+  /// The clause order is the server's — worst news first.
+  MeetingStatus _statusOf(HeldRecording held) {
+    if (held.deletedAt != null) return MeetingStatus.deleted;
+    if (held.archivedAt != null) return MeetingStatus.archived;
+
+    if (held.capturePhase == CapturePhase.recording) {
+      return MeetingStatus.recording;
+    }
+    if (held.capturePhase == CapturePhase.draft && !held.stored) {
+      return MeetingStatus.draft;
+    }
+
+    if (!held.stored) return MeetingStatus.uploading;
+
+    if (held.transcriptionState.isWorking) return MeetingStatus.processing;
+    if (held.transcriptionState == TranscriptionState.failed) {
+      return MeetingStatus.failed;
+    }
+
+    // `unsupported` is **not** a failure: ninety minutes of a microphone
+    // in a bag is a complete meeting that holds no speech.
+    return MeetingStatus.completed;
+  }
+
   Recording _recordingOf(HeldRecording held) {
     final rows = _segments[held.id];
     final drafted = _minutes[held.id];
@@ -785,6 +1192,12 @@ class MockMeetingsRepository implements MeetingsRepository {
       languageHint: held.languageHint,
       consentAcknowledgedAt: held.consentAcknowledgedAt,
       transcriptionState: held.transcriptionState,
+      // --- Release 2 Phase N -------------------------------------------
+      description: held.description,
+      endedAt: held.endedAt,
+      archivedAt: held.archivedAt,
+      capturePhase: held.capturePhase,
+      status: _statusOf(held),
       hasAudio: held.stored,
       uploadState: held.stored
           ? AudioUploadState.stored
@@ -796,10 +1209,12 @@ class MockMeetingsRepository implements MeetingsRepository {
           : TranscriptSummary(
               id: 't${held.id}',
               language: held.languageHint == LanguageHint.english ? 'en' : 'sw',
-              provider: 'local',
+              provider: held.transcriptProvider,
               segmentCount: rows.length,
               characterCount: rows.fold(0, (sum, one) => sum + one.text.length),
               wasEdited: rows.any((one) => one.isEdited),
+              hasSpeakerLabels: rows.any((one) => one.speakerLabel.isNotEmpty),
+              sendsFileOffsite: held.transcriptSendsOffsite,
             ),
       minutes: drafted == null
           ? null

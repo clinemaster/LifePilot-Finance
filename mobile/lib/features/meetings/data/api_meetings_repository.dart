@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import '../../../core/api/api_client.dart';
 import '../domain/language_hint.dart';
+import '../domain/live.dart';
 import '../domain/meetings_repository.dart';
 import '../domain/minutes.dart';
 import '../domain/recording.dart';
@@ -231,6 +232,209 @@ class ApiMeetingsRepository implements MeetingsRepository {
     return _segmentFrom(body);
   }
 
+  // --- Release 2 Phase N --------------------------------------------------
+
+  @override
+  Future<Recording> describe(
+    String id, {
+    String? description,
+    DateTime? endedAt,
+    bool clearEndedAt = false,
+    CapturePhase? capturePhase,
+    bool? archived,
+  }) async {
+    final body = await _refusing(
+      () => client.patch('$_recordings$id/', {
+        'description': ?description,
+        // Two different requests, and the wire tells them apart the only
+        // way JSON can: a key that is absent means *leave it*, and a key
+        // whose value is null means *there is no end time*.
+        if (clearEndedAt)
+          'ended_at': null
+        else if (endedAt != null)
+          'ended_at': endedAt.toUtc().toIso8601String(),
+        if (capturePhase != null) 'capture_state': capturePhase.wire,
+        'archived': ?archived,
+      }),
+    );
+
+    return _recordingFrom(body);
+  }
+
+  @override
+  Future<(LiveSession, LiveStream)> startLive(String recordingId) async {
+    final body = await _refusing(
+      () => client.post('$_recordings$recordingId/live/', const {}),
+    );
+
+    final session = body['session'];
+    final stream = body['stream'];
+    if (session is! Map || stream is! Map) {
+      // A 201 that names no session is worse than a refusal: the caller
+      // would carry an empty id into the finalise.
+      throw const MeetingsUnavailable('');
+    }
+
+    return (
+      _liveSessionFrom(session.cast<String, Object?>()),
+      _liveStreamFrom(stream.cast<String, Object?>()),
+    );
+  }
+
+  @override
+  Future<List<LiveSession>> liveSessions(String recordingId) async {
+    final body = await _refusing(
+      () => client.get('$_recordings$recordingId/live/'),
+    );
+
+    return [for (final row in _rows(body['results'])) _liveSessionFrom(row)];
+  }
+
+  @override
+  Future<LiveSession> markLive(
+    String sessionId, {
+    required LiveSessionState state,
+    String? failureCode,
+  }) async {
+    final body = await _refusing(
+      () => client.patch('/live/$sessionId/', {
+        'state': state.wire,
+        'failure_code': ?failureCode,
+      }),
+    );
+
+    return _liveSessionFrom(body);
+  }
+
+  @override
+  Future<Recording> finaliseLive(
+    String sessionId, {
+    required List<Map<String, Object?>> tokens,
+    int claimedAudioMs = 0,
+  }) async {
+    await _refusing(
+      () => client.post('/live/$sessionId/finalise/', {
+        // Untouched. The server's parser is the authority on where a
+        // sentence breaks — see `HeardSoFar.settled`.
+        'tokens': tokens,
+        'claimed_audio_ms': claimedAudioMs,
+      }),
+    );
+
+    // The finalise answers with the session and a transcript summary, not
+    // the recording — so the recording is re-read, because every screen
+    // after this shows one and a summary is not one.
+    return recording(await _recordingIdOf(sessionId));
+  }
+
+  /// Which meeting a session belongs to.
+  ///
+  /// One request, and only on the finalise path. The alternative was for
+  /// the caller to hold the recording id alongside the session id for the
+  /// length of a meeting, which is two identifiers for one thing — the
+  /// mistake `segment_payload` avoids by addressing a segment by index.
+  Future<String> _recordingIdOf(String sessionId) async {
+    final body = await _refusing(() => client.get('/live/$sessionId/'));
+    return '${body['recording_id'] ?? ''}';
+  }
+
+  @override
+  Future<List<SpeakerVoice>> speakers(String recordingId) async {
+    final body = await _refusing(
+      () => client.get('$_recordings$recordingId/speakers/'),
+    );
+
+    return [
+      for (final row in _rows(body['results']))
+        SpeakerVoice(
+          label: '${row['label'] ?? ''}',
+          name: '${row['name'] ?? ''}',
+        ),
+    ];
+  }
+
+  @override
+  Future<SpeakerVoice> nameSpeaker(
+    String recordingId, {
+    required String label,
+    required String name,
+  }) async {
+    final body = await _refusing(
+      () => client.put('$_recordings$recordingId/speakers/$label/', {
+        'name': name,
+      }),
+    );
+
+    return SpeakerVoice(
+      label: '${body['label'] ?? label}',
+      name: '${body['name'] ?? ''}',
+    );
+  }
+
+  @override
+  Future<SegmentHistory> segmentHistory(String transcriptId, int index) async {
+    final body = await _refusing(
+      () => client.get('/transcripts/$transcriptId/segments/$index/revisions/'),
+    );
+
+    return SegmentHistory(
+      transcriptId: '${body['transcript_id'] ?? transcriptId}',
+      index: _int(body['index']),
+      current: '${body['current'] ?? ''}',
+      isEdited: body['is_edited'] == true,
+      revisions: [
+        for (final row in _rows(body['results']))
+          SegmentRevision(
+            index: _int(row['index']),
+            source: '${row['source'] ?? 'person'}',
+            text: '${row['text'] ?? ''}',
+            createdAt: _time(row['created_at']),
+          ),
+      ],
+    );
+  }
+
+  LiveSession _liveSessionFrom(Map<String, Object?> row) => LiveSession(
+    id: '${row['id'] ?? ''}',
+    recordingId: '${row['recording_id'] ?? ''}',
+    state: LiveSessionState.fromName(row['state'] as String?),
+    expiresAt: _time(row['expires_at']) ?? DateTime.now(),
+    provider: '${row['provider'] ?? ''}',
+    clientReferenceId: '${row['client_reference_id'] ?? ''}',
+    requestedAt: _time(row['requested_at']),
+    startedAt: _time(row['started_at']),
+    finishedAt: _time(row['finished_at']),
+    claimedAudioMs: _int(row['claimed_audio_ms']),
+    segmentCount: _int(row['segment_count']),
+    failureCode: row['failure_code'] == null
+        ? null
+        : '${row['failure_code']}',
+  );
+
+  LiveStream _liveStreamFrom(Map<String, Object?> row) {
+    final how = row['authorization'];
+    final auth = how is Map ? how.cast<String, Object?>() : const {};
+    final config = row['config'];
+    final protocols = auth['protocols'];
+
+    return LiveStream(
+      sessionId: '${row['session_id'] ?? ''}',
+      websocketUrl: '${row['websocket_url'] ?? ''}',
+      apiKey: '${row['api_key'] ?? ''}',
+      expiresAt: _time(row['expires_at']) ?? DateTime.now(),
+      // Passed through as the server built it. Nothing here reads a key
+      // out of it or adds one to it: the provider refuses a key sent in
+      // the start message from 15 January 2027.
+      config: config is Map ? config.cast<String, Object?>() : const {},
+      authHeader: '${auth['header'] ?? ''}',
+      protocols: protocols is List
+          ? [for (final one in protocols) '$one']
+          : const [],
+      inStartMessage: auth['in_start_message'] == true,
+      maxSessionDurationSeconds: _int(row['max_session_duration_seconds']),
+    );
+  }
+
   // --- minutes ------------------------------------------------------------
 
   @override
@@ -321,6 +525,13 @@ class ApiMeetingsRepository implements MeetingsRepository {
       transcriptionState: TranscriptionState.fromName(
         row['transcription_state'] as String?,
       ),
+      // Release 2 Phase N. `status` is the server's own derivation and
+      // the app does not recompute it — see `MeetingStatus`.
+      description: '${row['description'] ?? ''}',
+      endedAt: _time(row['ended_at']),
+      archivedAt: _time(row['archived_at']),
+      capturePhase: CapturePhase.fromName(row['capture_state'] as String?),
+      status: MeetingStatus.fromName(row['status'] as String?),
       hasAudio: row['has_audio'] == true,
       uploadState: AudioUploadState.fromName(row['upload_state'] as String?),
       contentType: '${row['content_type'] ?? ''}',
@@ -347,6 +558,7 @@ class ApiMeetingsRepository implements MeetingsRepository {
         : null,
     wasEdited: row['was_edited'] == true,
     editedAt: _time(row['edited_at']),
+    sendsFileOffsite: row['sends_file_offsite'] == true,
   );
 
   MinutesSummary _minutesSummaryFrom(Map<String, Object?> row) {
@@ -372,8 +584,13 @@ class ApiMeetingsRepository implements MeetingsRepository {
     endMs: _int(row['end_ms']),
     durationMs: _int(row['duration_ms']),
     speakerLabel: '${row['speaker_label'] ?? ''}',
+    speakerName: '${row['speaker_name'] ?? ''}',
     text: '${row['text'] ?? ''}',
     isEdited: row['is_edited'] == true,
+    // Absent counts as settled: a stored transcript carries nothing
+    // provisional, and reading a missing flag as `false` would draw every
+    // line of every uploaded transcript as though it might still change.
+    isFinal: row['is_final'] != false,
   );
 
   Minutes _minutesFrom(Map<String, Object?> row) {

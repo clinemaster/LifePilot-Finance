@@ -6940,4 +6940,196 @@ class AppStringsSw extends AppStrings {
 
   @override
   String get eventSpeakerNamed => 'Mzungumzaji amepewa jina';
+
+  @override
+  String get meetStatusDraft => 'Rasimu';
+
+  @override
+  String get meetStatusRecording => 'Inarekodi';
+
+  @override
+  String get meetStatusUploading => 'Inapakia';
+
+  @override
+  String get meetStatusProcessing => 'Inanakili';
+
+  @override
+  String get meetStatusCompleted => 'Imekamilika';
+
+  @override
+  String get meetStatusFailed => 'Haikukamilika';
+
+  @override
+  String get meetStatusArchived => 'Imehifadhiwa';
+
+  @override
+  String get meetStatusDeleted => 'Kwenye takataka';
+
+  @override
+  String get liveStateRequested => 'Tayari kuanza';
+
+  @override
+  String get liveStateStreaming => 'Inasikiliza';
+
+  @override
+  String get liveStateFinished => 'Imemalizika';
+
+  @override
+  String get liveStateFailed => 'Haikufanya kazi';
+
+  @override
+  String get liveStateExpired => 'Iliachwa';
+
+  @override
+  String get liveTitle => 'Unakili wa moja kwa moja';
+
+  @override
+  String get liveIntro =>
+      'Maneno yanaonekana watu wanapozungumza. Sauti huenda moja kwa moja kwenye huduma ya unakili na pia huhifadhiwa kwenye mkutano huu.';
+
+  @override
+  String get liveOffsiteWarning =>
+      'Hii hutuma yanayosemwa chumbani kwa huduma ya unakili nje ya programu hii. Kila mtu anapaswa kuambiwa hivyo kabla hujaanza.';
+
+  @override
+  String get liveStart => 'Anza kusikiliza';
+
+  @override
+  String get liveStop => 'Simamisha';
+
+  @override
+  String get liveSaving => 'Inahifadhi nakala';
+
+  @override
+  String get liveSaved => 'Nakala imehifadhiwa';
+
+  @override
+  String get liveWaitingForWords => 'Inasikiliza. Hakuna kilichosemwa bado.';
+
+  @override
+  String get liveProvisionalNote =>
+      'Maneno hafifu bado yanakaa na yanaweza kubadilika.';
+
+  @override
+  String get liveNothingHeard =>
+      'Hakuna kilichosemwa wakati hii ilikuwa inasikiliza, kwa hiyo hakuna nakala ya kuhifadhi.';
+
+  @override
+  String get liveUnavailable =>
+      'Unakili wa moja kwa moja haujawekwa kwenye seva hii. Bado unaweza kurekodi mkutano na kuunakili baadaye.';
+
+  @override
+  String get liveKeyRefused =>
+      'Huduma ya unakili haikukubali kipindi hiki. Jaribu kukianzisha tena.';
+
+  @override
+  String get liveNoNetwork =>
+      'Hakuna muunganisho na huduma ya unakili. Angalia mtandao na ujaribu tena.';
+
+  @override
+  String get liveDropped =>
+      'Muunganisho ulisimama katikati. Kilichosikika hadi wakati huo kimehifadhiwa.';
+
+  @override
+  String get liveTryAgain => 'Anza tena';
+
+  @override
+  String liveElapsed(String minutes, String seconds) {
+    return '$minutes:$seconds zimesikika';
+  }
+
+  @override
+  String get liveAudioKept => 'Sauti pia inahifadhiwa kwenye mkutano huu.';
+
+  @override
+  String get liveAudioFailed =>
+      'Nakala imehifadhiwa. Sauti haikuweza kupakiwa, kwa hiyo hakuna cha kusikiliza tena.';
+
+  @override
+  String get speakersTitle => 'Nani alikuwa anazungumza';
+
+  @override
+  String get speakersIntro =>
+      'Huduma hutofautisha sauti na kuzipa namba. Weka jina kwenye sauti ukipenda — linabaki kwenye mkutano huu pekee.';
+
+  @override
+  String speakerUnnamed(String label) {
+    return 'Mzungumzaji $label';
+  }
+
+  @override
+  String get speakerName => 'Jina';
+
+  @override
+  String get speakerSave => 'Hifadhi jina';
+
+  @override
+  String get speakerClear => 'Ondoa jina';
+
+  @override
+  String get speakerSaved => 'Jina limehifadhiwa';
+
+  @override
+  String get speakersNone => 'Nakala hii haitofautishi sauti.';
+
+  @override
+  String get speakersNotIdentification =>
+      'Hii ni wewe kuandika unayemjua alikuwa anazungumza. Hakuna kinachobaini sauti ni ya nani.';
+
+  @override
+  String get historyTitle => 'Mstari huu umesema nini';
+
+  @override
+  String get revisionByMachine => 'Kama ilivyonakiliwa';
+
+  @override
+  String get revisionByPerson => 'Marekebisho yako';
+
+  @override
+  String get historyNone =>
+      'Hakuna aliyerekebisha mstari huu, kwa hiyo bado unasomeka kama ulivyonakiliwa.';
+
+  @override
+  String get historyShow => 'Ona matoleo ya awali';
+
+  @override
+  String get historyFull =>
+      'Mstari huu umerekebishwa mara nyingi kadri inavyowezekana. Matoleo ya awali yamehifadhiwa.';
+
+  @override
+  String get meetDescription => 'Ilihusu nini';
+
+  @override
+  String get meetDescriptionHint => 'Nani aliuitisha, na kwa ajili ya nini';
+
+  @override
+  String get meetEnded => 'Ilimalizika';
+
+  @override
+  String get meetArchive => 'Hifadhi hii';
+
+  @override
+  String get meetUnarchive => 'Rudisha kutoka kwenye hifadhi';
+
+  @override
+  String get meetArchived => 'Imehifadhiwa';
+
+  @override
+  String get meetArchivedNote =>
+      'Mikutano iliyohifadhiwa inabaki kwenye akaunti yako na nje ya orodha kuu.';
+
+  @override
+  String get meetShowArchived => 'Onyesha mikutano iliyohifadhiwa';
+
+  @override
+  String get meetSentOffsite =>
+      'Imenakiliwa na huduma iliyo nje ya programu hii';
+
+  @override
+  String get settingsMeetingsScenarioLiveOff =>
+      'Unakili wa moja kwa moja haujawekwa';
+
+  @override
+  String get settingsMeetingsScenarioLiveLimit =>
+      'Kiasi cha moja kwa moja kimeisha';
 }

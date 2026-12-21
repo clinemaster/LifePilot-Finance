@@ -13,6 +13,8 @@ class TranscriptSegment {
     this.durationMs = 0,
     this.speakerLabel = '',
     this.isEdited = false,
+    this.isFinal = true,
+    this.speakerName = '',
   });
 
   final int index;
@@ -27,22 +29,48 @@ class TranscriptSegment {
   /// not.
   final int durationMs;
 
-  /// `S1`, or blank where the provider cannot tell voices apart — which is
-  /// most of them. **Never a person**: nothing in this product works out
-  /// who `S1` is, because a voice is biometric data.
+  /// `S1`, or blank where the provider cannot tell voices apart. **Never a
+  /// person**: nothing in this product works out who `S1` is, because a
+  /// voice is biometric data.
   final String speakerLabel;
+
+  /// What the **owner** calls that voice, where they have said.
+  ///
+  /// Release 2 Phase N, and the distinction from `speakerLabel` above is
+  /// the whole point: the label is the provider telling us *who spoke
+  /// when*, and this is the owner telling us a name they already knew.
+  /// Nothing is inferred and nothing is matched — see `SpeakerVoice`.
+  ///
+  /// Blank rather than null, so a widget has one shape to render. The
+  /// label stays beside it: an alias is a note about a label, never a
+  /// replacement for it.
+  final String speakerName;
 
   final String text;
 
   /// Whether a person has corrected this one.
   final bool isEdited;
 
-  TranscriptSegment copyWith({String? text, bool? isEdited}) =>
-      TranscriptSegment(
+  /// Whether the words have settled.
+  ///
+  /// A live transcription emits a token twice — once as a guess the next
+  /// second of audio may revise, and again once it has settled. `true`
+  /// for everything in a stored transcript, because nothing in one was
+  /// ever provisional, and meaningful only while a stream is open.
+  final bool isFinal;
+
+  TranscriptSegment copyWith({
+    String? text,
+    bool? isEdited,
+    bool? isFinal,
+    String? speakerName,
+  }) => TranscriptSegment(
         index: index,
         startMs: startMs,
         endMs: endMs,
         durationMs: durationMs,
+        isFinal: isFinal ?? this.isFinal,
+        speakerName: speakerName ?? this.speakerName,
         speakerLabel: speakerLabel,
         text: text ?? this.text,
         isEdited: isEdited ?? this.isEdited,
