@@ -12,12 +12,19 @@ Branched off Phase M, not `main`. **Review Phase M first** — this adds no
 endpoint and no column, and every screen here talks to something that
 branch built. A PR against `main` would carry L, M and N together.
 
-Two commits, split because the first half is reviewable on its own:
+Four commits. The first two are the feature, split because the lower
+half is reviewable on its own; the last is the one to read closely.
 
 ```
+f2ee5c4  four defects a device found, and the column that hid one  19 files
+5ec94f3  docs: this description, kept with the design records
 5a3d99c  the recorder in the app — live, speakers, history   33 files, +2767
 ced5d58  the layer beneath — domain, seam, both repositories  24 files, +2140
 ```
+
+**`f2ee5c4` changes Phase M's schema**, which is the one thing that makes
+the base branch matter: `UploadState` gains a fourth value and a new
+default, with a data migration. See §"What running it found" below.
 
 ---
 
@@ -154,6 +161,91 @@ matching this product refuses to do.
 
 ---
 
+## What running it on a device found
+
+Four defects, **none of which any test had caught**. Three came from
+putting the app on an emulator and walking the flow; the fourth came from
+fixing the third.
+
+### 1. The live stream was closed the instant it opened
+
+`transcriptionStreamProvider` was `Provider.autoDispose` and the
+controller took it with `ref.read` — which creates **no dependency**, so
+the provider had no listeners, Riverpod disposed it on the next
+microtask, and `ref.onDispose(stream.close)` closed the socket the
+controller had just opened.
+
+Every await succeeded. The screen reached `listening`, the recording
+indicator came up, the clock read 0:00, and no words ever arrived.
+
+The lifetime has one owner now: the provider is a **factory** and the
+controller, which already closed the stream in three places, also builds
+it. That is also what makes a *second* live meeting in one session work —
+a closed socket cannot be reopened.
+
+### 2. Every line appeared up to four times
+
+The fake appended its whole script prefix on each tick instead of
+replacing it.
+
+### 3. A finished meeting said it was uploading, for ever
+
+`upload_state` defaulted to `ticketed`, so the column meant two things at
+once: *a ticket was issued and the bytes have not arrived*, and *nothing
+was ever asked for*. For a recording that is going to be uploaded, those
+are a moment apart and the conflation is invisible.
+
+A live meeting made it visible, because it can finish with a complete
+transcript and **no audio at all** — keeping the stream is optional and
+bounded at about 78 minutes. Such a row sat at `ticketed` for the rest of
+its life and `status.of` read it as `uploading`.
+
+**`UploadState.NONE`** is the fourth value and the new default
+(`meetings/0007_phase_o_upload_state_none`), with a data step for rows
+already written: `storage_key IS NULL AND upload_state = 'ticketed'`
+cannot be waiting for bytes at a key, because the server writes both in
+one save.
+
+What is given up is the fraction of a second between a device recording
+stopping and its ticket being asked for, which now reads `completed`. A
+transient wrong answer that corrects itself beats a permanent one.
+
+### 4. …which regressed the retention sweep
+
+**The one to review hardest.** That sweep removed abandoned recordings
+*through* the old `ticketed` default, so with `NONE` they would have
+survived for ever. It reaches `NONE` now — and carries a
+`transcript__isnull=True` guard, because without it the most destructive
+code in this repository would delete a finished live meeting's transcript
+a day after it was recorded.
+
+A `minutes` clause was written beside that guard and removed: minutes
+cannot exist without a transcript, so it added nothing, and on a reverse
+foreign key `exclude` does not mean what it reads like. A condition that
+is merely redundant is still a liability there.
+
+### And a fifth, in the other direction
+
+A four-part transcript sat beside **"0 sec"**: a live meeting's row is
+registered before the first word, so it is created with `duration_ms: 0`
+and nothing wrote the real figure back. `describe` takes one now,
+validated against D72's ceiling on the way in — that path has no ticket
+behind it, so `check_duration` would otherwise never run on a live
+meeting at all.
+
+### The uncomfortable part
+
+`live_controller_test.dart` asserts the behaviour the first defect broke,
+and **would not have caught it**: it overrides the provider, so the
+provider's own body — where the fault was — never runs. A test that
+replaces the suspect code cannot find a fault in it. That is written in
+the file rather than implied.
+
+Two of the four are only visible on a screen; the other two are only
+visible in a state no test had constructed.
+
+---
+
 ## Seven gates fired, and every one was right
 
 1. **`seam_coverage_test.dart`** — the new seam was not in the one list of
@@ -178,6 +270,11 @@ matching this product refuses to do.
    as English sentences. Skipped **by context**, like the `what:` log
    subject already was: `diagnostics.dart` *requires* a label to be a
    literal, so it is a log label by construction.
+
+An eighth fired later: **the seam gate stopped seeing the seam**, because
+its regex allowed only a single-word generic and
+`Provider<TranscriptionStream Function()>` is not one. Broadened — the
+gate was too narrow, not the code wrong.
 
 And nine recorder tests broke on the description field making the form
 taller — **D391 again**, where a widget past a lazy `ListView`'s viewport
@@ -204,12 +301,14 @@ and three text scales and finds fits.
 ## Test results — actually executed
 
 ```
-pytest                               3849 passed, 23 skipped   (+13)
-flutter test --exclude-tags golden    4011 passed              (+51)
+pytest                               3851 passed, 23 skipped   (+15)
+flutter test --exclude-tags golden    4016 passed              (+56)
 flutter analyze                       No issues found
+makemigrations --check                No changes detected
 ```
 
-New: `mobile/test/meetings/live_stream_test.dart` (20) and
+New: `mobile/test/meetings/live_stream_test.dart` (20),
+`mobile/test/meetings/live_controller_test.dart` (5) and
 `tests/test_app_meeting_status.py` (13).
 
 **No test opens a socket**, structurally: every harness gets
@@ -246,6 +345,12 @@ New: `mobile/test/meetings/live_stream_test.dart` (20) and
    tests it.
 8. **Kiswahili quality is still unmeasured** (R16) — inherited from Phase
    M and not something an app change can close.
+9. **The audio row contradicts the chip above it.** A live meeting shows
+   *Transcribed* and, below it, *"The audio has not arrived — nothing was
+   uploaded for this meeting, so there is nothing to transcribe."* The
+   copy predates a meeting being transcribable without audio. Left as
+   wording rather than patched: it needs a sentence written for that
+   state, not one borrowed from another.
 
 `docs/RELEASE_2_PHASE_N.md` is the full design record;
 `docs/MEETINGS.md` §20 is the feature view.
