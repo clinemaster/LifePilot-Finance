@@ -61,7 +61,12 @@ void main() {
       // version of this did that and reported `walletRepositoryProvider`
       // as a seam, having run past the end of it into the one below.
       for (final match in RegExp(
-        r'final (\w+Provider) = Provider(?:\.autoDispose)?(?:<\w+>)?\(',
+        // `<[^>]*>` and not `<\w+>`: a type argument is not always one
+        // word. `Provider<TranscriptionStream Function()>` has a space
+        // and brackets in it, and the narrower pattern missed the
+        // provider entirely — so a seam that **was** in `lib/` was
+        // reported as no longer being one (Release 2 Phase O).
+        r'final (\w+Provider) = Provider(?:\.autoDispose)?(?:<[^>]*>)?\(',
       ).allMatches(source)) {
         var depth = 0;
         var at = match.end - 1;
@@ -225,6 +230,10 @@ void main() {
       'test/notifications/inbox_test.dart':
           'drives permission states the switch cannot reach',
       'test/core/device_seams.dart': 'is the list',
+      'test/meetings/live_controller_test.dart':
+          'drives the live controller through the providers rather than '
+          'a harness — the wiring is the subject, which is what a widget '
+          'test going through `deviceSeams()` cannot reach',
     };
 
     final stray = <String>[];

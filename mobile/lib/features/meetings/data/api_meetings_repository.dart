@@ -247,9 +247,11 @@ class ApiMeetingsRepository implements MeetingsRepository {
     bool clearEndedAt = false,
     CapturePhase? capturePhase,
     bool? archived,
+    int? durationMs,
   }) async {
     final body = await _refusing(
       () => client.patch('$_recordings$id/', {
+        'duration_ms': ?durationMs,
         'description': ?description,
         // Two different requests, and the wire tells them apart the only
         // way JSON can: a key that is absent means *leave it*, and a key

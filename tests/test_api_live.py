@@ -154,9 +154,14 @@ class TestTheMeetingRecord:
         """§4's seven statuses, over the wire. `status.py` is what decides
         and this is the proof it reaches a client."""
         assert recording["capture_state"] == "captured"
-        # Captured, no ticket yet: the gap between *stop* and *ask for
-        # somewhere to put it*.
-        assert recording["status"] == "uploading"
+        # Captured and **nothing asked for**, which Release 2 Phase O
+        # made `completed` rather than `uploading`: a recording with no
+        # ticket is not waiting for bytes. This assertion read
+        # `uploading` until a live meeting showed what that meant — a
+        # finished, transcribed meeting telling its owner it was still
+        # uploading, for ever. See `tests/test_meeting_status.py`.
+        assert recording["upload_state"] == "none"
+        assert recording["status"] == "completed"
 
         live_now = api.patch(
             f"{RECORDINGS}{recording['id']}/",

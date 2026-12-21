@@ -24,7 +24,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "backend"))
 from meetings import status  # noqa: E402
 
 
-UPLOAD_STATES = ("ticketed", "stored", "orphaned")
+#: Release 2 Phase O added `none`, so the cross below is 576 rather than
+#: 432. It is listed here rather than read from the model because this
+#: module imports no Django — the gate below holds the two in step.
+UPLOAD_STATES = ("none", "ticketed", "stored", "orphaned")
 TRANSCRIPTION_STATES = ("none", "queued", "running", "done", "failed", "unsupported")
 
 
@@ -63,14 +66,27 @@ class TestTheSevenTheDirectiveAsksFor:
     def test_capture_finished_and_bytes_promised_is_uploading(self):
         assert ask(capture="captured", upload="ticketed", audio=True) == "uploading"
 
-    def test_capture_finished_with_no_ticket_yet_is_also_uploading(self):
-        """The gap between *stop* and *ask for somewhere to put it*.
+    def test_only_a_real_ticket_is_uploading(self):
+        """Release 2 Phase O, and this assertion was **reversed**.
 
-        Short, and real: the app stops the recorder and then asks for a
-        ticket. A meeting in that gap has no audio and is not a draft, and
-        calling it `completed` would be the wrong half of the two.
+        It read *capture finished with no ticket yet is also uploading*,
+        on the argument that the gap between stopping a recorder and
+        asking for somewhere to put the bytes is real. It is — and it
+        lasts a fraction of a second.
+
+        What the old clause also caught was a **live meeting that
+        finished with no audio**, which is a permanent state: the owner's
+        stream is kept only if it fits, and keeping it is optional. Such
+        a recording was told it was uploading for ever, beside a complete
+        transcript. Found by running the app.
+
+        So `uploading` now means exactly one thing — a ticket was issued
+        and the bytes have not arrived — and the fraction of a second
+        reads `completed` instead. A transient wrong answer that corrects
+        itself beats a permanent one that does not.
         """
         assert ask(capture="captured", upload="ticketed", audio=False) == "uploading"
+        assert ask(capture="captured", upload="none", audio=False) == "completed"
 
     def test_something_listening_is_processing(self):
         assert ask(transcription="queued") == "processing"
@@ -78,6 +94,24 @@ class TestTheSevenTheDirectiveAsksFor:
 
     def test_a_transcription_that_failed_is_failed(self):
         assert ask(transcription="failed") == "failed"
+
+    def test_a_live_meeting_that_kept_no_audio_is_done(self):
+        """The defect this phase existed to fix, as a case.
+
+        A finished live meeting: capture over, nothing uploaded, a
+        transcript stored. It is **completed**, and saying anything else
+        to its owner is telling them their meeting is still doing
+        something.
+        """
+        assert (
+            ask(
+                capture="captured",
+                upload="none",
+                transcription="done",
+                audio=False,
+            )
+            == "completed"
+        )
 
     def test_bytes_that_never_arrived_are_failed(self):
         assert ask(upload="orphaned") == "failed"
@@ -214,6 +248,24 @@ def test_every_status_is_reachable():
     }
 
     assert reached == set(status.STATUSES), sorted(set(status.STATUSES) - reached)
+
+
+def test_the_default_upload_state_is_none_on_both_sides():
+    """Phase O. What a row is born as, and what the app reads it as.
+
+    The whole defect was that this default used to be `ticketed`, so a
+    recording was born *waiting for bytes* whether or not anything had
+    been asked for.
+    """
+    import sys
+    from pathlib import Path
+
+    backend = Path(__file__).resolve().parent.parent / "backend"
+    sys.path.insert(0, str(backend))
+    from meetings.models import Recording, UploadState  # noqa: PLC0415
+
+    assert UploadState.NONE == "none"
+    assert Recording._meta.get_field("upload_state").default == UploadState.NONE
 
 
 def test_an_unknown_state_degrades_rather_than_raising():

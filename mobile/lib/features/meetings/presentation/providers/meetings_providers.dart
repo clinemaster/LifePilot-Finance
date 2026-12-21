@@ -111,28 +111,42 @@ final audioRecorderProvider = Provider<AudioRecorder>((ref) {
   return recorder;
 });
 
-/// The live transcription socket.
+/// Builds a live transcription socket.
 ///
-/// `autoDispose` and one per screen, for the player's reason doubled: a
-/// socket that outlived its screen would be a socket still sending
-/// somebody's meeting to a provider after they had left the room, and it
-/// would still be being billed for.
-final transcriptionStreamProvider = Provider.autoDispose<TranscriptionStream>((
+/// A **factory**, not an instance, and that is a correction rather than a
+/// preference. The first version was `Provider.autoDispose` handing out
+/// one stream, and `LiveTranscriptionController` took it with
+/// `ref.read` — which creates no dependency, so the provider had **no
+/// listeners** and Riverpod disposed it on the next microtask, running
+/// `ref.onDispose(stream.close)` and closing the socket the controller
+/// had just opened.
+///
+/// The screen still reached `listening`, because every await had
+/// succeeded; the words simply never arrived. Found by running the app on
+/// an emulator, not by a test — see `docs/RELEASE_2_PHASE_N.md`.
+///
+/// So the lifetime has **one owner** now. The controller opens a stream
+/// per session and closes it in `_abandon`, in `close`, and in its own
+/// `onDispose`; this provider only knows how to build one. A factory also
+/// gives a **fresh** stream per meeting, which the old shape could not:
+/// a closed socket cannot be reopened, so the second live meeting in a
+/// session would have failed even if the first had worked.
+final transcriptionStreamProvider = Provider<TranscriptionStream Function()>((
   ref,
 ) {
-  final stream =
+  // Read once, outside the closure: the scenario chosen in Review
+  // controls applies to the session being started, and a closure that
+  // re-read it would pick up a change made mid-meeting.
+  final scenario = switch (ref.watch(mockMeetingsScenarioProvider)) {
+    MockMeetingsScenario.liveUnavailable => LiveScenario.refuses,
+    _ => LiveScenario.speaks,
+  };
+
+  return () =>
       kTranscriptionStream == 'fake' ||
           !ApiConfig.fromEnvironment.isConfigured
-      ? FakeTranscriptionStream(
-          scenario: switch (ref.watch(mockMeetingsScenarioProvider)) {
-            MockMeetingsScenario.liveUnavailable => LiveScenario.refuses,
-            _ => LiveScenario.speaks,
-          },
-        )
+      ? FakeTranscriptionStream(scenario: scenario)
       : DeviceTranscriptionStream();
-
-  ref.onDispose(stream.close);
-  return stream;
 });
 
 /// The player.

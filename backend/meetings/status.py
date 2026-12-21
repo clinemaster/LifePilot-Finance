@@ -14,7 +14,7 @@ nothing would notice.** Three columns already hold the facts —
 | Column | Answers |
 |---|---|
 | `capture_state` | has anybody pressed record, and have they stopped |
-| `upload_state` | are the bytes promised, there, or lost |
+| `upload_state` | has anything been asked for, and did it arrive |
 | `transcription_state` | has anything listened to it |
 
 — and every one of the seven statuses is a combination of them. A status
@@ -152,7 +152,26 @@ def of(
     # transcription that failed.
     if upload_state == "orphaned":
         return FAILED
-    if upload_state == "ticketed" or (capture_state == CAPTURED and not has_audio):
+
+    # **Only `ticketed`**, which is Release 2 Phase O's correction. This
+    # clause used to read:
+    #
+    #     if upload_state == "ticketed" or (
+    #         capture_state == CAPTURED and not has_audio
+    #     ):
+    #
+    # — and the second half was wrong in a way that only a live meeting
+    # could show. A recording that finishes with no audio is not waiting
+    # for any: a live transcript whose stream was not kept is **done**,
+    # and the old clause told its owner it was uploading something, for
+    # ever.
+    #
+    # The half that is lost is the moment between a device recording
+    # stopping and its ticket being asked for, which now reads
+    # `completed` for the fraction of a second it lasts. A transient
+    # wrong answer that corrects itself is worth a permanent one that
+    # does not.
+    if upload_state == "ticketed":
         return UPLOADING
 
     # What listened to it. `unsupported` is deliberately **not** a failure:

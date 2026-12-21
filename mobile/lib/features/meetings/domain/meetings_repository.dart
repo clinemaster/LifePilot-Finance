@@ -174,6 +174,10 @@ abstract class MeetingsRepository {
     bool clearEndedAt,
     CapturePhase? capturePhase,
     bool? archived,
+    // Release 2 Phase O. A live meeting's length is not known when its
+    // row is registered, so this is the only moment it can be written —
+    // a device recording declares its length at ticket time instead.
+    int? durationMs,
   });
 
   // --- live transcription, §5 -------------------------------------------

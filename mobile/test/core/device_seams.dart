@@ -78,8 +78,12 @@ List<Override> deviceSeams({
   // Release 2 Phase N. `speaks` by default, so a harness that opens the
   // live screen sees a bilingual meeting rather than silence — the other
   // scenarios are reached by passing one.
+  // A factory, like the provider it replaces. A harness that passes a
+  // particular fake gets **that one** back every time, which is what a
+  // test asserting on it needs; one that passes nothing gets a fresh fake
+  // per session, which is what the app does.
   transcriptionStreamProvider.overrideWithValue(
-    stream ?? FakeTranscriptionStream(),
+    () => stream ?? FakeTranscriptionStream(),
   ),
   audioPlayerProvider.overrideWithValue(player ?? FakeAudioPlayer()),
   linkOpenerProvider.overrideWithValue(opener ?? FakeLinkOpener()),

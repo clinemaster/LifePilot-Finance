@@ -724,6 +724,24 @@ class RecordingDetail(APIView):
             recording.description = (sent.get("description") or "").strip()
             fields.append("description")
 
+        if "duration_ms" in sent:
+            # Release 2 Phase O. A **live** meeting's length is not known
+            # when its row is registered — the row exists before the
+            # first word — so unlike a device recording, which declares
+            # its length at ticket time, this is the only moment the
+            # figure can be written.
+            #
+            # Checked against D72's ceiling anyway: this path has no
+            # ticket behind it, so `storage.check_duration` would
+            # otherwise never run on a live meeting at all.
+            declared = int(sent.get("duration_ms") or 0)
+            try:
+                storage.check_duration(declared)
+            except StorageRefused as too_long:
+                return refused(request, too_long)
+            recording.duration_ms = declared
+            fields.append("duration_ms")
+
         if "ended_at" in sent:
             # Null is a real value here -- *I do not know when it ended*
             # -- so `allow_null` on the field and no `or` on this line.

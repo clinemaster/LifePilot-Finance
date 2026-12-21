@@ -1511,6 +1511,37 @@ Five things are load-bearing:
   addresses a segment by. What is **stored** is always the server's
   reading of the raw tokens.
 
+**`UploadState.TICKETED` is set by one place and means one thing**, since
+Release 2 Phase O. It used to be the column's **default**, so it meant
+both *a ticket was issued and the bytes have not arrived* and *nothing
+has ever been asked for* — a conflation that is invisible for a recording
+which is going to be uploaded, because the two are a moment apart.
+
+A live meeting made it visible: it can finish with a complete transcript
+and **no audio at all**, since keeping the stream is optional and bounded
+at about 78 minutes. `status.of` read such a row as `uploading`
+**permanently** — a finished, transcribed meeting telling its owner it
+was still uploading something. `UploadState.NONE` is the default now
+(`meetings/0007`, with a data step for the rows already written), and
+what is given up is the fraction of a second between a device recording
+stopping and its ticket being asked for, which reads `completed`. A
+transient wrong answer that corrects itself beats a permanent one.
+
+**A live meeting's length is written back when it ends.** Its row is
+registered before the first word, so it is created with `duration_ms: 0`
+and `describe` is the only moment the real figure can be written —
+validated against D72's ceiling there, because that path has no ticket
+behind it and `storage.check_duration` would otherwise never run on a
+live meeting.
+
+**Both of those were found by running the app on an emulator**, along
+with a provider that disposed the socket it had just handed out and a
+fake that printed every line four times. None of the four was caught by a
+test, and one of them *could not* be: `live_controller_test.dart`
+overrides `transcriptionStreamProvider`, so the provider's own body —
+where that fault was — never runs. A test that replaces the suspect code
+cannot find a fault in it. `docs/RELEASE_2_PHASE_N.md` §10.
+
 **`CapturePhase` is not `CaptureState`.** The second already existed in
 `presentation/providers/recorder.dart` and is that screen's state machine —
 idle, asking for consent, paused, saving. The first is three values in a

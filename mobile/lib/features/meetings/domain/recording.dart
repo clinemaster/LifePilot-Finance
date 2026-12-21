@@ -28,6 +28,16 @@ enum RecordingSource {
 /// the two-step ticket is one mechanism and a reader should not have to
 /// learn it twice.
 enum AudioUploadState {
+  /// Nothing has been asked for.
+  ///
+  /// Release 2 Phase O. The state of a recording between consent and its
+  /// first byte, and the **final** state of a live meeting whose audio
+  /// was not kept — which is what made this necessary: `ticketed` was
+  /// the default and therefore meant both *waiting for bytes* and
+  /// *nothing was ever asked for*, so a finished live meeting told its
+  /// owner it was uploading, permanently.
+  none,
+
   ticketed,
   stored,
   orphaned;
@@ -35,8 +45,13 @@ enum AudioUploadState {
   static AudioUploadState fromName(String? value) => switch (value) {
     'stored' => AudioUploadState.stored,
     'orphaned' => AudioUploadState.orphaned,
-    _ => AudioUploadState.ticketed,
+    'ticketed' => AudioUploadState.ticketed,
+    // Anything else, including a server older than Phase O that sends
+    // nothing, reads as `none` — which is what an unticketed row is.
+    _ => AudioUploadState.none,
   };
+
+  String get wire => name;
 }
 
 /// What the device last told the server it was doing.

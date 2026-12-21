@@ -137,7 +137,15 @@ class FakeTranscriptionStream implements TranscriptionStream {
     // Every word arrives **provisional first**, then settled on the next
     // tick — which is the behaviour the screen has to handle and the one
     // a fake that only ever settled would hide.
-    _settled.addAll(_script.take(_step - 1).expand(_tokensOf));
+    //
+    // **Rebuilt, not appended.** The first version did `addAll` on every
+    // tick, so tick three added lines one and two on top of the line one
+    // already there: the screen filled with the same sentence four times.
+    // `_settled` is *everything settled so far*, which is a statement
+    // about the whole list rather than about what just changed.
+    _settled
+      ..clear()
+      ..addAll(_script.take(_step - 1).expand(_tokensOf));
     _emit(provisional: _tokensOf(spoken));
   }
 

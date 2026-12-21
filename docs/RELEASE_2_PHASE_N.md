@@ -256,3 +256,88 @@ build when one does not.
    is uploaded, so `POST .../transcribe/` would work and would replace a
    live transcript with an uploaded one. Nothing stops it and nothing
    tests it.
+
+---
+
+## 10. What running it on a device found (Phase O)
+
+Four defects, none of which any test had caught, and the first two are
+the reason this section exists.
+
+### 1. The live stream was closed the instant it opened
+
+`transcriptionStreamProvider` was `Provider.autoDispose` and the
+controller took it with `ref.read` — which **creates no dependency**, so
+the provider had no listeners and Riverpod disposed it on the next
+microtask, running `ref.onDispose(stream.close)` on the socket the
+controller had just opened.
+
+Every `await` succeeded. The screen reached `listening`, the recording
+indicator came up, the clock showed 0:00, and no words ever arrived.
+
+Fixed by giving the lifetime **one owner**: the provider is now a factory
+and the controller, which already closed the stream in three places, also
+builds it. A factory is also what makes a *second* live meeting in one
+session work — a closed socket cannot be reopened.
+
+### 2. Every line appeared up to four times
+
+The fake appended its whole script prefix on each tick instead of
+replacing it, so the screen filled with the same sentence repeatedly.
+`_settled` is *everything settled so far*, which is a statement about the
+list rather than about what just changed.
+
+### 3. A finished live meeting said it was uploading, for ever
+
+`Recording.upload_state` defaulted to `ticketed`, so the column meant two
+things: *a ticket was issued and the bytes have not arrived*, and
+*nothing has ever been asked for*. For a recording that was going to be
+uploaded the two are a moment apart and the conflation was invisible.
+
+A live meeting made it visible, because it can finish with a complete
+transcript and **no audio at all** — keeping the stream is optional and
+bounded. `status.of` read such a row as `uploading` permanently.
+
+`UploadState.NONE` is the fourth state and the new default
+(`meetings/0007_phase_o_upload_state_none`), with a data step correcting
+the rows already written: `storage_key IS NULL AND upload_state =
+'ticketed'` cannot be waiting for bytes at a key, because the server
+writes both in one save. `uploading` now means exactly one thing.
+
+What is given up is the fraction of a second between a device recording
+stopping and its ticket being asked for, which reads `completed`. A
+transient wrong answer that corrects itself beats a permanent one.
+
+### 4. A four-part transcript sat beside "0 sec"
+
+A live meeting's row is registered **before the first word**, so it is
+created with `durationMs: 0` — and nothing ever wrote the real figure
+back. `describe` takes a duration now, validated against D72's ceiling on
+the way in, because this path has no ticket behind it and
+`storage.check_duration` would otherwise never run on a live meeting at
+all.
+
+The figure is the audio's where audio was kept, because that one is
+measured from the bytes, and the provider's processed total otherwise.
+
+### The uncomfortable part
+
+`live_controller_test.dart` was written after the first defect and asserts
+the behaviour that was broken. It would **not** have caught it: it
+overrides `transcriptionStreamProvider`, so the provider's own body —
+where the fault was — never runs. A test that replaces the suspect code
+cannot find a fault in it.
+
+Two of these four are only visible on a screen, and the other two are
+only visible in a state that no test had constructed. The emulator is
+worth the ten minutes.
+
+### Still open
+
+**The audio row contradicts the chip above it.** A live meeting shows
+*Transcribed* and, below, *"The audio has not arrived — nothing was
+uploaded for this meeting, so there is nothing to transcribe."* The copy
+predates a meeting being transcribable without audio. Not fixed here; it
+is wording rather than behaviour, and it needs a sentence written for the
+state rather than borrowed from another one.
+

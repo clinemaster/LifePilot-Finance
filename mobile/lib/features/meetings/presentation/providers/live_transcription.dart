@@ -235,7 +235,9 @@ class LiveTranscriptionController extends Notifier<LiveProgress> {
       final (session, how) = await repository.startLive(meeting.id);
       _session = session;
 
-      final stream = ref.read(transcriptionStreamProvider);
+      // Built here, owned here, closed here. See the provider on why it
+      // is a factory.
+      final stream = ref.read(transcriptionStreamProvider)();
       _stream = stream;
 
       await stream.open(
@@ -405,7 +407,20 @@ class LiveTranscriptionController extends Notifier<LiveProgress> {
       kept = false;
     }
 
-    await repository.describe(id, capturePhase: CapturePhase.captured);
+    // Release 2 Phase O. **The length, written back.** A live meeting's
+    // row is registered before the first word, so it is created with
+    // `durationMs: 0` and nothing else ever corrects it — a four-part
+    // transcript sat beside "0 sec" until this line existed.
+    //
+    // The audio's own figure where there is audio, because that one is
+    // measured from the bytes; the provider's processed total otherwise,
+    // which is what a bill is counted in and the best thing available
+    // when nothing was kept.
+    await repository.describe(
+      id,
+      capturePhase: CapturePhase.captured,
+      durationMs: captured?.durationMs ?? state.elapsedMs,
+    );
 
     _stream = null;
     _session = null;

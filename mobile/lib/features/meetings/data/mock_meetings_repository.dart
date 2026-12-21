@@ -80,6 +80,7 @@ class HeldRecording {
     this.languageHint = LanguageHint.mixed,
     DateTime? consentAt,
     this.stored = true,
+    this.ticketed = false,
     this.transcriptionState = TranscriptionState.none,
     this.said,
     this.minutesState,
@@ -103,6 +104,12 @@ class HeldRecording {
   LanguageHint languageHint;
   final DateTime consentAcknowledgedAt;
   bool stored;
+
+  /// Whether a ticket has been issued and the bytes have not arrived.
+  ///
+  /// Release 2 Phase O. Distinct from `!stored`, which is also true of a
+  /// meeting that never asked for a ticket at all.
+  bool ticketed;
   TranscriptionState transcriptionState;
 
   // --- Release 2 Phase N ---------------------------------------------
@@ -437,6 +444,9 @@ class MockMeetingsRepository implements MeetingsRepository {
     }
 
     held.durationMs = durationMs;
+    // Phase O. A ticket makes a row `ticketed`, which is the only thing
+    // that does — the server sets both together in one save.
+    held.ticketed = true;
     return AudioTicket(
       recordingId: id,
       uploadUrl: '/files/upload/mock-${held.id}/',
@@ -460,6 +470,7 @@ class MockMeetingsRepository implements MeetingsRepository {
     await _wait();
     final held = _find(id);
     held.stored = true;
+    held.ticketed = false;
     asked.add('confirm:$id');
     return _recordingOf(held);
   }
@@ -632,9 +643,12 @@ class MockMeetingsRepository implements MeetingsRepository {
     bool clearEndedAt = false,
     CapturePhase? capturePhase,
     bool? archived,
+    int? durationMs,
   }) async {
     await _wait();
     final held = _find(id);
+
+    if (durationMs != null) held.durationMs = durationMs;
 
     if (description != null) held.description = description;
     if (clearEndedAt) {
@@ -1169,7 +1183,9 @@ class MockMeetingsRepository implements MeetingsRepository {
       return MeetingStatus.draft;
     }
 
-    if (!held.stored) return MeetingStatus.uploading;
+    // Phase O: only a real ticket means uploading. A meeting with no
+    // audio is not waiting for any — see `UploadState.NONE`.
+    if (held.ticketed && !held.stored) return MeetingStatus.uploading;
 
     if (held.transcriptionState.isWorking) return MeetingStatus.processing;
     if (held.transcriptionState == TranscriptionState.failed) {
@@ -1201,9 +1217,12 @@ class MockMeetingsRepository implements MeetingsRepository {
       capturePhase: held.capturePhase,
       status: _statusOf(held),
       hasAudio: held.stored,
+      // Release 2 Phase O. `none` and not `ticketed` for a row with no
+      // audio: a seeded meeting has never asked for a ticket, and the
+      // server's default says so since that phase.
       uploadState: held.stored
           ? AudioUploadState.stored
-          : AudioUploadState.ticketed,
+          : AudioUploadState.none,
       contentType: held.stored ? 'audio/mp4' : '',
       byteSize: held.stored ? 18204416 : 0,
       transcript: rows == null

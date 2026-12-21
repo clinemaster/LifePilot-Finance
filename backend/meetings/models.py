@@ -110,10 +110,35 @@ class Source(models.TextChoices):
 class UploadState(models.TextChoices):
     """Where the audio is between being promised and being there.
 
-    The same three the wallet's files use, and deliberately the same words:
-    the two-step ticket is one mechanism (decision D18) and a reviewer
-    should not have to learn it twice.
+    Three of these are the wallet's, deliberately in the same words: the
+    two-step ticket is one mechanism (decision D18) and a reviewer should
+    not have to learn it twice.
+
+    ## `NONE` is the fourth, and it is a correction
+
+    Release 2 Phase O. `TICKETED` was the **default**, which made it mean
+    two different things: *a ticket was issued and the bytes have not
+    arrived*, and *nothing has ever been asked for*. For a recording that
+    was going to be uploaded, the two are the same moment apart and the
+    conflation was invisible.
+
+    Phase N made it visible. A live meeting can finish with a complete
+    transcript and **no audio at all** — the owner's stream is kept only
+    if it fits `pcmCeilingBytes`, and keeping it is a second, optional
+    step. Such a row never asks for a ticket, so it sat at `ticketed` for
+    ever and `status.of` read it as `uploading`: a finished meeting,
+    transcribed, that told its owner it was still uploading something.
+    Permanently.
+
+    So `NONE` is the default now and `TICKETED` is set by exactly one
+    place — `api/recordings.py`, when a ticket is actually issued. The
+    difference matters to `status.of` and to nothing else.
     """
+
+    #: Nothing has been asked for. The state of a recording between
+    #: consent and its first byte, and the **final** state of a live
+    #: meeting whose audio was not kept.
+    NONE = "none", "No audio asked for"
 
     TICKETED = "ticketed", "Waiting for bytes"
     STORED = "stored", "Stored"
@@ -205,7 +230,7 @@ class Recording(models.Model):
     byte_size = models.BigIntegerField(default=0)
     checksum_sha256 = models.CharField(max_length=64, blank=True)
     upload_state = models.CharField(
-        max_length=16, choices=UploadState.choices, default=UploadState.TICKETED
+        max_length=16, choices=UploadState.choices, default=UploadState.NONE
     )
 
     # --- what language it was held in ------------------------------------

@@ -284,10 +284,38 @@ def _orphan_uploads(cutoff: datetime, *, dry_run: bool) -> Swept:
     # the row is something the user made and can see — so this only ever
     # touches one that has **no bytes at all**, and the window is the
     # reason a killed process gets a day to come back and finish.
+    #
+    # `NONE` is in the list since Release 2 Phase O, and the reason is a
+    # regression that phase would otherwise have caused. `TICKETED` used
+    # to be the column's default, so *every* registered recording was in
+    # this sweep's reach: a meeting somebody consented to and never
+    # recorded was cleaned up after a day. With `NONE` as the default
+    # those rows would have survived for ever.
+    #
+    # **And the transcript guard is why this is not simply the old
+    # behaviour restored.** A live meeting can finish with a complete
+    # transcript and no audio — keeping the stream is optional and
+    # bounded — and such a row is `NONE` for the rest of its life. It is
+    # not an abandoned upload; it is a finished meeting, and sweeping it
+    # would delete somebody's transcript a day after they recorded it.
+    #
+    # So: no audio, nothing transcribed, and older than the window.
+    #
+    # The transcript is the whole guard. A `minutes` clause was written
+    # beside it and removed: minutes cannot exist without a transcript,
+    # so it added nothing — and on a reverse foreign key `exclude` does
+    # not mean what it reads like, which turned a redundant clause into a
+    # wrong one. In the most destructive code in this repository, a
+    # condition that is merely redundant is still a liability.
     stale_audio = Recording.across_accounts.filter(
-        upload_state__in=(RecordingState.TICKETED, RecordingState.ORPHANED),
+        upload_state__in=(
+            RecordingState.NONE,
+            RecordingState.TICKETED,
+            RecordingState.ORPHANED,
+        ),
         created_at__lt=cutoff,
         deleted_at__isnull=True,
+        transcript__isnull=True,
     )
     for one in stale_audio.iterator():
         rows += 1
