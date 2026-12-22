@@ -229,8 +229,24 @@ class _LiveTranscriptionScreenState
           ),
           child: RecordingIndicator(
             elapsedMs: live.elapsedMs,
-            isPaused: false,
+            // §5. A paused live meeting is still a recorder in the room,
+            // so the indicator stays and says which of the two it is —
+            // `CaptureState.paused`'s rule, kept here deliberately.
+            isPaused: live.isPaused,
           ),
+        ),
+
+        // §6. Whether the words are getting through. A line and not a
+        // badge on the indicator: the indicator answers *is this
+        // recording*, which stays true when the connection does not.
+        Padding(
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.screenH,
+            AppSpacing.sm,
+            AppSpacing.screenH,
+            0,
+          ),
+          child: _LinkRow(link: live.link, isPaused: live.isPaused),
         ),
 
         Expanded(
@@ -269,13 +285,42 @@ class _LiveTranscriptionScreenState
                 ),
                 const SizedBox(height: AppSpacing.sm),
               ],
-              AppButton(
-                label: strings.liveStop,
-                icon: AppIcons.stop,
-                isFullWidth: true,
-                onPressed: () => ref
-                    .read(liveTranscriptionProvider.notifier)
-                    .stopAndSave(),
+              Row(
+                children: [
+                  // §5. Pause first, stop second, which is the order the
+                  // recorder screen uses — and the destructive one is
+                  // never the button under a thumb that was reaching for
+                  // the other.
+                  Expanded(
+                    child: AppButton(
+                      label: live.isPaused
+                          ? strings.liveResume
+                          : strings.livePause,
+                      icon: live.isPaused ? AppIcons.record : AppIcons.pause,
+                      variant: AppButtonVariant.secondary,
+                      isFullWidth: true,
+                      onPressed: () {
+                        final controller = ref.read(
+                          liveTranscriptionProvider.notifier,
+                        );
+                        live.isPaused
+                            ? controller.resume()
+                            : controller.pause();
+                      },
+                    ),
+                  ),
+                  const SizedBox(width: AppSpacing.sm),
+                  Expanded(
+                    child: AppButton(
+                      label: strings.liveStop,
+                      icon: AppIcons.stop,
+                      isFullWidth: true,
+                      onPressed: () => ref
+                          .read(liveTranscriptionProvider.notifier)
+                          .stopAndSave(),
+                    ),
+                  ),
+                ],
               ),
             ],
           ),
@@ -403,26 +448,101 @@ class _LiveTranscriptionScreenState
 /// itself: a badge reading *provisional* on every second line would be
 /// noise, and the faintness is the whole message — these words may
 /// change. `liveProvisionalNote` explains it once, below the list.
+/// Whether the words are getting through, in one line.
+///
+/// Release 2 Phase P, §6. Three states and no spinner: a spinner here
+/// would be indistinguishable from the recording indicator above it, and
+/// what somebody needs to know is whether anything has come back, not
+/// whether the app is busy.
+class _LinkRow extends StatelessWidget {
+  const _LinkRow({required this.link, required this.isPaused});
+
+  final LiveLink link;
+  final bool isPaused;
+
+  @override
+  Widget build(BuildContext context) {
+    final finance = context.finance;
+    final strings = context.strings;
+
+    // Paused wins the sentence. The connection is fine and nothing is
+    // being sent down it, and *Connected* beside a paused recorder reads
+    // as *it is still listening*.
+    final (label, colour) = isPaused
+        ? (strings.livePausedNote, finance.textSecondary)
+        : switch (link) {
+            LiveLink.open => (strings.liveLinkOpen, finance.incomeText),
+            LiveLink.opening => (
+              strings.liveLinkOpening,
+              finance.textSecondary,
+            ),
+            LiveLink.lost => (strings.liveLinkLost, finance.expenseText),
+          };
+
+    return Row(
+      children: [
+        Container(
+          width: 8,
+          height: 8,
+          decoration: BoxDecoration(color: colour, shape: BoxShape.circle),
+        ),
+        const SizedBox(width: AppSpacing.sm),
+        Flexible(
+          child: Text(
+            label,
+            style: AppTypography.caption.copyWith(color: colour),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
 class _LiveLine extends StatelessWidget {
   const _LiveLine({required this.segment, required this.isSettled});
 
   final TranscriptSegment segment;
   final bool isSettled;
 
+  /// `m:ss`, which is what a transcript line has always shown.
+  static String _at(int ms) {
+    final seconds = ms ~/ 1000;
+    return '${seconds ~/ 60}:${(seconds % 60).toString().padLeft(2, '0')}';
+  }
+
   @override
   Widget build(BuildContext context) {
     final finance = context.finance;
 
+    final caption = AppTypography.caption.copyWith(
+      color: isSettled ? finance.textSecondary : finance.textTertiary,
+    );
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        if (segment.speakerLabel.isNotEmpty)
-          Text(
-            context.strings.speakerUnnamed(segment.speakerLabel),
-            style: AppTypography.caption.copyWith(
-              color: isSettled ? finance.textSecondary : finance.textTertiary,
-            ),
-          ),
+        // §6. The timestamp and the speaker on one line, which is what the
+        // stored transcript shows — the figure is the provider's own
+        // `start_ms` and is the same number that becomes a play control
+        // once there is audio to play.
+        //
+        // **Not** a tap target here: there is nothing to play yet, and a
+        // timestamp that is tappable on one screen and inert on another is
+        // worse than one that is inert on both.
+        Row(
+          children: [
+            Text(_at(segment.startMs), style: caption),
+            if (segment.speakerLabel.isNotEmpty) ...[
+              const SizedBox(width: AppSpacing.sm),
+              Flexible(
+                child: Text(
+                  context.strings.speakerUnnamed(segment.speakerLabel),
+                  style: caption,
+                ),
+              ),
+            ],
+          ],
+        ),
         Text(
           segment.text,
           style: AppTypography.bodyMedium.copyWith(

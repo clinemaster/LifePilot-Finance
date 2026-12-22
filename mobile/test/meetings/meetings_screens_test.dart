@@ -9,6 +9,8 @@ import 'package:lifepilot_finance/features/meetings/domain/recording.dart';
 import 'package:lifepilot_finance/features/meetings/presentation/widgets/meeting_widgets.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'package:lifepilot_finance/features/meetings/presentation/screens/transcript_screen.dart';
+
 import 'harness.dart';
 
 /// The Meeting Recorder, through the screens somebody actually taps.
@@ -412,6 +414,18 @@ void main() {
     });
   });
 
+  /// The field inside the line being corrected.
+  ///
+  /// **Not `find.byType(TextField).first`**, which it was until Release 2
+  /// Phase P put a search field above the list: these tests then typed a
+  /// correction into the search box, narrowed the transcript to nothing,
+  /// and tapped *Save* over an empty list. The failure was four tests
+  /// away from the change that caused it.
+  final segmentField = find.descendant(
+    of: find.byType(SegmentRow),
+    matching: find.byType(TextField),
+  );
+
   group('the transcript', () {
     Future<MeetingsHarness> transcribed(WidgetTester tester) async {
       final h = await MeetingsHarness.pump(
@@ -449,7 +463,7 @@ void main() {
       await tester.tap(find.text('Habari za asubuhi, tuanze kikao.'));
       await tester.pumpAndSettle();
       await tester.enterText(
-        find.byType(TextField).first,
+        segmentField,
         'Habari za asubuhi wote.',
       );
       await tester.tap(find.text('Save'));
@@ -468,7 +482,7 @@ void main() {
 
       await tester.tap(find.text('Habari za asubuhi, tuanze kikao.'));
       await tester.pumpAndSettle();
-      await tester.enterText(find.byType(TextField).first, 'Corrected.');
+      await tester.enterText(segmentField, 'Corrected.');
       await tester.tap(find.text('Save'));
       await tester.pumpAndSettle();
 
@@ -482,7 +496,7 @@ void main() {
 
       await tester.tap(find.text('Habari za asubuhi, tuanze kikao.'));
       await tester.pumpAndSettle();
-      await tester.enterText(find.byType(TextField).first, '   ');
+      await tester.enterText(segmentField, '   ');
       await tester.tap(find.text('Save'));
       await tester.pumpAndSettle();
 
@@ -496,7 +510,7 @@ void main() {
 
       await tester.tap(find.text('Habari za asubuhi, tuanze kikao.'));
       await tester.pumpAndSettle();
-      await tester.enterText(find.byType(TextField).first, 'Not this.');
+      await tester.enterText(segmentField, 'Not this.');
       await tester.tap(find.text('Cancel'));
       await tester.pumpAndSettle();
 

@@ -96,9 +96,20 @@ void main() {
         if (code.contains('CredentialVault') ||
             code.contains('readIdToken') ||
             code.contains('credentialStoreProvider')) {
-          // The one legitimate mention: the provider that hands the store
-          // to the repository, which lives with the other auth providers.
-          if (file.uri.pathSegments.last == 'auth_providers.dart') continue;
+          // The two legitimate mentions, each a feature's provider file
+          // handing the store to something in its own data layer — which
+          // is what this test means by *data-layer only*. Neither is a
+          // screen and neither reads a credential: they pass a handle.
+          const wiring = {
+            // The repository that reads the stored id token.
+            'auth_providers.dart': 'hands the store to the repository',
+            // Release 2 Phase P. `AudioVault` seals a meeting's audio
+            // with a key that lives in the keystore, which is the whole
+            // reason D123 could be amended at all — see
+            // `features/meetings/data/audio_vault.dart`.
+            'meetings_providers.dart': 'hands the store to the audio vault',
+          };
+          if (wiring.containsKey(file.uri.pathSegments.last)) continue;
 
           offenders.add('${file.path}  $code');
         }

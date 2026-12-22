@@ -62,6 +62,9 @@ class ApiMeetingsRepository implements MeetingsRepository {
     int offset = 0,
     String search = '',
     TranscriptionState? state,
+    MeetingStatus? status,
+    DateTime? startedAfter,
+    DateTime? startedBefore,
   }) async {
     final body = await client.get(
       _recordings,
@@ -70,6 +73,9 @@ class ApiMeetingsRepository implements MeetingsRepository {
         if (offset > 0) 'offset': '$offset',
         if (search.trim().isNotEmpty) 'search': search.trim(),
         if (state != null) 'transcription_state': state.wire,
+        if (status != null) 'status': status.wire,
+        if (startedAfter != null) 'started_after': _day(startedAfter),
+        if (startedBefore != null) 'started_before': _day(startedBefore),
       },
     );
 
@@ -78,6 +84,35 @@ class ApiMeetingsRepository implements MeetingsRepository {
       count: _int(body['count']),
       total: _int(body['total_count']),
       nextOffset: body['next_offset'] is int ? body['next_offset'] as int : null,
+    );
+  }
+
+  /// `YYYY-MM-DD`, which is what the server's date parameters take.
+  ///
+  /// Written out rather than `toIso8601String().substring(0, 10)`: the
+  /// substring is right and reads like a guess, and this is the only
+  /// place in the app that sends a bare date.
+  static String _day(DateTime when) =>
+      '${when.year.toString().padLeft(4, '0')}-'
+      '${when.month.toString().padLeft(2, '0')}-'
+      '${when.day.toString().padLeft(2, '0')}';
+
+  @override
+  Future<MeetingStats> stats() async {
+    final body = await client.get('${_recordings}summary/');
+    final counts = body['by_status'];
+
+    return MeetingStats(
+      total: _int(body['total']),
+      totalDurationMs: _int(body['total_duration_ms']),
+      awaitingTranscription: _int(body['awaiting_transcription']),
+      completed: _int(body['completed']),
+      byStatus: counts is Map
+          ? {
+              for (final entry in counts.entries)
+                '${entry.key}': entry.value is int ? entry.value as int : 0,
+            }
+          : const {},
     );
   }
 
@@ -196,11 +231,16 @@ class ApiMeetingsRepository implements MeetingsRepository {
     String id, {
     int limit = 500,
     int offset = 0,
+    String search = '',
   }) async {
     final body = await _refusing(
       () => client.get(
         '$_recordings$id/transcript/',
-        query: {'limit': '$limit', if (offset > 0) 'offset': '$offset'},
+        query: {
+          'limit': '$limit',
+          if (offset > 0) 'offset': '$offset',
+          if (search.trim().isNotEmpty) 'search': search.trim(),
+        },
       ),
     );
 
@@ -219,6 +259,7 @@ class ApiMeetingsRepository implements MeetingsRepository {
       characterCount: _int(held['character_count']),
       wasEdited: held['was_edited'] == true,
       nextOffset: body['next_offset'] is int ? body['next_offset'] as int : null,
+      totalCount: _int(body['total_count']),
     );
   }
 

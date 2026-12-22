@@ -38,6 +38,142 @@ class AppStringsSw extends AppStrings {
   String get meetSearchHint => 'Tafuta mikutano';
 
   @override
+  String get meetStatsTotal => 'Mikutano';
+
+  @override
+  String get meetStatsRecorded => 'Imerekodiwa';
+
+  @override
+  String get meetStatsAwaiting => 'Za kunukuu';
+
+  @override
+  String get meetStatsTranscribed => 'Zimenukuliwa';
+
+  @override
+  String get meetFilterButton => 'Chuja';
+
+  @override
+  String get meetFilterTitle => 'Punguza orodha';
+
+  @override
+  String get meetFilterStatus => 'Iko katika hali gani';
+
+  @override
+  String get meetFilterWhen => 'Ulifanyika lini';
+
+  @override
+  String get meetFilterFrom => 'Kuanzia';
+
+  @override
+  String get meetFilterTo => 'Hadi';
+
+  @override
+  String get meetFilterAnyStatus => 'Hali yoyote';
+
+  @override
+  String get meetFilterAnyDate => 'Tarehe yoyote';
+
+  @override
+  String get meetFilterApply => 'Onyesha hizi';
+
+  @override
+  String get meetFilterClear => 'Futa';
+
+  @override
+  String get meetFilterWhenNote => 'Tarehe ni wakati mkutano ulipofanyika.';
+
+  @override
+  String get meetWaitingTitle => 'Zinasubiri kutumwa';
+
+  @override
+  String meetWaitingCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Mikutano $count inasubiri kutumwa',
+      one: 'Mkutano 1 unasubiri kutumwa',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get meetWaitingWhy =>
+      'Hizi zimehifadhiwa kwenye simu hii kwa usimbaji fiche, hadi seva iwe nazo.';
+
+  @override
+  String get meetWaitingSending => 'Inatumwa sasa';
+
+  @override
+  String get meetWaitingQueued => 'Inasubiri muunganisho';
+
+  @override
+  String get meetWaitingFailed => 'Haikuweza kutumwa';
+
+  @override
+  String meetWaitingAttempts(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Imejaribiwa mara $count',
+      one: 'Imejaribiwa mara moja',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get meetWaitingRetry => 'Jaribu sasa';
+
+  @override
+  String get meetWaitingDelete => 'Futa rekodi';
+
+  @override
+  String get meetWaitingDeleteSure =>
+      'Futa rekodi hii? Iko kwenye simu hii pekee, kwa hiyo haiwezi kurudishwa.';
+
+  @override
+  String get meetWaitingUntitled => 'Mkutano usio na jina';
+
+  @override
+  String get meetKeptNotSent =>
+      'Imehifadhiwa kwenye simu hii. Itatumwa kutakapokuwa na muunganisho.';
+
+  @override
+  String get liveLinkOpening => 'Inaunganisha…';
+
+  @override
+  String get liveLinkOpen => 'Imeunganishwa';
+
+  @override
+  String get liveLinkLost => 'Muunganisho umekatika';
+
+  @override
+  String get livePause => 'Simamisha';
+
+  @override
+  String get liveResume => 'Endelea';
+
+  @override
+  String get livePausedNote =>
+      'Imesimama. Hakuna kinachotumwa wakati hii inaonyeshwa.';
+
+  @override
+  String get transcriptSearchHint => 'Tafuta katika nukuu hii';
+
+  @override
+  String get transcriptSearchNone => 'Hakuna mistari inayolingana';
+
+  @override
+  String transcriptSearchCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Mistari $count inalingana',
+      one: 'Mstari 1 unalingana',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String get meetRecordMeeting => 'Rekodi mkutano';
 
   @override

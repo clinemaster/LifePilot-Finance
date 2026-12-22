@@ -13,6 +13,7 @@ import '../../domain/meetings_repository.dart';
 import '../../domain/recording.dart';
 import '../../domain/transcript.dart';
 import '../../domain/transcription_stream.dart';
+import 'meeting_uploads.dart';
 import 'meetings_providers.dart';
 
 /// How far a live meeting has got.
@@ -52,9 +53,37 @@ enum LivePhase {
 }
 
 /// What the live screen draws.
+/// Whether the words are getting through.
+///
+/// Release 2 Phase P, §6: *show connection status.* Three values and not
+/// five, because these are the three things the app actually **knows** —
+/// a socket it has opened, a frame it has received, and a stream that
+/// ended. A *reconnecting* state would be a fourth that this app cannot
+/// honestly report: nothing reconnects a live transcription, because a
+/// provider session cannot be resumed and what was heard is kept instead.
+enum LiveLink {
+  /// The socket is open and nothing has come back yet. Where a live
+  /// meeting in a bad signal sits.
+  opening,
+
+  /// Words have arrived. The only state that means it is working.
+  open,
+
+  /// The stream ended before anybody asked it to.
+  lost;
+
+  String label(AppStrings strings) => switch (this) {
+    LiveLink.opening => strings.liveLinkOpening,
+    LiveLink.open => strings.liveLinkOpen,
+    LiveLink.lost => strings.liveLinkLost,
+  };
+}
+
 class LiveProgress {
   const LiveProgress({
     this.phase = LivePhase.idle,
+    this.link = LiveLink.opening,
+    this.isPaused = false,
     this.settled = const [],
     this.provisional = const [],
     this.elapsedMs = 0,
@@ -67,6 +96,18 @@ class LiveProgress {
   });
 
   final LivePhase phase;
+
+  /// Whether the words are getting through. Release 2 Phase P, §6.
+  final LiveLink link;
+
+  /// Whether the microphone's audio is being withheld. Release 2 Phase
+  /// P, §5.
+  ///
+  /// **The socket stays open while this is true**, and the indicator
+  /// stays on screen: a paused live meeting is still a recorder in the
+  /// room, which is `CaptureState.paused`'s rule in the recorder and the
+  /// same rule here.
+  final bool isPaused;
 
   /// Words that will not change.
   final List<TranscriptSegment> settled;
@@ -105,6 +146,8 @@ class LiveProgress {
 
   LiveProgress copyWith({
     LivePhase? phase,
+    LiveLink? link,
+    bool? isPaused,
     List<TranscriptSegment>? settled,
     List<TranscriptSegment>? provisional,
     int? elapsedMs,
@@ -117,6 +160,8 @@ class LiveProgress {
     bool? mayRetry,
   }) => LiveProgress(
     phase: phase ?? this.phase,
+    link: link ?? this.link,
+    isPaused: isPaused ?? this.isPaused,
     settled: settled ?? this.settled,
     provisional: provisional ?? this.provisional,
     elapsedMs: elapsedMs ?? this.elapsedMs,
@@ -258,7 +303,16 @@ class LiveTranscriptionController extends Notifier<LiveProgress> {
       // go. Opening it first would be recording with nowhere to send it.
       final chunks = await recorder.startStreaming();
       _sending = chunks.listen(
-        stream.send,
+        // **Pause withholds the audio rather than pausing the
+        // subscription.** Release 2 Phase P, §5. Pausing a
+        // `StreamSubscription` *buffers* what arrives meanwhile, so
+        // resuming would send the paused minutes in a burst — the
+        // provider would transcribe exactly what the owner asked it not
+        // to hear, and bill for it. Dropping the chunks is what pause
+        // means.
+        (chunk) {
+          if (!state.isPaused) stream.send(chunk);
+        },
         onError: (Object error) => _onStreamError(error),
       );
 
@@ -267,7 +321,11 @@ class LiveTranscriptionController extends Notifier<LiveProgress> {
         state: LiveSessionState.streaming,
       );
 
-      state = state.copyWith(phase: LivePhase.listening);
+      state = state.copyWith(
+        phase: LivePhase.listening,
+        link: LiveLink.opening,
+        isPaused: false,
+      );
     } on MeetingsUnavailable catch (refused) {
       await _abandon(reason: refused.code);
       state = state.copyWith(
@@ -309,10 +367,30 @@ class LiveTranscriptionController extends Notifier<LiveProgress> {
     if (heard.isFinished) _finished = true;
 
     state = state.copyWith(
+      // A frame came back, which is the only evidence this app has that
+      // the words are getting through. Set on every frame rather than
+      // once: it is one assignment, and a `link` that could only move
+      // forwards would need a reason to.
+      link: LiveLink.open,
       settled: heard.settled,
       provisional: heard.provisional,
       elapsedMs: heard.totalAudioMs,
     );
+  }
+
+  /// Stop sending audio, without closing anything.
+  ///
+  /// Release 2 Phase P, §5. The recorder's `pause` is the same promise
+  /// made to the room: the indicator stays, and the meeting is still in
+  /// progress.
+  void pause() {
+    if (state.phase != LivePhase.listening || state.isPaused) return;
+    state = state.copyWith(isPaused: true);
+  }
+
+  void resume() {
+    if (state.phase != LivePhase.listening || !state.isPaused) return;
+    state = state.copyWith(isPaused: false);
   }
 
   void _onStreamError(Object error) {
@@ -326,6 +404,7 @@ class LiveTranscriptionController extends Notifier<LiveProgress> {
     // because the connection dropped would be the worst of both.
     state = state.copyWith(
       phase: LivePhase.failed,
+      link: LiveLink.lost,
       error: _wordFor(failure, strings),
       mayRetry: false,
     );
@@ -388,20 +467,35 @@ class LiveTranscriptionController extends Notifier<LiveProgress> {
 
     // The transcript is safe from here. The audio is a second, optional
     // step and its failure is reported without losing anything.
+    //
+    // Release 2 Phase P: through the **queue**, which already holds the
+    // one copy, the retries and the rule about not deleting until the
+    // server confirms. The row exists here — it was registered before the
+    // first word — so its id goes in with the entry and the queue skips
+    // the registration step.
     var kept = true;
     if (captured != null && !captured.isEmpty) {
-      try {
-        final ticket = await repository.ticketFor(
-          id,
-          contentType: captured.contentType,
-          byteSize: captured.byteSize,
-          durationMs: captured.durationMs,
-        );
-        await repository.upload(ticket, captured.bytes);
-        await repository.confirm(id);
-      } on Object catch (error) {
-        noteFailure('The audio of a live meeting was not uploaded ', error);
+      final queue = ref.read(meetingUploadsProvider.notifier);
+      final localId = await queue.add(
+        bytes: captured.bytes,
+        contentType: captured.contentType,
+        durationMs: captured.durationMs,
+        title: state.title,
+        // The row is already there, so nothing in the note will ever
+        // be sent to `register`. It is kept anyway: a reader of the
+        // queue should not have to know which entries were registered
+        // early to know what is waiting.
+        recordingId: id,
+      );
+
+      if (localId == null) {
         kept = false;
+      } else {
+        await queue.pump();
+        // *Kept* means the owner will not lose it, not that the server
+        // has it: a meeting still in the queue is reported as waiting by
+        // the sync row rather than as a failure here.
+        kept = queue.entry(localId)?.state != UploadState.failed;
       }
     } else {
       kept = false;

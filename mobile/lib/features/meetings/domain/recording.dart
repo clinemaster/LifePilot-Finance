@@ -494,6 +494,46 @@ class Recording {
 }
 
 /// One page of recordings.
+/// What the account's meetings add up to.
+///
+/// Release 2 Phase P, §3. Four figures and the breakdown behind them,
+/// every one of them calculated by the server — `meetings/overview.py` —
+/// because a screen does not do arithmetic over records it has only one
+/// page of.
+///
+/// `byStatus` is keyed on the **derived** status every row already
+/// carries, so the filter chips and these counts cannot disagree.
+class MeetingStats {
+  const MeetingStats({
+    required this.total,
+    required this.totalDurationMs,
+    required this.awaitingTranscription,
+    required this.completed,
+    this.byStatus = const {},
+  });
+
+  static const MeetingStats none = MeetingStats(
+    total: 0,
+    totalDurationMs: 0,
+    awaitingTranscription: 0,
+    completed: 0,
+  );
+
+  final int total;
+  final int totalDurationMs;
+
+  /// Audio is there and nothing has listened to it yet. See
+  /// `meetings/overview.py` for why a failed transcription is in this
+  /// figure and an unsupported one is not.
+  final int awaitingTranscription;
+
+  final int completed;
+
+  final Map<String, int> byStatus;
+
+  int countOf(MeetingStatus status) => byStatus[status.wire] ?? 0;
+}
+
 class RecordingPage {
   const RecordingPage({
     required this.recordings,

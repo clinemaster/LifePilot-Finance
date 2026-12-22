@@ -38,6 +38,142 @@ class AppStringsEn extends AppStrings {
   String get meetSearchHint => 'Search meetings';
 
   @override
+  String get meetStatsTotal => 'Meetings';
+
+  @override
+  String get meetStatsRecorded => 'Recorded';
+
+  @override
+  String get meetStatsAwaiting => 'To transcribe';
+
+  @override
+  String get meetStatsTranscribed => 'Transcribed';
+
+  @override
+  String get meetFilterButton => 'Filter';
+
+  @override
+  String get meetFilterTitle => 'Narrow the list';
+
+  @override
+  String get meetFilterStatus => 'What state it is in';
+
+  @override
+  String get meetFilterWhen => 'When it happened';
+
+  @override
+  String get meetFilterFrom => 'From';
+
+  @override
+  String get meetFilterTo => 'To';
+
+  @override
+  String get meetFilterAnyStatus => 'Any state';
+
+  @override
+  String get meetFilterAnyDate => 'Any date';
+
+  @override
+  String get meetFilterApply => 'Show these';
+
+  @override
+  String get meetFilterClear => 'Clear';
+
+  @override
+  String get meetFilterWhenNote => 'Dates are when the meeting happened.';
+
+  @override
+  String get meetWaitingTitle => 'Waiting to be sent';
+
+  @override
+  String meetWaitingCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count meetings waiting to be sent',
+      one: '1 meeting waiting to be sent',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get meetWaitingWhy =>
+      'These are kept on this phone, encrypted, until the server has them.';
+
+  @override
+  String get meetWaitingSending => 'Sending now';
+
+  @override
+  String get meetWaitingQueued => 'Waiting for a connection';
+
+  @override
+  String get meetWaitingFailed => 'Could not be sent';
+
+  @override
+  String meetWaitingAttempts(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Tried $count times',
+      one: 'Tried once',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get meetWaitingRetry => 'Try now';
+
+  @override
+  String get meetWaitingDelete => 'Delete the recording';
+
+  @override
+  String get meetWaitingDeleteSure =>
+      'Delete this recording? It is on this phone only, so it cannot be recovered.';
+
+  @override
+  String get meetWaitingUntitled => 'Untitled meeting';
+
+  @override
+  String get meetKeptNotSent =>
+      'Kept on this phone. It will be sent when there is a connection.';
+
+  @override
+  String get liveLinkOpening => 'Connecting…';
+
+  @override
+  String get liveLinkOpen => 'Connected';
+
+  @override
+  String get liveLinkLost => 'Connection lost';
+
+  @override
+  String get livePause => 'Pause';
+
+  @override
+  String get liveResume => 'Resume';
+
+  @override
+  String get livePausedNote =>
+      'Paused. Nothing is being sent while this says so.';
+
+  @override
+  String get transcriptSearchHint => 'Search this transcript';
+
+  @override
+  String get transcriptSearchNone => 'No lines match';
+
+  @override
+  String transcriptSearchCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count lines match',
+      one: '1 line matches',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String get meetRecordMeeting => 'Record a meeting';
 
   @override

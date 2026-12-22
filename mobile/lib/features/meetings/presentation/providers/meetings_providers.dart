@@ -3,8 +3,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/api/api_client.dart';
 import '../../../../core/config/api_config.dart';
 import '../../../../core/l10n/locale_providers.dart';
+import '../../../../core/storage/credential_store.dart';
 import '../../../../core/time/clock.dart';
 import '../../data/api_meetings_repository.dart';
+import '../../data/audio_vault.dart';
+import '../../data/fake_audio_vault.dart';
 import '../../data/device_audio_player.dart';
 import '../../data/device_audio_recorder.dart';
 import '../../data/fake_audio_player.dart';
@@ -15,6 +18,7 @@ import '../../data/device_transcription_stream.dart';
 import '../../data/fake_transcription_stream.dart';
 import '../../domain/transcription_stream.dart';
 import '../../domain/audio_recorder.dart';
+import '../../domain/audio_vault.dart';
 import '../../domain/language_hint.dart';
 import '../../domain/meetings_repository.dart';
 import '../../domain/minutes.dart';
@@ -111,6 +115,31 @@ final audioRecorderProvider = Provider<AudioRecorder>((ref) {
   return recorder;
 });
 
+/// Swaps the vault out, the same way `AUDIO_RECORDER` does the
+/// microphone.
+///
+/// ```
+/// flutter run --dart-define=AUDIO_VAULT=fake
+/// ```
+///
+/// A **mock build uses the fake**, which is the player's default rather
+/// than the recorder's and for the same shape of reason: a build with no
+/// server never finishes an upload, so a mock build that sealed real
+/// audio to the disk would accumulate meetings nothing will ever come and
+/// collect.
+const String kAudioVault = String.fromEnvironment('AUDIO_VAULT');
+
+/// Where a meeting's audio waits for the network, sealed.
+///
+/// Release 2 Phase P, §7. One for the whole app rather than one per
+/// screen: the queue outlives every screen that could own it.
+final audioVaultProvider = Provider<AudioVault>((ref) {
+  if (kAudioVault == 'fake' || !ApiConfig.fromEnvironment.isConfigured) {
+    return FakeAudioVault();
+  }
+  return DeviceAudioVault(keys: ref.watch(credentialStoreProvider));
+});
+
 /// Builds a live transcription socket.
 ///
 /// A **factory**, not an instance, and that is a correction rather than a
@@ -167,20 +196,71 @@ final audioPlayerProvider = Provider.autoDispose<AudioPlayer>((ref) {
 });
 
 /// Every recording the account has, newest meeting first.
+/// What a list is narrowed to.
+///
+/// Release 2 Phase P, §3. A value rather than three fields on the
+/// controller, so the screen can draw *what is on* without reaching into
+/// it, and so clearing a filter is one assignment rather than three.
+class MeetingFilter {
+  const MeetingFilter({this.status, this.after, this.before});
+
+  static const MeetingFilter none = MeetingFilter();
+
+  /// The derived status a row shows, which is the one somebody means.
+  final MeetingStatus? status;
+
+  /// Whole days, both inclusive.
+  final DateTime? after;
+  final DateTime? before;
+
+  bool get isOn => status != null || after != null || before != null;
+
+  /// How many things are narrowed, for the badge on the filter button.
+  int get count =>
+      (status == null ? 0 : 1) + (after == null && before == null ? 0 : 1);
+
+  MeetingFilter copyWith({
+    MeetingStatus? status,
+    DateTime? after,
+    DateTime? before,
+    bool clearStatus = false,
+    bool clearDates = false,
+  }) => MeetingFilter(
+    status: clearStatus ? null : (status ?? this.status),
+    after: clearDates ? null : (after ?? this.after),
+    before: clearDates ? null : (before ?? this.before),
+  );
+}
+
 class RecordingListController extends AsyncNotifier<RecordingPage> {
   String _search = '';
   TranscriptionState? _state;
+  MeetingFilter _filter = MeetingFilter.none;
 
   String get search => _search;
 
   TranscriptionState? get stateFilter => _state;
+
+  MeetingFilter get filter => _filter;
 
   @override
   Future<RecordingPage> build() => _load();
 
   Future<RecordingPage> _load() => ref
       .read(meetingsRepositoryProvider)
-      .recordings(search: _search, state: _state);
+      .recordings(
+        search: _search,
+        state: _state,
+        status: _filter.status,
+        startedAfter: _filter.after,
+        startedBefore: _filter.before,
+      );
+
+  /// Narrow the list, or widen it. Release 2 Phase P, §3.
+  Future<void> narrow(MeetingFilter filter) async {
+    _filter = filter;
+    await refresh();
+  }
 
   Future<void> refresh() async {
     // Not `copyWithPrevious`, which is internal to Riverpod. The list
@@ -188,7 +268,15 @@ class RecordingListController extends AsyncNotifier<RecordingPage> {
     // already exposes the previous value through `state.value` — and a
     // refresh that blanked the screen would be worse than one that
     // looked still for a moment.
-    state = await AsyncValue.guard(_load);
+    final page = await AsyncValue.guard(_load);
+
+    // **Release 2 Phase P.** The upload queue refreshes this list when a
+    // meeting lands, and the queue outlives the screen that started it —
+    // so a refresh can be in flight when this provider is disposed, and
+    // Riverpod throws on `state` after that. Nobody is listening by then;
+    // the read has already happened and its answer is simply dropped.
+    if (!ref.mounted) return;
+    state = page;
   }
 
   Future<void> find(String words) async {
@@ -208,7 +296,14 @@ class RecordingListController extends AsyncNotifier<RecordingPage> {
 
     final next = await ref
         .read(meetingsRepositoryProvider)
-        .recordings(search: _search, state: _state, offset: held.nextOffset!);
+        .recordings(
+          search: _search,
+          state: _state,
+          status: _filter.status,
+          startedAfter: _filter.after,
+          startedBefore: _filter.before,
+          offset: held.nextOffset!,
+        );
 
     state = AsyncValue.data(
       RecordingPage(
@@ -229,6 +324,40 @@ class RecordingListController extends AsyncNotifier<RecordingPage> {
 final recordingListProvider =
     AsyncNotifierProvider<RecordingListController, RecordingPage>(
       RecordingListController.new,
+    );
+
+/// What the account's meetings add up to.
+///
+/// Release 2 Phase P, §3. Separate state from the list deliberately:
+/// these four figures do not move when somebody narrows the list, and a
+/// provider that recomputed them alongside it would make them look as
+/// though they did.
+///
+/// **`autoDispose`, and that is what keeps them true.** Nine places in
+/// this feature refresh the recordings list — a recording saved, deleted,
+/// archived, transcribed, uploaded — and adding a stats refresh beside
+/// each would be nine chances to forget the tenth. The figures are read on
+/// one screen, so they are re-read when that screen is opened: leaving
+/// disposes this, and coming back asks again. Recording a meeting and
+/// returning to the list shows four instead of three without anybody
+/// having wired an event to it.
+class MeetingStatsController extends AsyncNotifier<MeetingStats> {
+  @override
+  Future<MeetingStats> build() =>
+      ref.read(meetingsRepositoryProvider).stats();
+
+  Future<void> refresh() async {
+    final counted = await AsyncValue.guard(
+      () => ref.read(meetingsRepositoryProvider).stats(),
+    );
+    if (!ref.mounted) return;
+    state = counted;
+  }
+}
+
+final meetingStatsProvider =
+    AsyncNotifierProvider.autoDispose<MeetingStatsController, MeetingStats>(
+      MeetingStatsController.new,
     );
 
 /// One recording, by id.

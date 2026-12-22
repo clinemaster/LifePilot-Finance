@@ -1177,9 +1177,12 @@ Two things about it bear on the feature rather than on the code:
   16 kHz mono is 32,000 bytes a second, so the store's 150 MB cap is about
   **78 minutes** against the ninety D72 permits. Past it the transcript
   still completes and the audio is dropped, and the screen says so.
-- **A live meeting cannot be paused.** The recorder can; a stream cannot,
-  because the provider's session is a continuous connection and a paused
-  one is still billed. Stopping and starting again makes two meetings.
+- **A live meeting could not be paused** until Phase P, and the reason
+  given here was *the provider's session is a continuous connection and a
+  paused one is still billed*. The first half is true and the second was
+  the wrong conclusion: what is billed is **audio processed**, so a pause
+  that stops sending audio costs nothing beyond the open socket. §21 has
+  what it does and the one limitation it comes with.
 
 And one that bears on reviewing it: the live screen is fully reviewable in
 a build with **no backend**. `FakeTranscriptionStream` replays a bilingual
@@ -1187,3 +1190,81 @@ two-speaker meeting, and Review controls reach the states a working
 provider never produces — a refused key, no network, a stream cut part
 way, and a room that said nothing.
 
+---
+
+## 21. Offline, searchable, and counted (Phase P)
+
+Release 2 Phase P closed the six sections of the app directive that Phase N
+left with gaps. `docs/RELEASE_2_PHASE_P.md` is the design record and holds
+the decisions; this is what a reader of the feature now gets.
+
+### A meeting cannot be lost to a bad connection
+
+**This is the change that reverses a decision.** D123 said a meeting's
+audio is never written to the phone and accepted the cost — *a killed
+process loses an unuploaded recording.* §7 of the directive does not
+accept it, so the audio is now **sealed** into `AudioVault` the moment
+capture stops, with a key that lives in the platform keystore.
+
+What that buys:
+
+- a meeting recorded with **no connection at all** is kept, and registered
+  and uploaded when there is one;
+- an upload that fails is retried on a backoff from five seconds to five
+  minutes, and again when the app is next opened;
+- the local copy is removed **only** once the server confirms it — and the
+  one exception is the owner deciding to delete it, which they are asked
+  to confirm;
+- a meeting the server already has is dropped from the queue without a
+  byte crossing the network, which is what a crash between the confirm
+  landing and the queue being written looks like.
+
+What it does not change: a meeting's audio is still unreadable at rest by
+anything that can read the filesystem, and exactly one file in the module
+may write one.
+
+The meetings screen says how many are waiting, and the sheet behind that
+row says what each is doing and offers *try now* and *delete*.
+
+### Four figures above the list, and a filter under it
+
+How many meetings there are, how much has been recorded, how many are
+waiting to be transcribed and how many have been. All four are the
+**server's** (`GET /recordings/summary/`), because the app holds one page
+of a list and cannot add up what it has not been sent.
+
+The filter narrows by the state a meeting is in and by when it happened.
+Six of the eight states are offered: the bin is not shown anywhere in this
+product, and *recording* is a meeting being talked into right now, which
+the indicator at the top of the screen is already showing.
+
+A narrowed list that matches nothing says so **beside the figures**, which
+is what tells somebody the filter is the problem rather than their
+account being empty.
+
+### Searching what was said
+
+A transcript can be searched, and the matching happens on the **server** —
+because a segment is encrypted at rest and the only thing in this product
+that can read the words is the thing that can decrypt them. The whole
+transcript is searched rather than the page somebody is looking at, and a
+line found by searching keeps its own number, so it can be corrected
+exactly where it was found.
+
+### Pause, and whether the words are getting through
+
+A live meeting can be **paused** now. The microphone stays open, the
+indicator stays on screen — a paused recorder is still a recorder in the
+room — and no audio is sent while it is paused, so nothing is transcribed
+and nothing is billed for that stretch.
+
+The honest limitation: **nothing reconnects a dropped stream.** A provider
+may close a socket that has been idle for long enough, and a live session
+cannot be resumed once it has ended. What was heard up to that point is
+kept, which is the same promise a stream cut by a lost signal already had.
+
+Beside the clock there is now a line saying whether the words are getting
+through — *connecting*, *connected*, *connection lost*. Three states and
+not five: they are the three things the app actually knows. And each line
+of the live transcript carries its timestamp, the same figure that becomes
+a play control once there is audio to play.

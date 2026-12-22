@@ -78,6 +78,19 @@ class _RecorderScreenState extends ConsumerState<RecorderScreen> {
         AppSnackbar.info(context, strings.meetNothingCaptured);
       }
 
+      // Release 2 Phase P, §7. Kept, and not sent — nothing failed and
+      // there is no meeting to open yet, so this says so and goes back to
+      // the list rather than leaving somebody on a recorder screen
+      // wondering whether their meeting exists. It does; the row for it
+      // does not.
+      final queued = now.queuedLocalId;
+      if (queued != null && was?.queuedLocalId != queued) {
+        ref.read(recorderProvider.notifier).done();
+        AppSnackbar.info(context, strings.meetKeptNotSent);
+        if (mounted) context.go(Routes.recordings);
+        return;
+      }
+
       final id = now.savedRecordingId;
       if (id == null || was?.savedRecordingId == id) return;
       ref.read(recorderProvider.notifier).done();

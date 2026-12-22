@@ -5,6 +5,59 @@
   "meetTitle": "Mikutano",
   "meetOneTitle": "Mkutano",
   "meetSearchHint": "Tafuta mikutano",
+  "meetStatsTotal": "Mikutano",
+  "meetStatsRecorded": "Imerekodiwa",
+  "meetStatsAwaiting": "Za kunukuu",
+  "meetStatsTranscribed": "Zimenukuliwa",
+  "meetFilterButton": "Chuja",
+  "meetFilterTitle": "Punguza orodha",
+  "meetFilterStatus": "Iko katika hali gani",
+  "meetFilterWhen": "Ulifanyika lini",
+  "meetFilterAnyStatus": "Hali yoyote",
+  "meetFilterAnyDate": "Tarehe yoyote",
+  "meetFilterClear": "Futa",
+  "meetFilterWhenNote": "Tarehe ni wakati mkutano ulipofanyika.",
+  "meetWaitingTitle": "Zinasubiri kutumwa",
+  "meetWaitingCount": "{count, plural, =1{Mkutano 1 unasubiri kutumwa} other{Mikutano {count} inasubiri kutumwa}}",
+  "@meetWaitingCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "meetWaitingWhy": "Hizi zimehifadhiwa kwenye simu hii kwa usimbaji fiche, hadi seva iwe nazo.",
+  "meetWaitingSending": "Inatumwa sasa",
+  "meetWaitingQueued": "Inasubiri muunganisho",
+  "meetWaitingFailed": "Haikuweza kutumwa",
+  "meetWaitingAttempts": "{count, plural, =1{Imejaribiwa mara moja} other{Imejaribiwa mara {count}}}",
+  "@meetWaitingAttempts": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "meetWaitingRetry": "Jaribu sasa",
+  "meetWaitingDelete": "Futa rekodi",
+  "meetWaitingDeleteSure": "Futa rekodi hii? Iko kwenye simu hii pekee, kwa hiyo haiwezi kurudishwa.",
+  "meetWaitingUntitled": "Mkutano usio na jina",
+  "meetKeptNotSent": "Imehifadhiwa kwenye simu hii. Itatumwa kutakapokuwa na muunganisho.",
+  "liveLinkOpening": "Inaunganisha…",
+  "liveLinkOpen": "Imeunganishwa",
+  "liveLinkLost": "Muunganisho umekatika",
+  "livePause": "Simamisha",
+  "liveResume": "Endelea",
+  "livePausedNote": "Imesimama. Hakuna kinachotumwa wakati hii inaonyeshwa.",
+  "transcriptSearchHint": "Tafuta katika nukuu hii",
+  "transcriptSearchCount": "{count, plural, =1{Mstari 1 unalingana} other{Mistari {count} inalingana}}",
+  "@transcriptSearchCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "meetRecordMeeting": "Rekodi mkutano",
   "meetBackToRecording": "Rudi kwenye kurekodi",
   "meetNoneYet": "Hakuna mikutano bado",

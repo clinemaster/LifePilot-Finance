@@ -2,10 +2,12 @@ import 'package:flutter_riverpod/misc.dart';
 import 'package:lifepilot_finance/core/platform/link_opener.dart';
 import 'package:lifepilot_finance/features/meetings/data/fake_audio_player.dart';
 import 'package:lifepilot_finance/features/meetings/data/fake_audio_recorder.dart';
+import 'package:lifepilot_finance/features/meetings/data/fake_audio_vault.dart';
 import 'package:lifepilot_finance/features/meetings/data/fake_transcription_stream.dart';
 import 'package:lifepilot_finance/features/meetings/domain/transcription_stream.dart';
 import 'package:lifepilot_finance/features/meetings/domain/audio_player.dart';
 import 'package:lifepilot_finance/features/meetings/domain/audio_recorder.dart';
+import 'package:lifepilot_finance/features/meetings/domain/audio_vault.dart';
 import 'package:lifepilot_finance/features/meetings/presentation/providers/meetings_providers.dart';
 import 'package:lifepilot_finance/features/notifications/domain/device_notifier.dart';
 import 'package:lifepilot_finance/features/notifications/presentation/providers/notification_providers.dart';
@@ -21,11 +23,13 @@ import '../api/recording_notifier.dart';
 /// Every device seam, as a fake. Pass these to any container that boots
 /// the real app.
 ///
-/// Phase 2 Stage 40, risk **R83**. **Seven** seams since Release 2 Phase
-/// N, and the seventh is the one with the sharpest edge: a live
-/// transcription socket left unfaked does not merely reach a device, it
-/// opens a connection to a **paid** third-party service and streams a
-/// microphone to it.
+/// Phase 2 Stage 40, risk **R83**. **Eight** seams since Release 2 Phase
+/// P, and the sharpest edge is still the seventh: a live transcription
+/// socket left unfaked does not merely reach a device, it opens a
+/// connection to a **paid** third-party service and streams a microphone
+/// to it. The eighth is the quietest — a vault left unfaked answers
+/// *could not keep it* rather than failing, and a test then measures the
+/// fallback instead of the thing it meant to.
 ///
 /// ## The hole this closes
 ///
@@ -70,6 +74,7 @@ List<Override> deviceSeams({
   AudioPlayer? player,
   LinkOpener? opener,
   TranscriptionStream? stream,
+  AudioVault? vault,
 }) => [
   speechServiceProvider.overrideWithValue(speech ?? FakeSpeechService()),
   documentPickerProvider.overrideWithValue(picker ?? FakeDocumentPicker()),
@@ -87,4 +92,12 @@ List<Override> deviceSeams({
   ),
   audioPlayerProvider.overrideWithValue(player ?? FakeAudioPlayer()),
   linkOpenerProvider.overrideWithValue(opener ?? FakeLinkOpener()),
+  // Release 2 Phase P. The eighth, and the least obviously a device: the
+  // filesystem and the platform keystore, which a widget test has neither
+  // of. Left unfaked it does not fail — `DeviceAudioVault` catches its own
+  // platform failures and answers *could not keep it* — which is worse
+  // than failing, because the recorder then quietly takes its
+  // upload-from-memory fallback in every test that was meant to exercise
+  // the queue.
+  audioVaultProvider.overrideWithValue(vault ?? FakeAudioVault()),
 ];

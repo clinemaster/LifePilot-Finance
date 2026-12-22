@@ -12,6 +12,59 @@
   "meetTitle": "Meetings",
   "meetOneTitle": "Meeting",
   "meetSearchHint": "Search meetings",
+  "meetStatsTotal": "Meetings",
+  "meetStatsRecorded": "Recorded",
+  "meetStatsAwaiting": "To transcribe",
+  "meetStatsTranscribed": "Transcribed",
+  "meetFilterButton": "Filter",
+  "meetFilterTitle": "Narrow the list",
+  "meetFilterStatus": "What state it is in",
+  "meetFilterWhen": "When it happened",
+  "meetFilterAnyStatus": "Any state",
+  "meetFilterAnyDate": "Any date",
+  "meetFilterClear": "Clear",
+  "meetFilterWhenNote": "Dates are when the meeting happened.",
+  "meetWaitingTitle": "Waiting to be sent",
+  "meetWaitingCount": "{count, plural, =1{1 meeting waiting to be sent} other{{count} meetings waiting to be sent}}",
+  "@meetWaitingCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "meetWaitingWhy": "These are kept on this phone, encrypted, until the server has them.",
+  "meetWaitingSending": "Sending now",
+  "meetWaitingQueued": "Waiting for a connection",
+  "meetWaitingFailed": "Could not be sent",
+  "meetWaitingAttempts": "{count, plural, =1{Tried once} other{Tried {count} times}}",
+  "@meetWaitingAttempts": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "meetWaitingRetry": "Try now",
+  "meetWaitingDelete": "Delete the recording",
+  "meetWaitingDeleteSure": "Delete this recording? It is on this phone only, so it cannot be recovered.",
+  "meetWaitingUntitled": "Untitled meeting",
+  "meetKeptNotSent": "Kept on this phone. It will be sent when there is a connection.",
+  "liveLinkOpening": "Connecting…",
+  "liveLinkOpen": "Connected",
+  "liveLinkLost": "Connection lost",
+  "livePause": "Pause",
+  "liveResume": "Resume",
+  "livePausedNote": "Paused. Nothing is being sent while this says so.",
+  "transcriptSearchHint": "Search this transcript",
+  "transcriptSearchCount": "{count, plural, =1{1 line matches} other{{count} lines match}}",
+  "@transcriptSearchCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "meetRecordMeeting": "Record a meeting",
   "meetBackToRecording": "Back to the recording",
   "meetNoneYet": "No meetings yet",

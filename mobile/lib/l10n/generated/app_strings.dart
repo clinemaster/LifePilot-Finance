@@ -134,6 +134,222 @@ abstract class AppStrings {
   /// **'Search meetings'**
   String get meetSearchHint;
 
+  /// No description provided for @meetStatsTotal.
+  ///
+  /// In en, this message translates to:
+  /// **'Meetings'**
+  String get meetStatsTotal;
+
+  /// No description provided for @meetStatsRecorded.
+  ///
+  /// In en, this message translates to:
+  /// **'Recorded'**
+  String get meetStatsRecorded;
+
+  /// No description provided for @meetStatsAwaiting.
+  ///
+  /// In en, this message translates to:
+  /// **'To transcribe'**
+  String get meetStatsAwaiting;
+
+  /// No description provided for @meetStatsTranscribed.
+  ///
+  /// In en, this message translates to:
+  /// **'Transcribed'**
+  String get meetStatsTranscribed;
+
+  /// No description provided for @meetFilterButton.
+  ///
+  /// In en, this message translates to:
+  /// **'Filter'**
+  String get meetFilterButton;
+
+  /// No description provided for @meetFilterTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Narrow the list'**
+  String get meetFilterTitle;
+
+  /// No description provided for @meetFilterStatus.
+  ///
+  /// In en, this message translates to:
+  /// **'What state it is in'**
+  String get meetFilterStatus;
+
+  /// No description provided for @meetFilterWhen.
+  ///
+  /// In en, this message translates to:
+  /// **'When it happened'**
+  String get meetFilterWhen;
+
+  /// No description provided for @meetFilterFrom.
+  ///
+  /// In en, this message translates to:
+  /// **'From'**
+  String get meetFilterFrom;
+
+  /// No description provided for @meetFilterTo.
+  ///
+  /// In en, this message translates to:
+  /// **'To'**
+  String get meetFilterTo;
+
+  /// No description provided for @meetFilterAnyStatus.
+  ///
+  /// In en, this message translates to:
+  /// **'Any state'**
+  String get meetFilterAnyStatus;
+
+  /// No description provided for @meetFilterAnyDate.
+  ///
+  /// In en, this message translates to:
+  /// **'Any date'**
+  String get meetFilterAnyDate;
+
+  /// No description provided for @meetFilterApply.
+  ///
+  /// In en, this message translates to:
+  /// **'Show these'**
+  String get meetFilterApply;
+
+  /// No description provided for @meetFilterClear.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear'**
+  String get meetFilterClear;
+
+  /// No description provided for @meetFilterWhenNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Dates are when the meeting happened.'**
+  String get meetFilterWhenNote;
+
+  /// No description provided for @meetWaitingTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting to be sent'**
+  String get meetWaitingTitle;
+
+  /// No description provided for @meetWaitingCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 meeting waiting to be sent} other{{count} meetings waiting to be sent}}'**
+  String meetWaitingCount(int count);
+
+  /// No description provided for @meetWaitingWhy.
+  ///
+  /// In en, this message translates to:
+  /// **'These are kept on this phone, encrypted, until the server has them.'**
+  String get meetWaitingWhy;
+
+  /// No description provided for @meetWaitingSending.
+  ///
+  /// In en, this message translates to:
+  /// **'Sending now'**
+  String get meetWaitingSending;
+
+  /// No description provided for @meetWaitingQueued.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for a connection'**
+  String get meetWaitingQueued;
+
+  /// No description provided for @meetWaitingFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not be sent'**
+  String get meetWaitingFailed;
+
+  /// No description provided for @meetWaitingAttempts.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Tried once} other{Tried {count} times}}'**
+  String meetWaitingAttempts(int count);
+
+  /// No description provided for @meetWaitingRetry.
+  ///
+  /// In en, this message translates to:
+  /// **'Try now'**
+  String get meetWaitingRetry;
+
+  /// No description provided for @meetWaitingDelete.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete the recording'**
+  String get meetWaitingDelete;
+
+  /// No description provided for @meetWaitingDeleteSure.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete this recording? It is on this phone only, so it cannot be recovered.'**
+  String get meetWaitingDeleteSure;
+
+  /// No description provided for @meetWaitingUntitled.
+  ///
+  /// In en, this message translates to:
+  /// **'Untitled meeting'**
+  String get meetWaitingUntitled;
+
+  /// No description provided for @meetKeptNotSent.
+  ///
+  /// In en, this message translates to:
+  /// **'Kept on this phone. It will be sent when there is a connection.'**
+  String get meetKeptNotSent;
+
+  /// No description provided for @liveLinkOpening.
+  ///
+  /// In en, this message translates to:
+  /// **'Connecting…'**
+  String get liveLinkOpening;
+
+  /// No description provided for @liveLinkOpen.
+  ///
+  /// In en, this message translates to:
+  /// **'Connected'**
+  String get liveLinkOpen;
+
+  /// No description provided for @liveLinkLost.
+  ///
+  /// In en, this message translates to:
+  /// **'Connection lost'**
+  String get liveLinkLost;
+
+  /// No description provided for @livePause.
+  ///
+  /// In en, this message translates to:
+  /// **'Pause'**
+  String get livePause;
+
+  /// No description provided for @liveResume.
+  ///
+  /// In en, this message translates to:
+  /// **'Resume'**
+  String get liveResume;
+
+  /// No description provided for @livePausedNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Paused. Nothing is being sent while this says so.'**
+  String get livePausedNote;
+
+  /// No description provided for @transcriptSearchHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Search this transcript'**
+  String get transcriptSearchHint;
+
+  /// No description provided for @transcriptSearchNone.
+  ///
+  /// In en, this message translates to:
+  /// **'No lines match'**
+  String get transcriptSearchNone;
+
+  /// No description provided for @transcriptSearchCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 line matches} other{{count} lines match}}'**
+  String transcriptSearchCount(int count);
+
   /// No description provided for @meetRecordMeeting.
   ///
   /// In en, this message translates to:

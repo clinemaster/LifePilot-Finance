@@ -156,8 +156,8 @@ curl -s "https://api.github.com/repos/clinemaster/LifePilot-Finance/actions/runs
 and dispatch it in the meantime — `gh workflow run ci.yml --ref main`, which needs a
 token, where every status *read* above needs none because the repository is public.
 
-**Between the two engines, every test executes.** SQLite reports *3836 passed, 23
-skipped* (measured on 2026-12-21, after Release 2 Phase M), and on PostgreSQL those 23 are
+**Between the two engines, every test executes.** SQLite reports *3886 passed, 23
+skipped* (measured on 2026-12-22, after Release 2 Phase P), and on PostgreSQL those 23 are
 the ones that unskip — so nothing in this suite is skipped everywhere. Worth knowing
 because a test skipped on both engines reads as covered and is not.
 
@@ -171,10 +171,11 @@ whole suite, which is the expensive thing the nightly is for.
 **The count here is a measurement with a date on it, and it goes stale every phase** —
 it read *3209 passed, 22 skipped* until Phase K added 130 tests and a second
 dialect-dependent one, *3664* until Phase L added the catalogues, *3708* once §5
-and §10 landed, and *3836* after Phase M's recorder work. Re-measure rather than
-trusting it; what does not go stale is the property, which is that the skip count on
-SQLite equals the number of tests PostgreSQL unskips — Phase M added 128 tests and **no**
-dialect-dependent one, which is why the 23 did not move.
+and §10 landed, *3836* after Phase M's recorder work, and *3886* after Phase P's.
+Re-measure rather than trusting it; what does not go stale is the property, which is that
+the skip count on SQLite equals the number of tests PostgreSQL unskips — neither Phase M
+nor Phase P added a dialect-dependent test, which is why the 23 has not moved since
+Phase K.
 
 The PostgreSQL **total** is deliberately not quoted here any more. It was, as *"3139
 passed, 0 skipped"*, and that stopped being true the moment the suite grew — which is
@@ -522,6 +523,7 @@ flutter run --dart-define=AUDIO_RECORDER=fake                      # no micropho
 flutter run --dart-define=AUDIO_PLAYER=fake                        # no playback (the default without a backend)
 flutter run --dart-define=LINK_OPENER=fake                         # no browser (the default without a backend)
 flutter run --dart-define=TRANSCRIPTION_STREAM=fake                 # no live socket (the default without a backend)
+flutter run --dart-define=AUDIO_VAULT=fake                          # keep nothing on disk (the default without a backend)
 ```
 
 **The goldens are a local review artefact, not a gate.** Font hinting differs between
@@ -1847,11 +1849,22 @@ what the release line holds, shown under Profile & settings → Review controls.
 memory and never in `KeyValueStore`, for D123's reason.
 
 Anything the device owns rather than the server — the microphone, the camera, the
-notification tray — sits behind an **interface with a device implementation and a fake**
-(`SpeechService`, `DocumentPicker`, `DeviceNotifier`, `AudioRecorder`, `AudioPlayer`,
-`LinkOpener`, `TranscriptionStream`), chosen by a `--dart-define` or by a test override. That is what makes the states worth testing
+notification tray, the filesystem — sits behind an **interface with a device
+implementation and a fake** (`SpeechService`, `DocumentPicker`, `DeviceNotifier`,
+`AudioRecorder`, `AudioPlayer`, `LinkOpener`, `TranscriptionStream`, `AudioVault`), chosen
+by a `--dart-define` or by a test override. That is what makes the states worth testing
 reachable: a permission refused, a pick cancelled, a send that fails, an alarm scheduled
 for a moment that has not come, a recording that captured nothing.
+
+`AudioVault` (Release 2 Phase P) is the **eighth** and the quietest. Left unfaked it does
+not fail: `DeviceAudioVault` catches its own platform failures and answers *could not keep
+it*, so the recorder takes its upload-from-memory fallback and a test measures that instead
+of the queue it meant to. Found exactly that way — four meetings tests broke on a vault
+nobody had overridden, and the symptom was a screen that never navigated rather than an
+error. It is the one seam whose device half is **also** exercised for real, by
+`test/meetings/upload_queue_test.dart`, which hands it a temporary directory and an
+in-memory keystore: a fake that performed the sealing would be a second implementation of
+the one thing that file exists to get right.
 
 `TranscriptionStream` (Release 2 Phase N) is the **seventh**, and the one with the
 sharpest edge: left unfaked it does not merely reach a device, it opens a socket to a
@@ -2027,13 +2040,40 @@ process comes back saying a scan was interrupted rather than silently resuming f
 unencrypted copy of a NIDA card. The mock wallet persists nothing at all, for the same
 reason. Decision D123, `docs/RELEASE_1_PHASE_2_STAGE_5.md`.
 
-**And a meeting's audio is not written down at all.** The same decision with more at
-stake, because a recording holds *other people's* voices: the plugin writes a temporary
-file, `DeviceAudioRecorder` reads it into memory and deletes it, and the bytes live in
-`RecorderController` between stopping and uploading and nowhere else.
-`test/meetings/architecture_test.dart` fails the build if anything in that module touches
-`File`, `writeAsBytes` or a key-value store. The honest cost is that a killed process
-loses an unuploaded recording, which is why the upload starts the moment capture stops.
+**A meeting's audio is written down sealed, and that is a reversal.** D123 said it was
+never written down at all — the plugin writes a temporary file, `DeviceAudioRecorder`
+reads it into memory and deletes it, and the bytes lived in `RecorderController` between
+stopping and uploading and nowhere else. The reason was never tidiness: a recording holds
+*other people's* voices, and 150 MB of a meeting on a phone is a different privacy posture
+from a row in a database. The honest cost was written down beside it — **a killed process
+loses an unuploaded recording** — and §7 of the recorder directive does not accept it:
+*a user must not lose a meeting because of internet interruptions*, and *do not delete
+local audio until the backend confirms successful upload*. You cannot survive an outage
+without persisting the bytes.
+
+So **decision D455** (Release 2 Phase P) amends it, with the owner's approval and narrowed
+to one file. `features/meetings/data/audio_vault.dart` seals a meeting with AES-GCM under a
+key that lives in the platform keystore — never in the file, never in `KeyValueStore`,
+never in a log — and `test/meetings/architecture_test.dart` still fails the build on
+`File`, `writeAsBytes`, `KeyValueStore` or `CredentialStore` anywhere else in the module.
+Three files are named in its exemption table, each with its reason. What D123 protected is
+unchanged: a meeting's audio is not readable at rest by anything that can read the
+filesystem. What changed is that losing the process no longer loses the meeting.
+
+**The words go in the vault too.** A queue entry needs a title to register a row with, and
+`shared_preferences` holds only a local id, the server's id once there is one, and an
+attempt count — *"Disciplinary hearing, Asha"* in a preferences file would say more about a
+room than a queue has business saying. That is a **tightening** of what D136 allows: a
+note's draft is in the clear locally because a note's body is in the clear on the server by
+design (D128), and a transcript is encrypted there (Stage 15), so the matching local
+posture is encrypted too.
+
+Two more rules fall out, and both are held by tests rather than by care. The vault **seals
+before it writes**, with no path that puts plaintext audio on the disk even briefly — read
+from the source, because the failure being guarded against is a *path* and a test that
+recorded something and looked at the folder afterwards would pass over it. And `forget` is
+called **when the server confirms** and on nothing else, except an explicit decision by the
+owner, which §7 forbids the app making for them.
 
 ## Two languages, four interfaces
 

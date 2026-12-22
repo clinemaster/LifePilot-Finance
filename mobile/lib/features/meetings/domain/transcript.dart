@@ -108,15 +108,22 @@ class TranscriptPage {
     this.characterCount = 0,
     this.wasEdited = false,
     this.nextOffset,
+    this.totalCount = 0,
   });
 
   final String recordingId;
   final String transcriptId;
   final List<TranscriptSegment> segments;
 
-  /// How many segments the transcript has in total, which is not how many
-  /// are on this page.
+  /// How many segments match, which is not how many are on this page.
   final int count;
+
+  /// How many lines the transcript has at all.
+  ///
+  /// Release 2 Phase P, §8. What tells *no line matches your search* apart
+  /// from *this transcript is empty* — the same pair `RecordingPage.total`
+  /// exists for, and the same two screens.
+  final int totalCount;
 
   final String language;
   final String provider;
@@ -168,5 +175,6 @@ class TranscriptPage {
     characterCount: next.characterCount,
     wasEdited: wasEdited || next.wasEdited,
     nextOffset: next.nextOffset,
+    totalCount: next.totalCount,
   );
 }

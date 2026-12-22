@@ -47,6 +47,15 @@ class _TranscriptScreenState extends ConsumerState<TranscriptScreen> {
   /// Which segment is open, by index. Null when none is.
   int? _editing;
 
+  /// Release 2 Phase P, §8.
+  final TextEditingController _search = TextEditingController();
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
   @override
   void initState() {
     super.initState();
@@ -91,9 +100,39 @@ class _TranscriptScreenState extends ConsumerState<TranscriptScreen> {
                   showTapHint: true,
                 ),
               ),
+
+              // §8. Below the player and above the lines, and it does not
+              // scroll away for the same reason the player does not: a
+              // search somebody has to scroll back to the top to change
+              // is a search they use once.
+              //
+              // **Closes the open editor.** A field that stayed open
+              // while the list beneath it was replaced would be saving a
+              // correction into whichever line had taken its place.
+              Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpacing.screenH,
+                  AppSpacing.md,
+                  AppSpacing.screenH,
+                  0,
+                ),
+                child: SearchField(
+                  controller: _search,
+                  hint: strings.transcriptSearchHint,
+                  onChanged: (words) {
+                    setState(() => _editing = null);
+                    ref.read(transcriptEditorProvider.notifier).find(words);
+                  },
+                ),
+              ),
               Expanded(
                 child: _Segments(
                   state: state,
+                  // Whether the list is narrowed is a fact about the
+                  // field, not about two counts: a page built before this
+                  // phase carries `totalCount: 0`, and comparing the two
+                  // would call every such transcript a search result.
+                  searching: _search.text.trim().isNotEmpty,
                   editing: _editing,
                   onOpen: (index) => setState(() => _editing = index),
                   onClose: () => setState(() => _editing = null),
@@ -175,12 +214,14 @@ class _Absent extends ConsumerWidget {
 class _Segments extends ConsumerWidget {
   const _Segments({
     required this.state,
+    required this.searching,
     required this.editing,
     required this.onOpen,
     required this.onClose,
   });
 
   final TranscriptState state;
+  final bool searching;
   final int? editing;
   final void Function(int index) onOpen;
   final VoidCallback onClose;
@@ -209,7 +250,14 @@ class _Segments extends ConsumerWidget {
       itemCount: page.segments.length + 1 + (page.hasMore ? 1 : 0),
       separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.sm),
       itemBuilder: (context, index) {
-        if (index == 0) return _Header(page: page);
+        if (index == 0) {
+          // §8. A transcript that is narrowed says so where its summary
+          // would be, because the summary describes the whole transcript
+          // and what is below is not it.
+          return searching
+              ? _Matches(count: page.count)
+              : _Header(page: page);
+        }
 
         final at = index - 1;
         if (at >= page.segments.length) {
@@ -264,6 +312,24 @@ class _Segments extends ConsumerWidget {
       },
     );
   }
+}
+
+/// How many lines a search found, in place of the summary.
+class _Matches extends StatelessWidget {
+  const _Matches({required this.count});
+
+  final int count;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+    child: Text(
+      context.strings.transcriptSearchCount(count),
+      style: AppTypography.caption.copyWith(
+        color: context.finance.textSecondary,
+      ),
+    ),
+  );
 }
 
 class _Header extends StatelessWidget {

@@ -104,6 +104,11 @@ class TranscriptEditorController extends Notifier<TranscriptState> {
   String? _recordingId;
   Timer? _poll;
 
+  /// What the transcript is narrowed to. Release 2 Phase P, §8.
+  String _search = '';
+
+  String get search => _search;
+
   /// How often to ask while the server is working.
   ///
   /// Fifteen seconds, which is what the server's own `Retry-After` says —
@@ -123,7 +128,21 @@ class TranscriptEditorController extends Notifier<TranscriptState> {
       return;
     }
     _recordingId = recordingId;
+    // A new transcript is not somebody's old search. Cleared here rather
+    // than in the screen, because the screen's field is cleared by being
+    // disposed and the controller outlives it.
+    _search = '';
     state = const TranscriptState();
+    await _load();
+  }
+
+  /// Narrow the transcript to lines holding [words], or widen it again.
+  ///
+  /// Release 2 Phase P, §8. Goes to the server: a segment is encrypted at
+  /// rest, so the only thing in this product that can match the words is
+  /// the one thing that can read them.
+  Future<void> find(String words) async {
+    _search = words;
     await _load();
   }
 
@@ -134,7 +153,9 @@ class TranscriptEditorController extends Notifier<TranscriptState> {
     if (id == null) return;
 
     try {
-      final page = await ref.read(meetingsRepositoryProvider).transcript(id);
+      final page = await ref
+          .read(meetingsRepositoryProvider)
+          .transcript(id, search: _search);
       _poll?.cancel();
       state = TranscriptState(status: TranscriptStatus.ready, page: page);
     } on MeetingsUnavailable catch (refused) {
@@ -173,7 +194,7 @@ class TranscriptEditorController extends Notifier<TranscriptState> {
 
     final next = await ref
         .read(meetingsRepositoryProvider)
-        .transcript(id, offset: held.nextOffset!);
+        .transcript(id, offset: held.nextOffset!, search: _search);
 
     state = state.copyWith(page: held.withMore(next));
   }
@@ -187,10 +208,16 @@ class TranscriptEditorController extends Notifier<TranscriptState> {
     final held = state.page;
     if (held == null) return false;
 
-    final was = held.segments.firstWhere(
-      (one) => one.index == index,
-      orElse: () => held.segments.first,
-    );
+    // Release 2 Phase P: `firstWhere`'s `orElse` read `segments.first`,
+    // which **throws** on an empty list — and a narrowed transcript can
+    // legitimately hold none. Reached when a search was typed into what
+    // the test believed was the line being edited, which is a mistake a
+    // person can make too.
+    TranscriptSegment? was;
+    for (final one in held.segments) {
+      if (one.index == index) was = one;
+    }
+    if (was == null) return false;
     // Nothing to send, and nothing to say about it: a field that opened
     // and closed is not an edit.
     if (text.trim() == was.text.trim()) return true;

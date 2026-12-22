@@ -45,6 +45,21 @@ dependencies:
   shared_preferences: ^2.5.6
   google_sign_in: ^7.2.0
   flutter_secure_storage: ^11.2.0
+  # Release 2 Phase P, and the only two dependencies this phase adds.
+  #
+  # §7 of the recorder directive requires a meeting's audio to survive
+  # the app being killed, which reverses D123 — and D123's reason was
+  # that a recording holds **other people's voices**. So the bytes are
+  # sealed at rest rather than merely written down: `cryptography`
+  # supplies AES-GCM, `flutter_secure_storage` above keeps the key, and
+  # `path_provider` finds a directory that is private to this app and
+  # outside any backup.
+  #
+  # Nothing else in `lib/` may use them for audio: the vault is one file
+  # and `test/meetings/architecture_test.dart` holds the rest of the
+  # module to the old rule.
+  cryptography: ^2.7.0
+  path_provider: ^2.1.5
   http: ^1.6.0
   speech_to_text: ^7.5.0
   permission_handler: ^13.0.2

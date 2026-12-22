@@ -249,12 +249,40 @@ void main() {
     );
   });
 
-  test('nothing in the module writes audio anywhere but the store', () {
-    // Decision D123, with more at stake than a scan: a meeting holds
-    // other people's voices, so the bytes live in memory between
-    // stopping and uploading and nowhere else. The one file allowed to
-    // touch the filesystem is the recorder implementation, which reads
-    // the plugin's temporary file and deletes it.
+  /// The only files allowed near the filesystem or a store, and why.
+  ///
+  /// Release 2 Phase P **amended D123** and this map is the amendment. It
+  /// is a map rather than a list for the reason every exemption table in
+  /// this repository is: an exemption with no reason beside it is one
+  /// nobody can review, and the reason is what the next person reads
+  /// before adding a fourth.
+  const allowedToPersist = {
+    // Reads the plugin's temporary file and deletes it. The oldest of the
+    // three and the one D123 always permitted.
+    'device_audio_recorder.dart': 'reads and deletes the plugin temporary',
+    // Seals a meeting so an outage cannot lose it. The reversal itself —
+    // see that file's own docstring, and `docs/RELEASE_2_PHASE_P.md`.
+    'audio_vault.dart': 'the sealed vault, which is the amendment',
+    // Keeps an id and an attempt count so the vault can be found again.
+    // **No words**: the title and everything else is sealed in the vault
+    // beside the audio, which is what keeps the preferences file worth
+    // nothing to a reader.
+    'meeting_uploads.dart': 'an id and a count, and no words',
+  };
+
+  test('nothing in the module writes audio anywhere but the vault', () {
+    // Decision D123, as amended by Release 2 Phase P. The rule was *a
+    // meeting is never written to this phone*; it is now *a meeting is
+    // never written to this phone unsealed, and only one file may seal
+    // one*. What that protects is unchanged — audio at rest is
+    // unreadable by anything that can read the filesystem — and what
+    // changed is that losing the process no longer loses the meeting,
+    // which is §7's requirement.
+    //
+    // The gate matters more after the amendment than before it, not
+    // less: before, any match was a defect; now, a match in a fourth
+    // file is the defect, and that is a harder thing to notice by
+    // reading a diff.
     final offenders = <String>[];
     final persists = RegExp(
       r"\bFile\s*\(|writeAsBytes|getApplicationDocuments|"
@@ -262,7 +290,7 @@ void main() {
     );
 
     for (final file in dartFilesIn('lib/features/meetings')) {
-      if (file.uri.pathSegments.last == 'device_audio_recorder.dart') continue;
+      if (allowedToPersist.containsKey(file.uri.pathSegments.last)) continue;
 
       final lines = file.readAsLinesSync();
       for (var i = 0; i < lines.length; i++) {
@@ -278,7 +306,54 @@ void main() {
       offenders,
       isEmpty,
       reason:
-          'a meeting is never written to this phone:\n${offenders.join('\n')}',
+          'only the vault may keep a meeting on this phone:\n'
+          '${offenders.join('\n')}',
+    );
+  });
+
+  test('the vault seals before it writes, and writes once', () {
+    // The half of the amendment a file list cannot hold. `audio_vault.dart`
+    // is allowed to touch the filesystem; what makes that safe is that
+    // **no code path writes plaintext audio**, not even briefly, which is
+    // the first of the three rules in its own docstring.
+    //
+    // Read from the source rather than exercised, because the failure
+    // being guarded against is a *path* — a debug line, a temporary copy,
+    // a half-written retry — and a test that recorded something and
+    // looked at the folder afterwards would pass over all three.
+    final source = File(
+      'lib/features/meetings/data/audio_vault.dart',
+    ).readAsStringSync();
+
+    final writes = RegExp(r'writeAsBytes\w*\(([^)]*)\)')
+        .allMatches(source)
+        .map((match) => match.group(1)!.trim())
+        .toList();
+
+    expect(
+      writes.length,
+      2,
+      reason: 'the vault writes exactly two files: the audio and its note',
+    );
+    for (final written in writes) {
+      expect(
+        written,
+        // `takeBytes` without its parentheses: the capture stops at the
+        // first `)`, which is that call's own.
+        contains('takeBytes'),
+        reason:
+            'every write is of a BytesBuilder holding nonce + mac + '
+            'ciphertext; a write of anything else is a write of plaintext',
+      );
+    }
+
+    // And nothing else in the file may reach for the plaintext it was
+    // handed. `bytes` is the parameter `keep` seals; it must appear in
+    // the encrypt call and nowhere near a file.
+    expect(
+      source,
+      isNot(contains('.writeAsBytesSync(bytes')),
+      reason: 'the plaintext must never reach the disk',
     );
   });
 }

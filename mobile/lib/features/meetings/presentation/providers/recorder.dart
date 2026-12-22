@@ -7,6 +7,7 @@ import '../../domain/audio_recorder.dart';
 import '../../domain/language_hint.dart';
 import '../../domain/meetings_repository.dart';
 import '../../domain/recording.dart';
+import 'meeting_uploads.dart';
 import 'meetings_providers.dart';
 
 /// Where a capture is.
@@ -69,6 +70,7 @@ class CaptureProgress {
     this.blocker,
     this.error,
     this.savedRecordingId,
+    this.queuedLocalId,
     this.capturedNothing = false,
   });
 
@@ -106,6 +108,16 @@ class CaptureProgress {
   /// Set once the upload finished, so the screen can open what it made.
   final String? savedRecordingId;
 
+  /// Set when the meeting is **kept but not sent** — Release 2 Phase P,
+  /// §7.
+  ///
+  /// A different outcome from both of the two this screen used to have.
+  /// The audio is sealed on the device and the queue will send it, so
+  /// nothing failed and there is nothing to retry; but there is also no
+  /// row to open yet, because registering needs the network that is
+  /// missing. The screen says so and goes back to the list.
+  final String? queuedLocalId;
+
   /// Set when a capture was thrown away for being empty (Stage 22,
   /// risk R57).
   ///
@@ -136,6 +148,7 @@ class CaptureProgress {
     String? error,
     bool clearError = false,
     String? savedRecordingId,
+    String? queuedLocalId,
     bool? capturedNothing,
   }) => CaptureProgress(
     state: state ?? this.state,
@@ -147,6 +160,7 @@ class CaptureProgress {
     blocker: clearBlocker ? null : (blocker ?? this.blocker),
     error: clearError ? null : (error ?? this.error),
     savedRecordingId: savedRecordingId ?? this.savedRecordingId,
+    queuedLocalId: queuedLocalId ?? this.queuedLocalId,
     capturedNothing: capturedNothing ?? this.capturedNothing,
   );
 }
@@ -179,17 +193,24 @@ class CaptureProgress {
 ///
 /// Register, ticket, upload, confirm — the two-step upload with the row
 /// created first, because the row is what carries the consent stamp and
-/// has to exist before any bytes do. A failure anywhere in that leaves
-/// [CaptureState.failed] with the bytes still in memory, so *try again*
-/// resumes rather than restarts.
+/// has to exist before any bytes do. Since Phase P that sequence belongs
+/// to the upload queue; what is left here is the fallback for a device
+/// that cannot keep the bytes at all.
 ///
-/// ## What is never persisted
+/// ## Where the bytes go, and why that changed
 ///
-/// The audio. Decision **D123** for a scan, and a stronger case here: a
-/// meeting holds other people's voices, so the bytes live in memory
-/// between stopping and uploading and nowhere else. A killed process loses
-/// the recording — which is the honest trade, and the reason the upload
-/// starts the moment capture stops rather than waiting for a tap.
+/// Until Release 2 Phase P this paragraph said *the audio is never
+/// persisted* — D123 — and that **a killed process loses the recording,
+/// which is the honest trade**. §7 of the recorder directive does not
+/// accept that trade: *a user must not lose a meeting because of internet
+/// interruptions.*
+///
+/// So a finished capture is handed to `MeetingUploadsController`, which
+/// seals it into `AudioVault` before a single request is made. This
+/// controller holds the bytes between stopping and that hand-off and
+/// nowhere else, and it no longer uploads anything itself — **except**
+/// where the vault refuses to keep them, which is the one path that still
+/// works exactly as it did. See `_save`.
 class RecorderController extends Notifier<CaptureProgress> {
   Timer? _clock;
   Timer? _amplitude;
@@ -429,10 +450,63 @@ class RecorderController extends Notifier<CaptureProgress> {
 
   // --- the four requests --------------------------------------------------
 
+  /// Hand the capture to the upload queue, and say what happened.
+  ///
+  /// Release 2 Phase P. Three outcomes rather than two:
+  ///
+  /// - **sent** — the queue registered the row and the bytes landed, so
+  ///   the screen opens the meeting, which is what it always did;
+  /// - **kept** — the bytes are sealed on this device and the queue will
+  ///   keep trying. Nothing failed, there is nothing to retry, and there
+  ///   is no row to open yet;
+  /// - **not kept** — the vault refused, which is a disk this app cannot
+  ///   write to. Then and only then this controller uploads the bytes
+  ///   itself, exactly as it did before this phase, because a meeting that
+  ///   cannot be kept can still be sent.
   Future<void> _save() async {
     final held = _held;
     if (held == null) return;
 
+    final clock = ref.read(clockProvider);
+    final queue = ref.read(meetingUploadsProvider.notifier);
+
+    final localId = await queue.add(
+      bytes: held.bytes,
+      contentType: held.contentType,
+      durationMs: held.durationMs,
+      title: state.title,
+      description: state.description,
+      languageHint: state.hint,
+      startedAt: clock().subtract(Duration(milliseconds: held.durationMs)),
+    );
+
+    if (localId != null) {
+      // The vault has them. Letting go here rather than after the upload
+      // is deliberate: two copies of a meeting's audio is one more than
+      // this product should ever hold.
+      _held = null;
+
+      await queue.pump();
+
+      final entry = queue.entry(localId);
+      final sent = entry == null || entry.state == UploadState.done;
+
+      state = state.copyWith(
+        state: CaptureState.idle,
+        elapsedMs: 0,
+        savedRecordingId: sent ? entry?.recordingId : null,
+        queuedLocalId: sent ? null : localId,
+        clearError: true,
+      );
+      if (sent) ref.read(recordingListProvider.notifier).refresh();
+      return;
+    }
+
+    await _sendFromMemory(held);
+  }
+
+  /// The old path, kept for a device that cannot keep the bytes.
+  Future<void> _sendFromMemory(CapturedAudio held) async {
     final repository = ref.read(meetingsRepositoryProvider);
     final clock = ref.read(clockProvider);
 

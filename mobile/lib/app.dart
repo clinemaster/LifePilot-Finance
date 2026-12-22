@@ -11,6 +11,7 @@ import 'core/l10n/locale_providers.dart';
 import 'core/l10n/strings.dart';
 import 'core/storage/key_value_store.dart';
 import 'core/router/app_router.dart';
+import 'features/meetings/presentation/providers/meeting_uploads.dart';
 import 'features/notifications/presentation/providers/notification_providers.dart';
 import 'core/platform/forget.dart';
 
@@ -132,6 +133,7 @@ class _LifePilotAppState extends ConsumerState<LifePilotApp>
     );
     _checkForNotices();
     _openPendingNotice();
+    _resumeUploads();
   }
 
   @override
@@ -165,7 +167,37 @@ class _LifePilotAppState extends ConsumerState<LifePilotApp>
     if (state == AppLifecycleState.resumed) {
       _checkForNotices();
       _openPendingNotice();
+      _sendWaitingMeetings();
     }
+  }
+
+  /// Picks up meetings that were waiting when the app last closed.
+  ///
+  /// Release 2 Phase P, §7. Here rather than on the recorder screen,
+  /// because the whole point of a queue that survives a restart is that
+  /// nobody has to open the screen it came from — and on a device with
+  /// nothing waiting this reads an empty folder and stops.
+  void _resumeUploads() {
+    forget(
+      ref.read(meetingUploadsProvider.notifier).restore(),
+      what: 'picking up meetings that were waiting to be sent',
+    );
+  }
+
+  /// Coming back to the app is the cheapest signal this product has that
+  /// a connection may be back.
+  ///
+  /// There is no connectivity plugin, deliberately — one more device seam
+  /// for a fact the next request answers anyway. What this does instead is
+  /// **shorten the wait**: the backoff may be four minutes into a
+  /// five-minute sleep when somebody walks back into coverage and opens
+  /// the app, and a queue that waited out the rest of it would look
+  /// broken.
+  void _sendWaitingMeetings() {
+    forget(
+      ref.read(meetingUploadsProvider.notifier).pump(),
+      what: 'sending meetings that were waiting',
+    );
   }
 
   /// Asks the server what is newly true, quietly.

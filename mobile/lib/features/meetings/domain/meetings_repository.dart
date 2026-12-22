@@ -130,7 +130,25 @@ abstract class MeetingsRepository {
     int offset,
     String search,
     TranscriptionState? state,
+    // Release 2 Phase P, §3. The filters the sheet offers.
+    //
+    // [status] is the **derived** status a row shows, which is what
+    // somebody filtering a list means; [state] is the narrower question
+    // about transcription alone and is kept for the callers that ask it.
+    //
+    // The two dates are whole days against `started_at` — when the
+    // meeting happened, not when its row was written — and both bounds
+    // are inclusive.
+    MeetingStatus? status,
+    DateTime? startedAfter,
+    DateTime? startedBefore,
   });
+
+  /// What the account's meetings add up to.
+  ///
+  /// Release 2 Phase P, §3. Unfiltered on purpose: a total that moved
+  /// when somebody typed in the search box would not be a total.
+  Future<MeetingStats> stats();
 
   Future<Recording> recording(String id);
 
@@ -274,7 +292,19 @@ abstract class MeetingsRepository {
   /// Throws [MeetingsUnavailable] with a code when there is none, because
   /// *wait*, *nothing was said* and *it failed* are three different
   /// answers and a client told the wrong one does the wrong thing.
-  Future<TranscriptPage> transcript(String id, {int limit, int offset});
+  /// One page of the transcript, optionally narrowed to lines holding
+  /// [search].
+  ///
+  /// Release 2 Phase P, §8. **The server does the matching**, because a
+  /// segment is encrypted at rest and a client that could search it would
+  /// be a client holding a field key. The hits keep their own `index`, so
+  /// a line found by searching is corrected exactly where it was found.
+  Future<TranscriptPage> transcript(
+    String id, {
+    int limit,
+    int offset,
+    String search,
+  });
 
   /// Correct one segment. Text only: the times are the audio's.
   Future<TranscriptSegment> editSegment(

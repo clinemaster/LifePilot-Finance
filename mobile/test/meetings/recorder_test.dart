@@ -4,10 +4,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:lifepilot_finance/core/l10n/strings.dart';
 import 'package:lifepilot_finance/core/time/clock.dart';
 import 'package:lifepilot_finance/features/meetings/data/fake_audio_recorder.dart';
+import 'package:lifepilot_finance/features/meetings/data/fake_audio_vault.dart';
 import 'package:lifepilot_finance/features/meetings/data/mock_meetings_repository.dart';
 import 'package:lifepilot_finance/features/meetings/domain/audio_recorder.dart';
 import 'package:lifepilot_finance/features/meetings/domain/language_hint.dart';
 import 'package:lifepilot_finance/features/meetings/presentation/providers/meetings_providers.dart';
+import 'package:lifepilot_finance/features/meetings/presentation/providers/meeting_uploads.dart';
 import 'package:lifepilot_finance/features/meetings/presentation/providers/recorder.dart';
 
 /// Capturing a meeting: the consent gate, the indicator, and the upload.
@@ -27,12 +29,20 @@ import 'package:lifepilot_finance/features/meetings/presentation/providers/recor
 final AppStrings en = lookupAppStrings(const Locale('en'));
 final DateTime now = DateTime(2026, 12, 9, 11, 30);
 
-({ProviderContainer container, FakeAudioRecorder phone, MockMeetingsRepository meetings})
+({
+  ProviderContainer container,
+  FakeAudioRecorder phone,
+  MockMeetingsRepository meetings,
+  FakeAudioVault vault,
+})
 harness({
   RecorderBlocker? blocker,
   bool capturesNothing = false,
   bool failsOnStop = false,
   MockMeetingsScenario scenario = MockMeetingsScenario.normal,
+  // Release 2 Phase P. A device that cannot keep the bytes at all, which
+  // is the one path where this controller still uploads them itself.
+  bool vaultRefuses = false,
 }) {
   final phone = FakeAudioRecorder(
     blocker: blocker,
@@ -47,16 +57,24 @@ harness({
     recordings: [],
   );
 
+  final vault = FakeAudioVault(refuses: vaultRefuses);
+
   final container = ProviderContainer(
     overrides: [
       clockProvider.overrideWithValue(() => now),
       audioRecorderProvider.overrideWithValue(phone),
       meetingsRepositoryProvider.overrideWithValue(meetings),
+      audioVaultProvider.overrideWithValue(vault),
     ],
   );
   addTearDown(container.dispose);
 
-  return (container: container, phone: phone, meetings: meetings);
+  return (
+    container: container,
+    phone: phone,
+    meetings: meetings,
+    vault: vault,
+  );
 }
 
 RecorderController controllerOf(ProviderContainer container) =>
@@ -186,7 +204,13 @@ void main() {
 
   group('while it is recording', () {
     Future<ProviderContainer> recording(
-      ({ProviderContainer container, FakeAudioRecorder phone, MockMeetingsRepository meetings}) h,
+      ({
+        ProviderContainer container,
+        FakeAudioRecorder phone,
+        MockMeetingsRepository meetings,
+        FakeAudioVault vault,
+      })
+      h,
     ) async {
       final controller = controllerOf(h.container);
       controller.askForConsent();
@@ -275,7 +299,13 @@ void main() {
 
   group('stopping', () {
     Future<void> record(
-      ({ProviderContainer container, FakeAudioRecorder phone, MockMeetingsRepository meetings}) h,
+      ({
+        ProviderContainer container,
+        FakeAudioRecorder phone,
+        MockMeetingsRepository meetings,
+        FakeAudioVault vault,
+      })
+      h,
     ) async {
       final controller = controllerOf(h.container);
       controller.askForConsent();
@@ -395,9 +425,35 @@ void main() {
   });
 
   group('when the upload fails', () {
-    Future<({ProviderContainer container, FakeAudioRecorder phone, MockMeetingsRepository meetings})>
-    failed() async {
-      final h = harness(scenario: MockMeetingsScenario.uploadFails);
+    /// Release 2 Phase P rewrote this group, because the contract changed.
+    ///
+    /// It used to be: an upload that fails leaves `CaptureState.failed`
+    /// with the bytes in memory, and *try again* and *discard* are the two
+    /// honest offers. §7 made that unacceptable — a killed process then
+    /// loses the meeting — so a finished capture is handed to the upload
+    /// queue, which seals it before the first request.
+    ///
+    /// What the recorder reports now is **kept**: nothing failed from the
+    /// owner's point of view, there is nothing to retry here, and there is
+    /// no row to open yet. The failure, its attempt count and the two
+    /// offers live with the queue, which is where
+    /// `test/meetings/upload_queue_test.dart` drives them.
+    ///
+    /// The old behaviour is still reachable and still tested — see the
+    /// last two tests — on a device that cannot keep the bytes at all.
+    Future<
+      ({
+        ProviderContainer container,
+        FakeAudioRecorder phone,
+        MockMeetingsRepository meetings,
+        FakeAudioVault vault,
+      })
+    >
+    failed({bool vaultRefuses = false}) async {
+      final h = harness(
+        scenario: MockMeetingsScenario.uploadFails,
+        vaultRefuses: vaultRefuses,
+      );
       final controller = controllerOf(h.container);
       controller.askForConsent();
       await controller.consentGiven(hint: LanguageHint.mixed, title: 'Board');
@@ -408,50 +464,87 @@ void main() {
       return h;
     }
 
-    test('the state says so and keeps the bytes', () async {
+    test('the meeting is kept rather than lost', () async {
       final h = await failed();
 
-      expect(stateOf(h.container).state, CaptureState.failed);
-      expect(stateOf(h.container).hasFailed, isTrue);
-      expect(stateOf(h.container).error, isNotNull);
+      // **The sentence §7 is about.** The bytes are on the device, sealed,
+      // and the queue will keep trying.
+      expect(await h.vault.held(), hasLength(1));
+
+      final waiting = h.container.read(meetingUploadsProvider).single;
+      expect(waiting.state, UploadState.failed);
+      expect(waiting.attempts, 1);
+      expect(waiting.title, 'Board');
     });
 
-    test('and a retry resumes rather than restarting', () async {
+    test('and the recorder says kept, not failed', () async {
+      final h = await failed();
+      final state = stateOf(h.container);
+
+      // Nothing failed that the owner has to act on, and there is no
+      // meeting to open yet — the row exists, but the audio that makes it
+      // worth opening does not.
+      expect(state.state, CaptureState.idle);
+      expect(state.hasFailed, isFalse);
+      expect(state.queuedLocalId, isNotNull);
+      expect(state.savedRecordingId, isNull);
+    });
+
+    test('the row was registered once, and the queue reuses it', () async {
       final h = await failed();
       final registered = h.meetings.asked
           .where((one) => one.startsWith('register:'))
           .length;
+      expect(registered, 1);
 
       h.meetings.scenario = MockMeetingsScenario.normal;
-      await controllerOf(h.container).retry();
+      final waiting = h.container.read(meetingUploadsProvider).single;
+      h.container.read(meetingUploadsProvider.notifier).retry(waiting.localId);
+      await Future<void>.delayed(const Duration(milliseconds: 200));
 
-      expect(stateOf(h.container).state, CaptureState.idle);
-      expect(stateOf(h.container).savedRecordingId, isNotNull);
-      // The row was **not** created twice: the retry reused it.
+      expect(
+        h.container.read(meetingUploadsProvider).single.state,
+        UploadState.done,
+      );
+      // **Not created twice.** The queue wrote the id down before any
+      // bytes moved, which is the window the duplicate rule narrows.
       expect(
         h.meetings.asked.where((one) => one.startsWith('register:')).length,
         registered,
       );
+      expect(await h.vault.held(), isEmpty);
     });
 
-    test('discarding removes the row the failed upload left behind',
+    test('a device that cannot keep it falls back to uploading from memory',
         () async {
+      // A full disk, or a keystore that will not answer. `add` returns
+      // null and this controller does what it did before Phase P.
+      final h = await failed(vaultRefuses: true);
+
+      expect(await h.vault.held(), isEmpty);
+      expect(h.container.read(meetingUploadsProvider), isEmpty);
+      expect(stateOf(h.container).state, CaptureState.failed);
+      expect(stateOf(h.container).error, isNotNull);
+    });
+
+    test('and that one is still retryable and discardable', () async {
+      final h = await failed(vaultRefuses: true);
+      h.meetings.scenario = MockMeetingsScenario.normal;
+
+      await controllerOf(h.container).retry();
+
+      expect(stateOf(h.container).state, CaptureState.idle);
+      expect(stateOf(h.container).savedRecordingId, isNotNull);
+    });
+
+    test('discarding the fallback removes the row it left behind', () async {
       // Otherwise somebody is left with an empty recording in their list
       // and no way to work out what it means.
-      final h = await failed();
+      final h = await failed(vaultRefuses: true);
 
       await controllerOf(h.container).discard();
 
       expect((await h.meetings.recordings()).count, 0);
-      expect(stateOf(h.container).state, CaptureState.idle);
-    });
-
-    test('and a retry after a discard has nothing to retry', () async {
-      final h = await failed();
-      await controllerOf(h.container).discard();
-
-      await controllerOf(h.container).retry();
-
       expect(stateOf(h.container).state, CaptureState.idle);
     });
   });

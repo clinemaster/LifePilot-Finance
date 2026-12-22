@@ -176,6 +176,7 @@ class MockMeetingsRepository implements MeetingsRepository {
     this.scenario = MockMeetingsScenario.normal,
     List<HeldRecording>? recordings,
     this.readsFail = readsWork,
+    this.writesFail = readsWork,
   }) {
     _held.addAll(recordings ?? _seeded());
   }
@@ -188,6 +189,21 @@ class MockMeetingsRepository implements MeetingsRepository {
   /// answer can change without this object being rebuilt, and rebuilding
   /// it would throw away the seeded data somebody is looking at.
   final bool Function() readsFail;
+
+  /// Whether a **write** should fail, asked at the moment of the write.
+  ///
+  /// Release 2 Phase P. `readsFail` is Review controls' switch and is
+  /// about reads by name and by intent — every list in the app has an
+  /// error state, and that switch is how a reviewer reaches them.
+  ///
+  /// §7 added a state that switch cannot produce: *there is no network at
+  /// all*, where registering a recording fails before any byte of audio
+  /// moves. That is the condition the upload queue exists for, and
+  /// `test/meetings/upload_queue_test.dart` is what drives it.
+  ///
+  /// Defaults to never, so every existing caller is untouched — the same
+  /// shape, and the same reason, as `readsFail`.
+  final bool Function() writesFail;
 
   final DateTime Function() now;
   final AppStrings strings;
@@ -273,6 +289,9 @@ class MockMeetingsRepository implements MeetingsRepository {
     int offset = 0,
     String search = '',
     TranscriptionState? state,
+    MeetingStatus? status,
+    DateTime? startedAfter,
+    DateTime? startedBefore,
   }) async {
     if (readsFail()) throw const ApiUnreachable();
     await _wait();
@@ -294,6 +313,36 @@ class MockMeetingsRepository implements MeetingsRepository {
       found = found.where((one) => one.transcriptionState == state).toList();
     }
 
+    // Release 2 Phase P, §3. The server filters on the **derived**
+    // status, so this does too — through `_recordingOf`, which is the
+    // same derivation every row on the screen already went through.
+    // Asking the row itself would be a second answer to the question
+    // `status.of` exists to answer once.
+    if (status != null) {
+      found = found
+          .where((one) => _recordingOf(one).status == status)
+          .toList();
+    }
+    if (startedAfter != null) {
+      final from = DateTime(
+        startedAfter.year,
+        startedAfter.month,
+        startedAfter.day,
+      );
+      found = found.where((one) => !one.startedAt.isBefore(from)).toList();
+    }
+    if (startedBefore != null) {
+      // The whole of the day somebody picked, which is what a person
+      // who chooses the 5th means. The server's `__date__lte` does the
+      // same thing in SQL.
+      final until = DateTime(
+        startedBefore.year,
+        startedBefore.month,
+        startedBefore.day,
+      ).add(const Duration(days: 1));
+      found = found.where((one) => one.startedAt.isBefore(until)).toList();
+    }
+
     final page = found.skip(offset).take(limit).toList();
 
     return RecordingPage(
@@ -301,6 +350,46 @@ class MockMeetingsRepository implements MeetingsRepository {
       count: found.length,
       total: live.length,
       nextOffset: offset + limit < found.length ? offset + limit : null,
+    );
+  }
+
+  @override
+  Future<MeetingStats> stats() async {
+    if (readsFail()) throw const ApiUnreachable();
+    await _wait();
+
+    // The server's arithmetic, in the server's order — `overview.py`
+    // reads a status for every row and counts the four figures from the
+    // same pass. A mock that counted some other way is a mock a reviewer
+    // cannot trust, and `tests/test_api_recordings.py` holds the two
+    // together.
+    final live = _held.where((one) => one.deletedAt == null).toList();
+    final counts = <String, int>{};
+    var duration = 0;
+    var awaiting = 0;
+    var completed = 0;
+
+    for (final held in live) {
+      final one = _recordingOf(held);
+      counts[one.status.wire] = (counts[one.status.wire] ?? 0) + 1;
+      if (one.durationMs > 0) duration += one.durationMs;
+
+      if (one.transcriptionState == TranscriptionState.done) {
+        completed += 1;
+      } else if (one.hasAudio &&
+          one.transcriptionState != TranscriptionState.unsupported &&
+          one.transcriptionState != TranscriptionState.queued &&
+          one.transcriptionState != TranscriptionState.running) {
+        awaiting += 1;
+      }
+    }
+
+    return MeetingStats(
+      total: live.length,
+      totalDurationMs: duration,
+      awaitingTranscription: awaiting,
+      completed: completed,
+      byStatus: counts,
     );
   }
 
@@ -321,6 +410,7 @@ class MockMeetingsRepository implements MeetingsRepository {
     DateTime? startedAt,
     String description = '',
   }) async {
+    if (writesFail()) throw const ApiUnreachable();
     await _wait();
 
     // The server's first check, and in the same order: a recording that
@@ -393,6 +483,7 @@ class MockMeetingsRepository implements MeetingsRepository {
     required int byteSize,
     required int durationMs,
   }) async {
+    if (writesFail()) throw const ApiUnreachable();
     await _wait();
     final held = _find(id);
 
@@ -457,6 +548,7 @@ class MockMeetingsRepository implements MeetingsRepository {
 
   @override
   Future<void> upload(AudioTicket ticket, Uint8List bytes) async {
+    if (writesFail()) throw const ApiUnreachable();
     await _wait();
     asked.add('upload:${ticket.recordingId}:${bytes.length}');
 
@@ -467,6 +559,7 @@ class MockMeetingsRepository implements MeetingsRepository {
 
   @override
   Future<Recording> confirm(String id) async {
+    if (writesFail()) throw const ApiUnreachable();
     await _wait();
     final held = _find(id);
     held.stored = true;
@@ -535,6 +628,7 @@ class MockMeetingsRepository implements MeetingsRepository {
     String id, {
     int limit = 500,
     int offset = 0,
+    String search = '',
   }) async {
     await _wait();
     final held = _find(id);
@@ -568,13 +662,26 @@ class MockMeetingsRepository implements MeetingsRepository {
       );
     }
 
-    final page = rows.skip(offset).take(limit).toList();
+    // Release 2 Phase P, §8. Case-folded containment, which is what
+    // `casefold()` does on the server — a mock that matched differently
+    // would make every review of this screen a review of behaviour that
+    // does not ship.
+    final words = search.trim().toLowerCase();
+    final found = words.isEmpty
+        ? rows
+        : [
+            for (final one in rows)
+              if (one.text.toLowerCase().contains(words)) one,
+          ];
+
+    final page = found.skip(offset).take(limit).toList();
 
     return TranscriptPage(
       recordingId: id,
       transcriptId: 't$id',
       segments: page,
-      count: rows.length,
+      count: found.length,
+      totalCount: rows.length,
       language: held.languageHint == LanguageHint.english ? 'en' : 'sw',
       provider: 'local',
       characterCount: rows.fold(0, (sum, one) => sum + one.text.length),

@@ -6,6 +6,8 @@ import 'package:lifepilot_finance/features/meetings/domain/audio_player.dart';
 import 'package:lifepilot_finance/features/meetings/data/mock_meetings_repository.dart';
 import 'package:lifepilot_finance/features/meetings/presentation/providers/playback.dart';
 
+import 'package:lifepilot_finance/features/meetings/presentation/screens/transcript_screen.dart';
+
 import 'harness.dart';
 
 /// Listening to a recording.
@@ -224,7 +226,18 @@ void main() {
       // the design system's own, and asserting on the type somebody
       // expects rather than the one on screen is how a passing test
       // starts meaning nothing.
-      expect(find.byType(EditableText), findsOneWidget);
+      //
+      // **Inside the row**, since Release 2 Phase P put a search field at
+      // the top of this screen: *the only editable text here* stopped
+      // being true, and the assertion that stopped being true was the one
+      // about there being exactly one.
+      expect(
+        find.descendant(
+          of: find.byType(SegmentRow),
+          matching: find.byType(EditableText),
+        ),
+        findsOneWidget,
+      );
       expect(find.text('Save'), findsOneWidget);
       expect(player.loaded, isEmpty);
     });

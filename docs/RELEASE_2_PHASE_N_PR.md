@@ -1,28 +1,37 @@
-> **This is the pull-request description for Release 2 Phase N, kept for the record.** It is a summary written for a
+> **This is the pull-request description for Release 2 Phases N, O and P, kept for the record.** It is a summary written for a
 > reviewer, and it is **not** the authority on anything: `docs/RELEASE_2_PHASE_N.md`
-> is the design record, and the code is the authority over both. Where this
-> file and the design record disagree, the design record is the one that was
-> maintained.
+> and `docs/RELEASE_2_PHASE_P.md` are the design records, and the code is the
+> authority over both. Where this file and a design record disagree, the design
+> record is the one that was maintained.
 
-# Smart Meeting Recorder in the app — Phase 2
+# Smart Meeting Recorder in the app — Phase 2, finished
 
 `release-2/phase-n` → `release-2/phase-m`
 
-Branched off Phase M, not `main`. **Review Phase M first** — this adds no
-endpoint and no column, and every screen here talks to something that
-branch built. A PR against `main` would carry L, M and N together.
+Branched off Phase M, not `main`. **Review Phase M first** — every screen
+here talks to something that branch built, and a PR against `main` would
+carry L, M, N and P together.
 
-Four commits. The first two are the feature, split because the lower
-half is reviewable on its own; the last is the one to read closely.
+Phases N and O added no endpoint and no column. **Phase P adds one
+endpoint** — `GET /recordings/summary/` — and three query parameters on
+the recordings list, all additive, plus `?search=` on a transcript. No
+column and no migration.
+
+Three phases on one branch, and they are worth reading in that order —
+`git log --oneline release-2/phase-m..` is the list.
 
 ```
-f2ee5c4  four defects a device found, and the column that hid one  19 files
-5ec94f3  docs: this description, kept with the design records
-5a3d99c  the recorder in the app — live, speakers, history   33 files, +2767
-ced5d58  the layer beneath — domain, seam, both repositories  24 files, +2140
+Phase N  the recorder in the app — live, speakers, history
+         the layer beneath — domain, seam, both repositories
+Phase O  four defects a device found, and the column that hid one
+Phase P  the six sections Phase N left open, and a reversal of D123
 ```
 
-**`f2ee5c4` changes Phase M's schema**, which is the one thing that makes
+**Phase P is the one to read closely.** It carries a reversal of decision
+**D123** — a meeting's audio is now written to the phone, sealed — which
+is a privacy-relevant change and is §"The reversal" below.
+
+**Phase O changes Phase M's schema**, which is the one thing that makes
 the base branch matter: `UploadState` gains a fourth value and a new
 default, with a data migration. See §"What running it found" below.
 
@@ -246,6 +255,93 @@ visible in a state no test had constructed.
 
 ---
 
+## Phase P: the six sections Phase N left open
+
+The Phase 2 directive has twelve sections and shipped with six complete.
+`docs/RELEASE_2_PHASE_P_DELIVERY.md` is §12's report — the figures, the
+evidence and what is still not done. The short version:
+
+| § | Now |
+|---|---|
+| **3** | four figures from the server above the list, plus status and date filters |
+| **5** | pause and resume during a **live** transcription, not only a device recording |
+| **6** | timestamps on every live line, and a connection state beside the clock |
+| **7** | a sealed local store, a queue, retries, sync status and duplicate prevention |
+| **8** | searching a transcript — on the server, because a segment is encrypted |
+| **11** | offline, retries and interruption, driven against the real cipher |
+
+§13 is honoured: **no AI summaries, no minutes drafting, no Tasks or
+Notepad integration.**
+
+### The reversal
+
+**D123 said a meeting's audio is never written to the phone. It is now
+written, sealed, by exactly one file.** That is the first thing to review.
+
+§7 asks for two things — *a user must not lose a meeting because of
+internet interruptions*, and *do not delete local audio until the backend
+confirms successful upload* — and neither is achievable while the bytes
+live only in memory. A recording made with no connection cannot even be
+registered.
+
+So `features/meetings/data/audio_vault.dart` seals a meeting with AES-GCM
+under a key in the platform keystore: never in the file, never in
+`shared_preferences`, never logged. The queue's preferences row holds a
+local id, the server's id and an attempt count — **every word is in the
+vault**, because *"Disciplinary hearing, Asha"* in a preferences file
+would say more about a room than a queue has business saying.
+
+`test/meetings/architecture_test.dart` was **narrowed rather than
+deleted**: `File`, `writeAsBytes`, `KeyValueStore` and `CredentialStore`
+still fail the build anywhere in that module except three named files,
+each with its reason, and a second test reads the vault's source to hold
+the rule a file list cannot — **it seals before it writes**, with no path
+that puts plaintext audio on a disk even briefly.
+
+### The one deliberate duplication
+
+A row's status is derived (`meetings/status.py`) and a list endpoint has
+to filter in SQL, so `api/recordings.py::_status_clause` is a second
+expression of the same rule. What makes that safe is not care:
+`tests/test_api_recordings.py::TestFilteringByStatus` builds a meeting in
+every state a client can reach, asks for each status in turn, and fails
+unless the ids that come back are exactly the rows whose **payload** says
+that status.
+
+The summary endpoint takes the other road, because it is not paginated:
+`meetings/overview.py` reads `status.of` for every row, one pass, no
+second expression at all.
+
+### One behaviour change to agree to
+
+**An upload that fails no longer leaves the recorder in a failed state.**
+The meeting is sealed and the queue will keep trying, so nothing failed
+that the owner must act on and there is no row to open yet. The screen
+says *"Kept on this phone. It will be sent when there is a connection."*
+
+`recorder_test.dart`'s *when the upload fails* group was rewritten to that
+contract, and the old behaviour is still tested — it is still reachable,
+on a device that cannot keep the bytes at all.
+
+### Five defects this phase found, three of them pre-existing
+
+1. the upload queue used `ref` after disposal — an upload outlives the
+   screen that started it, and closing the app mid-upload threw;
+2. **`RecordingListController.refresh` had the same shape** and had never
+   fired, because nothing refreshed that list from outside its own screen
+   until the queue did;
+3. **`saveSegment` could throw on an empty list** — `orElse: () =>
+   segments.first` — unreachable until there was a way to narrow a
+   transcript;
+4. four meetings tests were quietly measuring the **fallback** path,
+   because the vault was not a seam and a widget test reached
+   `path_provider`, got nothing, and was told *could not keep it*. That is
+   what made `AudioVault` the **eighth device seam**;
+5. the live screen's status line said *"Pause"* — a button's word in a
+   state's place — and said the paused sentence twice.
+
+---
+
 ## Seven gates fired, and every one was right
 
 1. **`seam_coverage_test.dart`** — the new seam was not in the one list of
@@ -301,15 +397,20 @@ and three text scales and finds fits.
 ## Test results — actually executed
 
 ```
-pytest                               3851 passed, 23 skipped   (+15)
-flutter test --exclude-tags golden    4016 passed              (+56)
+pytest                               3886 passed, 23 skipped   (+50)
+flutter test --exclude-tags golden   4039 passed              (+23)
 flutter analyze                       No issues found
 makemigrations --check                No changes detected
 ```
 
-New: `mobile/test/meetings/live_stream_test.dart` (20),
+New in Phase N: `mobile/test/meetings/live_stream_test.dart` (20),
 `mobile/test/meetings/live_controller_test.dart` (5) and
 `tests/test_app_meeting_status.py` (13).
+
+New in Phase P: `tests/test_meeting_overview.py` (17),
+`mobile/test/meetings/upload_queue_test.dart` (20), and four classes in
+`tests/test_api_recordings.py` — the summary endpoint, filtering by
+status, filtering by date, and searching a transcript.
 
 **No test opens a socket**, structurally: every harness gets
 `FakeTranscriptionStream` from `test/core/device_seams.dart`, and
@@ -345,7 +446,15 @@ New: `mobile/test/meetings/live_stream_test.dart` (20),
    tests it.
 8. **Kiswahili quality is still unmeasured** (R16) — inherited from Phase
    M and not something an app change can close.
-9. **The audio row contradicts the chip above it.** A live meeting shows
+9. **Nothing reconnects a dropped live stream** (Phase P). A provider may
+   close an idle socket — and pause now makes one idle on purpose — and a
+   session cannot be resumed once ended. What was heard is kept. This is
+   the limitation most likely to be met in practice.
+10. **The offline state is not reachable in a review build** (Phase P).
+   `MockMeetingsRepository.writesFail` exists and only the tests drive it;
+   a Review controls switch for it is unwritten, so *kept, not sent*
+   cannot be seen without a server to switch off.
+11. **The audio row contradicts the chip above it.** A live meeting shows
    *Transcribed* and, below it, *"The audio has not arrived — nothing was
    uploaded for this meeting, so there is nothing to transcribe."* The
    copy predates a meeting being transcribable without audio. Left as
