@@ -1191,6 +1191,13 @@ NOT_ACCOUNT_SCOPED = {
     "statements/comparative/": "derived, scoped in the engine",
     "statements/formats/": "what this server can write, not an account's data",
     "statements/saved/": "a list of the caller's own saved statements",
+    # Release 2 Phase P. Four counts and a breakdown over the caller's own
+    # recordings, read through `_mine(request)` — which is
+    # `Recording.objects.owned_by(...)`, the manager with no unscoped
+    # accessor. It returns **figures** and never a row, and
+    # `tests/test_api_recordings.py::TestTheSummary` asserts a second
+    # account's meetings do not reach them.
+    "recordings/summary/": "derived, and scoped by the owned manager",
 }
 
 

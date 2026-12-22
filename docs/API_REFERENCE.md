@@ -3304,6 +3304,43 @@ must not carry a thousand segments per row. No `storage_key` is ever sent.
 | `failed` | Retrying may work |
 | `unsupported` | Nothing to transcribe. Retrying will not help |
 
+### `GET /api/v1/recordings/summary/`
+
+Release 2 Phase P. What the account's meetings add up to.
+
+```json
+{
+  "total": 12,
+  "total_duration_ms": 4321000,
+  "awaiting_transcription": 3,
+  "completed": 7,
+  "by_status": {
+    "draft": 0, "recording": 0, "uploading": 1, "processing": 1,
+    "failed": 0, "completed": 9, "archived": 1, "deleted": 0
+  }
+}
+```
+
+**It takes no parameters, deliberately.** A total that moved when somebody
+typed in a search box would not be a total; the list endpoint already says
+how many matched, in `count` beside `total_count`.
+
+`by_status` is keyed on the **derived** status each row carries, so a
+breakdown and the rows in a filtered list cannot disagree — the counting
+reads `meetings.status.of` rather than a second set of `WHERE` clauses.
+Every key is present even at zero, so a client need not tell *none in this
+state* from *this server does not know that state*.
+
+`awaiting_transcription` means **nothing has listened to this yet and
+something still could**: audio is there, there is no transcript, and
+transcription has not been refused outright. One being transcribed right
+now is not counted (the work is happening); one whose language no provider
+handles is not counted (nothing is ever going to); one that **failed** is
+counted, because `failed` and `unsupported` differ by exactly *trying
+again may work*.
+
+---
+
 ### `GET` / `PATCH` / `DELETE /api/v1/recordings/{id}/`
 
 `PATCH` takes `title` and `language_hint` only. It cannot re-ask for
@@ -3315,6 +3352,34 @@ a meeting uploaded today that happened last week sits below today's),
 `search` matches **titles only** — see `MEETINGS.md` section 8 on why a
 transcript is not searched. An unrecognised value for any of them is a
 400, not silence.
+
+### `GET /api/v1/recordings/` — narrowing the list
+
+Release 2 Phase P adds three query parameters to the list, all additive.
+
+| | |
+|---|---|
+| `status=` | the **derived** status a row shows — one of `draft`, `recording`, `uploading`, `processing`, `failed`, `completed`, `archived`, `deleted` |
+| `started_after=` | `YYYY-MM-DD`, inclusive, against `started_at` |
+| `started_before=` | `YYYY-MM-DD`, inclusive of that whole day |
+
+`transcription_state=` is unchanged and is a **narrower** question — *has
+anything listened to this* rather than *what state is this meeting in*. A
+client from before this phase asks that one.
+
+`status=deleted` implies `include_deleted=1`: the two would otherwise
+contradict each other and answer an empty list for a filter the client was
+offered.
+
+Both dates are whole days against **`started_at`**, which is when the
+meeting happened. `created_at` is when its row was written, and that is an
+audit fact nobody filters a list by. An unparseable date is a field-keyed
+**400** with `query.date.format` — the transactions list's own parser and
+its own refusal, rather than a second spelling of *that is not a date*. An
+unknown status is a **400** with `meetings.status.unknown`, which names the
+ones there are.
+
+---
 
 ### `POST /api/v1/recordings/{id}/audio/`
 
@@ -3404,6 +3469,18 @@ The job's `cost_units` is **minutes of audio**, rounded up.
   ]
 }
 ```
+
+Release 2 Phase P adds **`?search=`**, and `total_count` beside `count`.
+
+A transcript's segments are encrypted at rest, so this cannot be a `WHERE`
+clause: the words are matched after they are decrypted, on the server,
+over the **whole** transcript rather than the page the reader is on. A hit
+keeps its own `index`, so a line found by searching is corrected exactly
+where it was found. Matching is case-insensitive.
+
+`count` is how many matched and `total_count` is how many lines the
+transcript has, which is what tells *no line matches your search* apart
+from *this transcript is empty*.
 
 `index` is contiguous from zero and is how a segment is addressed back.
 `speaker_label` is an identifier (`S1`) or blank, **never a person** — see

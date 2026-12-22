@@ -504,6 +504,15 @@ urlpatterns = [
     # has already made, and refuses without an acknowledged consent notice
     # before it looks at anything else.
     path("recordings/", recordings.RecordingList.as_view(), name="recordings"),
+    # Release 2 Phase P. What the account's meetings add up to. Above
+    # `recordings/<int:pk>/`, like every other literal here: `<int:pk>`
+    # does not match `summary`, but the next literal somebody adds might
+    # be a number and the order is the habit that keeps this safe.
+    path(
+        "recordings/summary/",
+        recordings.RecordingSummary.as_view(),
+        name="recordings-summary",
+    ),
     path(
         "recordings/<int:pk>/audio/confirm/",
         recordings.RecordingAudioConfirm.as_view(),

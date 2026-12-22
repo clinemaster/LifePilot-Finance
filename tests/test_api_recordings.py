@@ -1872,3 +1872,325 @@ def test_the_provider_measures_the_file_it_is_about_to_read(monkeypatch, tmp_pat
     assert asked["timeout"] == transcribe.timeout_for(40 * 60 * 1000), (
         "the provider did not size its budget from the file it was given"
     )
+
+
+# --- Release 2 Phase P: what the list is narrowed to, and what it adds up to
+
+
+class TestTheSummary:
+    """`GET /recordings/summary/` — §3's four figures.
+
+    What is being protected is that they are the **server's**: the app
+    shows them above a list it holds one page of, and a screen that added
+    up what it had been sent would be a screen whose totals changed as
+    somebody scrolled.
+    """
+
+    def test_an_empty_account_gets_four_zeroes(self, meetings):
+        answer = meetings.get(f"{RECORDINGS}summary/")
+
+        assert answer.status_code == 200
+        body = answer.json()
+        assert body["total"] == 0
+        assert body["total_duration_ms"] == 0
+        assert body["awaiting_transcription"] == 0
+        assert body["completed"] == 0
+
+    def test_it_counts_every_meeting_and_sums_the_lengths(self, meetings):
+        a_recording(meetings, duration_ms=A_MINUTE)
+        a_recording(meetings, duration_ms=2 * A_MINUTE)
+
+        body = meetings.get(f"{RECORDINGS}summary/").json()
+
+        assert body["total"] == 2
+        assert body["total_duration_ms"] == 3 * A_MINUTE
+
+    def test_stored_audio_with_no_transcript_is_awaiting(self, meetings):
+        with_audio(meetings)
+
+        body = meetings.get(f"{RECORDINGS}summary/").json()
+
+        assert body["awaiting_transcription"] == 1
+        assert body["completed"] == 0
+
+    def test_a_transcribed_meeting_moves_from_awaiting_to_completed(
+        self, meetings, heard
+    ):
+        recording_id = with_audio(meetings)
+        transcribed(meetings, recording_id)
+
+        body = meetings.get(f"{RECORDINGS}summary/").json()
+
+        assert body["awaiting_transcription"] == 0
+        assert body["completed"] == 1
+
+    def test_it_takes_no_filter_parameters(self, meetings):
+        """A total that moved when somebody typed would not be a total.
+
+        Asserted rather than assumed, because adding a `search` clause
+        here is exactly the kind of helpfulness that would look right in
+        a diff.
+        """
+        a_recording(meetings, title="Board meeting")
+        a_recording(meetings, title="Something else")
+
+        narrowed = meetings.get(f"{RECORDINGS}summary/?search=Board&status=draft")
+
+        assert narrowed.json()["total"] == 2
+
+    def test_the_breakdown_agrees_with_every_row_in_the_list(
+        self, meetings, heard
+    ):
+        """The gate on §3's own promise.
+
+        The four figures and the chips on the filter sheet are two readings
+        of the same rows, and this is the test that fails if they stop
+        agreeing.
+        """
+        a_recording(meetings)
+        with_audio(meetings)
+        transcribed(meetings, with_audio(meetings))
+
+        rows = meetings.get(f"{RECORDINGS}?limit=100").json()["results"]
+        counted: dict[str, int] = {}
+        for row in rows:
+            counted[row["status"]] = counted.get(row["status"], 0) + 1
+
+        by_status = meetings.get(f"{RECORDINGS}summary/").json()["by_status"]
+
+        assert {k: v for k, v in by_status.items() if v} == counted
+
+
+class TestFilteringByStatus:
+    """`?status=` — §3, and the gate on `_status_clause`.
+
+    `meetings.status.of` derives a status one row at a time; the list
+    endpoint has to do it in SQL. Two expressions of one rule, and this is
+    what makes the duplication safe rather than careful.
+    """
+
+    def test_every_status_returns_exactly_the_rows_that_show_it(
+        self, meetings, heard
+    ):
+        """The whole point of the class.
+
+        Builds one meeting in each of the states a client can reach, then
+        asks for each status in turn and compares the ids against what the
+        payload itself says.
+        """
+        a_recording(meetings)  # registered, nothing captured
+        with_audio(meetings)  # stored, untranscribed
+        transcribed(meetings, with_audio(meetings))
+
+        archived_id = with_audio(meetings)
+        meetings.patch(
+            f"{RECORDINGS}{archived_id}/", {"archived": True}, format="json"
+        )
+
+        drafting = a_recording(meetings)
+        meetings.patch(
+            f"{RECORDINGS}{drafting}/",
+            {"capture_state": "draft"},
+            format="json",
+        )
+
+        recording_now = a_recording(meetings)
+        meetings.patch(
+            f"{RECORDINGS}{recording_now}/",
+            {"capture_state": "recording"},
+            format="json",
+        )
+
+        rows = meetings.get(f"{RECORDINGS}?limit=100").json()["results"]
+        assert len({row["status"] for row in rows}) > 1, "nothing to compare"
+
+        for status in meeting_statuses():
+            expected = sorted(
+                row["id"] for row in rows if row["status"] == status
+            )
+            answer = meetings.get(f"{RECORDINGS}?limit=100&status={status}")
+            assert answer.status_code == 200, answer.json()
+            found = sorted(row["id"] for row in answer.json()["results"])
+
+            assert found == expected, f"{status} disagrees with the payload"
+
+    def test_asking_for_the_bin_shows_the_bin(self, meetings):
+        """`status=deleted` without `include_deleted` is a contradiction,
+        and the answer is the rows rather than an empty list."""
+        recording_id = a_recording(meetings)
+        meetings.delete(f"{RECORDINGS}{recording_id}/")
+
+        answer = meetings.get(f"{RECORDINGS}?status=deleted")
+
+        assert [row["id"] for row in answer.json()["results"]] == [recording_id]
+
+    def test_a_status_that_does_not_exist_is_refused_in_the_readers_language(
+        self, meetings
+    ):
+        answer = meetings.get(
+            f"{RECORDINGS}?status=finished", HTTP_ACCEPT_LANGUAGE="sw"
+        )
+
+        assert answer.status_code == 400
+        # Field-keyed, which is what `refusal` answers with: the parameter
+        # that was wrong is named, and the sentence is in the language the
+        # request asked for.
+        said = answer.json()["status"][0]
+        assert "finished" in said
+        assert said == refusals.written(
+            "meetings.status.unknown",
+            "sw",
+            status="finished",
+            options=", ".join(meeting_statuses()),
+        )
+
+    def test_the_narrower_transcription_filter_still_works(
+        self, meetings, heard
+    ):
+        """A client from before this phase asks `transcription_state`, and
+        it is a different question: *has anything listened*, not *what
+        state is this meeting in*."""
+        transcribed(meetings, with_audio(meetings))
+        with_audio(meetings)
+
+        answer = meetings.get(f"{RECORDINGS}?transcription_state=done")
+
+        assert answer.json()["count"] == 1
+
+
+class TestFilteringByWhenItHappened:
+    """`?started_after=` and `?started_before=` — §3.
+
+    Both bounds are whole days against `started_at`, which is when the
+    meeting happened. `created_at` is when its row was written, and that is
+    an audit fact nobody filters a list by.
+    """
+
+    def test_both_bounds_include_their_own_day(self, meetings):
+        early = a_recording(
+            meetings, started_at="2026-03-01T09:00:00Z", duration_ms=A_MINUTE
+        )
+        middle = a_recording(
+            meetings, started_at="2026-03-05T23:30:00Z", duration_ms=A_MINUTE
+        )
+        late = a_recording(
+            meetings, started_at="2026-03-09T00:30:00Z", duration_ms=A_MINUTE
+        )
+
+        answer = meetings.get(
+            f"{RECORDINGS}?started_after=2026-03-05&started_before=2026-03-09"
+        )
+        found = {row["id"] for row in answer.json()["results"]}
+
+        assert middle in found
+        assert late in found, "the last day is inclusive, not up-to"
+        assert early not in found
+
+    def test_a_date_that_is_not_a_date_is_refused_rather_than_ignored(
+        self, meetings
+    ):
+        answer = meetings.get(f"{RECORDINGS}?started_after=last-tuesday")
+
+        assert answer.status_code == 400
+        # The transactions list's own parser and the transactions list's
+        # own refusal: a second spelling of *that is not a date* is a
+        # second thing to translate.
+        assert "started_after" in answer.json()
+
+    def test_total_count_still_describes_the_whole_account(self, meetings):
+        """What tells *nothing matches this filter* apart from *no
+        meetings yet* — two different empty screens."""
+        a_recording(meetings, started_at="2026-03-01T09:00:00Z")
+
+        body = meetings.get(f"{RECORDINGS}?started_after=2027-01-01").json()
+
+        assert body["count"] == 0
+        assert body["total_count"] == 1
+
+
+class TestSearchingATranscript:
+    """`GET .../transcript/?search=` — §8.
+
+    A segment is encrypted at rest, so this cannot be a `WHERE` clause and
+    the matching happens after decryption. What is protected here is that a
+    hit keeps its own `index`, because that is how the owner corrects the
+    line they just found.
+    """
+
+    def test_it_returns_only_the_lines_holding_the_words(
+        self, meetings, heard
+    ):
+        recording_id = with_audio(meetings)
+        transcribed(meetings, recording_id)
+
+        answer = meetings.get(f"{RECORDINGS}{recording_id}/transcript/?search=kikao")
+
+        assert answer.status_code == 200
+        body = answer.json()
+        assert body["count"] == 1
+        assert [row["text"] for row in body["results"]] == ["Tuanze kikao."]
+
+    def test_a_hit_keeps_the_index_it_has_in_the_transcript(
+        self, meetings, heard
+    ):
+        recording_id = with_audio(meetings)
+        transcribed(meetings, recording_id)
+
+        whole = meetings.get(f"{RECORDINGS}{recording_id}/transcript/").json()
+        wanted = whole["results"][1]
+
+        found = meetings.get(
+            f"{RECORDINGS}{recording_id}/transcript/?search=kikao"
+        ).json()["results"][0]
+
+        assert found["index"] == wanted["index"]
+
+    def test_matching_ignores_case(self, meetings, heard):
+        recording_id = with_audio(meetings)
+        transcribed(meetings, recording_id)
+
+        answer = meetings.get(
+            f"{RECORDINGS}{recording_id}/transcript/?search=HABARI"
+        )
+
+        assert answer.json()["count"] == 1
+
+    def test_no_match_is_an_empty_page_and_not_a_refusal(
+        self, meetings, heard
+    ):
+        """And `total_count` still says how many lines there are, which is
+        what tells *no line matches* apart from *this transcript is
+        empty*."""
+        recording_id = with_audio(meetings)
+        transcribed(meetings, recording_id)
+
+        body = meetings.get(
+            f"{RECORDINGS}{recording_id}/transcript/?search=zzzz"
+        ).json()
+
+        assert body["count"] == 0
+        assert body["results"] == []
+        assert body["total_count"] == 2
+
+    def test_the_whole_transcript_is_searched_and_not_the_page(
+        self, meetings, heard
+    ):
+        """A search that only looked at the page somebody was on would miss
+        the line they were looking for and say it does not exist."""
+        recording_id = with_audio(meetings)
+        transcribed(meetings, recording_id)
+
+        body = meetings.get(
+            f"{RECORDINGS}{recording_id}/transcript/?search=kikao&limit=1"
+        ).json()
+
+        # The hit is the second line, and the page holds one.
+        assert body["count"] == 1
+        assert body["results"][0]["text"] == "Tuanze kikao."
+
+
+def meeting_statuses():
+    """Every status `of()` can return. Read from the module, not listed."""
+    from meetings import status as meeting_status
+
+    return meeting_status.STATUSES

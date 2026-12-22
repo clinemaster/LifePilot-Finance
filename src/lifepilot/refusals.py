@@ -1650,6 +1650,10 @@ CATALOGUE: dict[str, dict[str, str]] = {
         ENGLISH: "{state} is not something a recording can be doing.",
         SWAHILI: "{state} si jambo ambalo rekodi inaweza kuwa inafanya.",
     },
+    "meetings.status.unknown": {
+        ENGLISH: "{status} is not a state a meeting can be in. Use one of: {options}.",
+        SWAHILI: "{status} si hali ambayo mkutano unaweza kuwa nayo. Tumia moja ya: {options}.",
+    },
     "meetings.export.format.unsupported": {
         ENGLISH: "{format} is not a format this can be exported as. Use one of: {options}.",
         SWAHILI: "{format} si muundo ambao hii inaweza kuhamishwa kwake. Tumia moja ya: {options}.",

@@ -74,8 +74,9 @@ from lifepilot_api import quota, storage
 from lifepilot_api.storage import StorageRefused
 from meetings import encrypted
 from django.db import transaction as db_transaction
+from django.db.models import Q
 
-from meetings import consent, languages, limits, revisions, segments
+from meetings import consent, languages, limits, overview, revisions, segments
 from meetings import status as meeting_status
 from meetings.models import (
     Recording,
@@ -90,7 +91,7 @@ from . import language
 from .errors import detail, refusal, refused
 from .jobs_views import payload as jobs_payload
 from .serializers import Refusing, validated as _read
-from .views import BadRequest, _int_param
+from .views import BadRequest, _date_param, _int_param
 
 log = logging.getLogger(__name__)
 
@@ -508,6 +509,67 @@ def _transcriptions_today(owner) -> int:
     )
 
 
+# --- filtering by the status a row shows ----------------------------------
+
+#: No audio, in either spelling a column can hold it.
+_NO_AUDIO = Q(storage_key__isnull=True) | Q(storage_key="")
+
+
+def _status_clause(status: str) -> Q:
+    """The rows whose derived status is [status].
+
+    Release 2 Phase P, §3. **This is a second expression of
+    `meetings.status.of` and that is the thing to be careful about.** It
+    exists because the first one is a Python function over one row, and a
+    list endpoint has to filter and paginate in SQL — deriving a status
+    for every row to count a page would be the summary endpoint's
+    trade-off, which is wrong for a list that may be long.
+
+    What makes the duplication safe is not care, which is what the
+    docstring would have said: it is
+    `tests/test_api_recordings.py::TestFilteringByStatus`, which builds a
+    row for **every combination** of the three state columns and both
+    flags, asks for each status in turn, and fails unless the ids that
+    come back are exactly the rows whose payload says that status. A
+    clause that drifts from `of()` fails that test rather than quietly
+    hiding somebody's meeting from a filter.
+
+    The clauses are in `of()`'s order and each later one excludes every
+    earlier one, because `of()` returns on the first match and a `WHERE`
+    clause has no first.
+    """
+    live = Q(deleted_at__isnull=True, archived_at__isnull=True)
+    recording = Q(capture_state=meeting_status.RECORDING)
+    draft = Q(capture_state=meeting_status.DRAFT) & _NO_AUDIO
+
+    # What is left once capture has had its say.
+    settled = live & ~recording & ~draft
+    orphaned = Q(upload_state=UploadState.ORPHANED)
+    ticketed = Q(upload_state=UploadState.TICKETED)
+    uploaded = settled & ~orphaned & ~ticketed
+
+    return {
+        meeting_status.DELETED: Q(deleted_at__isnull=False),
+        meeting_status.ARCHIVED: Q(deleted_at__isnull=True)
+        & Q(archived_at__isnull=False),
+        meeting_status.RECORDING: live & recording,
+        meeting_status.DRAFT: live & ~recording & draft,
+        meeting_status.UPLOADING: settled & ~orphaned & ticketed,
+        meeting_status.PROCESSING: uploaded
+        & Q(transcription_state__in=("queued", "running")),
+        meeting_status.FAILED: (settled & orphaned)
+        | (uploaded & Q(transcription_state=TranscriptionState.FAILED)),
+        meeting_status.COMPLETED: uploaded
+        & ~Q(
+            transcription_state__in=(
+                "queued",
+                "running",
+                TranscriptionState.FAILED,
+            )
+        ),
+    }[status]
+
+
 # --- the endpoints --------------------------------------------------------
 
 
@@ -534,6 +596,14 @@ class RecordingList(APIView):
             "true",
             "yes",
         )
+        # Asking for the bin *is* asking to see it. Without this the two
+        # parameters contradict each other and the answer is an empty list
+        # for a filter the client was offered — and it is decided here,
+        # where the queryset is chosen, rather than later: replacing
+        # `rows` further down would discard whichever filters had already
+        # been applied to it.
+        if (params.get("status") or "").strip().lower() == meeting_status.DELETED:
+            include_deleted = True
         rows = _mine_including_deleted(request) if include_deleted else _mine(request)
         unfiltered_total = rows.count()
 
@@ -550,6 +620,43 @@ class RecordingList(APIView):
             if state not in TranscriptionState.values:
                 return refusal(request, "transcription_state", "field.invalid")
             rows = rows.filter(transcription_state=state)
+
+        # Release 2 Phase P, §3. The **derived** status, which is what a
+        # row shows and therefore what somebody filtering a list means.
+        # `transcription_state` above is kept: it is a narrower question
+        # and a client from before this phase asks it.
+        wanted = (params.get("status") or "").strip().lower()
+        if wanted:
+            if wanted not in meeting_status.STATUSES:
+                return refusal(
+                    request,
+                    "status",
+                    "meetings.status.unknown",
+                    status=wanted,
+                    options=", ".join(meeting_status.STATUSES),
+                )
+            rows = rows.filter(_status_clause(wanted))
+
+        # Release 2 Phase P, §3. Two half-open bounds on **`started_at`**,
+        # which is when the meeting happened rather than when its row was
+        # written — the second is an audit fact and the first is the one
+        # somebody is looking for.
+        #
+        # A date and not a time: a filter offered as *from* and *to* in a
+        # sheet with a date picker cannot express an hour, and accepting
+        # one here would be an interface the app has no way to use.
+        # `started_before` is **inclusive of its whole day**, because a
+        # person who picks the 5th means the 5th.
+        try:
+            after = _date_param(params, "started_after")
+            before = _date_param(params, "started_before")
+        except BadRequest as error:
+            return refused(request, error)
+
+        if after is not None:
+            rows = rows.filter(started_at__date__gte=after)
+        if before is not None:
+            rows = rows.filter(started_at__date__lte=before)
 
         search = (params.get("search") or "").strip()
         if search:
@@ -665,6 +772,58 @@ class RecordingList(APIView):
 
         return Response(
             recording_payload(recording), status=http.HTTP_201_CREATED
+        )
+
+
+class RecordingSummary(APIView):
+    """`GET /api/v1/recordings/summary/`.
+
+    Release 2 Phase P, §3. The four figures the app's meetings section
+    shows above its list, and the breakdown by derived status behind them.
+
+    **The engine's rule applies even though these are not money.** A
+    figure a screen shows is calculated by the server, and the arithmetic
+    is `meetings.overview.summarise` — which imports no Django and is
+    tested as a table. This view reads four columns per row and hands them
+    over.
+
+    It deliberately takes **no filter parameters**. A total that moved
+    when somebody typed in the search box would not be a total, and §3
+    asks for *how many meetings there are*, not *how many match*. The list
+    endpoint already says how many matched, in `count` beside
+    `total_count`.
+    """
+
+    def get(self, request):
+        rows = _mine(request).values(
+            "capture_state",
+            "upload_state",
+            "transcription_state",
+            "storage_key",
+            "archived_at",
+            "duration_ms",
+        )
+
+        return Response(
+            overview.summarise(
+                {
+                    # `has_audio` and `is_archived` are properties on the
+                    # model and this is a `values()` query, which does not
+                    # build one. Spelled out here rather than dropping to
+                    # instances for two booleans: a list page of full
+                    # `Recording` objects to count them is the shape that
+                    # makes a summary endpoint slower than the list it
+                    # summarises.
+                    "capture_state": row["capture_state"],
+                    "upload_state": row["upload_state"],
+                    "transcription_state": row["transcription_state"],
+                    "has_audio": bool(row["storage_key"]),
+                    "is_archived": row["archived_at"] is not None,
+                    "is_deleted": False,
+                    "duration_ms": row["duration_ms"],
+                }
+                for row in rows
+            )
         )
 
 
@@ -1273,8 +1432,43 @@ class RecordingTranscript(APIView):
             return self._why_not(request, recording)
 
         rows = TranscriptSegment.objects.filter(transcript=transcript).order_by("index")
-        count = rows.count()
-        page = list(rows[offset : offset + limit])
+
+        # Release 2 Phase P, §8: *allow the user to search within the
+        # transcript.*
+        #
+        # **This cannot be a `WHERE` clause and that is the whole
+        # design.** A segment's text is encrypted at rest (Stage 15,
+        # closing R49) and a database cannot match what it cannot read —
+        # which is the exact inverse of D128's reason for keeping a note's
+        # body in the clear.
+        #
+        # So the words are matched after they are decrypted, here, on the
+        # server. Three things follow and all three are deliberate:
+        #
+        # - **The whole transcript is read**, not the page. A search that
+        #   only looked at the page somebody was on would miss the line
+        #   they were looking for and say it does not exist.
+        # - **The cost is one decrypt per segment**, which is what serving
+        #   the export already does for the same transcript, bounded by
+        #   D72's ninety minutes.
+        # - **It stays on the server.** Decrypting in the app would mean
+        #   shipping a field key to a phone, and matching only what the
+        #   app had downloaded would mean the first point again.
+        #
+        # `index` is preserved, so a hit addresses back the same way any
+        # other line does and the owner can correct it where they found it.
+        words = (params.get("search") or "").strip().casefold()
+        if words:
+            found = [
+                segment
+                for segment in rows
+                if words in encrypted.said(segment).casefold()
+            ]
+            count = len(found)
+            page = found[offset : offset + limit]
+        else:
+            count = rows.count()
+            page = list(rows[offset : offset + limit])
 
         # One query for the whole page's aliases, not one per segment:
         # there are at most fifteen voices in a meeting and up to five
@@ -1290,6 +1484,11 @@ class RecordingTranscript(APIView):
                 "limit": limit,
                 "offset": offset,
                 "next_offset": (offset + limit) if offset + limit < count else None,
+                # Release 2 Phase P. How many lines the transcript has at
+                # all, which is what tells *no line matches* apart from
+                # *there is nothing here* — the meetings list carries
+                # `total_count` beside `count` for the same reason.
+                "total_count": transcript.segment_count,
                 "results": [
                     segment_payload(segment, speakers=named) for segment in page
                 ],

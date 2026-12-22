@@ -818,6 +818,12 @@ def test_the_rule_modules_still_import_no_django():
         "languages.py",
         "limits.py",
         "minutes.py",
+        # Release 2 Phase P. Counting what an account's meetings add up to
+        # reads `status.of` for every row and adds four integers. It takes
+        # an iterable of plain dicts for exactly this reason — so the
+        # figures a screen shows are tested as a table of cases rather
+        # than against a database.
+        "overview.py",
         "segments.py",
         # Release 2 Phase M. Deriving a meeting's status from the columns
         # that hold facts is a rule and nothing else — no database, no
