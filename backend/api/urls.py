@@ -508,6 +508,14 @@ urlpatterns = [
     # `recordings/<int:pk>/`, like every other literal here: `<int:pk>`
     # does not match `summary`, but the next literal somebody adds might
     # be a number and the order is the habit that keeps this safe.
+    # Release 2 Phase Q, §10. Its own path because of what it costs: every
+    # field it searches except the title is encrypted, so the matching
+    # happens after decryption and the ordinary list has to stay cheap.
+    path(
+        "recordings/search/",
+        recordings.RecordingSearch.as_view(),
+        name="recordings-search",
+    ),
     path(
         "recordings/summary/",
         recordings.RecordingSummary.as_view(),

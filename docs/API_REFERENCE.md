@@ -3304,6 +3304,63 @@ must not carry a thousand segments per row. No `storage_key` is ever sent.
 | `failed` | Retrying may work |
 | `unsupported` | Nothing to transcribe. Retrying will not help |
 
+### `GET /api/v1/recordings/search/`
+
+Release 2 Phase Q, §10. Searches meeting titles, transcript content,
+speaker names, summaries, topics, decisions and action items.
+
+```
+GET /api/v1/recordings/search/?q=Asha%20budget
+```
+
+```json
+{
+  "query": "asha budget",
+  "results": [
+    {
+      "recording": { "id": 7, "title": "Board meeting", "...": "..." },
+      "where": ["transcript", "decisions"],
+      "excerpt": "We agreed to cut the budget."
+    }
+  ],
+  "count": 1,
+  "considered": 12,
+  "complete": true
+}
+```
+
+**Every term must appear somewhere in the meeting**, not all in one
+field: *"Asha budget"* finds the meeting where Asha talked about the
+budget. A second word narrows, which is the only behaviour a person
+expects from typing one.
+
+`where` names which parts matched so a result can say why it came back,
+and `excerpt` is the first matching line — one line, because a result
+quoting every match would be the transcript again.
+
+**`considered` and `complete` are not decoration.** Everything searched
+except the title is encrypted at rest, so none of it can be a `WHERE`
+clause: the words are decrypted and matched in Python, which makes this
+the most expensive read in the product. It reads at most **50** meetings,
+newest first, and **200** segments within each. `complete` is false when
+either ceiling was reached, because a search that silently stopped looking
+would answer *not found* about a meeting that is there — the one answer a
+search must never give wrongly.
+
+Narrowing with `status`, `language_hint`, `started_after` or
+`started_before` makes it both cheaper and **more complete**: fewer
+meetings considered means fewer of them cut off.
+
+A **rejected** item is never searched. Somebody read it and said it was
+wrong, and returning a meeting because of it would be the product arguing
+with them.
+
+The ordinary list also gains **`?open_actions=1`** for §10's *outstanding
+action items* — a `WHERE` clause over a state, which is in the clear,
+which is what makes that one of §10's filters the database can answer.
+
+---
+
 ### `GET /api/v1/recordings/summary/`
 
 Release 2 Phase P. What the account's meetings add up to.

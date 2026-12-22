@@ -10,6 +10,16 @@ import '../../../core/l10n/strings.dart';
 /// revisit. The thing left hanging is usually the thing worth finding
 /// later.
 enum ItemKind {
+  /// Release 2 Phase Q. What the meeting turned its attention to — §3's
+  /// *agenda items, where identifiable* — and what was said under it that
+  /// a reader should not miss.
+  ///
+  /// Both are **items with citations**, like the three that existed, and
+  /// that is the server's decision rather than this file's: §11 asks that
+  /// AI-generated content link to transcript evidence, and an item is the
+  /// only shape that carries any.
+  topic,
+  point,
   decision,
   action,
   risk;
@@ -17,22 +27,32 @@ enum ItemKind {
   static ItemKind fromName(String? value) => switch (value) {
     'action' => ItemKind.action,
     'risk' => ItemKind.risk,
+    'topic' => ItemKind.topic,
+    'point' => ItemKind.point,
     _ => ItemKind.decision,
   };
 
   String get wire => name;
 
-  /// The order they are read in, which is the server's order too:
-  /// decisions are what the meeting *was*, actions are what happens as a
-  /// result, and risks last because a list opening with them would read as
-  /// a list of problems rather than a record of a meeting.
+  /// The order they are read in, which is the server's order too: topics
+  /// are what the meeting was *about*, points are what was said under
+  /// them, decisions are what the meeting *was*, actions are what happens
+  /// as a result, and risks last because a list opening with them would
+  /// read as a list of problems rather than a record of a meeting.
+  ///
+  /// The last three keep the order Phase 2 gave them, so an existing set
+  /// of minutes reads exactly as it did with two new sections above it.
   static const List<ItemKind> readingOrder = [
+    ItemKind.topic,
+    ItemKind.point,
     ItemKind.decision,
     ItemKind.action,
     ItemKind.risk,
   ];
 
   String label(AppStrings strings) => switch (this) {
+    ItemKind.topic => strings.meetKindTopic,
+    ItemKind.point => strings.meetKindPoint,
     ItemKind.decision => strings.meetKindDecision,
     ItemKind.action => strings.meetKindAction,
     ItemKind.risk => strings.meetKindRisk,
@@ -40,12 +60,16 @@ enum ItemKind {
 
   /// The heading a group of them sits under.
   String heading(AppStrings strings) => switch (this) {
+    ItemKind.topic => strings.meetTopics,
+    ItemKind.point => strings.meetPoints,
     ItemKind.decision => strings.meetDecisions,
     ItemKind.action => strings.meetActions,
     ItemKind.risk => strings.meetRisks,
   };
 
   IconData get icon => switch (this) {
+    ItemKind.topic => AppIcons.textRead,
+    ItemKind.point => AppIcons.info,
     ItemKind.decision => AppIcons.check,
     ItemKind.action => AppIcons.reminder,
     ItemKind.risk => AppIcons.warning,
@@ -182,12 +206,19 @@ class MinutesItem {
 /// `test/meetings/architecture_test.dart` fails the build for it.
 class MinutesCounts {
   const MinutesCounts({
+    this.topic = 0,
+    this.point = 0,
     this.decision = 0,
     this.action = 0,
     this.risk = 0,
     this.total = 0,
     this.openActions = 0,
+    this.unreviewed = 0,
   });
+
+  /// Release 2 Phase Q.
+  final int topic;
+  final int point;
 
   final int decision;
   final int action;
@@ -195,13 +226,26 @@ class MinutesCounts {
   final int total;
   final int openActions;
 
+  /// How much of this draft nobody has checked.
+  ///
+  /// Release 2 Phase Q, and the figure §11 exists for: a reader is
+  /// entitled to know how much of what they are looking at is still a
+  /// model's unverified output. The server's count, like every other here.
+  final int unreviewed;
+
   int of(ItemKind kind) => switch (kind) {
+    ItemKind.topic => topic,
+    ItemKind.point => point,
     ItemKind.decision => decision,
     ItemKind.action => action,
     ItemKind.risk => risk,
   };
 
   bool get isEmpty => total == 0;
+
+  /// Whether any of it is still unchecked, for a screen that wants to say
+  /// so once rather than per item.
+  bool get hasUnreviewed => unreviewed > 0;
 }
 
 /// A draft set of minutes, or an approved one.

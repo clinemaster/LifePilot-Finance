@@ -62,19 +62,10 @@ class AppStringsSw extends AppStrings {
   String get meetFilterWhen => 'Ulifanyika lini';
 
   @override
-  String get meetFilterFrom => 'Kuanzia';
-
-  @override
-  String get meetFilterTo => 'Hadi';
-
-  @override
   String get meetFilterAnyStatus => 'Hali yoyote';
 
   @override
   String get meetFilterAnyDate => 'Tarehe yoyote';
-
-  @override
-  String get meetFilterApply => 'Onyesha hizi';
 
   @override
   String get meetFilterClear => 'Futa';
@@ -158,9 +149,6 @@ class AppStringsSw extends AppStrings {
 
   @override
   String get transcriptSearchHint => 'Tafuta katika nukuu hii';
-
-  @override
-  String get transcriptSearchNone => 'Hakuna mistari inayolingana';
 
   @override
   String transcriptSearchCount(int count) {
@@ -680,6 +668,18 @@ class AppStringsSw extends AppStrings {
 
   @override
   String get meetKindDecision => 'Uamuzi';
+
+  @override
+  String get meetKindTopic => 'Mada';
+
+  @override
+  String get meetKindPoint => 'Hoja';
+
+  @override
+  String get meetTopics => 'Mada zilizojadiliwa';
+
+  @override
+  String get meetPoints => 'Hoja muhimu';
 
   @override
   String get meetKindAction => 'Hatua';

@@ -76,7 +76,10 @@ from meetings import encrypted
 from django.db import transaction as db_transaction
 from django.db.models import Q
 
-from meetings import consent, languages, limits, overview, revisions, segments
+from meetings import consent, languages, limits, overview, revisions
+from meetings import minutes as minutes_rules
+from meetings import search as meeting_search
+from meetings import segments
 from meetings import status as meeting_status
 from meetings.models import (
     Recording,
@@ -658,6 +661,24 @@ class RecordingList(APIView):
         if before is not None:
             rows = rows.filter(started_at__date__lte=before)
 
+        # Release 2 Phase Q, §10: *filters for … outstanding action items*.
+        #
+        # A `WHERE` clause over a **state**, which is in the clear — the
+        # words of an action are encrypted and its state is not, which is
+        # what makes this one of §10's filters the database can answer.
+        outstanding = (params.get("open_actions") or "").lower() in (
+            "1",
+            "true",
+            "yes",
+        )
+        if outstanding:
+            rows = rows.filter(
+                minutes__items__kind=minutes_rules.ACTION,
+                minutes__items__state=minutes_rules.OPEN,
+            ).exclude(
+                minutes__items__review=minutes_rules.REJECTED
+            ).distinct()
+
         search = (params.get("search") or "").strip()
         if search:
             # The title only. A transcript is **not** searched here, and
@@ -825,6 +846,218 @@ class RecordingSummary(APIView):
                 for row in rows
             )
         )
+
+
+class RecordingSearch(APIView):
+    """`GET /api/v1/recordings/search/?q=…`.
+
+    Release 2 Phase Q, §10: search across meeting titles, transcript
+    content, speaker names, topics, decisions and action items.
+
+    ## Why this is not the list endpoint with another parameter
+
+    Because of what it costs. Everything §10 asks to search except the
+    title is **encrypted at rest**, so none of it can be a `WHERE` clause
+    — the words have to be decrypted before they can be matched, which is
+    the exact inverse of a note's body being in the clear so that search
+    can work (D128).
+
+    That makes this the most expensive read in the product: one decrypt
+    per segment, per item, per alias, for every meeting it considers. The
+    ordinary list is asked for on every screen and has to stay cheap, so
+    the cost lives behind its own path where a reader of `urls.py` can see
+    it.
+
+    ## What bounds it
+
+    `MAX_MEETINGS` meetings, newest first, and `limits.MAX_SEGMENTS_READ`
+    segments within each. Both are stated in the response — `considered`
+    and `complete` — because a search that silently stopped looking would
+    answer *not found* about a meeting that is there, which is the one
+    answer a search must never give wrongly.
+
+    A narrower `status`, `language_hint` or date filter makes it cheaper
+    *and* more complete: fewer meetings considered means fewer of them cut
+    off by the ceiling.
+
+    ## Ownership
+
+    `_mine(request)` is `Recording.objects.owned_by`, the manager with no
+    unscoped accessor, and everything else is reached through it — the
+    transcript through the recording, the items through the minutes, the
+    aliases through the recording. §10's *all search results must enforce
+    user ownership* is therefore structural rather than a filter this view
+    remembers to apply.
+    """
+
+    #: How many meetings one search reads.
+    #:
+    #: Fifty, which at D72's ceiling is a great deal of decryption, and
+    #: the figure is here rather than in `limits.py` because it is about
+    #: **this request's** budget and not about what a meeting may be.
+    MAX_MEETINGS = 50
+
+    #: How many segments of one meeting are read.
+    #:
+    #: A ninety-minute meeting is of the order of a thousand segments, and
+    #: fifty of those is fifty thousand decrypts for one keystroke. Two
+    #: hundred is the first part of each meeting, which is where a title
+    #: and an agenda are, and `complete` says when a meeting was cut off.
+    MAX_SEGMENTS = 200
+
+    def get(self, request):
+        wanted = meeting_search.terms(request.query_params.get("q"))
+        if not wanted:
+            # Not a refusal: an empty search box is not a mistake, and a
+            # 400 here would make a client have to special-case the state
+            # every search screen starts in.
+            return Response(
+                {
+                    "query": "",
+                    "results": [],
+                    "count": 0,
+                    "considered": 0,
+                    "complete": True,
+                }
+            )
+
+        rows = _mine(request)
+
+        hint = request.query_params.get("language_hint")
+        if hint:
+            if not languages.is_valid(hint):
+                return refusal(
+                    request, "language_hint", "meetings.language.unknown", hint=hint
+                )
+            rows = rows.filter(language_hint=hint.strip().lower())
+
+        wanted_status = (request.query_params.get("status") or "").strip().lower()
+        if wanted_status:
+            if wanted_status not in meeting_status.STATUSES:
+                return refusal(
+                    request,
+                    "status",
+                    "meetings.status.unknown",
+                    status=wanted_status,
+                    options=", ".join(meeting_status.STATUSES),
+                )
+            rows = rows.filter(_status_clause(wanted_status))
+
+        try:
+            after = _date_param(request.query_params, "started_after")
+            before = _date_param(request.query_params, "started_before")
+        except BadRequest as error:
+            return refused(request, error)
+        if after is not None:
+            rows = rows.filter(started_at__date__gte=after)
+        if before is not None:
+            rows = rows.filter(started_at__date__lte=before)
+
+        page = list(rows.order_by("-started_at")[: self.MAX_MEETINGS])
+        complete = rows.count() <= self.MAX_MEETINGS
+
+        found = []
+        for recording in page:
+            hit, whole = self._look(recording, wanted)
+            complete = complete and whole
+            if hit is None:
+                continue
+            found.append(
+                {
+                    "recording": recording_payload(recording),
+                    "where": hit.where(),
+                    "excerpt": hit.excerpt,
+                }
+            )
+
+        return Response(
+            {
+                "query": " ".join(wanted),
+                "results": found,
+                "count": len(found),
+                #: How many meetings were read. With `complete`, this is
+                #: what tells a reader *nothing matches* apart from *this
+                #: looked at fifty of your meetings*.
+                "considered": len(page),
+                "complete": complete,
+            }
+        )
+
+    def _look(self, recording, wanted):
+        """Every part of one meeting, decrypted and matched.
+
+        Returns the hit and whether the whole meeting was read. The second
+        is not a detail: a search that stopped at two hundred segments and
+        said *not found* would be wrong in the way that matters most.
+        """
+        hit = meeting_search.Found()
+        whole = True
+
+        for term in meeting_search.look(recording.title, wanted):
+            hit.note(meeting_search.TITLE, term, recording.title)
+
+        transcript = Transcript.objects.filter(recording=recording).first()
+        if transcript is not None:
+            rows = TranscriptSegment.objects.filter(
+                transcript=transcript
+            ).order_by("index")
+            read = list(rows[: self.MAX_SEGMENTS])
+            if len(read) == self.MAX_SEGMENTS and rows.count() > self.MAX_SEGMENTS:
+                whole = False
+            for segment in read:
+                said = encrypted.said(segment)
+                for term in meeting_search.look(said, wanted):
+                    hit.note(meeting_search.TRANSCRIPT, term, said)
+
+        for label, name in speaker_names(recording).items():
+            for term in meeting_search.look(name, wanted):
+                hit.note(meeting_search.SPEAKERS, term, name)
+            for term in meeting_search.look(label, wanted):
+                hit.note(meeting_search.SPEAKERS, term, label)
+
+        from meetings.models import Minutes
+
+        # `owned_by`, not `filter`: `Minutes` carries an owner of its own
+        # (section 7.1) and its manager has no unscoped queryset — which
+        # caught the first version of this line rather than letting it
+        # read across accounts. The owner comes off the recording, which
+        # `_mine` has already scoped.
+        minutes = Minutes.objects.owned_by(recording.owner_id).filter(
+            recording=recording
+        ).first()
+        if minutes is not None:
+            for text in (
+                encrypted.summary(minutes),
+                encrypted.short_summary(minutes),
+            ):
+                for term in meeting_search.look(text, wanted):
+                    hit.note(meeting_search.SUMMARY, term, text)
+
+            for item in minutes.items.all():
+                # A rejected item is not in the minutes and must not come
+                # back from a search of them: somebody read it and said it
+                # was wrong, and finding a meeting *because* of it would
+                # be the product arguing with them.
+                if item.review == minutes_rules.REJECTED:
+                    continue
+
+                where = {
+                    minutes_rules.DECISION: meeting_search.DECISIONS,
+                    minutes_rules.ACTION: meeting_search.ACTIONS,
+                    minutes_rules.TOPIC: meeting_search.TOPICS,
+                    minutes_rules.POINT: meeting_search.TOPICS,
+                    minutes_rules.RISK: meeting_search.DECISIONS,
+                }.get(item.kind, meeting_search.DECISIONS)
+
+                for text in (
+                    encrypted.statement(item),
+                    encrypted.detail(item),
+                    encrypted.responsible(item),
+                ):
+                    for term in meeting_search.look(text, wanted):
+                        hit.note(where, term, text)
+
+        return (hit if hit.is_match(wanted) else None), whole
 
 
 class RecordingDetail(APIView):

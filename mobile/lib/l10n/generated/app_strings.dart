@@ -182,18 +182,6 @@ abstract class AppStrings {
   /// **'When it happened'**
   String get meetFilterWhen;
 
-  /// No description provided for @meetFilterFrom.
-  ///
-  /// In en, this message translates to:
-  /// **'From'**
-  String get meetFilterFrom;
-
-  /// No description provided for @meetFilterTo.
-  ///
-  /// In en, this message translates to:
-  /// **'To'**
-  String get meetFilterTo;
-
   /// No description provided for @meetFilterAnyStatus.
   ///
   /// In en, this message translates to:
@@ -205,12 +193,6 @@ abstract class AppStrings {
   /// In en, this message translates to:
   /// **'Any date'**
   String get meetFilterAnyDate;
-
-  /// No description provided for @meetFilterApply.
-  ///
-  /// In en, this message translates to:
-  /// **'Show these'**
-  String get meetFilterApply;
 
   /// No description provided for @meetFilterClear.
   ///
@@ -337,12 +319,6 @@ abstract class AppStrings {
   /// In en, this message translates to:
   /// **'Search this transcript'**
   String get transcriptSearchHint;
-
-  /// No description provided for @transcriptSearchNone.
-  ///
-  /// In en, this message translates to:
-  /// **'No lines match'**
-  String get transcriptSearchNone;
 
   /// No description provided for @transcriptSearchCount.
   ///
@@ -1201,6 +1177,30 @@ abstract class AppStrings {
   /// In en, this message translates to:
   /// **'Decision'**
   String get meetKindDecision;
+
+  /// No description provided for @meetKindTopic.
+  ///
+  /// In en, this message translates to:
+  /// **'Topic'**
+  String get meetKindTopic;
+
+  /// No description provided for @meetKindPoint.
+  ///
+  /// In en, this message translates to:
+  /// **'Point'**
+  String get meetKindPoint;
+
+  /// No description provided for @meetTopics.
+  ///
+  /// In en, this message translates to:
+  /// **'Topics discussed'**
+  String get meetTopics;
+
+  /// No description provided for @meetPoints.
+  ///
+  /// In en, this message translates to:
+  /// **'Important points'**
+  String get meetPoints;
 
   /// No description provided for @meetKindAction.
   ///

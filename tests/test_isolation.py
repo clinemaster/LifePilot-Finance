@@ -1204,6 +1204,14 @@ NOT_ACCOUNT_SCOPED = {
     # `tests/test_api_recordings.py::TestTheSummary` asserts a second
     # account's meetings do not reach them.
     "recordings/summary/": "derived, and scoped by the owned manager",
+    # Release 2 Phase Q, §10. Everything it reads is reached through
+    # `_mine(request)` — the transcript through the recording, the items
+    # through the minutes, the aliases through the recording — so it
+    # cannot return a row the caller does not own. It returns recordings
+    # the sweep above already covers, plus an excerpt of each, and
+    # `tests/test_api_recordings.py::TestSearchingEverything` drives it as
+    # two accounts.
+    "recordings/search/": "scoped by the owned manager, and swept above",
 }
 
 

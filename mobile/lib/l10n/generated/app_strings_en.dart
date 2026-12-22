@@ -62,19 +62,10 @@ class AppStringsEn extends AppStrings {
   String get meetFilterWhen => 'When it happened';
 
   @override
-  String get meetFilterFrom => 'From';
-
-  @override
-  String get meetFilterTo => 'To';
-
-  @override
   String get meetFilterAnyStatus => 'Any state';
 
   @override
   String get meetFilterAnyDate => 'Any date';
-
-  @override
-  String get meetFilterApply => 'Show these';
 
   @override
   String get meetFilterClear => 'Clear';
@@ -158,9 +149,6 @@ class AppStringsEn extends AppStrings {
 
   @override
   String get transcriptSearchHint => 'Search this transcript';
-
-  @override
-  String get transcriptSearchNone => 'No lines match';
 
   @override
   String transcriptSearchCount(int count) {
@@ -685,6 +673,18 @@ class AppStringsEn extends AppStrings {
 
   @override
   String get meetKindDecision => 'Decision';
+
+  @override
+  String get meetKindTopic => 'Topic';
+
+  @override
+  String get meetKindPoint => 'Point';
+
+  @override
+  String get meetTopics => 'Topics discussed';
+
+  @override
+  String get meetPoints => 'Important points';
 
   @override
   String get meetKindAction => 'Action';

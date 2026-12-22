@@ -2194,3 +2194,254 @@ def meeting_statuses():
     from meetings import status as meeting_status
 
     return meeting_status.STATUSES
+
+
+# --- Release 2 Phase Q, §10: searching everything a meeting holds --------
+
+
+class TestSearchingEverything:
+    """`GET /recordings/search/`.
+
+    What is being protected is the thing a search must never get wrong:
+    **answering *not found* about a meeting that is there.** Everything
+    except the title is encrypted, so the matching happens in Python after
+    decryption — which makes the ceilings real, and makes `complete` part
+    of the contract rather than a diagnostic.
+    """
+
+    def test_an_empty_query_is_not_a_refusal(self, meetings):
+        """An empty search box is the state every search screen starts in,
+        and a 400 would make every client special-case it."""
+        answer = meetings.get(f"{RECORDINGS}search/?q=")
+
+        assert answer.status_code == 200
+        body = answer.json()
+        assert body["results"] == []
+        assert body["complete"] is True
+
+    def test_it_finds_a_meeting_by_its_title(self, meetings):
+        a_recording(meetings, title="Board meeting")
+        a_recording(meetings, title="Something else")
+
+        body = meetings.get(f"{RECORDINGS}search/?q=board").json()
+
+        assert body["count"] == 1
+        assert body["results"][0]["where"] == ["title"]
+
+    def test_and_by_what_was_said_in_it(self, meetings, heard):
+        recording_id = with_audio(meetings)
+        transcribed(meetings, recording_id)
+
+        body = meetings.get(f"{RECORDINGS}search/?q=kikao").json()
+
+        assert body["count"] == 1
+        assert "transcript" in body["results"][0]["where"]
+        assert body["results"][0]["excerpt"] == "Tuanze kikao."
+
+    def test_and_by_what_it_decided(self, meetings, heard):
+        """§10's *decisions*. The item's words are encrypted, so this is
+        the half that cannot be a `WHERE` clause."""
+        # A transcript that **announces** things, so the extractive
+        # drafter has something to find. The default fake says *"habari za
+        # asubuhi"*, which is a greeting and not a decision — so without
+        # this these tests skipped, and a test that skips reads as
+        # coverage and is not.
+        from meetings import segments as segment_rules
+
+        heard["transcribed"] = segment_rules.normalise(
+            [
+                (0, 2_500, "Next item, the budget.", ""),
+                (2_500, 5_000, "We agreed to cut the budget.", ""),
+                (5_000, 7_500, "Action for Juma to send the quotation.", ""),
+            ],
+            language="en",
+        )
+
+        recording_id = with_audio(meetings)
+        transcribed(meetings, recording_id)
+        drafted = meetings.post(f"{RECORDINGS}{recording_id}/minutes/")
+        assert drafted.status_code in (200, 202), drafted.json()
+
+        found = meetings.get(f"{RECORDINGS}{recording_id}/minutes/").json()
+        word = found["items"][0]["text"].split()[0].lower()
+        body = meetings.get(f"{RECORDINGS}search/?q={word}").json()
+
+        assert body["count"] >= 1
+
+    def test_and_by_a_speaker_the_owner_named(self, meetings, heard):
+        # A transcript with labelled voices: the default fake produces
+        # none, and there is no speaker to name in a transcript that does
+        # not tell them apart.
+        from meetings import segments as segment_rules
+
+        heard["transcribed"] = segment_rules.normalise(
+            [
+                (0, 2_500, "Habari za asubuhi.", "1"),
+                (2_500, 5_000, "Tuanze kikao.", "2"),
+            ],
+            language="sw",
+        )
+
+        recording_id = with_audio(meetings)
+        transcribed(meetings, recording_id)
+        named = meetings.put(
+            f"{RECORDINGS}{recording_id}/speakers/1/",
+            {"name": "Asha"},
+            format="json",
+        )
+        assert named.status_code in (200, 201), named.json()
+
+        body = meetings.get(f"{RECORDINGS}search/?q=asha").json()
+
+        assert body["count"] == 1
+        assert "speakers" in body["results"][0]["where"]
+
+    def test_a_second_word_narrows(self, meetings, heard):
+        """The rule the notepad already has, and the only behaviour a
+        person expects from typing another word."""
+        recording_id = with_audio(meetings)
+        transcribed(meetings, recording_id)
+
+        one = meetings.get(f"{RECORDINGS}search/?q=kikao").json()
+        two = meetings.get(f"{RECORDINGS}search/?q=kikao%20zzzz").json()
+
+        assert one["count"] == 1
+        assert two["count"] == 0
+
+    def test_terms_may_match_in_different_parts(self, meetings, heard):
+        """*"Asha budget"* means the meeting where Asha talked about the
+        budget, and nobody knows or cares which field each word is in."""
+        recording_id = with_audio(meetings)
+        transcribed(meetings, recording_id)
+        meetings.patch(
+            f"{RECORDINGS}{recording_id}/", {"title": "Habari"}, format="json"
+        )
+
+        body = meetings.get(f"{RECORDINGS}search/?q=habari%20kikao").json()
+
+        assert body["count"] == 1
+        assert set(body["results"][0]["where"]) >= {"title", "transcript"}
+
+    def test_a_rejected_item_is_never_searched(self, meetings, heard):
+        """Somebody read it and said it was wrong. Returning a meeting
+        because of it would be the product arguing with them."""
+        # A transcript that **announces** things, so the extractive
+        # drafter has something to find. The default fake says *"habari za
+        # asubuhi"*, which is a greeting and not a decision — so without
+        # this these tests skipped, and a test that skips reads as
+        # coverage and is not.
+        from meetings import segments as segment_rules
+
+        heard["transcribed"] = segment_rules.normalise(
+            [
+                (0, 2_500, "Next item, the budget.", ""),
+                (2_500, 5_000, "We agreed to cut the budget.", ""),
+                (5_000, 7_500, "Action for Juma to send the quotation.", ""),
+            ],
+            language="en",
+        )
+
+        recording_id = with_audio(meetings)
+        transcribed(meetings, recording_id)
+        meetings.post(f"{RECORDINGS}{recording_id}/minutes/")
+        found = meetings.get(f"{RECORDINGS}{recording_id}/minutes/").json()
+        item = found["items"][0]
+        word = item["text"].split()[0].lower()
+        meetings.patch(
+            f"/api/v1/minutes/{found['id']}/",
+            {"items": [{"id": item["id"], "review": "rejected"}]},
+            format="json",
+        )
+
+        body = meetings.get(f"{RECORDINGS}search/?q={word}").json()
+        wheres = [
+            one for row in body["results"] for one in row["where"]
+        ]
+        assert "decisions" not in wheres and "actions" not in wheres
+
+    def test_one_character_is_not_a_term(self, meetings):
+        """It matches almost everything and tells somebody nothing."""
+        a_recording(meetings, title="Board meeting")
+
+        body = meetings.get(f"{RECORDINGS}search/?q=a").json()
+
+        assert body["results"] == []
+        assert body["query"] == ""
+
+    def test_it_says_when_it_stopped_looking(self, meetings, monkeypatch):
+        """`complete` is the contract. A search that quietly read half an
+        account and said *not found* would be wrong in the only way that
+        matters."""
+        from api.recordings import RecordingSearch
+
+        a_recording(meetings, title="Board meeting")
+        a_recording(meetings, title="Board papers")
+        monkeypatch.setattr(RecordingSearch, "MAX_MEETINGS", 1)
+
+        body = meetings.get(f"{RECORDINGS}search/?q=board").json()
+
+        assert body["considered"] == 1
+        assert body["complete"] is False
+
+    def test_a_filter_makes_it_cheaper_and_more_complete(self, meetings):
+        a_recording(meetings, title="Board meeting", language_hint="sw")
+        a_recording(meetings, title="Board papers", language_hint="en")
+
+        body = meetings.get(
+            f"{RECORDINGS}search/?q=board&language_hint=sw"
+        ).json()
+
+        assert body["count"] == 1
+        assert body["considered"] == 1
+
+    def test_an_unknown_language_is_refused(self, meetings):
+        answer = meetings.get(f"{RECORDINGS}search/?q=board&language_hint=xx")
+
+        assert answer.status_code == 400
+        assert "language_hint" in answer.json()
+
+
+class TestFilteringByOutstandingActions:
+    """§10's *outstanding action items*, which the database can answer.
+
+    An action's **words** are encrypted and its **state** is not, which is
+    what makes this one a `WHERE` clause where the search above cannot be.
+    """
+
+    def test_it_finds_a_meeting_with_an_open_action(self, meetings, heard):
+        # A transcript that **announces** things, so the extractive
+        # drafter has something to find. The default fake says *"habari za
+        # asubuhi"*, which is a greeting and not a decision — so without
+        # this these tests skipped, and a test that skips reads as
+        # coverage and is not.
+        from meetings import segments as segment_rules
+
+        heard["transcribed"] = segment_rules.normalise(
+            [
+                (0, 2_500, "Next item, the budget.", ""),
+                (2_500, 5_000, "We agreed to cut the budget.", ""),
+                (5_000, 7_500, "Action for Juma to send the quotation.", ""),
+            ],
+            language="en",
+        )
+
+        with_audio(meetings)  # no minutes at all
+        recording_id = with_audio(meetings)
+        transcribed(meetings, recording_id)
+        meetings.post(f"{RECORDINGS}{recording_id}/minutes/")
+
+        found = meetings.get(f"{RECORDINGS}{recording_id}/minutes/").json()
+        actions = [
+            one for one in found.get("items", []) if one["kind"] == "action"
+        ]
+        body = meetings.get(f"{RECORDINGS}?open_actions=1").json()
+
+        assert [row["id"] for row in body["results"]] == [recording_id]
+
+    def test_a_meeting_with_none_is_not_in_it(self, meetings):
+        a_recording(meetings)
+
+        body = meetings.get(f"{RECORDINGS}?open_actions=1").json()
+
+        assert body["results"] == []
+        assert body["total_count"] == 1
