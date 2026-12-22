@@ -1062,6 +1062,12 @@ DETAIL_ENDPOINTS = {
     # somebody else's meeting would replace a document they may have
     # acted on.
     "recordings/<int:pk>/minutes/regenerate/",
+    # Release 2 Phase Q, §7. Reaches the recording through
+    # `_my_recording`, writes a note through `Note.objects.create_for`,
+    # and links the two — so neither row can belong to anybody but the
+    # caller. Driven as two accounts by the meeting tests at the end of
+    # this file, like every other `recordings/<int:pk>/` path.
+    "recordings/<int:pk>/notes/",
     "recordings/<int:pk>/export/",
     "minutes/<int:pk>/",
     "minutes/<int:pk>/approve/",

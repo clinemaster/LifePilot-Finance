@@ -62,6 +62,7 @@ from meetings import encrypted
 from meetings import export as exporter
 from meetings import minutes as rules
 from meetings.models import (
+    MeetingNote,
     Minutes,
     MinutesItem,
     Recording,
@@ -201,6 +202,13 @@ class MinutesWrite(Refusing):
     items = serializers.ListField(required=False, child=serializers.DictField())
 
 
+class KeepWrite(Refusing):
+    """What to file into the Notepad, and which line if it is an excerpt."""
+
+    keep = serializers.CharField(max_length=16)
+    source_index = serializers.IntegerField(required=False, min_value=0)
+
+
 class ItemWrite(Refusing):
     """One item's correction. Not its citation, and not its existence."""
 
@@ -257,6 +265,17 @@ def _audit(event: str, request, target_id: object, *, kind: str = "minutes") -> 
         target_id=target_id,
         request=request,
     )
+
+
+#: How many lines after the one somebody picked go into an excerpt.
+#:
+#: Four, with one before. An excerpt of a single sentence is rarely what
+#: *relevant transcript excerpt* means — the line before is usually the
+#: question it answers — and a page of transcript pasted into a note is
+#: the transcript again, which is one tap away already.
+EXCERPT_LINES = 4
+
+LF = chr(10)
 
 
 def _daily_limit() -> int:
@@ -783,6 +802,205 @@ class MinutesDetail(APIView):
 
 
 # --- approval -------------------------------------------------------------
+
+
+class RecordingToNote(APIView):
+    """`POST /api/v1/recordings/{id}/notes/`.
+
+    Release 2 Phase Q, §7 of the Phase 3 directive: save a meeting's
+    summary, its decisions and discussion notes, or an excerpt of its
+    transcript, into the Notepad.
+
+    ## It reuses the Notepad rather than resembling it
+
+    §7 says *reuse existing note creation, folders, tags, attachments and
+    search functionality*, and the way to actually do that is to write a
+    `Note` — the same row the notepad screen lists, with the same folder,
+    the same tags and the same search. Nothing here is a second kind of
+    note. The only thing added is a **link**, `MeetingNote`, so the
+    Notepad can stay a place that knows nothing about meetings.
+
+    `source=minutes` on the note is Stage 6's field doing its job: a
+    reader is entitled to know that what they are looking at was generated
+    from a recording rather than typed.
+
+    ## Retrying does not leave two copies
+
+    §7 asks for that explicitly, and the answer is a unique constraint on
+    `(recording, keep, source_segment)` rather than an idempotency key:
+    the triple **is** *the same thing saved twice*. A second call finds the
+    row and rewrites the note it points at, which is the answer
+    `MinutesApprove` already gives for minutes.
+
+    What that means in practice: saving the summary twice updates one
+    note, and saving two different lines of the transcript makes two.
+
+    ## Approved minutes are not one of the three
+
+    They already have a path — approval writes the note — so a second one
+    would be two answers to *where did these minutes go*, and the first is
+    the one the owner signed.
+    """
+
+    def post(self, request, pk: int):
+        from django.db import transaction
+
+        recording = _my_recording(request, pk)
+        if recording is None:
+            return detail(
+                request, "meetings.recording.unknown", http.HTTP_404_NOT_FOUND
+            )
+
+        sent = _read(KeepWrite, request)
+        try:
+            keep = rules.checked_keep(sent.get("keep"))
+        except rules.MinutesRefused as refused_keep:
+            return refusal(
+                request,
+                refused_keep.field,
+                refused_keep.code,
+                **refused_keep.params,
+            )
+
+        built = self._text_for(request, recording, keep, sent)
+        if not isinstance(built, tuple):
+            return built
+        title, body, segment = built
+
+        if not body.strip():
+            # Nothing to save. A refusal rather than an empty note,
+            # because an empty note in somebody's Notepad is worse than
+            # being told there was nothing to file: they would go looking
+            # for the thing it was supposed to hold.
+            return refusal(request, "keep", "meetings.note.nothing")
+
+        from notes.models import Note, Source
+
+        with transaction.atomic():
+            link = MeetingNote.objects.filter(
+                recording=recording, keep=keep, source_segment=segment
+            ).first()
+
+            if link is None:
+                note = Note.objects.create_for(
+                    request.user,
+                    title=title,
+                    body=body,
+                    source=Source.MINUTES,
+                )
+                MeetingNote.objects.create(
+                    recording=recording,
+                    note=note,
+                    keep=keep,
+                    source_segment=segment,
+                )
+                created = True
+            else:
+                # The same thing saved again. Rewritten rather than
+                # duplicated, and rewritten rather than left alone: a
+                # summary somebody has since edited is what they want in
+                # the Notepad, not the one from before.
+                note = link.note
+                note.title = title
+                note.body = body
+                note.save(update_fields=["title", "body"])
+                created = False
+
+        _audit(
+            Event.NOTE_UPDATED if not created else Event.NOTE_CREATED,
+            request,
+            note.pk,
+            kind="note",
+        )
+
+        return Response(
+            {
+                "note_id": note.pk,
+                "keep": keep,
+                "already_saved": not created,
+            },
+            status=http.HTTP_201_CREATED if created else http.HTTP_200_OK,
+        )
+
+    def _text_for(self, request, recording, keep, sent):
+        """The title and body to file, or a refusal.
+
+        Returns a `(title, body, segment)` triple, or a `Response`. The
+        odd shape keeps every refusal at the caller rather than raising
+        three kinds of exception through one function.
+        """
+        strings_language = language.requested(request)
+
+        if keep == rules.EXCERPT_NOTE:
+            transcript = Transcript.objects.filter(recording=recording).first()
+            if transcript is None:
+                return detail(
+                    request,
+                    "meetings.transcription.nothing",
+                    http.HTTP_404_NOT_FOUND,
+                )
+
+            index = sent.get("source_index")
+            segment = TranscriptSegment.objects.filter(
+                transcript=transcript, index=index
+            ).first()
+            if segment is None:
+                return refusal(
+                    request, "source_index", "meetings.segment.unknown"
+                )
+
+            # The line, and the lines around it. An excerpt of one
+            # sentence is rarely what somebody means by *relevant
+            # transcript excerpt* — the sentence before it is usually the
+            # question it answers.
+            span = list(
+                TranscriptSegment.objects.filter(
+                    transcript=transcript,
+                    index__gte=max(0, (index or 0) - 1),
+                    index__lte=(index or 0) + EXCERPT_LINES,
+                ).order_by("index")
+            )
+            body = LF.join(encrypted.said(one) for one in span)
+            return (recording.title, body, segment)
+
+        minutes = Minutes.objects.owned_by(request.user).filter(
+            recording=recording
+        ).first()
+        if minutes is None:
+            return detail(
+                request, "meetings.minutes.none", http.HTTP_404_NOT_FOUND
+            )
+
+        if keep == rules.SUMMARY_NOTE:
+            short = encrypted.short_summary(minutes)
+            long_form = encrypted.summary(minutes)
+            body = LF.join(one for one in (short, long_form) if one.strip())
+            return (recording.title, body, None)
+
+        rows = [
+            one
+            for one in minutes.items.select_related("source_segment").all()
+            # A rejected item is not in the minutes, so it is not in a note
+            # made from them. Somebody read it and said it was wrong.
+            if one.review != rules.REJECTED
+        ]
+        # The **export** renderer, which is what `MinutesApprove` uses and
+        # for its reason: two renderers would be two documents that drift,
+        # and a note made from a meeting should say what a downloaded file
+        # says.
+        body = exporter.render(
+            fmt=exporter.MARKDOWN,
+            title=recording.title,
+            started_at=recording.started_at.isoformat(timespec="seconds"),
+            duration_ms=recording.duration_ms,
+            language=minutes.language,
+            body="",
+            items=[_line_of(one) for one in rules.ordered(rows)],
+            state=minutes.state,
+            approved_at="",
+            tongue=strings_language,
+        )
+        return (recording.title, body, None)
 
 
 class MinutesApprove(APIView):

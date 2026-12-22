@@ -1598,6 +1598,18 @@ CATALOGUE: dict[str, dict[str, str]] = {
         ENGLISH: "{priority} is not a priority. Use one of: {options}.",
         SWAHILI: "{priority} si kipaumbele. Tumia moja ya: {options}.",
     },
+    "meetings.note.kind.unknown": {
+        ENGLISH: "{keep} is not something that can be saved to the Notepad. Use one of: {options}.",
+        SWAHILI: "{keep} si kitu kinachoweza kuhifadhiwa kwenye Daftari. Tumia moja ya: {options}.",
+    },
+    "meetings.note.nothing": {
+        ENGLISH: "There is nothing here to save yet.",
+        SWAHILI: "Hakuna kitu hapa cha kuhifadhi bado.",
+    },
+    "meetings.segment.unknown": {
+        ENGLISH: "That line is not in this transcript.",
+        SWAHILI: "Mstari huo haupo katika nukuu hii.",
+    },
     "meetings.minutes.detail.too_long": {
         ENGLISH: "A description can be {count} characters at most.",
         SWAHILI: "Maelezo yanaweza kuwa herufi {count} kwa upeo.",

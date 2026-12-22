@@ -462,6 +462,45 @@ def topic_of(text: object) -> str:
     return _one_line(text)[:MAX_TOPIC_CHARACTERS]
 
 
+#: What a meeting can be filed into the Notepad as.
+#:
+#: Release 2 Phase Q, §7 of the Phase 3 directive — *allow users to save
+#: meeting summaries, meeting minutes, important discussion notes,
+#: decisions and relevant transcript excerpts.*
+#:
+#: Five things in the directive and **three** here, and both reductions are
+#: deliberate.
+#:
+#: *Decisions* and *important discussion notes* are the same operation on
+#: this product's data — both are extracted items, and which kinds go in
+#: is the caller's choice rather than two endpoints. `ITEMS_NOTE` is that
+#: one.
+#:
+#: *Minutes* is **not** here, because it already exists: approving a set
+#: of minutes writes a note and has since Stage 10, which is where
+#: `Minutes.note` points. A second path to the same note would be two
+#: answers to *where did these minutes go*, and the first one is the one
+#: the owner signed.
+SUMMARY_NOTE = "summary"
+ITEMS_NOTE = "items"
+EXCERPT_NOTE = "excerpt"
+
+KEEPS: tuple[str, ...] = (SUMMARY_NOTE, ITEMS_NOTE, EXCERPT_NOTE)
+
+
+def checked_keep(value: object) -> str:
+    """One of `KEEPS`, or a refusal the edge words."""
+    settled = _one_line(value).lower()
+    if settled not in KEEPS:
+        raise MinutesRefused(
+            "meetings.note.kind.unknown",
+            "keep",
+            keep=settled or "that",
+            options=", ".join(KEEPS),
+        )
+    return settled
+
+
 def survives_a_redraft(item) -> bool:
     """Whether a person has invested something in this item.
 

@@ -476,6 +476,8 @@ SHORT_NAMES = {
     "SegmentRevision": "revision",
     "SpeakerAlias": "speaker",
     "LiveSession": "live",
+    # Release 2 Phase Q.
+    "MeetingNote": "kept",
 }
 
 #: Text columns in `meetings` that are deliberately **not** encrypted,
@@ -528,6 +530,23 @@ IN_THE_CLEAR = {
         "clear because the provider's usage log has it too"
     ),
     "live.failure_code": "a refusal code from this product's own catalogue",
+    # Release 2 Phase Q.
+    "item.priority": (
+        "low, normal or high — a value from a closed list, and one no "
+        "provider may set: `minutes.resolve` discards a priority a draft "
+        "arrives with, so a value here was put there by the owner"
+    ),
+    "item.review": (
+        "pending, confirmed or rejected — a value from a closed list. It "
+        "says whether a person has *checked* an item and holds nothing "
+        "about what the item says, which is the whole point of it being a "
+        "second column beside `state`"
+    ),
+    "kept.keep": (
+        "summary, items or excerpt — which of the three things was filed "
+        "into the Notepad. A value from a closed list, and the note it "
+        "points at is the Notepad's own row under the Notepad's own rules"
+    ),
 }
 
 #: The encrypted ones, by their plaintext column's name.
@@ -536,6 +555,18 @@ ENCRYPTED = {
     "minutes.body",
     "item.text",
     "item.responsible_name",
+    # Release 2 Phase Q. The short summary beside the detailed one, the
+    # description under an item's title, and the heading it is filed
+    # under — all three are words the meeting said or words a reviewer
+    # wrote about what it said, which is the same thing `item.text` is.
+    #
+    # The topic label is the one worth a second's thought: it is short and
+    # it is a heading, which makes it look like metadata. It is not.
+    # *"Disciplinary hearing"* as a heading says as much about a room as
+    # the sentences underneath it.
+    "minutes.summary",
+    "item.detail",
+    "item.topic",
 }
 
 #: Encrypted columns with **no** plaintext column beside them.

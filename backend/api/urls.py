@@ -604,6 +604,15 @@ urlpatterns = [
         # reason every literal here is above `<int:pk>`: a later reader
         # adding another verb under it should find the order already
         # right rather than discover it.
+        # Release 2 Phase Q, §7. Files a meeting's summary, its items or
+        # an excerpt into the Notepad — the same `Note` row the notepad
+        # screen lists, with a link so the Notepad need not know what a
+        # meeting is.
+        "recordings/<int:pk>/notes/",
+        minutes_views.RecordingToNote.as_view(),
+        name="recording-to-note",
+    ),
+    path(
         "recordings/<int:pk>/minutes/regenerate/",
         minutes_views.MinutesRedraft.as_view(),
         name="recording-minutes-regenerate",

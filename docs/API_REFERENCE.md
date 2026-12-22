@@ -3304,6 +3304,58 @@ must not carry a thousand segments per row. No `storage_key` is ever sent.
 | `failed` | Retrying may work |
 | `unsupported` | Nothing to transcribe. Retrying will not help |
 
+### Asking the assistant about a meeting
+
+Release 2 Phase Q, §8. **No new endpoint.** `POST /api/v1/assistant/chat/`
+answers meeting questions as well as financial ones, in the same
+conversation, out of the same daily allowance, through the same provider
+seam — which is §8's *do not introduce a completely separate AI assistant
+unnecessarily*.
+
+A question is a meeting question when it names a meeting **and** asks one
+of §8's seven: main issues discussed, decisions made, tasks assigned to
+me, what a speaker said, what remains unresolved, what to follow up on, or
+summarise the meeting. Anything else reaches the ledger exactly as before.
+
+```json
+{"message": "What decisions were made in the meeting?", "recording_id": 7}
+```
+
+`recording_id` is optional and narrows to one meeting, which is what a
+question typed on a meeting's screen means. A value that is not a number
+is treated as absent rather than refused: the worst it costs is a broader
+answer.
+
+The reply is the assistant's ordinary payload, with:
+
+- **`topic`** one of `meeting_topics`, `meeting_decisions`,
+  `meeting_actions`, `meeting_speaker`, `meeting_open`,
+  `meeting_follow_up`, `meeting_summary`;
+- **`tools_used`** `["meetings"]`;
+- **`used_financial_data`** `false` — a meeting answer is never a
+  financial one;
+- **`insights[0].rows`** the evidence, one row per citation, with
+  `label` a `m:ss` timestamp and `value` what was said. §8's *link answers
+  to transcript segments and timestamps* and §11's *link decisions and
+  tasks to supporting transcript evidence* are the same requirement from
+  two directions, and this is where both are met.
+
+**The sentence above the card carries only counts.** Every claim is in the
+rows, and every row is something somebody said — with no model configured
+there is nothing here that composes prose about what a meeting *meant*,
+which is §11's *avoid generating unsupported facts* honoured by having no
+code path that could.
+
+An empty answer names **why** rather than saying *no results*: draft the
+minutes, name the voices on the transcript, or accept that nothing was
+settled. Those need three different things from the reader.
+
+A **rejected** item is never an answer, and the question's own language
+wins over the app's setting — somebody reading in English who types in
+Kiswahili is asking in Kiswahili.
+
+---
+
 ### `GET /api/v1/recordings/search/`
 
 Release 2 Phase Q, §10. Searches meeting titles, transcript content,
@@ -3801,6 +3853,49 @@ A **429** once the day's allowance is spent (ten by default).
 The job's `cost_units` is **segments of transcript**, not minutes of
 audio: a drafting provider reads the transcript, so its length is what it
 is billed for.
+
+### `POST /api/v1/recordings/{id}/notes/`
+
+Release 2 Phase Q, §7. Files a meeting into the Notepad.
+
+```json
+{"keep": "summary"}
+{"keep": "items"}
+{"keep": "excerpt", "source_index": 14}
+```
+
+Answers **201** with `{"note_id": 9, "keep": "summary", "already_saved":
+false}`, or **200** with `already_saved: true` when the same thing had
+been saved before.
+
+**It writes an ordinary `Note`** — the same row the notepad screen lists,
+with the same folders, tags, attachments and search — carrying
+`source=minutes` so a reader knows it was generated from a recording
+rather than typed. What is added is a link row, so the Notepad need not
+know what a meeting is.
+
+**Retrying does not leave two copies**, which §7 asks for in those words.
+A unique constraint on `(recording, keep, source_segment)` is the answer
+rather than an idempotency key, because that triple *is* the same thing
+saved twice: saving the summary again rewrites one note, and saving two
+different lines makes two. The rewrite is deliberate — a summary somebody
+has since edited is what they want in the Notepad, not the old one.
+
+An **excerpt** carries the chosen line, the one before it and the four
+after: a single sentence is rarely what *relevant transcript excerpt*
+means, and a page of it is the transcript again, which is one tap away.
+
+**`minutes` is not one of the three.** Approving a set of minutes already
+writes a note (`Minutes.note`), and a second path would be two answers to
+*where did these minutes go*.
+
+Refusals: `meetings.note.kind.unknown` for a `keep` that is not one of the
+three, `meetings.note.nothing` where there is nothing yet to save — a
+refusal rather than an empty note, because an empty note is something
+somebody goes looking into — and `meetings.segment.unknown` for a line
+that is not in the transcript.
+
+---
 
 ### `POST /api/v1/recordings/{id}/minutes/regenerate/`
 

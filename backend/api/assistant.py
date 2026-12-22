@@ -267,6 +267,76 @@ def verify(answer: brain.Answer, *, allowed: frozenset[str], engine) -> brain.An
 _COMPARISONS = frozenset({brain.PERIOD_COMPARISON, brain.INCOME_COMPARISON})
 
 
+def about_a_meeting(
+    question: str,
+    *,
+    owner,
+    language: str,
+    recording_id: int | None = None,
+):
+    """A meeting question's answer, or None when it is not one.
+
+    Release 2 Phase Q, §8 of the Phase 3 directive, and the shape is what
+    §8 asks for in its last two lines: *reuse existing AI conversation and
+    provider architecture*, *do not introduce a completely separate AI
+    assistant unnecessarily*.
+
+    So there is no second endpoint, no second conversation table and no
+    second daily allowance. `AssistantChat` asks this first; a question
+    this cannot read returns None and falls through to the ledger path
+    unchanged.
+
+    ## Three modules, and why they are three
+
+    - `meetings/questions.py` decides **which** of §8's questions was
+      asked. Framework-free, so the phrase lists in two languages are
+      tested as a table.
+    - `lifepilot_api/meeting_answers.py` gathers **what the answer is made
+      of**, reading four Django tables through the owned manager.
+    - `api/meeting_replies.py` turns that into **sentences**, carrying
+      every citation into a card a reader can check.
+
+    The division is the same one the financial assistant already has —
+    read the question, gather the evidence, word the answer — and the
+    middle step is in `lifepilot_api/` for that package's stated reason: a
+    read that needs several features belongs where all of them are
+    visible.
+
+    ## What a provider would be handed
+
+    The citations, and checked against them. There is no provider
+    configured on this server, so nothing here composes prose beyond the
+    counts in `meeting_replies.OPENINGS` — which is the same bargain every
+    default in this product makes, and leaves R5, R13 and R49 open rather
+    than answering them on somebody's behalf.
+    """
+    from lifepilot_api import meeting_answers
+
+    from . import meeting_replies
+    from meetings import questions
+
+    if not questions.asks_about_a_meeting(question):
+        return None
+
+    found = meeting_answers.gather(
+        question, owner=owner, recording_id=recording_id
+    )
+    if not found.intent:
+        return None
+
+    # **The question's language wins**, which is `respond`'s rule and had
+    # to be repeated here rather than inherited: this path does not go
+    # through `respond`, so the first version answered a Kiswahili
+    # question in English whenever the app's own setting was English.
+    # Somebody reading the app in English who types in Kiswahili is
+    # asking in Kiswahili, and answering them in English answers a
+    # different person.
+    spoken = brain.language_of(question)
+    tongue = spoken if spoken != brain.ENGLISH else language
+
+    return meeting_replies.compose(found, language=tongue)
+
+
 def respond(
     conn,
     question: str,

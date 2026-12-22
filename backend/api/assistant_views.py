@@ -25,6 +25,7 @@ from lifepilot import currencies, db, refusals
 
 from . import language
 from .assistant import (
+    about_a_meeting,
     ProviderUnavailable,
     account_key,
     provider,
@@ -68,6 +69,28 @@ def _today(params, data) -> Date:
     from django.utils import timezone as django_timezone
 
     return django_timezone.localdate()
+
+
+def _recording_asked_about(data) -> int | None:
+    """The meeting a question was asked *from*, where it was asked from one.
+
+    Release 2 Phase Q. A question typed on a meeting's own screen is about
+    that meeting; one typed in the assistant tab is about all of them.
+    Optional, and a value that is not a number is treated as absent rather
+    than refused — the worst it can cost is a broader answer, and refusing
+    the whole question over it would be refusing a question somebody asked
+    properly.
+    """
+    try:
+        value = data.get("recording_id")
+    except AttributeError:  # pragma: no cover - data is a dict by here
+        return None
+    if value is None:
+        return None
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return None
 
 
 def _insight(insight) -> dict:
@@ -193,16 +216,35 @@ class AssistantChat(APIView):
                                        owner_id=request.user.pk)[-HISTORY_TURNS:]
 
             try:
-                answer = respond(
-                    conn,
+                # Release 2 Phase Q, §8. A question about a meeting is
+                # answered from the meetings; everything else is answered
+                # from the ledger exactly as before. **One endpoint**,
+                # one conversation, one allowance — §8's *do not introduce
+                # a completely separate AI assistant unnecessarily*.
+                #
+                # Asked first because the two readings can both match a
+                # sentence and the meeting reading is the narrower one:
+                # `questions.asks_about_a_meeting` needs a meeting word
+                # *and* one of §8's seven questions, where the ledger path
+                # answers anything at all.
+                answer = about_a_meeting(
                     question,
-                    today=today,
-                    currency=str(requested_currency)
-                    if requested_currency
-                    else None,
-                    history=history,
+                    owner=request.user,
                     language=language.requested(request),
-                 owner_id=request.user.pk)
+                    recording_id=_recording_asked_about(data),
+                )
+                if answer is None:
+                    answer = respond(
+                        conn,
+                        question,
+                        today=today,
+                        currency=str(requested_currency)
+                        if requested_currency
+                        else None,
+                        history=history,
+                        language=language.requested(request),
+                        owner_id=request.user.pk,
+                    )
                 engine = provider()
             except ProviderUnavailable as unavailable:
                 return Response(

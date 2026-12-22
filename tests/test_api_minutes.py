@@ -1654,3 +1654,446 @@ class TestTopicsAndPoints:
         assert decisions[1].topic == "Ajenda ya tatu ni usafiri."
         # A topic files nothing under another heading.
         assert by_kind[rules.TOPIC].topic == ""
+
+
+# --- Release 2 Phase Q, §7: filing a meeting into the Notepad ------------
+
+
+class TestSavingAMeetingToTheNotepad:
+    """`POST /recordings/{id}/notes/`.
+
+    §7 says *reuse existing note creation, folders, tags, attachments and
+    search*, and the way to actually do that is to write the same `Note`
+    row the notepad screen lists. Nothing here is a second kind of note —
+    what is added is a link, so the Notepad stays a place that knows
+    nothing about meetings.
+    """
+
+    def test_a_summary_becomes_a_note(self, meetings, transcribed_recording):
+        minutes = drafted(meetings, transcribed_recording)
+        meetings.patch(
+            f"{MINUTES}{minutes['id']}/",
+            {"summary": "Three decisions, one action."},
+            format="json",
+        )
+
+        answer = meetings.post(
+            f"{RECORDINGS}{transcribed_recording}/notes/",
+            {"keep": "summary"},
+            format="json",
+        )
+
+        assert answer.status_code == 201, answer.json()
+        note_id = answer.json()["note_id"]
+
+        note = meetings.get(f"/api/v1/notes/{note_id}/")
+        assert note.status_code == 200, note.json()
+        assert "Three decisions" in note.json()["body"]
+        # Stage 6's field doing its job: a reader is entitled to know this
+        # was generated from a recording rather than typed.
+        assert note.json()["source"] == "minutes"
+
+    def test_saving_it_twice_leaves_one_note(
+        self, meetings, transcribed_recording
+    ):
+        """§7 asks for this in those words, and the answer is a unique
+        constraint rather than an idempotency key: the triple *is* the
+        same thing saved twice."""
+        minutes = drafted(meetings, transcribed_recording)
+        meetings.patch(
+            f"{MINUTES}{minutes['id']}/", {"summary": "First."}, format="json"
+        )
+
+        first = meetings.post(
+            f"{RECORDINGS}{transcribed_recording}/notes/",
+            {"keep": "summary"},
+            format="json",
+        )
+        second = meetings.post(
+            f"{RECORDINGS}{transcribed_recording}/notes/",
+            {"keep": "summary"},
+            format="json",
+        )
+
+        assert first.status_code == 201
+        assert second.status_code == 200
+        assert second.json()["already_saved"] is True
+        assert second.json()["note_id"] == first.json()["note_id"]
+
+        listed = meetings.get("/api/v1/notes/").json()
+        assert listed["count"] == 1
+
+    def test_and_the_one_note_is_brought_up_to_date(
+        self, meetings, transcribed_recording
+    ):
+        """Rewritten rather than left alone: a summary somebody has since
+        edited is what they want in the Notepad, not the old one."""
+        minutes = drafted(meetings, transcribed_recording)
+        meetings.patch(
+            f"{MINUTES}{minutes['id']}/", {"summary": "First."}, format="json"
+        )
+        saved = meetings.post(
+            f"{RECORDINGS}{transcribed_recording}/notes/",
+            {"keep": "summary"},
+            format="json",
+        )
+
+        meetings.patch(
+            f"{MINUTES}{minutes['id']}/", {"summary": "Corrected."}, format="json"
+        )
+        meetings.post(
+            f"{RECORDINGS}{transcribed_recording}/notes/",
+            {"keep": "summary"},
+            format="json",
+        )
+
+        note = meetings.get(f"/api/v1/notes/{saved.json()['note_id']}/").json()
+        assert "Corrected." in note["body"]
+        assert "First." not in note["body"]
+
+    def test_the_items_become_a_note_in_the_export_s_own_words(
+        self, meetings, transcribed_recording
+    ):
+        """The export renderer, which is what approval uses — two
+        renderers would be two documents that drift."""
+        drafted(meetings, transcribed_recording)
+
+        answer = meetings.post(
+            f"{RECORDINGS}{transcribed_recording}/notes/",
+            {"keep": "items"},
+            format="json",
+        )
+
+        assert answer.status_code == 201, answer.json()
+        note = meetings.get(f"/api/v1/notes/{answer.json()['note_id']}/").json()
+        assert note["body"].strip()
+
+    def test_a_rejected_item_is_not_in_it(
+        self, meetings, transcribed_recording
+    ):
+        minutes = drafted(meetings, transcribed_recording)
+        doomed = minutes["items"][0]
+        meetings.patch(
+            f"{MINUTES}{minutes['id']}/",
+            {"items": [{"id": doomed["id"], "review": "rejected"}]},
+            format="json",
+        )
+
+        answer = meetings.post(
+            f"{RECORDINGS}{transcribed_recording}/notes/",
+            {"keep": "items"},
+            format="json",
+        )
+
+        note = meetings.get(f"/api/v1/notes/{answer.json()['note_id']}/").json()
+        assert doomed["text"] not in note["body"]
+
+    def test_an_excerpt_carries_the_line_and_its_neighbours(
+        self, meetings, transcribed_recording
+    ):
+        """An excerpt of one sentence is rarely what somebody means: the
+        line before is usually the question it answers."""
+        answer = meetings.post(
+            f"{RECORDINGS}{transcribed_recording}/notes/",
+            {"keep": "excerpt", "source_index": 1},
+            format="json",
+        )
+
+        assert answer.status_code == 201, answer.json()
+        note = meetings.get(f"/api/v1/notes/{answer.json()['note_id']}/").json()
+        transcript = meetings.get(
+            f"{RECORDINGS}{transcribed_recording}/transcript/"
+        ).json()
+
+        assert transcript["results"][1]["text"] in note["body"]
+        assert transcript["results"][0]["text"] in note["body"]
+
+    def test_two_different_lines_make_two_notes(
+        self, meetings, transcribed_recording
+    ):
+        """The uniqueness is per *thing saved*, and two excerpts are two
+        things."""
+        first = meetings.post(
+            f"{RECORDINGS}{transcribed_recording}/notes/",
+            {"keep": "excerpt", "source_index": 0},
+            format="json",
+        )
+        second = meetings.post(
+            f"{RECORDINGS}{transcribed_recording}/notes/",
+            {"keep": "excerpt", "source_index": 2},
+            format="json",
+        )
+
+        assert first.status_code == 201
+        assert second.status_code == 201
+        assert first.json()["note_id"] != second.json()["note_id"]
+
+    def test_a_line_that_is_not_in_the_transcript_is_refused(
+        self, meetings, transcribed_recording
+    ):
+        answer = meetings.post(
+            f"{RECORDINGS}{transcribed_recording}/notes/",
+            {"keep": "excerpt", "source_index": 9999},
+            format="json",
+        )
+
+        assert answer.status_code == 400
+        assert "source_index" in answer.json()
+
+    def test_nothing_to_save_is_a_refusal_and_not_an_empty_note(
+        self, meetings, transcribed_recording
+    ):
+        """An empty note in somebody's Notepad is worse than being told
+        there was nothing to file: they would go looking for what it was
+        supposed to hold."""
+        drafted(meetings, transcribed_recording)
+
+        answer = meetings.post(
+            f"{RECORDINGS}{transcribed_recording}/notes/",
+            {"keep": "summary"},
+            format="json",
+        )
+
+        assert answer.status_code == 400
+        assert "keep" in answer.json()
+
+    def test_minutes_is_not_one_of_the_three(
+        self, meetings, transcribed_recording
+    ):
+        """They already have a path — approval writes the note — and a
+        second one would be two answers to *where did these minutes go*."""
+        answer = meetings.post(
+            f"{RECORDINGS}{transcribed_recording}/notes/",
+            {"keep": "minutes"},
+            format="json",
+        )
+
+        assert answer.status_code == 400
+        assert "minutes" in answer.json()["keep"][0]
+
+    def test_a_meeting_that_is_not_there_is_a_404_and_not_a_500(
+        self, meetings
+    ):
+        """Ownership itself is driven as two accounts by
+        `tests/test_isolation.py`, which is where this path is classified
+        — this is the same question asked of a row that does not exist,
+        which is what another account's id looks like from here."""
+        answer = meetings.post(
+            f"{RECORDINGS}9999/notes/",
+            {"keep": "excerpt", "source_index": 0},
+            format="json",
+        )
+
+        assert answer.status_code == 404
+        assert answer.json()["code"] == "meetings.recording.unknown"
+
+
+# --- Release 2 Phase Q, §8: asking the assistant about a meeting --------
+
+ASSISTANT = "/api/v1/assistant/chat/"
+
+
+class TestAskingAboutAMeeting:
+    """§8, through the **existing** assistant endpoint.
+
+    That is the point of these tests as much as the answers are: §8 says
+    *reuse existing AI conversation and provider architecture* and *do not
+    introduce a completely separate AI assistant unnecessarily*, so a
+    meeting question goes to the same path, gets a conversation id, and
+    comes out of the same daily allowance.
+    """
+
+    def test_a_meeting_question_is_answered_from_the_meetings(
+        self, meetings, transcribed_recording
+    ):
+        drafted(meetings, transcribed_recording)
+
+        answer = meetings.post(
+            ASSISTANT,
+            {"message": "What decisions were made in the meeting?"},
+            format="json",
+        )
+
+        assert answer.status_code == 200, answer.json()
+        body = answer.json()
+        assert body["topic"] == "meeting_decisions"
+        assert body["tools_used"] == ["meetings"]
+        # Not a financial answer, which is what that flag means.
+        assert body["used_financial_data"] is False
+
+    def test_and_it_is_an_ordinary_conversation(
+        self, meetings, transcribed_recording
+    ):
+        """One endpoint, one conversation table, one history."""
+        drafted(meetings, transcribed_recording)
+
+        answer = meetings.post(
+            ASSISTANT,
+            {"message": "What decisions were made in the meeting?"},
+            format="json",
+        ).json()
+
+        assert answer["conversation_id"]
+        listed = meetings.get("/api/v1/assistant/conversations/")
+        assert listed.status_code == 200
+        assert listed.json()["count"] >= 1
+
+    def test_every_line_of_the_answer_carries_a_timestamp(
+        self, meetings, transcribed_recording
+    ):
+        """§8's *link answers to transcript segments and timestamps*, and
+        §11's *link decisions and tasks to supporting transcript
+        evidence* — the same requirement from two directions."""
+        minutes = drafted(meetings, transcribed_recording)
+        assert minutes["items"], "nothing to cite"
+
+        answer = meetings.post(
+            ASSISTANT,
+            {"message": "What decisions were made in the meeting?"},
+            format="json",
+        ).json()
+
+        card = answer["insights"][0]
+        assert card["rows"], "an answer with no evidence behind it"
+        for row in card["rows"]:
+            # `m:ss`, which is what a transcript line shows and what a
+            # client offers to play from.
+            assert ":" in row["label"]
+            assert row["value"].strip()
+
+    def test_a_question_about_money_still_reaches_the_ledger(self, meetings):
+        """The half that would be easy to break: a meeting reading that
+        claimed too much would answer a money question with *"no meeting
+        mentions that"*, or worse."""
+        answer = meetings.post(
+            ASSISTANT, {"message": "What did I spend last month?"}, format="json"
+        )
+
+        assert answer.status_code == 200, answer.json()
+        assert answer.json()["topic"] != "meeting_decisions"
+        assert "meetings" not in answer.json()["tools_used"]
+
+    def test_with_nothing_drafted_it_says_what_to_do(
+        self, meetings, transcribed_recording
+    ):
+        """*No results* is not an answer. Each empty case names **why**,
+        because the reader needs a different thing in each: draft the
+        minutes, name the voices, or accept that nothing was settled."""
+        answer = meetings.post(
+            ASSISTANT,
+            {"message": "What decisions were made in the meeting?"},
+            format="json",
+        ).json()
+
+        assert "drafted" in answer["response"].lower()
+        assert answer["insights"] == []
+
+    def test_a_speaker_question_needs_a_named_voice(
+        self, meetings, transcribed_recording
+    ):
+        """This product does not resolve a name to an account, so a
+        speaker question is answered against the names the owner wrote —
+        and a meeting where they have named nobody answers nothing."""
+        answer = meetings.post(
+            ASSISTANT, {"message": "What did Asha say?"}, format="json"
+        ).json()
+
+        assert answer["topic"] == "meeting_speaker"
+        assert "names" in answer["response"].lower()
+
+    def test_and_answers_once_a_voice_has_one(
+        self, meetings, monkeypatch, settings_override, store
+    ):
+        """A transcript that tells its voices apart, so the fixture's
+        unlabelled one does not turn this into a skip — which reads as
+        coverage and is not."""
+        from meetings import segments as segment_rules
+        from meetings import transcribe
+
+        answers: dict = {}
+
+        class Labelled:
+            name = "labelled"
+            sends_file_offsite = False
+
+            def listen(self, handle, *, content_type, language):
+                handle.read()
+                return segment_rules.normalise(
+                    [
+                        (0, 2_500, "Habari za asubuhi.", "1"),
+                        (2_500, 5_000, "Tuanze kikao.", "2"),
+                    ],
+                    language="sw",
+                )
+
+        monkeypatch.setitem(transcribe.PROVIDERS, "labelled", Labelled)
+        with settings_override(LIFEPILOT_TRANSCRIPTION_PROVIDER="labelled"):
+            recording_id = _with_transcript(meetings)
+
+            named = meetings.put(
+                f"{RECORDINGS}{recording_id}/speakers/1/",
+                {"name": "Asha"},
+                format="json",
+            )
+            assert named.status_code in (200, 201), named.json()
+
+        answer = meetings.post(
+            ASSISTANT, {"message": "What did Asha say?"}, format="json"
+        ).json()
+
+        assert answer["insights"], answer["response"]
+
+    def test_a_rejected_item_is_never_an_answer(
+        self, meetings, transcribed_recording
+    ):
+        """Somebody read it and said it was wrong. Repeating it back would
+        be the product arguing with them."""
+        minutes = drafted(meetings, transcribed_recording)
+        for item in minutes["items"]:
+            meetings.patch(
+                f"{MINUTES}{minutes['id']}/",
+                {"items": [{"id": item["id"], "review": "rejected"}]},
+                format="json",
+            )
+
+        answer = meetings.post(
+            ASSISTANT,
+            {"message": "What decisions were made in the meeting?"},
+            format="json",
+        ).json()
+
+        assert answer["insights"] == []
+
+    def test_it_answers_in_the_language_the_question_was_asked_in(
+        self, meetings, transcribed_recording
+    ):
+        drafted(meetings, transcribed_recording)
+
+        answer = meetings.post(
+            ASSISTANT, {"message": "Tuliamua nini mkutanoni?"}, format="json"
+        ).json()
+
+        assert answer["topic"] == "meeting_decisions"
+        # A Kiswahili question gets a Kiswahili answer, whatever the app's
+        # own setting is — the assistant's own rule since Phase 05.
+        assert "Maamuzi" in answer["response"] or "Hakuna" in answer["response"]
+
+    def test_it_comes_out_of_the_same_daily_allowance(
+        self, meetings, transcribed_recording, settings_override
+    ):
+        """§12 asks for usage controls and §8 asks not to build a second
+        assistant. One allowance is both answers at once."""
+        with settings_override(LIFEPILOT_ASSISTANT_DAILY_LIMIT=1):
+            first = meetings.post(
+                ASSISTANT,
+                {"message": "What decisions were made in the meeting?"},
+                format="json",
+            )
+            second = meetings.post(
+                ASSISTANT,
+                {"message": "What decisions were made in the meeting?"},
+                format="json",
+            )
+
+        assert first.status_code == 200
+        assert second.status_code == 429

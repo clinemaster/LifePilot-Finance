@@ -818,6 +818,18 @@ def test_the_rule_modules_still_import_no_django():
         "languages.py",
         "limits.py",
         "minutes.py",
+        # Release 2 Phase Q. Which of §8's seven questions somebody asked
+        # is a reading of words in two languages and nothing else — no
+        # database, no framework — which is what lets
+        # `tests/test_meeting_questions.py` cross the phrase lists as a
+        # table. What the answer is *made of* needs four Django tables and
+        # lives in `lifepilot_api/meeting_answers.py`, which is where a
+        # read across several apps belongs.
+        "questions.py",
+        # Release 2 Phase Q. What the words of a search are, and what
+        # counts as a match. The ORM decides nothing here, because none of
+        # what §10 searches can be a `WHERE` clause — it is encrypted.
+        "search.py",
         # Release 2 Phase P. Counting what an account's meetings add up to
         # reads `status.of` for every row and adds four integers. It takes
         # an iterable of plain dicts for exactly this reason — so the

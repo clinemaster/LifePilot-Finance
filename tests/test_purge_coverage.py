@@ -183,6 +183,7 @@ def everything(api, tmp_path, settings_override, owner_email):
         from meetings.models import (
             LiveSession,
             LiveState,
+            MeetingNote,
             SegmentRevision,
             SpeakerAlias,
         )
@@ -239,6 +240,20 @@ def everything(api, tmp_path, settings_override, owner_email):
             client_reference_id="lp-purge-test",
             state=LiveState.FINISHED,
             expires_at=timezone.now(),
+        )
+
+        # --- Release 2 Phase Q ---------------------------------------
+        #
+        # A note made from a meeting. Two joins from the account in *two
+        # directions* — through the recording and through the note — and
+        # the row has an owner column of its own through neither, which is
+        # exactly the shape this gate exists to catch.
+        from notes.models import Note
+
+        MeetingNote.objects.create(
+            recording=recording,
+            note=Note.objects.owned_by(owner).get(pk=note_id),
+            keep="summary",
         )
 
         # --- accounts.AccountExport ----------------------------------

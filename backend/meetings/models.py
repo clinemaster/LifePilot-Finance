@@ -642,6 +642,102 @@ class Minutes(models.Model):
         self.updated_at = timezone.now()
 
 
+class MeetingNote(models.Model):
+    """One note made from one meeting, and what it was made from.
+
+    Release 2 Phase Q, §7 of the Phase 3 directive: *preserve the link
+    between a note and its source meeting*, and *prevent duplicate notes
+    when users retry operations*.
+
+    ## Why the link lives here and not on `Note`
+
+    `meetings` already imports `notes` — `Minutes.note` has been a foreign
+    key since Stage 10, which is what makes *an approved minute appears in
+    Notepad* true. Putting this column on `Note` instead would make
+    `notes` import `meetings`, and a cycle between two feature apps is the
+    thing `lifepilot_api/` exists to prevent.
+
+    So the dependency keeps pointing the way it already does, and the
+    Notepad stays a place that knows nothing about meetings — which is
+    also what lets a note made from a meeting use every folder, tag,
+    attachment and search the Notepad already has, with no special case.
+
+    ## Uniqueness is the duplicate prevention
+
+    `(recording, keep, source_segment)` is unique, and that triple is
+    exactly *the same thing saved twice*:
+
+    - the **summary** of a meeting is one thing, so saving it again finds
+      the row and updates the note rather than making a second one;
+    - an **excerpt** is identified by the segment it starts at, so two
+      taps on the same line are one note and two taps on two lines are
+      two;
+    - `source_segment` is null for everything that is about the whole
+      meeting, and a null does not collide in either engine — which is why
+      `keep` carries the distinction rather than the nullable column.
+
+    A retry is therefore safe without an idempotency key, which is the
+    same answer `MinutesApprove` reached: the second call returns the
+    same note.
+
+    ## No owner column
+
+    It reaches one through `recording`, which is section 7.1's division.
+    The API checks the **note** belongs to the same account before writing
+    a row, which is `NoteDocument`'s rule: a note of mine linked to a
+    meeting of somebody else's would be a leak with a legitimate-looking
+    row behind it.
+    """
+
+    recording = models.ForeignKey(
+        Recording,
+        on_delete=models.CASCADE,
+        related_name="notes_made",
+        db_index=True,
+    )
+
+    note = models.ForeignKey(
+        "notes.Note",
+        on_delete=models.CASCADE,
+        related_name="from_meeting",
+        db_index=True,
+    )
+
+    #: Which of `minutes.KEEPS` this note holds.
+    keep = models.CharField(
+        max_length=16,
+        choices=[(one, one) for one in minutes_rules.KEEPS],
+    )
+
+    #: Where an excerpt starts. Null for a note about the whole meeting.
+    #:
+    #: `SET_NULL` and not `RESTRICT`: unlike a minutes item, a note is not
+    #: *evidence* — it is somebody's own writing, which happens to have
+    #: been started from a line. A segment going away should not take
+    #: their note with it, and should not refuse to go.
+    source_segment = models.ForeignKey(
+        TranscriptSegment,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="notes_made",
+    )
+
+    created_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["recording", "keep", "source_segment"],
+                name="one_note_per_thing_saved",
+            )
+        ]
+        indexes = [models.Index(fields=["recording", "keep"])]
+
+    def __str__(self) -> str:  # pragma: no cover - admin convenience
+        return f"{self.keep} of recording {self.recording_id}"
+
+
 class MinutesItem(models.Model):
     """One decision, action or risk — and the segment it came from.
 
