@@ -1588,6 +1588,20 @@ CATALOGUE: dict[str, dict[str, str]] = {
         ENGLISH: "{kind} is not a kind of item. Use one of: {options}.",
         SWAHILI: "{kind} si aina ya kipengele. Tumia moja ya: {options}.",
     },
+    # Release 2 Phase Q. The three things a reviewer may now say about an
+    # extracted item, and the codes for saying one of them wrongly.
+    "meetings.minutes.review.unknown": {
+        ENGLISH: "{review} is not a review status. Use one of: {options}.",
+        SWAHILI: "{review} si hali ya ukaguzi. Tumia moja ya: {options}.",
+    },
+    "meetings.minutes.priority.unknown": {
+        ENGLISH: "{priority} is not a priority. Use one of: {options}.",
+        SWAHILI: "{priority} si kipaumbele. Tumia moja ya: {options}.",
+    },
+    "meetings.minutes.detail.too_long": {
+        ENGLISH: "A description can be {count} characters at most.",
+        SWAHILI: "Maelezo yanaweza kuwa herufi {count} kwa upeo.",
+    },
     # Release 2 Phase M. Live transcription, the speakers somebody names,
     # and a sentence's history.
     #

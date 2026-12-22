@@ -169,11 +169,78 @@ RISK_CUES = {
     ),
 }
 
+#: Phrases that mark a sentence as the meeting turning to something.
+#:
+#: Release 2 Phase Q, for §3's *agenda items, where identifiable* and
+#: §2's *main discussion topics*. These are the cues this module is most
+#: confident about after the decision ones, because an agenda is the one
+#: thing a chair says out loud on purpose: *"next item"*, *"ajenda ya
+#: pili"*, *"let's discuss the budget"*.
+#:
+#: **`"kuhusu"` is deliberately not here**, and it is the clearest
+#: example of this module's own rule. It means *about* or *regarding* and
+#: appears in ordinary sentences all day — *"tulizungumza kuhusu bei"*
+#: (we talked about the price) is not a chair opening an item. A cue that
+#: fires on ordinary sentence construction is not a cue, which is the
+#: lesson `"is to"` taught `ACTION_CUES`.
+TOPIC_CUES = {
+    "en": (
+        "next item",
+        "first item",
+        "agenda item",
+        "on the agenda",
+        "moving on to",
+        "turning to",
+        "let's discuss",
+        "let us discuss",
+        "let's talk about",
+        "the next topic",
+    ),
+    "sw": (
+        "ajenda",
+        "jambo linalofuata",
+        "tuzungumzie",
+        "tujadili",
+        "tuanze na",
+        "mada inayofuata",
+    ),
+}
+
+#: Phrases that mark a sentence as one the reader should not miss.
+#:
+#: **The shortest list here, and the least confident**, which is stated
+#: rather than hidden: people announce a decision reliably and announce
+#: importance rarely. What this catches is the explicit marker — *"the key
+#: point is"*, *"jambo muhimu"* — and it misses everything a room simply
+#: understood to matter.
+#:
+#: That is why `PRECEDENCE` puts it last of five. A sentence that settles
+#: something, commits somebody or raises a worry is that thing first; the
+#: fact that it also sounded important is not a second item.
+POINT_CUES = {
+    "en": (
+        "the key point",
+        "the main point",
+        "the important thing",
+        "worth noting",
+        "note that",
+        "bear in mind",
+    ),
+    "sw": (
+        "jambo muhimu",
+        "la muhimu ni",
+        "kumbuka kwamba",
+        "ikumbukwe",
+    ),
+}
+
 #: Every cue, by the kind it marks.
 BY_KIND = {
     minutes.DECISION: DECISION_CUES,
     minutes.ACTION: ACTION_CUES,
     minutes.RISK: RISK_CUES,
+    minutes.TOPIC: TOPIC_CUES,
+    minutes.POINT: POINT_CUES,
 }
 
 #: Which kind wins when a sentence carries cues for more than one.
@@ -183,7 +250,23 @@ BY_KIND = {
 #: body either way, and an action with nobody assigned to it is the thing
 #: that gets forgotten. A risk loses to both, because a sentence that
 #: settles something is not an open concern however worried it sounds.
-PRECEDENCE = (minutes.ACTION, minutes.DECISION, minutes.RISK)
+#:
+#: Release 2 Phase Q put the two new kinds at the **end**, and that order
+#: is load-bearing rather than arbitrary. *"Let's discuss the budget — we
+#: agreed to cut it"* announces a topic and settles something, and it is
+#: a decision: a topic is a heading, and a heading that swallowed the
+#: decision under it would lose the thing people act on. The same
+#: argument one step further down makes a point lose to all four.
+#:
+#: This is the direction that matters. A loose cue in either new list can
+#: only add a weak item; it cannot relabel a decision as a heading.
+PRECEDENCE = (
+    minutes.ACTION,
+    minutes.DECISION,
+    minutes.RISK,
+    minutes.TOPIC,
+    minutes.POINT,
+)
 
 #: Words that introduce the person responsible, in order of specificity.
 #:

@@ -1056,6 +1056,12 @@ DETAIL_ENDPOINTS = {
     # notes — a leak that the victim would find by reading their own
     # notes, which is the worst way to find out.
     "recordings/<int:pk>/minutes/",
+    # Release 2 Phase Q. Regenerating a draft reaches the minutes through
+    # the recording, which `_my_recording` scopes with `owned_by` — and
+    # the 404 test below drives it as two accounts, because a redraft of
+    # somebody else's meeting would replace a document they may have
+    # acted on.
+    "recordings/<int:pk>/minutes/regenerate/",
     "recordings/<int:pk>/export/",
     "minutes/<int:pk>/",
     "minutes/<int:pk>/approve/",

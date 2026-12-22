@@ -1285,3 +1285,372 @@ class TestWhatIsNeverWrittenDown:
     def drafted_id(client, recording_id: int) -> int:
         drafted(client, recording_id)
         return client.get(f"{RECORDINGS}{recording_id}/minutes/").json()["id"]
+
+
+# --- Release 2 Phase Q: §2's summaries, §4 and §5's review ----------------
+
+
+class TestTheTwoSummaries:
+    """§2 asks for a short summary and a detailed one.
+
+    `body` has been the detailed one since Stage 10 and is untouched;
+    `summary` is the short one. Separate columns rather than one text cut
+    in two, because a shortened long summary is a long summary with the
+    end missing.
+    """
+
+    def test_both_arrive_and_both_are_empty_on_a_fresh_draft(
+        self, meetings, transcribed_recording
+    ):
+        """The shipped provider composes no prose, so a reviewer sees two
+        blank boxes and knows there is work to do. Two plausible paragraphs
+        would be read by nobody."""
+        minutes = drafted(meetings, transcribed_recording)
+
+        assert minutes["summary"] == ""
+        assert minutes["body"] == ""
+
+    def test_each_can_be_written_without_touching_the_other(
+        self, meetings, transcribed_recording
+    ):
+        minutes = drafted(meetings, transcribed_recording)
+
+        answer = meetings.patch(
+            f"{MINUTES}{minutes['id']}/",
+            {"summary": "Three decisions, one action."},
+            format="json",
+        )
+
+        assert answer.status_code == 200, answer.json()
+        assert answer.json()["summary"] == "Three decisions, one action."
+        assert answer.json()["body"] == ""
+
+    def test_the_short_summary_is_never_stored_in_the_clear(
+        self, meetings, transcribed_recording
+    ):
+        """Stage 15's rule, extended to the column Phase Q added rather
+        than assumed to extend."""
+        from meetings.models import Minutes
+
+        minutes = drafted(meetings, transcribed_recording)
+        meetings.patch(
+            f"{MINUTES}{minutes['id']}/",
+            {"summary": "Disciplinary hearing, no agreement."},
+            format="json",
+        )
+
+        row = Minutes.across_accounts.get(pk=minutes["id"])
+        assert row.summary == ""
+        assert bytes(row.summary_cipher) != b""
+        assert b"Disciplinary" not in bytes(row.summary_cipher)
+
+
+class TestReviewingAnExtractedItem:
+    """§4 and §5's review status, and the two fields beside it."""
+
+    def test_every_item_starts_unreviewed(
+        self, meetings, transcribed_recording
+    ):
+        minutes = drafted(meetings, transcribed_recording)
+
+        assert minutes["items"]
+        assert {one["review"] for one in minutes["items"]} == {"pending"}
+        assert minutes["counts"]["unreviewed"] == len(minutes["items"])
+
+    def test_a_provider_cannot_confirm_its_own_output(
+        self, meetings, transcribed_recording
+    ):
+        """The structural half of §11, measured end to end rather than in
+        the rules module alone: `resolve` discards a review a draft sends,
+        so there is no path from a provider to a confirmed item."""
+        minutes = drafted(meetings, transcribed_recording)
+
+        assert all(one["review"] == "pending" for one in minutes["items"])
+        assert all(one["priority"] == "normal" for one in minutes["items"])
+
+    def test_confirming_one_says_so_and_counts(
+        self, meetings, transcribed_recording
+    ):
+        minutes = drafted(meetings, transcribed_recording)
+        first = minutes["items"][0]
+
+        answer = meetings.patch(
+            f"{MINUTES}{minutes['id']}/",
+            {"items": [{"id": first["id"], "review": "confirmed"}]},
+            format="json",
+        )
+
+        assert answer.status_code == 200, answer.json()
+        body = answer.json()
+        changed = next(one for one in body["items"] if one["id"] == first["id"])
+        assert changed["review"] == "confirmed"
+        assert body["counts"]["unreviewed"] == len(body["items"]) - 1
+
+    def test_rejecting_one_keeps_the_row(
+        self, meetings, transcribed_recording
+    ):
+        """`dropped`'s argument one level up: an item a model invented and
+        a person struck out is evidence about the model."""
+        minutes = drafted(meetings, transcribed_recording)
+        first = minutes["items"][0]
+
+        answer = meetings.patch(
+            f"{MINUTES}{minutes['id']}/",
+            {"items": [{"id": first["id"], "review": "rejected"}]},
+            format="json",
+        )
+
+        body = answer.json()
+        assert len(body["items"]) == len(minutes["items"])
+        changed = next(one for one in body["items"] if one["id"] == first["id"])
+        assert changed["review"] == "rejected"
+
+    def test_review_and_state_are_not_the_same_field(
+        self, meetings, transcribed_recording
+    ):
+        """An action nobody has verified and an action nobody has started
+        are both `open`, which is why there are two columns."""
+        minutes = drafted(meetings, transcribed_recording)
+        first = minutes["items"][0]
+
+        answer = meetings.patch(
+            f"{MINUTES}{minutes['id']}/",
+            {"items": [{"id": first["id"], "review": "confirmed"}]},
+            format="json",
+        )
+
+        changed = next(
+            one for one in answer.json()["items"] if one["id"] == first["id"]
+        )
+        assert changed["review"] == "confirmed"
+        assert changed["state"] == "open"
+
+    def test_a_priority_and_a_description_can_be_set(
+        self, meetings, transcribed_recording
+    ):
+        minutes = drafted(meetings, transcribed_recording)
+        first = minutes["items"][0]
+
+        answer = meetings.patch(
+            f"{MINUTES}{minutes['id']}/",
+            {
+                "items": [
+                    {
+                        "id": first["id"],
+                        "priority": "high",
+                        "detail": "Raised twice;\nnobody objected.",
+                        "topic": "The budget",
+                    }
+                ]
+            },
+            format="json",
+        )
+
+        changed = next(
+            one for one in answer.json()["items"] if one["id"] == first["id"]
+        )
+        assert changed["priority"] == "high"
+        assert changed["detail"] == "Raised twice;\nnobody objected."
+        assert changed["topic"] == "The budget"
+
+    def test_a_priority_that_does_not_exist_is_refused_in_the_readers_language(
+        self, meetings, transcribed_recording
+    ):
+        minutes = drafted(meetings, transcribed_recording)
+        first = minutes["items"][0]
+
+        answer = meetings.patch(
+            f"{MINUTES}{minutes['id']}/",
+            {"items": [{"id": first["id"], "priority": "urgent"}]},
+            format="json",
+            HTTP_ACCEPT_LANGUAGE="sw",
+        )
+
+        assert answer.status_code == 400
+        said = answer.json()["priority"][0]
+        assert "urgent" in said
+        assert "kipaumbele" in said
+
+    def test_a_review_status_that_does_not_exist_is_refused(
+        self, meetings, transcribed_recording
+    ):
+        minutes = drafted(meetings, transcribed_recording)
+        first = minutes["items"][0]
+
+        answer = meetings.patch(
+            f"{MINUTES}{minutes['id']}/",
+            {"items": [{"id": first["id"], "review": "maybe"}]},
+            format="json",
+        )
+
+        assert answer.status_code == 400
+        assert "maybe" in answer.json()["review"][0]
+
+    def test_a_description_is_never_stored_in_the_clear(
+        self, meetings, transcribed_recording
+    ):
+        from meetings.models import MinutesItem
+
+        minutes = drafted(meetings, transcribed_recording)
+        first = minutes["items"][0]
+        meetings.patch(
+            f"{MINUTES}{minutes['id']}/",
+            {"items": [{"id": first["id"], "detail": "Asha objected."}]},
+            format="json",
+        )
+
+        row = MinutesItem.objects.get(pk=first["id"])
+        assert row.detail == ""
+        assert b"Asha" not in bytes(row.detail_cipher)
+
+
+class TestRegeneratingADraft:
+    """§2's *regenerate*, and §11's *preserve user edits*, together."""
+
+    def test_it_keeps_what_a_person_has_touched(
+        self, meetings, transcribed_recording
+    ):
+        minutes = drafted(meetings, transcribed_recording)
+        assert len(minutes["items"]) >= 2
+
+        confirmed, untouched = minutes["items"][0], minutes["items"][1]
+        meetings.patch(
+            f"{MINUTES}{minutes['id']}/",
+            {"items": [{"id": confirmed["id"], "review": "confirmed"}]},
+            format="json",
+        )
+
+        again = meetings.post(
+            f"{RECORDINGS}{transcribed_recording}/minutes/regenerate/"
+        )
+        assert again.status_code == 202, again.json()
+        assert again.json()["keeping"] == 1
+
+        after = meetings.get(
+            f"{RECORDINGS}{transcribed_recording}/minutes/"
+        ).json()
+        ids = {one["id"] for one in after["items"]}
+
+        assert confirmed["id"] in ids, "a confirmed item was thrown away"
+        assert untouched["id"] not in ids, "an untouched item was not replaced"
+
+    def test_and_the_summaries_a_person_wrote(
+        self, meetings, transcribed_recording
+    ):
+        minutes = drafted(meetings, transcribed_recording)
+        meetings.patch(
+            f"{MINUTES}{minutes['id']}/",
+            {"summary": "Short.", "body": "Long."},
+            format="json",
+        )
+
+        meetings.post(f"{RECORDINGS}{transcribed_recording}/minutes/regenerate/")
+
+        after = meetings.get(
+            f"{RECORDINGS}{transcribed_recording}/minutes/"
+        ).json()
+        assert after["summary"] == "Short."
+        assert after["body"] == "Long."
+
+    def test_an_edited_item_survives_as_edited(
+        self, meetings, transcribed_recording
+    ):
+        minutes = drafted(meetings, transcribed_recording)
+        first = minutes["items"][0]
+        meetings.patch(
+            f"{MINUTES}{minutes['id']}/",
+            {"items": [{"id": first["id"], "text": "We agreed to wait."}]},
+            format="json",
+        )
+
+        meetings.post(f"{RECORDINGS}{transcribed_recording}/minutes/regenerate/")
+
+        after = meetings.get(
+            f"{RECORDINGS}{transcribed_recording}/minutes/"
+        ).json()
+        kept = next(
+            (one for one in after["items"] if one["id"] == first["id"]), None
+        )
+        assert kept is not None
+        assert kept["text"] == "We agreed to wait."
+        assert kept["is_edited"] is True
+
+    def test_approved_minutes_are_never_redrafted(
+        self, meetings, transcribed_recording
+    ):
+        """A note has been made from them and people may have acted on it."""
+        minutes = drafted(meetings, transcribed_recording)
+        meetings.patch(
+            f"{MINUTES}{minutes['id']}/", {"body": "Agreed."}, format="json"
+        )
+        approved = meetings.post(f"{MINUTES}{minutes['id']}/approve/")
+        assert approved.status_code in (200, 201), approved.json()
+
+        again = meetings.post(
+            f"{RECORDINGS}{transcribed_recording}/minutes/regenerate/"
+        )
+
+        assert again.status_code == 409
+        assert again.json()["code"] == "meetings.minutes.already_approved"
+
+    def test_regenerating_what_was_never_drafted_is_a_404(
+        self, meetings, transcribed_recording
+    ):
+        answer = meetings.post(
+            f"{RECORDINGS}{transcribed_recording}/minutes/regenerate/"
+        )
+
+        assert answer.status_code == 404
+        assert answer.json()["code"] == "meetings.minutes.none"
+
+    def test_and_it_counts_against_the_daily_allowance(
+        self, meetings, transcribed_recording, settings_override
+    ):
+        """Drafting is the operation that hands a whole meeting's words to
+        whatever is configured to read them, so a redraft is a draft."""
+        drafted(meetings, transcribed_recording)
+
+        with settings_override(LIFEPILOT_MINUTES_DAILY_LIMIT=1):
+            answer = meetings.post(
+                f"{RECORDINGS}{transcribed_recording}/minutes/regenerate/"
+            )
+
+        assert answer.status_code == 400
+        assert "recording_id" in answer.json()
+
+
+class TestTopicsAndPoints:
+    """§2's *main discussion topics* and §3's *agenda items*."""
+
+    def test_an_agenda_cue_becomes_a_topic_item(
+        self, meetings, monkeypatch, settings_override, transcribed_recording
+    ):
+        """Driven through the shipped provider, which gained both kinds
+        with `cues.kind_of` rather than with a rule of its own."""
+        from meetings import cues
+
+        assert cues.kind_of("Next item, the budget.") == "topic"
+        assert cues.kind_of("The key point is March.") == "point"
+
+    def test_items_are_filed_under_the_heading_last_announced(self):
+        """The one piece of structure an extractive provider can honestly
+        add: not an inference about content, but the order things were
+        said in."""
+        from meetings import draft, minutes as rules
+
+        segments = [
+            (0, 0, "Next item, the budget.", ""),
+            (1, 1000, "We agreed to cut it.", ""),
+            (2, 2000, "Ajenda ya tatu ni usafiri.", ""),
+            (3, 3000, "Tumeamua kununua gari.", ""),
+        ]
+
+        made = draft.ExtractiveDrafter().draft(segments, language="mixed")
+        by_kind = {one.kind: one for one in made.items}
+
+        decisions = [one for one in made.items if one.kind == rules.DECISION]
+        assert len(decisions) == 2
+        assert decisions[0].topic == "Next item, the budget."
+        assert decisions[1].topic == "Ajenda ya tatu ni usafiri."
+        # A topic files nothing under another heading.
+        assert by_kind[rules.TOPIC].topic == ""

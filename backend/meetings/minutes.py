@@ -65,15 +65,40 @@ ACTION = "action"
 #: What was raised and left unresolved.
 RISK = "risk"
 
-KINDS = (DECISION, ACTION, RISK)
+#: Something the meeting turned its attention to.
+#:
+#: Release 2 Phase Q, §2 and §3 of the Phase 3 directive — *main
+#: discussion topics* and *agenda items, where identifiable*. A **kind of
+#: item** rather than a field on the minutes, which is the decision worth
+#: knowing: §11 asks that AI-generated content be linked to supporting
+#: transcript evidence, and the only way to make that true of a topic is
+#: to make a topic the same shape as everything else here — a sentence
+#: with a citation. A list of topic strings on the minutes row could not
+#: be checked against anything.
+TOPIC = "topic"
+
+#: Something said that the reader should not miss.
+#:
+#: §2's *important points*. The weakest of the five for an extractive
+#: provider, because people announce a decision far more reliably than
+#: they announce importance — which is why its cue list is the shortest
+#: and why `PRECEDENCE` puts it last.
+POINT = "point"
+
+KINDS = (DECISION, ACTION, RISK, TOPIC, POINT)
 
 #: The order the kinds are read in, and exported in.
 #:
-#: Decisions first because they are what the meeting *was*; actions next
-#: because they are what happens as a result; risks last because they are
-#: what nobody has dealt with yet — and a list that opened with them would
-#: read as a list of problems rather than a record of a meeting.
-READING_ORDER = (DECISION, ACTION, RISK)
+#: Topics first because they are what the meeting was *about*; points next
+#: because they are what was said under them; then decisions, because they
+#: are what the meeting *was*; actions after, because they are what
+#: happens as a result; risks last because they are what nobody has dealt
+#: with yet — and a list that opened with them would read as a list of
+#: problems rather than a record of a meeting.
+#:
+#: The last three kept their Phase 2 order deliberately: an existing set
+#: of minutes reads exactly as it did, with the two new sections above it.
+READING_ORDER = (TOPIC, POINT, DECISION, ACTION, RISK)
 
 #: Nobody has dealt with it.
 OPEN = "open"
@@ -90,6 +115,53 @@ DONE = "done"
 DROPPED = "dropped"
 
 STATES = (OPEN, DONE, DROPPED)
+
+#: Nobody has looked at this item yet.
+#:
+#: Release 2 Phase Q. §4 and §5 ask for a **review status** on every
+#: extracted item, and it is a different question from `state`: `state`
+#: is *what happened to the thing the item describes* — the action was
+#: done, the risk was dropped — and this is *whether a person has checked
+#: that the item is right at all*.
+#:
+#: Conflating them was tried and is wrong in a way that matters: an
+#: action nobody has verified and an action nobody has started are both
+#: `open`, and the whole point of §11 is that a reader can tell AI output
+#: that has been checked from AI output that has not.
+PENDING = "pending"
+
+#: A person has read it and says it is right.
+CONFIRMED = "confirmed"
+
+#: A person has read it and says it is not.
+#:
+#: Kept rather than deleted, for `DROPPED`'s reason one level up: an item
+#: a model invented and a person struck out is evidence about the model,
+#: and the count of them is the number that decides whether a provider is
+#: fit to use. It is hidden from the minutes, not removed from the row.
+REJECTED = "rejected"
+
+REVIEWS = (PENDING, CONFIRMED, REJECTED)
+
+#: What a reviewer has not said anything about.
+DEFAULT_REVIEW = PENDING
+
+#: How much an action matters, where anybody has said.
+#:
+#: §5 asks for a priority *"where supported"*. Three values and a default
+#: of `NORMAL`, because the thing being avoided is a model deciding that
+#: somebody's task is urgent: **no provider may set this**, and
+#: `resolve` drops a priority a draft arrives with. It is the reviewer's
+#: field, set when they confirm an action, which is §5's *if an owner or
+#: due date is unclear, request user input instead of inventing one*
+#: applied to the third column it offers.
+LOW = "low"
+NORMAL = "normal"
+HIGH = "high"
+
+PRIORITIES = (LOW, NORMAL, HIGH)
+
+DEFAULT_PRIORITY = NORMAL
 
 #: A draft nobody has signed off.
 DRAFT = "draft"
@@ -122,6 +194,27 @@ MAX_ITEMS = 40
 #: that a model is pasting a paragraph in, and the citation it carries
 #: stops being evidence *for* anything in particular.
 MAX_ITEM_CHARACTERS = 300
+
+#: One item's description.
+#:
+#: §4 asks a decision for a title *and* a description, so `text` is the
+#: title — one line, the sentence the meeting said — and this is the
+#: paragraph under it. Longer than `MAX_ITEM_CHARACTERS` because a
+#: description is allowed to be a paragraph, and far shorter than a body
+#: because it describes **one** item.
+#:
+#: Empty is the ordinary case: the extractive provider writes none, and a
+#: reviewer adds one where the sentence does not speak for itself.
+MAX_DETAIL_CHARACTERS = 2_000
+
+#: What an item is filed under.
+#:
+#: §4's *related topic*. A **label, not a key**: it holds the text of the
+#: topic item it belongs under, because a foreign key between two rows of
+#: the same table is a cycle waiting to be drawn and because a topic a
+#: reviewer renames should not strand every item filed beneath it. Short,
+#: because a topic that needs a paragraph is a topic that is two topics.
+MAX_TOPIC_CHARACTERS = 120
 
 #: A name as spoken in the meeting.
 #:
@@ -161,11 +254,33 @@ class Item:
     due_on: Date | None = None
     state: str = OPEN
 
+    #: Release 2 Phase Q. §4's description, §4's related topic, §5's
+    #: priority and §4/§5's review status.
+    #:
+    #: All four default to *nobody has said*, and two of them are **the
+    #: reviewer's alone**: `resolve` ignores a priority and a review a
+    #: provider sends, so a model cannot mark its own homework or decide
+    #: that somebody's task is urgent.
+    detail: str = ""
+    topic: str = ""
+    priority: str = DEFAULT_PRIORITY
+    review: str = DEFAULT_REVIEW
+
 
 @dataclass(frozen=True, slots=True)
 class Drafted:
     """What one provider made of one transcript."""
 
+    #: §2's *short summary*: a few sentences, for somebody who was not
+    #: there and has thirty seconds.
+    #:
+    #: Separate from `body` rather than derived from it, because a
+    #: shortened long summary is not a short summary — it is a long
+    #: summary with the end cut off. Both are editable and both are
+    #: preserved across a regeneration once a person has touched them.
+    summary: str = ""
+
+    #: §2's *detailed summary*, and what Phase 2 called the body.
     body: str = ""
     items: tuple[Item, ...] = ()
     #: Reported on the row so a reviewer can tell which engine drafted it.
@@ -240,6 +355,7 @@ def _one(one, *, segment_count: int) -> Item | None:
     if isinstance(one, Item):
         kind, text, index = one.kind, one.text, one.source_index
         responsible, due, state = one.responsible_name, one.due_on, one.state
+        detail, topic = one.detail, one.topic
     elif isinstance(one, dict):
         kind = one.get("kind")
         text = one.get("text")
@@ -247,6 +363,8 @@ def _one(one, *, segment_count: int) -> Item | None:
         responsible = one.get("responsible_name") or ""
         due = one.get("due_on")
         state = one.get("state") or OPEN
+        detail = one.get("detail") or ""
+        topic = one.get("topic") or ""
     else:
         return None
 
@@ -268,11 +386,115 @@ def _one(one, *, segment_count: int) -> Item | None:
         responsible_name=_one_line(responsible)[:MAX_RESPONSIBLE_NAME],
         due_on=due if isinstance(due, Date) else None,
         state=state if state in STATES else OPEN,
+        # A description may be a paragraph, so its newlines survive where
+        # a title's do not — `_one_line` is for the sentence above it.
+        detail=str(detail).strip()[:MAX_DETAIL_CHARACTERS],
+        topic=_one_line(topic)[:MAX_TOPIC_CHARACTERS],
+        # **Not taken from the draft**, either of them. A provider that
+        # sent `priority: high` would be deciding what matters to
+        # somebody else, and one that sent `review: confirmed` would be
+        # confirming itself. Both are the reviewer's, and arriving at
+        # their defaults here is what makes that structural rather than
+        # a convention somebody could forget at a call site.
+        priority=DEFAULT_PRIORITY,
+        review=DEFAULT_REVIEW,
+    )
+
+
+def checked_review(value: object) -> str:
+    """One of `REVIEWS`, or a refusal the edge words.
+
+    Release 2 Phase Q, §4 and §5. The reviewer's own field: nothing a
+    provider sends reaches it (`resolve` discards it), so this is only
+    ever validating a person's tap.
+    """
+    settled = _one_line(value).lower()
+    if settled not in REVIEWS:
+        raise MinutesRefused(
+            "meetings.minutes.review.unknown",
+            "review",
+            review=settled or "that",
+            options=", ".join(REVIEWS),
+        )
+    return settled
+
+
+def checked_priority(value: object) -> str:
+    """One of `PRIORITIES`, or a refusal the edge words."""
+    settled = _one_line(value).lower()
+    if settled not in PRIORITIES:
+        raise MinutesRefused(
+            "meetings.minutes.priority.unknown",
+            "priority",
+            priority=settled or "that",
+            options=", ".join(PRIORITIES),
+        )
+    return settled
+
+
+def detail_of(text: object) -> str:
+    """The description under an item's title, as a person wrote it.
+
+    Newlines survive, unlike the title's: a description is allowed to be a
+    paragraph, which is the whole reason it is not the title. Only the
+    ceiling is enforced, and it is enforced rather than silently cut
+    because a person who typed 2,100 characters should be told, where a
+    *provider* that sent them is simply trimmed by `resolve`.
+    """
+    settled = "" if text is None else str(text).strip()
+    if len(settled) > MAX_DETAIL_CHARACTERS:
+        raise MinutesRefused(
+            "meetings.minutes.detail.too_long",
+            "detail",
+            count=MAX_DETAIL_CHARACTERS,
+        )
+    return settled
+
+
+def topic_of(text: object) -> str:
+    """What an item is filed under, as a person wrote it.
+
+    One line and short. Cut rather than refused, because a topic is a
+    label somebody is retyping rather than a document they are composing —
+    and the realistic way to exceed 120 characters here is to paste a
+    sentence in, which the cut turns into a usable heading.
+    """
+    return _one_line(text)[:MAX_TOPIC_CHARACTERS]
+
+
+def survives_a_redraft(item) -> bool:
+    """Whether a person has invested something in this item.
+
+    Release 2 Phase Q, and the answer to a direct tension between two
+    sections of the Phase 3 directive. §2 asks that a user be able to
+    **regenerate** a summary; §11 asks that user edits be **preserved**. A
+    regeneration that threw away a reviewer's afternoon would satisfy the
+    first and break the second.
+
+    So a redraft keeps every item a person has touched and replaces the
+    rest. Three things count as touching one, and all three are facts
+    already on the row rather than a new column:
+
+    - **it was edited** (`is_edited`), which the edit endpoint sets;
+    - **it was confirmed** — somebody read it and said it was right, which
+      is a judgement no redraft should ask for twice;
+    - **it was rejected** — somebody read it and said it was wrong, and a
+      redraft that brought it back would be the product arguing with them.
+
+    An untouched item is a model's unverified output, and replacing it
+    with a newer model's unverified output costs nobody anything.
+
+    [item] is duck-typed deliberately: the rule is about three attributes,
+    and this module cannot import the model that has them (decision D67).
+    """
+    return bool(
+        getattr(item, "is_edited", False)
+        or getattr(item, "review", PENDING) != PENDING
     )
 
 
 def ordered(items) -> tuple:
-    """Items in reading order: decisions, then actions, then risks.
+    """Items in reading order: topics, points, decisions, actions, risks.
 
     Stable within a kind, so the order a provider found them in survives —
     which for a transcript is the order they were said in, and a set of
@@ -351,6 +573,17 @@ def may_be_approved(state: object) -> None:
     """
     if state == APPROVED:
         raise MinutesRefused("meetings.minutes.already_approved", "state")
+
+
+def one_line(text: object) -> str:
+    """One line of text, which is what a title and a heading are.
+
+    Public since Release 2 Phase Q, because `draft.ExtractiveDrafter` has
+    to produce a heading in the same shape `resolve` will accept — and a
+    second copy of *what one line means* is how two of them come to differ
+    by a stripped character.
+    """
+    return _one_line(text)
 
 
 def _one_line(text: object) -> str:

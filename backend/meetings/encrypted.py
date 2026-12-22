@@ -124,6 +124,21 @@ def summary(minutes) -> str:
     return read(minutes.body_cipher, minutes.body_key_id, minutes.body)
 
 
+def short_summary(minutes) -> str:
+    """The short summary. Release 2 Phase Q, §2."""
+    return read(minutes.summary_cipher, minutes.summary_key_id, minutes.summary)
+
+
+def detail(item) -> str:
+    """The description under an item's title. Release 2 Phase Q, §4."""
+    return read(item.detail_cipher, item.detail_key_id, item.detail)
+
+
+def topic(item) -> str:
+    """What an item is filed under. Release 2 Phase Q, §4."""
+    return read(item.topic_cipher, item.topic_key_id, item.topic)
+
+
 def statement(item) -> str:
     """One decision, action or concern, as the engine put it."""
     return read(item.text_cipher, item.text_key_id, item.text)

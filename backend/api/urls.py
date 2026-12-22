@@ -592,6 +592,15 @@ urlpatterns = [
     # review-and-approve, and what that means is that nothing a model
     # wrote becomes a record until a person has read it.
     path(
+        # Release 2 Phase Q. Above the plain `minutes/` path for the
+        # reason every literal here is above `<int:pk>`: a later reader
+        # adding another verb under it should find the order already
+        # right rather than discover it.
+        "recordings/<int:pk>/minutes/regenerate/",
+        minutes_views.MinutesRedraft.as_view(),
+        name="recording-minutes-regenerate",
+    ),
+    path(
         "recordings/<int:pk>/minutes/",
         minutes_views.RecordingMinutes.as_view(),
         name="recording-minutes",

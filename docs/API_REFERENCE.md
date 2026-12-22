@@ -3745,6 +3745,39 @@ The job's `cost_units` is **segments of transcript**, not minutes of
 audio: a drafting provider reads the transcript, so its length is what it
 is billed for.
 
+### `POST /api/v1/recordings/{id}/minutes/regenerate/`
+
+Release 2 Phase Q, for §2's *regenerate*. **202** with a job and a count:
+
+```json
+{"job": {"id": 31, "state": "queued", "kind": "minutes"}, "keeping": 4}
+```
+
+`keeping` is how many items of the current draft will survive, so a client
+can say *"four of your items will be kept"* before anybody taps rather
+than afterwards.
+
+**What survives is every item a person has touched** — edited, confirmed
+or rejected — and whichever of the two summaries they have written. §2
+asks for regeneration and §11 asks that user edits be preserved, and this
+is the only reading of the two that does not break one of them. An
+untouched item is a model's unverified output, and replacing it with a
+newer model's costs nobody anything.
+
+`POST minutes/` is unchanged and still **returns** an existing draft
+rather than redrafting it: the handler cannot tell the two requests apart,
+because a job row holds no parameters, so the distinction lives at the
+edge where it is visible.
+
+Refused with **409** `meetings.minutes.already_approved` once the minutes
+are signed off, **404** `meetings.minutes.none` when there is no draft to
+regenerate, and **400** `meetings.minutes.limit` past the daily
+allowance — which a redraft counts against, because drafting is the
+operation that hands a whole meeting's words to whatever is configured to
+read them.
+
+---
+
 ### `GET /api/v1/recordings/{id}/minutes/`
 
 The minutes, or why there are none — four answers a client has to tell

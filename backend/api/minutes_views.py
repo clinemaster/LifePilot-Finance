@@ -92,7 +92,12 @@ def minutes_payload(minutes: Minutes, *, items=None) -> dict:
         "id": minutes.pk,
         "recording_id": minutes.recording_id,
         "state": minutes.state,
+        #: §2's two shapes. `body` is the detailed summary and has been
+        #: since Stage 10; `summary` is the short one, added in Phase Q.
+        #: Both are the reviewer's to write — the shipped provider leaves
+        #: both empty, which is what makes a draft look like a draft.
         "body": encrypted.summary(minutes),
+        "summary": encrypted.short_summary(minutes),
         "provider": minutes.provider,
         "model": minutes.model,
         "language": minutes.language,
@@ -129,6 +134,17 @@ def item_payload(item: MinutesItem) -> dict:
         "responsible_name": encrypted.responsible(item),
         "due_on": item.due_on.isoformat() if item.due_on else None,
         "state": item.state,
+        #: Release 2 Phase Q. §4's description and related topic, §5's
+        #: priority, and the review status both ask for.
+        #:
+        #: `review` is **not** `state`: one says whether a person has
+        #: checked the item, the other what happened to the thing it
+        #: describes. A client that showed one as the other would lose
+        #: exactly what §11 is about.
+        "detail": encrypted.detail(item),
+        "topic": encrypted.topic(item),
+        "priority": item.priority,
+        "review": item.review,
         "is_edited": item.is_edited,
         "source": {
             "segment_index": segment.index,
@@ -149,12 +165,19 @@ def _counts(rows) -> dict:
     """
     counts = {kind: 0 for kind in rules.KINDS}
     open_actions = 0
+    unreviewed = 0
     for row in rows:
         counts[row.kind] = counts.get(row.kind, 0) + 1
         if row.kind == rules.ACTION and row.state == rules.OPEN:
             open_actions += 1
+        if row.review == rules.PENDING:
+            unreviewed += 1
     counts["total"] = len(rows)
     counts["open_actions"] = open_actions
+    #: Release 2 Phase Q. How much of this draft nobody has checked, which
+    #: is the figure §11 exists for: a reader is entitled to know how much
+    #: of what they are looking at is still a model's unverified output.
+    counts["unreviewed"] = unreviewed
     return counts
 
 
@@ -171,6 +194,10 @@ class MinutesWrite(Refusing):
     """
 
     body = serializers.CharField(required=False, allow_blank=True, trim_whitespace=False)
+    #: §2's short summary. Release 2 Phase Q.
+    summary = serializers.CharField(
+        required=False, allow_blank=True, trim_whitespace=False
+    )
     items = serializers.ListField(required=False, child=serializers.DictField())
 
 
@@ -187,6 +214,19 @@ class ItemWrite(Refusing):
     )
     due_on = serializers.DateField(required=False, allow_null=True)
     state = serializers.CharField(required=False, max_length=16)
+    #: Release 2 Phase Q. §4's description and topic, §5's priority, and
+    #: the review status §4 and §5 both ask for.
+    detail = serializers.CharField(
+        required=False,
+        allow_blank=True,
+        trim_whitespace=False,
+        max_length=rules.MAX_DETAIL_CHARACTERS + 1,
+    )
+    topic = serializers.CharField(
+        required=False, allow_blank=True, max_length=rules.MAX_TOPIC_CHARACTERS + 1
+    )
+    priority = serializers.CharField(required=False, max_length=16)
+    review = serializers.CharField(required=False, max_length=16)
 
 
 # --- helpers --------------------------------------------------------------
@@ -400,6 +440,138 @@ class RecordingMinutes(APIView):
 # --- review and correct ---------------------------------------------------
 
 
+class MinutesRedraft(APIView):
+    """`POST /api/v1/recordings/{id}/minutes/regenerate/`.
+
+    Release 2 Phase Q, for §2's *regenerate*.
+
+    ## What it keeps, and why that is not a compromise
+
+    §2 asks for regeneration and §11 asks that user edits be preserved,
+    and a redraft that discarded a reviewer's afternoon would satisfy the
+    first by breaking the second. `rules.survives_a_redraft` is the
+    answer: every item a person has **edited, confirmed or rejected**
+    stays exactly as it is, and the untouched ones go.
+
+    The two summaries follow the same rule for the same reason — whichever
+    of them holds text a person wrote is left alone, and an empty one is
+    replaced by whatever the new draft offers. The shipped provider offers
+    nothing for either, so on this server a redraft never overwrites a
+    summary at all.
+
+    ## It is a new job, not a second endpoint for an old one
+
+    Drafting is the one operation that hands a whole meeting's words to
+    whatever is configured to read them, so a redraft is charged, counted
+    against the same daily allowance and queued the same way. Asking for
+    one twice is two drafts in the ledger, which is what a cost ceiling
+    has to be able to see.
+
+    **Refused once the minutes are approved**, which is `Minutes.state`'s
+    existing promise: a set of minutes somebody signed off is never
+    re-drafted, because a note has been made from it and people may have
+    acted on it.
+    """
+
+    def post(self, request, pk: int):
+        recording = _my_recording(request, pk)
+        if recording is None:
+            return detail(
+                request, "meetings.recording.unknown", http.HTTP_404_NOT_FOUND
+            )
+
+        existing = Minutes.objects.owned_by(request.user).filter(
+            recording=recording
+        ).first()
+        if existing is None:
+            # Nothing to regenerate. Not an error about this endpoint — the
+            # client should have asked for a draft — and saying so with the
+            # same code the GET uses keeps one answer for one situation.
+            return detail(
+                request, "meetings.minutes.none", http.HTTP_404_NOT_FOUND
+            )
+
+        if existing.is_approved:
+            return detail(
+                request,
+                "meetings.minutes.already_approved",
+                http.HTTP_409_CONFLICT,
+            )
+
+        if _drafts_today(request.user) >= _daily_limit():
+            return refusal(
+                request,
+                "recording_id",
+                "meetings.minutes.limit",
+                count=_daily_limit(),
+            )
+
+        kept = [
+            one
+            for one in existing.items.all()
+            if rules.survives_a_redraft(one)
+        ]
+
+        # **Nothing is passed to the job**, and that is not a
+        # simplification. `ProcessingJob` holds ids, states, counts and
+        # times and no content, by the same rule that keeps the audit
+        # trail free of free text — so there is nowhere to put a list of
+        # item ids, and inventing a column for one would be a worse
+        # answer than the right one: the handler sees the old rows and
+        # the new draft, so the handler decides what survives.
+        # **Its own idempotency key, and the reason is the whole endpoint.**
+        #
+        # `enqueue`'s default key is the work — kind, target kind, target
+        # id — and it exists so that *a retry of the request is not a
+        # retry of the work*. A regeneration is the one request in this
+        # product for which that is exactly backwards: asking again **is**
+        # asking for the work to happen again, so the default key returned
+        # the finished draft's job and nothing ran. Measured, not
+        # reasoned: the first version of this answered 202 and changed
+        # nothing.
+        #
+        # The key carries `generated_at`, so two taps before anything runs
+        # are still one redraft — which is right, and is what the default
+        # key was protecting — while a tap after one completes is a new
+        # request, because the draft it was about no longer exists.
+        try:
+            job = queue.enqueue(
+                owner=request.user,
+                kind=Kind.MINUTES,
+                target_kind="recording",
+                target_id=recording.pk,
+                idempotency_key=(
+                    f"minutes:redraft:{existing.pk}:"
+                    f"{existing.generated_at.isoformat()}"
+                ),
+            )
+        except queue.JobRefused as refused_job:
+            return detail(
+                request,
+                refused_job.code,
+                http.HTTP_503_SERVICE_UNAVAILABLE,
+                **refused_job.params,
+            )
+
+        # Asking again has to *do* something, which is `RecordingMinutes`'
+        # lesson: a job sitting at `queued` on a deployment whose runner
+        # has no worker standing by looks like a slow server.
+        queue.submit(job)
+
+        _audit(Event.MINUTES_REQUESTED, request, existing.pk)
+
+        return Response(
+            {
+                "job": jobs_payload(job, tongue=language.requested(request)),
+                #: How much of the current draft a person has invested in,
+                #: so a client can say *"four of your items will be kept"*
+                #: before anybody taps rather than afterwards.
+                "keeping": len(kept),
+            },
+            status=http.HTTP_202_ACCEPTED,
+        )
+
+
 class MinutesDetail(APIView):
     """`GET` and `PATCH /api/v1/minutes/{id}/`.
 
@@ -440,6 +612,27 @@ class MinutesDetail(APIView):
         sent = _read(MinutesWrite, request, partial=True)
         touched = False
 
+        if "summary" in sent:
+            try:
+                cipher, key_id = encrypted.write(rules.body_of(sent["summary"]))
+                minutes.summary_cipher = cipher
+                minutes.summary_key_id = key_id
+                minutes.summary = ""
+            except encrypted.FieldCryptUnavailable:
+                return detail(
+                    request,
+                    "meetings.transcript.unstorable",
+                    http.HTTP_503_SERVICE_UNAVAILABLE,
+                )
+            except rules.MinutesRefused as refused_summary:
+                return refusal(
+                    request,
+                    refused_summary.field,
+                    refused_summary.code,
+                    **refused_summary.params,
+                )
+            touched = True
+
         if "body" in sent:
             try:
                 cipher, key_id = encrypted.write(rules.body_of(sent["body"]))
@@ -474,6 +667,9 @@ class MinutesDetail(APIView):
                     "body_cipher",
                     "body_key_id",
                     "body",
+                    "summary_cipher",
+                    "summary_key_id",
+                    "summary",
                     "updated_at",
                 ]
             )
@@ -524,6 +720,24 @@ class MinutesDetail(APIView):
             if "state" in changes:
                 item.state = rules.checked_state(changes["state"])
                 fields.append("state")
+            if "review" in changes:
+                item.review = rules.checked_review(changes["review"])
+                fields.append("review")
+            if "priority" in changes:
+                item.priority = rules.checked_priority(changes["priority"])
+                fields.append("priority")
+            if "detail" in changes:
+                cipher, key_id = encrypted.write(rules.detail_of(changes["detail"]))
+                item.detail_cipher = cipher
+                item.detail_key_id = key_id
+                item.detail = ""
+                fields += ["detail_cipher", "detail_key_id", "detail"]
+            if "topic" in changes:
+                cipher, key_id = encrypted.write(rules.topic_of(changes["topic"]))
+                item.topic_cipher = cipher
+                item.topic_key_id = key_id
+                item.topic = ""
+                fields += ["topic_cipher", "topic_key_id", "topic"]
         except encrypted.FieldCryptUnavailable:
             return detail(
                 request,

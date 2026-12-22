@@ -560,6 +560,24 @@ class Minutes(models.Model):
     #: In the clear for rows written before Stage 15, and empty since.
     body = models.TextField(blank=True)
 
+    #: The short summary, **encrypted**. Read through
+    #: `meetings.encrypted.short_summary`.
+    #:
+    #: Release 2 Phase Q, for §2's *short summaries* beside its *detailed
+    #: summaries* — which is what `body` has been since Stage 10.
+    #:
+    #: A column of its own rather than the first paragraph of the body,
+    #: because a shortened long summary is not a short summary: it is a
+    #: long summary with the end cut off. Both are editable, and a
+    #: regeneration preserves whichever of them a person has touched.
+    summary_cipher = models.BinaryField(blank=True, default=b"")
+    summary_key_id = models.CharField(max_length=16, blank=True)
+
+    #: Never in the clear. There are no rows from before this column, so
+    #: unlike `body` it needs no plaintext fallback — the pattern is kept
+    #: only so a reader of this model sees one shape.
+    summary = models.TextField(blank=True)
+
     #: Which engine drafted it, and which of its models. Shown so a
     #: reviewer can tell whether a bad draft is a bad engine or a bad
     #: recording. Never a key, never a URL.
@@ -718,6 +736,70 @@ class MinutesItem(models.Model):
 
     #: A date, not a timestamp: *"by Friday"* is a day.
     due_on = models.DateField(null=True, blank=True)
+
+    #: The description under the title, **encrypted**. Read through
+    #: `meetings.encrypted.detail`.
+    #:
+    #: Release 2 Phase Q. §4 asks a decision for a title *and* a
+    #: description, so `text` is the title — the sentence the meeting said
+    #: — and this is the paragraph under it. Empty is the ordinary case:
+    #: the extractive provider writes none, because it composes no prose.
+    detail_cipher = models.BinaryField(blank=True, default=b"")
+    detail_key_id = models.CharField(max_length=16, blank=True)
+
+    #: Never in the clear, for `Minutes.summary`'s reason.
+    detail = models.TextField(blank=True)
+
+    #: What this item is filed under, **encrypted**. Read through
+    #: `meetings.encrypted.topic`.
+    #:
+    #: §4's *related topic*, and a **label rather than a key**: it holds
+    #: the text of the topic item it belongs under. A foreign key from one
+    #: row of this table to another would be a cycle waiting to be drawn,
+    #: and it would strand every item beneath a topic somebody renamed.
+    #:
+    #: Encrypted like everything else here, because a heading is words the
+    #: meeting said: *"Disciplinary hearing"* as a topic label says as
+    #: much about a room as the sentences under it.
+    topic_cipher = models.BinaryField(blank=True, default=b"")
+    topic_key_id = models.CharField(max_length=16, blank=True)
+
+    #: Never in the clear, for `Minutes.summary`'s reason.
+    topic = models.CharField(
+        max_length=minutes_rules.MAX_TOPIC_CHARACTERS, blank=True
+    )
+
+    #: How much it matters, where anybody has said. §5, *where supported*.
+    #:
+    #: **No provider may set this** — `minutes.resolve` drops a priority a
+    #: draft arrives with — so a value other than the default here was put
+    #: there by the owner. In the clear, deliberately: it is a word from a
+    #: closed list and holds nothing anybody said.
+    priority = models.CharField(
+        max_length=8,
+        choices=[(one, one) for one in minutes_rules.PRIORITIES],
+        default=minutes_rules.DEFAULT_PRIORITY,
+    )
+
+    #: Whether a person has checked this item, §4 and §5's *review
+    #: status*.
+    #:
+    #: **A different question from `state`**, which is what happened to the
+    #: thing the item describes. An action nobody has verified and an
+    #: action nobody has started are both `open`, and telling AI output
+    #: that has been checked from AI output that has not is the whole of
+    #: §11.
+    #:
+    #: `rejected` is kept rather than deleted, for `dropped`'s reason one
+    #: level up: an item a model invented and a person struck out is
+    #: evidence about the model, and how often that happens is the figure
+    #: that decides whether a provider is fit to use.
+    review = models.CharField(
+        max_length=12,
+        choices=[(one, one) for one in minutes_rules.REVIEWS],
+        default=minutes_rules.DEFAULT_REVIEW,
+        db_index=True,
+    )
 
     state = models.CharField(
         max_length=16,

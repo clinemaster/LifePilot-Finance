@@ -156,6 +156,14 @@ class MinutesProvider(Protocol):
     def draft(self, segments, *, language: str) -> rules.Drafted:
         """Minutes, or `NothingToDraft`, or `MinutesUnavailable`.
 
+        Release 2 Phase Q widened what a `Drafted` may carry — a short
+        summary beside the detailed one, and a description and a topic on
+        every item — and widened `rules.KINDS` with `topic` and `point`.
+        **Two things a provider still may not decide**: an item's priority
+        and its review status, which `rules.resolve` discards and the
+        reviewer sets. A provider that marked its own output confirmed
+        would make §11 unanswerable.
+
         [segments] is an ordered sequence of `(index, start_ms, text,
         speaker_label)` — the transcript as the provider sees it, with the
         index being what every item it returns must cite.
@@ -174,15 +182,26 @@ class ExtractiveDrafter:
     is composed**. Every item is a segment, so every citation is exact by
     construction.
 
-    ## The body is a count, not a summary
+    ## Both summaries are empty, and that is the honest answer
 
     A paragraph saying *"this meeting produced three decisions and two
-    actions"* is true and useless, so that is not what the body is. It is
-    left **empty** and the reviewer writes it — which is the honest
-    division of labour: this provider can find what was said, and only a
-    person who was there can say what the meeting was about.
+    actions"* is true and useless, so that is not what a summary is. Both
+    §2's shapes — short and detailed — are left **empty** and the reviewer
+    writes them, which is the honest division of labour: this provider can
+    find what was said, and only a person who was there can say what the
+    meeting was about.
 
-    An empty body is also what makes the review screen obviously a draft.
+    Empty summaries are also what makes the review screen obviously a
+    draft. A reviewer who sees two blank boxes knows there is work to do;
+    one who sees two plausible paragraphs does not read them.
+
+    ## What Phase Q added to it
+
+    Topics and points, through `cues.kind_of` — which gained both lists in
+    the same change, so this provider needed no new reading rule — and
+    **filing**: every item carries the heading last announced before it.
+    That is not an inference about content; it is the order things were
+    said in, which is the only thing an extractive provider knows.
     """
 
     name = "local"
@@ -192,10 +211,30 @@ class ExtractiveDrafter:
     def draft(self, segments, *, language: str) -> rules.Drafted:
         found: list[dict] = []
 
+        #: The heading the meeting is under, as last announced.
+        #:
+        #: Release 2 Phase Q, §4's *related topic*. Filing an item under
+        #: the most recent topic cue is the one piece of structure an
+        #: extractive provider can honestly add: it is not an inference
+        #: about the content, it is **the order things were said in**,
+        #: which is the only thing this provider knows.
+        #:
+        #: Blank until a chair announces something, and blank is the
+        #: honest answer for a meeting that never did. Nothing invents a
+        #: heading for the items before the first one.
+        heading = ""
+
         for index, _start_ms, text, _speaker in segments:
             kind = cues.kind_of(text)
             if kind is None:
                 continue
+
+            if kind == rules.TOPIC:
+                # A topic is its own heading, and files nothing under
+                # another: *"next item, the budget"* under the heading
+                # *"apologies"* would be wrong about the document's shape.
+                heading = rules.one_line(text)[: rules.MAX_TOPIC_CHARACTERS]
+
             found.append(
                 {
                     "kind": kind,
@@ -204,6 +243,11 @@ class ExtractiveDrafter:
                     "responsible_name": (
                         cues.responsible_in(text) if kind == rules.ACTION else ""
                     ),
+                    # **No description.** This provider composes no prose,
+                    # so a description would have to be the sentence again
+                    # — which is the title, and repeating it would make
+                    # every item look as though somebody had explained it.
+                    "topic": "" if kind == rules.TOPIC else heading,
                 }
             )
 
@@ -218,6 +262,7 @@ class ExtractiveDrafter:
             raise NothingToDraft("nothing survived the citation check")
 
         return rules.Drafted(
+            summary="",
             body="",
             items=items,
             provider=self.name,
@@ -261,10 +306,24 @@ def draft_the_minutes(job) -> None:
 
     The four obligations from `jobs/registry.py`:
 
-    **Idempotent.** Minutes that already exist are left alone, and an
-    **approved** set is never touched at all — a note has been made from
-    it and people may have acted on it. Checked by looking for the output,
-    not by trusting a state.
+    **Idempotent.** An **approved** set is never touched at all — a note
+    has been made from it and people may have acted on it. Checked by
+    looking for the output, not by trusting a state.
+
+    A *draft* that already exists is **redrafted** since Release 2 Phase Q,
+    which is §2's *regenerate*, and the thing to understand about it is
+    what survives: `rules.survives_a_redraft` keeps every item a person has
+    edited, confirmed or rejected, and keeps whichever summaries they have
+    written. Everything else is replaced. §11 asks that user edits be
+    preserved and §2 asks that a draft be regenerable, and that rule is the
+    only reading of the two that does not break one of them.
+
+    This makes asking twice no longer a no-op, which is deliberate and is
+    why the **endpoint** is separate: `POST minutes/` still returns what
+    exists rather than redrafting, and `POST minutes/regenerate/` is the
+    one that means *do it again*. The handler cannot tell them apart —
+    a job row holds no parameters — so the distinction is enforced where
+    it is visible, at the edge.
 
     **Owner-scoped.** The recording is found through `job.owner_id`, so a
     job carrying somebody else's `target_id` finds nothing rather than
@@ -284,11 +343,11 @@ def draft_the_minutes(job) -> None:
     existing = Minutes.objects.owned_by(job.owner_id).filter(
         recording=recording
     ).first()
-    if existing is not None:
-        # Already drafted. An approved set especially: re-drafting one
-        # would replace text somebody signed off and a note was made
-        # from, which is the one thing this job must never do.
-        log.info("Job %s: minutes already exist; nothing to do", job.pk)
+    if existing is not None and existing.is_approved:
+        # Re-drafting an approved set would replace text somebody signed
+        # off and a note was made from, which is the one thing this job
+        # must never do.
+        log.info("Job %s: these minutes are approved; nothing to do", job.pk)
         return
 
     transcript = Transcript.objects.filter(recording=recording).first()
@@ -329,7 +388,7 @@ def draft_the_minutes(job) -> None:
         log.exception("Job %s: drafting failed", job.pk)
         raise JobInterrupted("meetings.minutes.failed") from None
 
-    written = _store(recording, transcript, drafted, rows)
+    written = _store(recording, transcript, drafted, rows, existing)
     _charge(job, engine, len(rows))
 
     log.info(
@@ -344,8 +403,13 @@ def draft_the_minutes(job) -> None:
     )
 
 
-def _store(recording, transcript, drafted, rows) -> Minutes:
+def _store(recording, transcript, drafted, rows, existing=None) -> Minutes:
     """Write the minutes and their items, all of it or none of it.
+
+    [existing] is the draft being replaced, where there is one — Release 2
+    Phase Q's regeneration. What it keeps is `rules.survives_a_redraft`'s
+    answer and nothing else, so the rule lives in the framework-free module
+    and is tested as a table rather than through a job.
 
     One transaction, because a set of minutes claiming five decisions with
     two rows behind it is worse than no minutes: a reader would act on
@@ -359,13 +423,30 @@ def _store(recording, transcript, drafted, rows) -> Minutes:
     """
     by_index = {one.index: one for one in rows}
 
-    def _sealed_body(text: str) -> dict:
-        cipher, key_id = encrypted.write(text)
-        return {"body_cipher": cipher, "body_key_id": key_id, "body": ""}
+    def _sealed_body(summary: str, body: str) -> dict:
+        body_cipher, body_key = encrypted.write(body)
+        short_cipher, short_key = encrypted.write(summary)
+        return {
+            "body_cipher": body_cipher,
+            "body_key_id": body_key,
+            "body": "",
+            "summary_cipher": short_cipher,
+            "summary_key_id": short_key,
+            "summary": "",
+        }
 
-    def _sealed_item(text: str, name: str) -> dict:
-        text_cipher, text_key = encrypted.write(text)
-        name_cipher, name_key = encrypted.write(name)
+    def _sealed_item(item) -> dict:
+        """Every word of an item, sealed. Release 2 Phase Q added three.
+
+        A heading is words the meeting said — *"Disciplinary hearing"* as
+        a topic label says as much about a room as the sentences under it
+        — so it is sealed like the rest rather than kept in the clear for
+        being short.
+        """
+        text_cipher, text_key = encrypted.write(item.text)
+        name_cipher, name_key = encrypted.write(item.responsible_name)
+        detail_cipher, detail_key = encrypted.write(item.detail)
+        topic_cipher, topic_key = encrypted.write(item.topic)
         return {
             "text_cipher": text_cipher,
             "text_key_id": text_key,
@@ -373,23 +454,77 @@ def _store(recording, transcript, drafted, rows) -> Minutes:
             "responsible_cipher": name_cipher,
             "responsible_key_id": name_key,
             "responsible_name": "",
+            "detail_cipher": detail_cipher,
+            "detail_key_id": detail_key,
+            "detail": "",
+            "topic_cipher": topic_cipher,
+            "topic_key_id": topic_key,
+            "topic": "",
         }
 
 
     with transaction.atomic():
-        written = Minutes.objects.create_for(
-            recording.owner_id,
-            recording=recording,
-            state=rules.DRAFT,
-            **_sealed_body(drafted.body),
-            provider=drafted.provider,
-            model=drafted.model,
-            language=drafted.language or transcript.language,
-            generated_at=timezone.now(),
-        )
+        if existing is None:
+            written = Minutes.objects.create_for(
+                recording.owner_id,
+                recording=recording,
+                state=rules.DRAFT,
+                **_sealed_body(drafted.summary, drafted.body),
+                provider=drafted.provider,
+                model=drafted.model,
+                language=drafted.language or transcript.language,
+                generated_at=timezone.now(),
+            )
+            kept_ids: set[int] = set()
+        else:
+            written = existing
+
+            # **A summary somebody wrote is never overwritten.** §11. An
+            # empty one is replaced by whatever the new draft offers,
+            # which on this server is nothing — the shipped provider
+            # composes no prose — so in practice a redraft here leaves
+            # both alone and changes only the items.
+            fields = ["provider", "model", "generated_at"]
+            if not encrypted.short_summary(written).strip():
+                for name, value in _sealed_body(drafted.summary, "").items():
+                    if name.startswith("summary"):
+                        setattr(written, name, value)
+                fields += ["summary_cipher", "summary_key_id", "summary"]
+            if not encrypted.summary(written).strip():
+                for name, value in _sealed_body("", drafted.body).items():
+                    if name.startswith("body"):
+                        setattr(written, name, value)
+                fields += ["body_cipher", "body_key_id", "body"]
+
+            written.provider = drafted.provider
+            written.model = drafted.model
+            written.generated_at = timezone.now()
+            # So a client polling sees the draft change, and so the next
+            # regeneration gets a key of its own — the endpoint builds one
+            # from `generated_at`.
+            written.updated_at = timezone.now()
+            written.save(update_fields=fields + ["updated_at"])
+
+            kept_ids = {
+                one.pk
+                for one in written.items.all()
+                if rules.survives_a_redraft(one)
+            }
+            # Everything nobody has touched goes. `RESTRICT` on
+            # `source_segment` is not in the way: it refuses a *segment*
+            # being deleted while cited, and nothing here deletes one.
+            written.items.exclude(pk__in=kept_ids).delete()
 
         per_kind: dict[str, int] = {}
         made = []
+        if kept_ids:
+            # The kept rows keep their positions, so a new item is
+            # numbered after them rather than colliding — `index` is
+            # reading order within a kind and two rows sharing one would
+            # make the order arbitrary.
+            for one in written.items.all():
+                per_kind[one.kind] = max(per_kind.get(one.kind, 0), one.index + 1)
+
         for item in rules.ordered(drafted.items):
             segment = by_index.get(item.source_index)
             if segment is None:  # pragma: no cover - resolve guarantees this
@@ -400,9 +535,14 @@ def _store(recording, transcript, drafted, rows) -> Minutes:
                 MinutesItem(
                     minutes=written,
                     kind=item.kind,
-                    **_sealed_item(item.text, item.responsible_name),
+                    **_sealed_item(item),
                     due_on=item.due_on,
                     state=item.state,
+                    # Both at their defaults, and from the item rather
+                    # than hard-coded so that the one place this is
+                    # decided stays `rules.resolve`.
+                    priority=item.priority,
+                    review=item.review,
                     source_segment=segment,
                     index=position,
                 )

@@ -832,3 +832,228 @@ def test_the_rule_modules_still_import_no_django():
         # inputs as a table.
         "status.py",
     }
+
+
+# --- Release 2 Phase Q: two more kinds, and two fields no model may set ---
+
+
+class TestTheTwoNewKinds:
+    """Topics and points, which §2 and §3 of the Phase 3 directive ask for.
+
+    They are **kinds of item** and not fields on the minutes, and that is
+    the decision this class exists to hold: §11 asks that AI-generated
+    content link to supporting transcript evidence, and an item is the only
+    shape in this module that carries a citation. A list of topic strings
+    on the minutes row could not be checked against anything.
+    """
+
+    def test_a_topic_and_a_point_are_items_like_any_other(self):
+        items, uncited = minutes.resolve(
+            [
+                {"kind": "topic", "text": "The budget.", "source_index": 0},
+                {"kind": "point", "text": "March is the deadline.", "source_index": 1},
+            ],
+            segment_count=2,
+        )
+
+        assert uncited == 0
+        assert [one.kind for one in items] == ["topic", "point"]
+
+    def test_and_one_with_no_citation_is_dropped_the_same_way(self):
+        """The property the whole module exists for, extended to the new
+        kinds rather than assumed to extend."""
+        items, uncited = minutes.resolve(
+            [
+                {"kind": "topic", "text": "The budget."},
+                {"kind": "point", "text": "Note that.", "source_index": 99},
+            ],
+            segment_count=2,
+        )
+
+        assert items == ()
+        assert uncited == 2
+
+    def test_the_reading_order_puts_them_above_the_three_that_existed(self):
+        """A topic is a heading, so it reads above what is under it — and
+        the last three keep the order Phase 2 gave them, so an existing set
+        of minutes reads exactly as it did."""
+        assert minutes.READING_ORDER == (
+            "topic",
+            "point",
+            "decision",
+            "action",
+            "risk",
+        )
+        assert minutes.READING_ORDER[2:] == ("decision", "action", "risk")
+
+    def test_ordered_sorts_by_it(self):
+        items = (
+            minutes.Item(kind="risk", text="A worry.", source_index=0),
+            minutes.Item(kind="topic", text="The budget.", source_index=1),
+            minutes.Item(kind="action", text="Juma will send it.", source_index=2),
+        )
+
+        assert [one.kind for one in minutes.ordered(items)] == [
+            "topic",
+            "action",
+            "risk",
+        ]
+
+
+class TestWhatAProviderMayNotDecide:
+    """Priority and review are the reviewer's, structurally.
+
+    §5 says *if an owner or due date is unclear, request user input
+    instead of inventing one*, and the same argument covers the other two
+    columns a draft could fill in. A provider that sent `priority: high`
+    would be deciding what matters to somebody else; one that sent
+    `review: confirmed` would be marking its own homework.
+
+    `resolve` therefore **ignores both**, which makes it structural rather
+    than a convention a future call site could forget.
+    """
+
+    def test_a_priority_in_a_draft_is_discarded(self):
+        items, _ = minutes.resolve(
+            [
+                {
+                    "kind": "action",
+                    "text": "Juma will send the quotation.",
+                    "source_index": 0,
+                    "priority": "high",
+                }
+            ],
+            segment_count=1,
+        )
+
+        assert items[0].priority == minutes.NORMAL
+
+    def test_a_review_in_a_draft_is_discarded(self):
+        items, _ = minutes.resolve(
+            [
+                {
+                    "kind": "decision",
+                    "text": "We agreed to proceed.",
+                    "source_index": 0,
+                    "review": "confirmed",
+                }
+            ],
+            segment_count=1,
+        )
+
+        assert items[0].review == minutes.PENDING
+
+    def test_a_description_and_a_topic_are_taken(self):
+        """The other two new fields **are** a provider's to send, because
+        neither is a judgement about the reviewer: a description restates
+        what the sentence said, and a topic files it under a heading the
+        same draft produced."""
+        items, _ = minutes.resolve(
+            [
+                {
+                    "kind": "decision",
+                    "text": "We agreed to proceed.",
+                    "source_index": 0,
+                    "detail": "Discussed at length;\nnobody objected.",
+                    "topic": "The budget",
+                }
+            ],
+            segment_count=1,
+        )
+
+        assert items[0].detail == "Discussed at length;\nnobody objected."
+        assert items[0].topic == "The budget"
+
+    def test_a_description_keeps_its_newlines_and_a_topic_does_not(self):
+        """A description is allowed to be a paragraph; a topic is a label
+        on one line, like the title above it."""
+        items, _ = minutes.resolve(
+            [
+                {
+                    "kind": "topic",
+                    "text": "The budget.",
+                    "source_index": 0,
+                    "topic": "two\nlines",
+                }
+            ],
+            segment_count=1,
+        )
+
+        assert "\n" not in items[0].topic
+
+    def test_both_are_cut_to_their_ceilings(self):
+        items, _ = minutes.resolve(
+            [
+                {
+                    "kind": "point",
+                    "text": "Note that.",
+                    "source_index": 0,
+                    "detail": "x" * 5_000,
+                    "topic": "y" * 500,
+                }
+            ],
+            segment_count=1,
+        )
+
+        assert len(items[0].detail) == minutes.MAX_DETAIL_CHARACTERS
+        assert len(items[0].topic) == minutes.MAX_TOPIC_CHARACTERS
+
+
+class TestReviewIsNotState:
+    """Two columns, two questions, and conflating them loses the one §11
+    is about.
+
+    `state` is *what happened to the thing the item describes*; `review` is
+    *whether a person has checked the item at all*. An action nobody has
+    verified and an action nobody has started are both `open`.
+    """
+
+    def test_they_are_different_vocabularies(self):
+        assert set(minutes.STATES).isdisjoint(minutes.REVIEWS)
+
+    def test_a_fresh_item_is_open_and_unreviewed(self):
+        items, _ = minutes.resolve(
+            [{"kind": "action", "text": "Juma will send it.", "source_index": 0}],
+            segment_count=1,
+        )
+
+        assert items[0].state == minutes.OPEN
+        assert items[0].review == minutes.PENDING
+
+    def test_rejected_is_a_review_and_dropped_is_a_state(self):
+        """Both mean *not going to happen* about different things: one says
+        the model was wrong, the other says the room changed its mind."""
+        assert minutes.REJECTED in minutes.REVIEWS
+        assert minutes.DROPPED in minutes.STATES
+        assert minutes.REJECTED not in minutes.STATES
+
+
+class TestTheNewCues:
+    """What a chair says out loud, in both languages."""
+
+    def test_an_agenda_item_announces_itself(self):
+        assert cues.kind_of("Next item, the budget.") == "topic"
+        assert cues.kind_of("Ajenda ya pili ni bajeti.") == "topic"
+
+    def test_an_important_point_announces_itself(self):
+        assert cues.kind_of("The key point is that March is fixed.") == "point"
+        assert cues.kind_of("Jambo muhimu ni tarehe.") == "point"
+
+    def test_a_sentence_that_settles_something_is_not_a_heading(self):
+        """**The direction that matters.** A loose cue in either new list
+        can only add a weak item; it must not be able to relabel a decision
+        as a heading, which would lose the thing people act on."""
+        assert (
+            cues.kind_of("Let's discuss the budget — we agreed to cut it.")
+            == "decision"
+        )
+        assert (
+            cues.kind_of("Next item: action for Juma to send the quotation.")
+            == "action"
+        )
+        assert cues.kind_of("The key point is we agreed to proceed.") == "decision"
+
+    def test_kuhusu_is_not_a_cue(self):
+        """It means *about*, and appears in ordinary sentences all day.
+        This is `"is to"`'s lesson applied before it could cost anything."""
+        assert cues.kind_of("Tulizungumza kuhusu bei ya mafuta.") is None
