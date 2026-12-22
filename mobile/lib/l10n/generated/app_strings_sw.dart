@@ -676,6 +676,27 @@ class AppStringsSw extends AppStrings {
   String get meetKindPoint => 'Hoja';
 
   @override
+  String get meetReviewPending => 'Haijakaguliwa';
+
+  @override
+  String get meetReviewConfirmed => 'Imethibitishwa';
+
+  @override
+  String get meetReviewRejected => 'Imekataliwa';
+
+  @override
+  String get meetPriorityLow => 'Chini';
+
+  @override
+  String get meetPriorityNormal => 'Kawaida';
+
+  @override
+  String get meetPriorityHigh => 'Juu';
+
+  @override
+  String get meetPriority => 'Kipaumbele';
+
+  @override
   String get meetTopics => 'Mada zilizojadiliwa';
 
   @override

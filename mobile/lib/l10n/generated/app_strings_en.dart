@@ -681,6 +681,27 @@ class AppStringsEn extends AppStrings {
   String get meetKindPoint => 'Point';
 
   @override
+  String get meetReviewPending => 'Not checked';
+
+  @override
+  String get meetReviewConfirmed => 'Confirmed';
+
+  @override
+  String get meetReviewRejected => 'Rejected';
+
+  @override
+  String get meetPriorityLow => 'Low';
+
+  @override
+  String get meetPriorityNormal => 'Normal';
+
+  @override
+  String get meetPriorityHigh => 'High';
+
+  @override
+  String get meetPriority => 'Priority';
+
+  @override
   String get meetTopics => 'Topics discussed';
 
   @override

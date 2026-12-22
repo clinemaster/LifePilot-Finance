@@ -1558,6 +1558,90 @@ skipped by context, not excused by name**: `diagnostics.dart` requires it
 to be a literal written at the call site, so it is a log label by
 construction and never a sentence anybody reads.
 
+### What a meeting means, and the review that says a person checked it
+
+Release 2 Phase Q, two Django migrations — `meetings/0008_phase_q_meeting_
+intelligence` and `meetings/0009_phase_q_meeting_notes`. The AI-powered
+meeting intelligence directive. `docs/RELEASE_2_PHASE_Q.md` is the design
+record and `docs/RELEASE_2_PHASE_Q_DELIVERY.md` is §14's report.
+
+**Three things the directive assumed, and none of them existed**, which is
+the first thing to know before reading it: there is **no Tasks module**
+(§6 says to use one), **no subscription system** (§12 says to reuse one),
+and **no model provider in any seam** (§2 and §8 need one). The owner was
+asked and chose, in order: scope §6 to the action items that already
+exist, reuse the daily allowances already in place, and ship the seams
+with no cloud provider. R5, R13 and R49 stay open.
+
+Six things are load-bearing:
+
+- **Topics and points are kinds of item, not fields on the minutes**
+  (D461). §11 asks that AI-generated content link to transcript evidence,
+  and an item is the only shape here that carries a citation —
+  `source_segment` is not nullable, so a topic without evidence does not
+  reach the table. A list of topic strings could be checked against
+  nothing. `READING_ORDER` puts them above the Phase 2 three and leaves
+  those three in their own order.
+- **A cue for a heading loses to a cue for a decision** (D462). *"Let's
+  discuss the budget — we agreed to cut it"* is a **decision**: a heading
+  that swallowed it would lose the thing people act on. So a loose cue in
+  either new list can only add a weak item, never relabel a right one —
+  the inverse of the danger `"is to"` taught `ACTION_CUES`. **`"kuhusu"`
+  is deliberately not a cue**: it means *about* and fires on ordinary
+  sentences.
+- **A provider may not set a priority or a review** (D463). §5's *request
+  user input instead of inventing one*, applied to the two columns a draft
+  could otherwise fill: `minutes.resolve` discards both, so a model cannot
+  decide what matters to somebody else and cannot mark its own homework.
+  Tested in the rules **and** end to end, deliberately, because this is
+  the rule §11 rests on.
+- **`review` is a second column, not a widened `state`** (D464). An action
+  nobody has verified and an action nobody has started are both `open`.
+  `rejected` and `dropped` look alike and are not — one says the model was
+  wrong, the other says the room changed its mind — and both keep the row,
+  because an item a model invented and a person struck out is evidence
+  about the model.
+- **A redraft keeps what a person has touched** (D465). §2 asks for
+  regeneration and §11 asks that edits be preserved; `survives_a_redraft`
+  keeps every item somebody edited, confirmed or rejected and replaces the
+  rest. **The endpoint carries its own idempotency key**, which was
+  measured rather than reasoned: `enqueue`'s default key is the *work*, so
+  the first version answered 202 and changed nothing.
+- **§10's search cannot be a `WHERE` clause** (D466), because everything
+  it searches except the title is encrypted — the exact inverse of D128
+  keeping a note's body readable *so that search can work*. Hence its own
+  endpoint, and `considered`/`complete` in the response: a search that
+  quietly read half an account and said *not found* would be wrong in the
+  one way a search must never be wrong.
+
+**A rejected item is never searched, never an assistant answer, and never
+in a note made from the minutes.** Somebody read it and said it was wrong,
+and returning it would be the product arguing with them.
+
+**One assistant, three modules** (D468). §8 forbids a second assistant, so
+`POST /assistant/chat/` answers meeting questions too and asks the meeting
+reading first, because it is narrower. `meetings/questions.py` reads which
+question was asked (no Django, so the two-language phrase lists are a
+table), `lifepilot_api/meeting_answers.py` gathers the evidence across
+four tables, `api/meeting_replies.py` words it. **Every line of an answer
+names the meeting and the moment it came from** — `Cited` carries both,
+nothing composes a line without one, and the sentence above the card
+carries only counts. `intent_of` returns **None** rather than falling
+back, unlike every other reader here: answering an unasked question with a
+meeting's contents would be a wrong answer made of real data.
+
+**The link between a note and a meeting lives in `meetings`** (D467),
+because that app already imports `notes` and a cycle between two feature
+apps is what `lifepilot_api/` exists to prevent. Duplicate prevention is a
+**unique constraint** on `(recording, keep, source_segment)` rather than
+an idempotency key: that triple *is* what *the same thing saved twice*
+means.
+
+**§9's PDF and DOCX are not done**, and D78 still stands for a narrowed
+reason: the renderer this product has is statement-shaped — rows, amounts,
+a currency — and minutes are headings and cited sentences. Not *nobody
+wants a PDF*, but *this is not the renderer this document needs*.
+
 ### Repeating income and expenses are engine tables, not ORM ones
 
 Release 2. A recurring schedule **is a financial record that produces

@@ -508,13 +508,32 @@ class _ItemCardState extends ConsumerState<ItemCard> {
                 ),
               ),
               const Spacer(),
-              if (item.isEdited)
+              // Release 2 Phase Q, §11: a reader is entitled to know how
+              // much of what they are looking at a person has checked.
+              //
+              // Shown for every state including `pending`, which is the
+              // half that matters — an unchecked item that looked
+              // identical to a confirmed one is the thing §11 exists to
+              // prevent, and silence reads as *fine*.
+              Text(
+                item.review.label(strings),
+                style: AppTypography.caption.copyWith(
+                  color: switch (item.review) {
+                    ItemReview.confirmed => finance.incomeText,
+                    ItemReview.rejected => finance.expenseText,
+                    ItemReview.pending => finance.textTertiary,
+                  },
+                ),
+              ),
+              if (item.isEdited) ...[
+                const SizedBox(width: AppSpacing.sm),
                 Text(
                   strings.meetEdited,
                   style: AppTypography.caption.copyWith(
                     color: finance.textTertiary,
                   ),
                 ),
+              ],
             ],
           ),
           const SizedBox(height: AppSpacing.xs),
@@ -556,10 +575,32 @@ class _ItemCardState extends ConsumerState<ItemCard> {
               ],
             ),
           ] else ...[
+            if (item.hasTopic)
+              Padding(
+                padding: const EdgeInsets.only(bottom: AppSpacing.xs),
+                child: Text(
+                  // §4's related topic: the heading this was said under.
+                  item.topic,
+                  style: AppTypography.caption.copyWith(
+                    color: finance.textSecondary,
+                  ),
+                ),
+              ),
             GestureDetector(
               onTap: widget.isEditable ? widget.onOpen : null,
               child: Text(item.text, style: AppTypography.bodyMedium),
             ),
+            if (item.hasDetail) ...[
+              const SizedBox(height: AppSpacing.xs),
+              Text(
+                // §4's description. Below the title, which is what makes
+                // the title a title.
+                item.detail,
+                style: AppTypography.bodySmall.copyWith(
+                  color: finance.textSecondary,
+                ),
+              ),
+            ],
             if (item.hasResponsible || item.dueOn != null) ...[
               const SizedBox(height: AppSpacing.xs),
               Wrap(
@@ -582,9 +623,86 @@ class _ItemCardState extends ConsumerState<ItemCard> {
                 ],
               ),
             ],
+            // §4 and §5: confirm or reject. Offered for **every** kind,
+            // because every kind is a model's reading of a sentence and
+            // §11 asks that all of it be reviewable — a topic a model
+            // invented is as wrong as a decision it invented.
+            //
+            // The option somebody has already chosen is disabled rather
+            // than hidden, so the control does not move under a thumb and
+            // the current answer is visible without reading the header.
+            if (widget.isEditable) ...[
+              const SizedBox(height: AppSpacing.sm),
+              Wrap(
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  for (final to in const [
+                    ItemReview.confirmed,
+                    ItemReview.rejected,
+                  ])
+                    Padding(
+                      padding: const EdgeInsets.only(right: AppSpacing.xs),
+                      child: AppButton(
+                        label: to.label(strings),
+                        onPressed: item.review == to
+                            ? null
+                            : () => ref
+                                  .read(minutesReviewProvider.notifier)
+                                  .review(item.id, to),
+                        variant: item.review == to
+                            ? AppButtonVariant.secondary
+                            : AppButtonVariant.text,
+                        size: AppButtonSize.small,
+                        isFullWidth: false,
+                      ),
+                    ),
+                ],
+              ),
+            ],
+            // §5's priority, on actions only: a priority on a topic is a
+            // field with nothing to mean.
+            if (item.kind == ItemKind.action && widget.isEditable) ...[
+              const SizedBox(height: AppSpacing.xs),
+              // **`Wrap`, not `Row`.** A label plus three buttons is four
+              // intrinsic children, and a `Row` with intrinsic children
+              // overflows the moment they are wider than it — which they
+              // were, by 48 pixels at 1.0x on a 320px phone. The layout
+              // sweep found it; no screenshot would have.
+              Wrap(
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.only(right: AppSpacing.xs),
+                    child: Text(
+                      strings.meetPriority,
+                      style: AppTypography.caption.copyWith(
+                        color: finance.textSecondary,
+                      ),
+                    ),
+                  ),
+                  for (final to in ItemPriority.values)
+                    Padding(
+                      padding: const EdgeInsets.only(right: AppSpacing.xs),
+                      child: AppButton(
+                        label: to.label(strings),
+                        onPressed: item.priority == to
+                            ? null
+                            : () => ref
+                                  .read(minutesReviewProvider.notifier)
+                                  .prioritise(item.id, to),
+                        variant: item.priority == to
+                            ? AppButtonVariant.secondary
+                            : AppButtonVariant.text,
+                        size: AppButtonSize.small,
+                        isFullWidth: false,
+                      ),
+                    ),
+                ],
+              ),
+            ],
             if (item.kind == ItemKind.action && widget.isEditable) ...[
               const SizedBox(height: AppSpacing.sm),
-              Row(
+              Wrap(
                 children: [
                   for (final to in ItemState.values)
                     Padding(

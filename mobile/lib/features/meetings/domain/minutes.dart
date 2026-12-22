@@ -131,6 +131,70 @@ class ItemSource {
 }
 
 /// One decision, action or risk — and the sentence it came from.
+/// Whether a person has checked an extracted item.
+///
+/// Release 2 Phase Q, §4 and §5 of the Phase 3 directive. **Not the same
+/// question as `ItemState`**, and a screen that showed one as the other
+/// would lose exactly what §11 is about: an action nobody has verified and
+/// an action nobody has started are both `open`.
+enum ItemReview {
+  /// Nobody has looked at it. What every extracted item starts as, and
+  /// what no provider can change — the server discards a review a draft
+  /// arrives with, so a value other than this was set by the owner.
+  pending,
+
+  /// A person read it and says it is right.
+  confirmed,
+
+  /// A person read it and says it is not.
+  ///
+  /// The row is kept rather than deleted, which is `ItemState.dropped`'s
+  /// argument one level up: an item a model invented and a person struck
+  /// out is evidence about the model.
+  rejected;
+
+  static ItemReview fromName(String? value) => switch (value) {
+    'confirmed' => ItemReview.confirmed,
+    'rejected' => ItemReview.rejected,
+    _ => ItemReview.pending,
+  };
+
+  String get wire => name;
+
+  bool get isChecked => this != ItemReview.pending;
+
+  String label(AppStrings strings) => switch (this) {
+    ItemReview.pending => strings.meetReviewPending,
+    ItemReview.confirmed => strings.meetReviewConfirmed,
+    ItemReview.rejected => strings.meetReviewRejected,
+  };
+}
+
+/// How much an action matters, where anybody has said.
+///
+/// §5's *priority, where supported*. **No provider sets this**: the
+/// server discards a priority a draft arrives with, because deciding what
+/// matters to somebody else is not a model's to do.
+enum ItemPriority {
+  low,
+  normal,
+  high;
+
+  static ItemPriority fromName(String? value) => switch (value) {
+    'low' => ItemPriority.low,
+    'high' => ItemPriority.high,
+    _ => ItemPriority.normal,
+  };
+
+  String get wire => name;
+
+  String label(AppStrings strings) => switch (this) {
+    ItemPriority.low => strings.meetPriorityLow,
+    ItemPriority.normal => strings.meetPriorityNormal,
+    ItemPriority.high => strings.meetPriorityHigh,
+  };
+}
+
 class MinutesItem {
   const MinutesItem({
     required this.id,
@@ -141,6 +205,10 @@ class MinutesItem {
     this.dueOn,
     this.state = ItemState.open,
     this.isEdited = false,
+    this.detail = '',
+    this.topic = '',
+    this.priority = ItemPriority.normal,
+    this.review = ItemReview.pending,
   });
 
   final String id;
@@ -165,7 +233,31 @@ class MinutesItem {
 
   final ItemSource source;
 
+  /// §4's description: the paragraph under the title, where somebody has
+  /// written one. Empty is the ordinary case — the shipped provider
+  /// composes no prose.
+  final String detail;
+
+  /// §4's related topic: the heading this is filed under, as a label
+  /// rather than a key. The server files an item under the heading last
+  /// announced before it, which is the order things were said in and not
+  /// an inference about what they meant.
+  final String topic;
+
+  final ItemPriority priority;
+
+  /// §4 and §5's review status. See `ItemReview` on why this is not
+  /// `state`.
+  final ItemReview review;
+
   bool get hasResponsible => responsibleName.trim().isNotEmpty;
+
+  bool get hasDetail => detail.trim().isNotEmpty;
+
+  bool get hasTopic => topic.trim().isNotEmpty;
+
+  /// Whether this still needs somebody to look at it.
+  bool get needsReview => review == ItemReview.pending;
 
   MinutesItem copyWith({
     String? text,
@@ -175,6 +267,10 @@ class MinutesItem {
     bool clearDue = false,
     ItemState? state,
     bool? isEdited,
+    String? detail,
+    String? topic,
+    ItemPriority? priority,
+    ItemReview? review,
   }) => MinutesItem(
     id: id,
     kind: kind ?? this.kind,
@@ -184,6 +280,10 @@ class MinutesItem {
     state: state ?? this.state,
     isEdited: isEdited ?? this.isEdited,
     source: source,
+    detail: detail ?? this.detail,
+    topic: topic ?? this.topic,
+    priority: priority ?? this.priority,
+    review: review ?? this.review,
   );
 
   // **No `==` on identity alone.**
@@ -255,6 +355,7 @@ class Minutes {
     required this.recordingId,
     required this.state,
     required this.body,
+    this.summary = '',
     required this.counts,
     required this.items,
     this.provider = '',
@@ -274,10 +375,22 @@ class Minutes {
   /// enum would be ceremony.
   final String state;
 
-  /// Markdown, and the reviewer's own words. Starts **empty**: the
-  /// extractive drafter can find what was said, and only somebody who was
-  /// there can say what the meeting was about.
+  /// §2's **detailed** summary. Markdown, and the reviewer's own words.
+  /// Starts **empty**: the extractive drafter can find what was said, and
+  /// only somebody who was there can say what the meeting was about.
   final String body;
+
+  /// §2's **short** summary. Release 2 Phase Q.
+  ///
+  /// A field of its own rather than the first paragraph of [body],
+  /// because a shortened long summary is not a short summary — it is a
+  /// long summary with the end cut off. Both are editable, and a
+  /// regeneration preserves whichever of them a person has written.
+  final String summary;
+
+  bool get hasSummary => summary.trim().isNotEmpty;
+
+  bool get hasBody => body.trim().isNotEmpty;
 
   final MinutesCounts counts;
   final List<MinutesItem> items;
@@ -385,6 +498,10 @@ class ItemEdit {
     this.dueOn,
     this.clearDue = false,
     this.state,
+    this.detail,
+    this.topic,
+    this.priority,
+    this.review,
   });
 
   final String id;
@@ -394,6 +511,17 @@ class ItemEdit {
   final DateTime? dueOn;
   final bool clearDue;
   final ItemState? state;
+
+  /// Release 2 Phase Q. §4's description and topic, §5's priority, and
+  /// the review status §4 and §5 both ask for.
+  ///
+  /// Null means *leave it*, which is every field here: this is a
+  /// correction and not a replacement, so confirming an item does not
+  /// also clear the description somebody wrote under it.
+  final String? detail;
+  final String? topic;
+  final ItemPriority? priority;
+  final ItemReview? review;
 
   Map<String, Object?> toJson() => {
     'id': int.tryParse(id) ?? id,
@@ -405,6 +533,10 @@ class ItemEdit {
     else if (dueOn != null)
       'due_on': _day(dueOn!),
     if (state != null) 'state': state!.wire,
+    if (detail != null) 'detail': detail,
+    if (topic != null) 'topic': topic,
+    if (priority != null) 'priority': priority!.wire,
+    if (review != null) 'review': review!.wire,
   };
 
   static String _day(DateTime value) =>

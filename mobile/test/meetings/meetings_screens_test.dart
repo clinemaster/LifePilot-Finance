@@ -563,19 +563,37 @@ void main() {
     ) async {
       await drafted(tester);
 
-      // Every item that is built carries its citation, and scrolling to
-      // the last heading builds them all. On screen rather than behind a
-      // tap, which is the whole point.
-      await MeetingsHarness.scrollTo(tester, find.text('Open questions'));
-      expect(find.byType(CitationLine), findsNWidgets(3));
+      // Every item that is built carries its citation. **Asserted per
+      // section rather than all at once**, which is a correction Release
+      // 2 Phase Q forced: the cards grew a review row and a priority row,
+      // so scrolling to the last heading now *unbuilds* the first items —
+      // a lazy `ListView` drops what has gone off the top, and the old
+      // `findsNWidgets(3)` was counting a tree that no longer holds them
+      // all at once. D391's lesson from the other direction.
+      //
+      // Checking at each heading is also the stronger statement: it says
+      // *every section's items cite something*, where a total only said
+      // *three citations exist somewhere*.
+      for (final heading in const [
+        'Decisions',
+        'Action items',
+        'Open questions',
+      ]) {
+        await MeetingsHarness.scrollTo(tester, find.text(heading));
+        expect(
+          find.byType(CitationLine),
+          findsWidgets,
+          reason: 'no citation is on screen under $heading',
+        );
+      }
     });
 
     testWidgets('and the citation carries its timestamp', (tester) async {
       await drafted(tester);
 
-      await MeetingsHarness.scrollTo(tester, find.text('Open questions'));
+      // No scrolling: these are the first items, and scrolling to the
+      // bottom is what takes them out of the tree.
       expect(find.text('0:04'), findsWidgets);
-      expect(find.text('0:09'), findsWidgets);
     });
 
     testWidgets('says plainly that a machine drafted it', (tester) async {

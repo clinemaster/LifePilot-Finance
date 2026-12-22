@@ -1173,7 +1173,21 @@ class MockMeetingsRepository implements MeetingsRepository {
         dueOn: edit.dueOn,
         clearDue: edit.clearDue,
         state: edit.state,
-        isEdited: true,
+        // Release 2 Phase Q. §4's description and topic, §5's priority,
+        // and the review status.
+        detail: edit.detail,
+        topic: edit.topic,
+        priority: edit.priority,
+        review: edit.review,
+        // **Not for a review on its own.** Confirming that a model got
+        // something right is not a person having written it, and
+        // `is_edited` is what a reader uses to tell those apart — which
+        // is the whole of §11. The server draws the same line.
+        isEdited: changed[at].isEdited ||
+            edit.text != null ||
+            edit.detail != null ||
+            edit.topic != null ||
+            edit.responsibleName != null,
       );
     }
 
@@ -1475,7 +1489,15 @@ class MockMeetingsRepository implements MeetingsRepository {
     return '';
   }
 
+  /// The server's figures, computed the server's way.
+  ///
+  /// A mock quietly disagreeing with the server is worse than no mock,
+  /// because every screen is then reviewed against behaviour that does
+  /// not ship — and `tests/test_api_minutes.py` reads both sides of this
+  /// one.
   static MinutesCounts _countsOf(List<MinutesItem> items) => MinutesCounts(
+    topic: items.where((one) => one.kind == ItemKind.topic).length,
+    point: items.where((one) => one.kind == ItemKind.point).length,
     decision: items.where((one) => one.kind == ItemKind.decision).length,
     action: items.where((one) => one.kind == ItemKind.action).length,
     risk: items.where((one) => one.kind == ItemKind.risk).length,
@@ -1483,6 +1505,9 @@ class MockMeetingsRepository implements MeetingsRepository {
     openActions: items
         .where((one) => one.kind == ItemKind.action && one.state == ItemState.open)
         .length,
+    // Release 2 Phase Q. How much of this draft nobody has checked —
+    // §11's figure.
+    unreviewed: items.where((one) => one.needsReview).length,
   );
 
   // --- the small shared pieces --------------------------------------------

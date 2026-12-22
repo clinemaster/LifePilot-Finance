@@ -1190,6 +1190,48 @@ abstract class AppStrings {
   /// **'Point'**
   String get meetKindPoint;
 
+  /// No description provided for @meetReviewPending.
+  ///
+  /// In en, this message translates to:
+  /// **'Not checked'**
+  String get meetReviewPending;
+
+  /// No description provided for @meetReviewConfirmed.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirmed'**
+  String get meetReviewConfirmed;
+
+  /// No description provided for @meetReviewRejected.
+  ///
+  /// In en, this message translates to:
+  /// **'Rejected'**
+  String get meetReviewRejected;
+
+  /// No description provided for @meetPriorityLow.
+  ///
+  /// In en, this message translates to:
+  /// **'Low'**
+  String get meetPriorityLow;
+
+  /// No description provided for @meetPriorityNormal.
+  ///
+  /// In en, this message translates to:
+  /// **'Normal'**
+  String get meetPriorityNormal;
+
+  /// No description provided for @meetPriorityHigh.
+  ///
+  /// In en, this message translates to:
+  /// **'High'**
+  String get meetPriorityHigh;
+
+  /// No description provided for @meetPriority.
+  ///
+  /// In en, this message translates to:
+  /// **'Priority'**
+  String get meetPriority;
+
   /// No description provided for @meetTopics.
   ///
   /// In en, this message translates to:

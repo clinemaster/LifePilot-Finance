@@ -1268,3 +1268,96 @@ through — *connecting*, *connected*, *connection lost*. Three states and
 not five: they are the three things the app actually knows. And each line
 of the live transcript carries its timestamp, the same figure that becomes
 a play control once there is audio to play.
+
+---
+
+## 22. What a meeting means (Phase Q)
+
+Release 2 Phase Q answered the AI-powered meeting intelligence directive.
+`docs/RELEASE_2_PHASE_Q.md` holds the decisions and
+`docs/RELEASE_2_PHASE_Q_DELIVERY.md` is §14's report, including what is
+not done. This is what a reader of the feature now gets.
+
+### Two summaries, and both start empty
+
+A meeting has a **short** summary and a **detailed** one. Both are
+editable, both survive a regeneration once a person has written them, and
+**both start blank** — because the engine that drafts minutes on this
+server is extractive: it finds sentences the meeting said about itself and
+labels them, and it composes no prose at all.
+
+Two blank boxes is the honest state of a draft, and it is deliberate. Two
+plausible paragraphs would be read by nobody.
+
+### Five kinds of extracted item, each citing a line
+
+Topics and points joined decisions, actions and risks. A **topic** is the
+meeting turning its attention to something — *"next item, the budget"* —
+and every item said after one is filed under it, which is not an inference
+about meaning but the order things were said in.
+
+Every one of the five carries the segment it came from, which is what
+makes it checkable. An item whose citation cannot be resolved is dropped
+before it reaches the database, as it has been since Stage 10.
+
+### Somebody has to say whether it is right
+
+Each item now carries a **review status** — not checked, confirmed, or
+rejected — beside the state it already had. The two are different
+questions: an action nobody has verified and an action nobody has started
+are both *open*.
+
+**No provider can set it.** The server discards a review a draft arrives
+with, so a confirmed item was confirmed by a person. The same is true of
+an action's **priority**: deciding what matters to somebody else is not a
+model's to do.
+
+A rejected item keeps its row and disappears from the minutes, from
+searches, from assistant answers and from notes. It is kept because how
+often a model invents something is the figure that decides whether that
+model is fit to use.
+
+### Regenerating without losing an afternoon
+
+A draft can be redrafted. Everything somebody has **edited, confirmed or
+rejected** stays exactly as it is, along with whichever summaries they
+have written; everything untouched is replaced. Approved minutes are never
+redrafted — a note has been made from them and people may have acted on
+it.
+
+### Filing a meeting into the Notepad
+
+A meeting's summary, its items, or an excerpt of its transcript can be
+saved as an ordinary note — the same note the notepad screen lists, with
+the same folders, tags and search, marked as having come from a recording.
+
+Saving the same thing twice updates one note rather than making two, and
+an excerpt carries the line before and the four after: a single sentence
+is rarely what somebody means, and a page of it is the transcript again.
+
+### Asking about a meeting
+
+The assistant answers questions about meetings as well as about money, in
+the same conversation and out of the same daily allowance: what was
+discussed, what was decided, what was assigned, what a named speaker said,
+what is unresolved, what to follow up on, and what the meeting was about.
+
+**Every line of an answer carries a timestamp**, and the sentence above
+them carries only counts — the evidence is the answer, and nothing here
+writes a paragraph about what a meeting meant.
+
+An empty answer says *why*: draft the minutes, put names to the voices, or
+accept that nothing was settled.
+
+### Searching everything
+
+Meeting titles, transcript content, speaker names, summaries, topics,
+decisions and action items. Every word typed must appear somewhere in the
+meeting, though not all in one field — *"Asha budget"* finds the meeting
+where Asha talked about the budget.
+
+It reads the fifty most recent meetings and the first two hundred lines of
+each, and **says when it stopped looking**, because a search that quietly
+read half an account and answered *nothing found* would be wrong in the
+one way a search must never be wrong. Narrowing by date, language or
+status makes it both faster and more complete.

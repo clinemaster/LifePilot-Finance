@@ -300,6 +300,13 @@ void main() {
 
     test('the kinds read in a fixed order', () {
       expect(ItemKind.readingOrder, [
+        // Release 2 Phase Q put two above them, for §2's topics and
+        // points. The last three keep the order Phase 2 gave them, so an
+        // existing set of minutes reads exactly as it did — which is the
+        // half worth pinning, and which `tests/test_api_recordings.py`
+        // holds against the server's own order.
+        ItemKind.topic,
+        ItemKind.point,
         ItemKind.decision,
         ItemKind.action,
         ItemKind.risk,

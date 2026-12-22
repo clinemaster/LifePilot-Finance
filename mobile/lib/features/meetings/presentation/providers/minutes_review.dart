@@ -234,6 +234,28 @@ class MinutesReviewController extends Notifier<MinutesState> {
   Future<bool> setState(String itemId, ItemState to) =>
       saveItem(ItemEdit(id: itemId, state: to));
 
+  /// Say whether an extracted item is right.
+  ///
+  /// Release 2 Phase Q, §4 and §5 of the Phase 3 directive. **A different
+  /// verb from [setState]**, because they answer different questions: that
+  /// one says what happened to the thing the item describes, this one says
+  /// whether a person has checked that the item is right at all.
+  ///
+  /// Confirming is **not** editing. The server leaves `is_edited` alone
+  /// for a review on its own, because a reader using that flag to decide
+  /// whether a human or a model wrote a line would be misled by a
+  /// confirmation that claimed authorship.
+  Future<bool> review(String itemId, ItemReview to) =>
+      saveItem(ItemEdit(id: itemId, review: to));
+
+  /// Say how much an action matters.
+  ///
+  /// §5's *priority, where supported*. No provider sets this — the server
+  /// discards a priority a draft arrives with — so every value here was
+  /// chosen by the owner.
+  Future<bool> prioritise(String itemId, ItemPriority to) =>
+      saveItem(ItemEdit(id: itemId, priority: to));
+
   Future<bool> _write(Future<Minutes> Function() request) async {
     state = state.copyWith(isSaving: true, error: '');
 

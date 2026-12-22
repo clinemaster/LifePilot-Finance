@@ -650,12 +650,17 @@ class ApiMeetingsRepository implements MeetingsRepository {
       recordingId: '${row['recording_id'] ?? ''}',
       state: '${row['state'] ?? 'draft'}',
       body: '${row['body'] ?? ''}',
+      // Release 2 Phase Q. §2's short summary beside the detailed one.
+      summary: '${row['summary'] ?? ''}',
       counts: MinutesCounts(
+        topic: _int(held['topic']),
+        point: _int(held['point']),
         decision: _int(held['decision']),
         action: _int(held['action']),
         risk: _int(held['risk']),
         total: _int(held['total']),
         openActions: _int(held['open_actions']),
+        unreviewed: _int(held['unreviewed']),
       ),
       items: [for (final item in _rows(row['items'])) _itemFrom(item)],
       provider: '${row['provider'] ?? ''}',
@@ -680,6 +685,12 @@ class ApiMeetingsRepository implements MeetingsRepository {
       dueOn: _time(row['due_on']),
       state: ItemState.fromName(row['state'] as String?),
       isEdited: row['is_edited'] == true,
+      // Release 2 Phase Q. §4's description and topic, §5's priority, and
+      // the review status both ask for.
+      detail: '${row['detail'] ?? ''}',
+      topic: '${row['topic'] ?? ''}',
+      priority: ItemPriority.fromName(row['priority'] as String?),
+      review: ItemReview.fromName(row['review'] as String?),
       // Not optional, and not defended against: the server drops an item
       // whose citation it could not resolve, so one without a `source` is
       // a server that changed its contract rather than a case to handle.
