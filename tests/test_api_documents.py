@@ -851,6 +851,58 @@ class TestTheAppAgreesWithTheServer:
             == limits.MAX_FILES_PER_DOCUMENT
         )
 
+    def test_the_mock_asks_about_the_same_two_faced_kinds(self):
+        """Release 2 Phase R.
+
+        A list that drifted here is invisible twice over. A kind the Dart
+        has and the server does not means *Front / Back* is offered for a
+        certificate in the build every wallet screen is reviewed in; a kind
+        the server has and the Dart does not means a card whose back nobody
+        is ever asked for. Neither raises anything anywhere.
+
+        The Python side already has a gate of its own — every name in
+        `TWO_SIDED` is a real kind — which earned its place by catching five
+        invented ones. This is the other half: the two lists are the same
+        list.
+        """
+        from wallet import sides
+
+        source = DART_MOCK.read_text(encoding="utf-8")
+        block = re.search(
+            r"static const Set<String> twoSidedKinds = \{(.*?)\};",
+            source,
+            re.S,
+        )
+        assert block, "twoSidedKinds is no longer declared in the Dart"
+
+        dart = set(re.findall(r"'([\w-]+)'", block.group(1)))
+
+        assert dart == set(sides.TWO_SIDED), sorted(
+            dart.symmetric_difference(sides.TWO_SIDED)
+        )
+
+    def test_and_the_app_spells_the_two_faces_the_way_the_server_does(self):
+        """`ScanSide.wire` is what travels; a third spelling is a scan the
+        server files as *nobody said* while the app believes it is a front.
+        The edge refuses an unknown side, so this would be a 400 on the one
+        screen somebody is trying to photograph their ID from."""
+        from wallet import sides
+
+        source = (
+            Path(__file__).resolve().parent.parent
+            / "mobile/lib/features/wallet/domain/document_file.dart"
+        ).read_text(encoding="utf-8")
+
+        block = re.search(r"enum ScanSide \{(.*?)\n\}", source, re.S)
+        assert block, "ScanSide is no longer declared in the Dart"
+
+        dart = re.findall(r"\n  \w+\('([^']*)'\)", block.group(1))
+
+        assert set(dart) == set(sides.VALUES), (
+            f"the app's wire values are {sorted(dart)}, the server's "
+            f"{sorted(sides.VALUES)}"
+        )
+
     def test_the_mock_accepts_exactly_what_the_store_accepts(self):
         """Including the ceilings, which differ by type: a scanned PDF is
         legitimately larger than a photograph."""

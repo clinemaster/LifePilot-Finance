@@ -45,6 +45,7 @@ import '../../features/voice/presentation/screens/spoken_goal_screen.dart';
 import '../../features/voice/presentation/screens/voice_entry_screen.dart';
 import '../../features/wallet/presentation/screens/document_detail_screen.dart';
 import '../../features/wallet/presentation/screens/document_file_screen.dart';
+import '../../features/wallet/presentation/screens/scan_viewer_screen.dart';
 import '../../features/position/presentation/screens/position_form_screen.dart';
 import '../../features/position/presentation/screens/currency_exchange_screen.dart';
 import '../../features/position/presentation/screens/position_checks.dart';
@@ -550,6 +551,15 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: Routes.documentEditPattern,
         builder: (context, state) =>
             DocumentFormScreen(documentId: state.pathParameters['id']!),
+      ),
+      GoRoute(
+        path: Routes.documentScansPattern,
+        builder: (context, state) => ScanViewerScreen(
+          documentId: state.pathParameters['id']!,
+          // Absent means *open on the first*, which is what tapping Show on
+          // the document itself means.
+          startFileId: state.uri.queryParameters['file'],
+        ),
       ),
       GoRoute(
         path: Routes.documentFilePattern,

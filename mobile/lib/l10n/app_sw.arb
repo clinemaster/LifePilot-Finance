@@ -1389,6 +1389,7 @@
   "walletGoneTitle": "Hati hii haipo tena",
   "walletGoneBody": "Inawezekana ilifutwa kwenye kifaa kingine.",
   "walletNoScansTitle": "Hakuna picha bado",
+  "walletNoScansBody": "Ongeza picha ya hati hii nayo itaonekana hapa.",
   "walletNumberKeep": "Acha wazi ili kubaki na namba iliyohifadhiwa",
   "walletNumberHelper": "Baada ya kuhifadhi, tarakimu nne za mwisho tu zinaonekana.",
   "walletNumberClear": "Ondoa namba iliyohifadhiwa",
@@ -1397,6 +1398,26 @@
   "walletCaptureUnreadable": "Faili hilo haliwezi kusomwa. Jaribu lingine.",
   "walletCaptureFailed": "Haikufanya kazi. Tafadhali jaribu tena.",
   "walletPreviewUnavailable": "Picha hufunguliwa nje ya LifePilot. Tumia Fungua kupata kiungo chake.",
+  "walletSideFront": "Mbele",
+  "walletSideBack": "Nyuma",
+  "walletSideUnstated": "Upande haujawekwa",
+  "walletShowScan": "Onyesha",
+  "walletScanCounter": "{at} kati ya {count}",
+  "@walletScanCounter": {
+    "placeholders": {
+      "at": {
+        "type": "int"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "walletFrontMissing": "Upande wa mbele haujaongezwa bado.",
+  "walletBackMissing": "Upande wa nyuma haujaongezwa bado.",
+  "walletBothSidesMissing": "Hakuna upande ulioongezwa bado.",
+  "walletScanUnreadable": "Picha hii haikuweza kufunguliwa.",
+  "walletWhichSide": "Huu ni upande gani?",
   "linkOpen": "Fungua",
   "linkCannotOpen": "Hakuna kitu kwenye simu hii kilichoweza kufungua kiungo hicho.",
   "linkCopiedInstead": "Hakuna kilichoweza kufungua kiungo hicho, hivyo tumekinakili.",

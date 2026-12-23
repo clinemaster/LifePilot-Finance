@@ -131,6 +131,7 @@ void main() {
     'a document': Routes.documentDetail('1'),
     'editing a document': Routes.documentEdit('1'),
     'a scan': Routes.documentFile('1', '1'),
+    "a document's scans": Routes.documentScans('1'),
     'notes': Routes.notes,
     'a new note': Routes.noteNew,
     'a note': Routes.noteEditor('1'),

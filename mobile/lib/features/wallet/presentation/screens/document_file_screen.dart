@@ -9,6 +9,7 @@ import '../../../../core/api/failure_message.dart';
 import '../../../../core/platform/open_link.dart';
 import '../../../../core/design_system/design_system.dart';
 import '../../../../core/l10n/strings.dart';
+import '../../../../core/router/routes.dart';
 import '../../domain/document_file.dart';
 import '../providers/wallet_providers.dart';
 import '../widgets/wallet_widgets.dart';
@@ -110,6 +111,13 @@ class _DocumentFileScreenState extends ConsumerState<DocumentFileScreen> {
         actions: [
           if (file != null) ...[
             AppIconButton(
+              icon: AppIcons.documentScan,
+              tooltip: strings.walletShowScan,
+              onPressed: () => context.push(
+                Routes.documentScans(documentId, fileId: fileId),
+              ),
+            ),
+            AppIconButton(
               icon: AppIcons.download,
               tooltip: strings.walletOpenFile,
               onPressed: () => _open(context, ref),
@@ -147,7 +155,13 @@ class _DocumentFileScreenState extends ConsumerState<DocumentFileScreen> {
               AppSpacing.xxxl,
             ),
             children: [
-              _Preview(file: file!),
+              InkWell(
+                onTap: () => context.push(
+                  Routes.documentScans(documentId, fileId: file.id),
+                ),
+                borderRadius: AppRadius.smAll,
+                child: _Preview(file: file!),
+              ),
               const SizedBox(height: AppSpacing.sectionGap),
               _Reading(documentId: documentId, file: file),
             ],
@@ -237,8 +251,14 @@ class _Preview extends StatelessWidget {
                   color: finance.textTertiary,
                 ),
                 const SizedBox(height: AppSpacing.sm),
+                // Release 2 Phase R. A photograph now opens **here**, so
+                // this box is the way in rather than an apology; a PDF is
+                // the one case where the old sentence is still true, and
+                // the viewer repeats it with the link out.
                 Text(
-                  strings.walletPreviewUnavailable,
+                  file.isPdf
+                      ? strings.walletPreviewUnavailable
+                      : strings.walletShowScan,
                   textAlign: TextAlign.center,
                   style: AppTypography.caption.copyWith(
                     color: finance.textTertiary,

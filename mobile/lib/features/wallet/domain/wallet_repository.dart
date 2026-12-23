@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'document.dart';
 import 'document_event.dart';
 import 'document_file.dart';
@@ -122,6 +124,28 @@ abstract interface class WalletRepository {
   /// A link to one file's bytes, good for a few minutes.
   Future<String> downloadUrl(String documentId, String fileId);
 
+  /// One scan's bytes, for showing it inside the app.
+  ///
+  /// Release 2 Phase R, and **bytes rather than a URL** for two reasons
+  /// that point the same way.
+  ///
+  /// The first is that it gives the viewer **one code path**. A mock
+  /// build has no server to fetch from and draws its own placeholder; an
+  /// API build fetches the signed link. Both hand back a `Uint8List`, so
+  /// `Image.memory` is the only widget either needs and the screen has no
+  /// branch in it.
+  ///
+  /// The second is where a signed URL would otherwise end up. Handing one
+  /// to `Image.network` puts somebody's identity document into Flutter's
+  /// image cache, keyed by a URL that is itself a capability — and D123's
+  /// sibling reasoning for the wallet is that a plaintext NIDA scan on
+  /// the phone is a downgrade from what the product promises. These bytes
+  /// are held by the widget that is showing them and by nothing else.
+  ///
+  /// Throws like any other read. A scan whose bytes are gone is a refusal
+  /// with a code, not an empty image.
+  Future<Uint8List> scanBytes(String documentId, String fileId);
+
   Future<void> deleteFile(String documentId, String fileId);
 
   /// Ask for a file's text to be read. Nothing else ever starts one.
@@ -157,5 +181,6 @@ abstract interface class WalletRepository {
     String documentId, {
     required List<int> bytes,
     required String contentType,
+    ScanSide side = ScanSide.unstated,
   });
 }

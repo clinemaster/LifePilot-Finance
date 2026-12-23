@@ -3205,6 +3205,7 @@
   "walletGoneTitle": "This document is no longer here",
   "walletGoneBody": "It may have been deleted on another device.",
   "walletNoScansTitle": "No scans yet",
+  "walletNoScansBody": "Add a photograph of this document and it will show here.",
   "walletNumberKeep": "Leave blank to keep the stored number",
   "walletNumberHelper": "Only the last four digits are shown after saving.",
   "walletNumberClear": "Remove the stored number",
@@ -3213,6 +3214,26 @@
   "walletCaptureUnreadable": "That file could not be read. Try another one.",
   "walletCaptureFailed": "That did not work. Please try again.",
   "walletPreviewUnavailable": "The scan opens outside LifePilot. Use Open to get a link to it.",
+  "walletSideFront": "Front",
+  "walletSideBack": "Back",
+  "walletSideUnstated": "Side not set",
+  "walletShowScan": "Show",
+  "walletScanCounter": "{at} of {count}",
+  "@walletScanCounter": {
+    "placeholders": {
+      "at": {
+        "type": "int"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "walletFrontMissing": "The front has not been added yet.",
+  "walletBackMissing": "The back has not been added yet.",
+  "walletBothSidesMissing": "Neither side has been added yet.",
+  "walletScanUnreadable": "This scan could not be opened.",
+  "walletWhichSide": "Which side is this?",
   "linkOpen": "Open",
   "linkCannotOpen": "Nothing on this phone could open that link.",
   "linkCopiedInstead": "Nothing here could open that link, so we copied it instead.",

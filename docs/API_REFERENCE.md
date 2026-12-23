@@ -2542,6 +2542,8 @@ tell *"you have added nothing yet"* from *"nothing matches"*.
   "days_until_expiry": 497,
   "expiry_state": "valid",
   "file_count": 2,
+  "asks_for_sides": true,
+  "missing_sides": ["back"],
   "byte_size": 2184310,
   "notes": "",
   "created_at": "2026-12-09T09:14:00+00:00",
@@ -2655,11 +2657,24 @@ copy of the thing that needed protecting.
 | `POST` | `/documents/{id}/files/{file_id}/ocr/` | Ask for the text to be read |
 | `GET` | `/documents/{id}/files/{file_id}/ocr/` | The text, once there is some |
 
+`asks_for_sides` and `missing_sides` are Release 2 Phase R, and both are
+derived rather than stored. The first says whether *front or back?* is a
+question with an answer for this **kind** — a card has two faces, a
+certificate has pages — and the second names the faces no stored scan claims,
+in picker order. `missing_sides` is empty both for a document nobody asks
+about and for one that has both faces, which is the same answer to a client:
+there is nothing left to ask for. A client that must tell those apart reads
+the first field.
+
+A scan whose `side` is blank counts for neither face, which is why three
+unlabelled photographs of an ID still report `["front", "back"]`.
+
 ### The ticket
 
 ```
 POST /documents/12/files/
-{ "content_type": "image/jpeg", "byte_size": 1844310, "checksum_sha256": "…" }
+{ "content_type": "image/jpeg", "byte_size": 1844310, "checksum_sha256": "…",
+  "side": "front" }
 
 201 {
   "id": 88,
@@ -2668,9 +2683,22 @@ POST /documents/12/files/
   "max_bytes": 10485760,
   "expires_at": "2026-12-09T09:19:00+00:00",
   "upload_state": "ticketed",
+  "side": "front",
   ...
 }
 ```
+
+`side` is `"front"`, `"back"`, or absent. **Absent and `""` mean the same
+thing — nobody said** — which is the truth about every scan uploaded before
+this field existed and about every scan of something that has no faces. It is
+not a default: nothing here ever guesses which face a photograph is, because
+showing somebody the back of their ID labelled as the front is the one
+outcome this field exists to prevent. Anything else is refused with
+`wallet.scan.side.unknown` rather than filed as blank, so a client learns.
+
+It is sent on the **ticket** and not on the confirm, because the ticket is
+where the row is written; confirm only replaces what the client claimed with
+what the store measured.
 
 Then `PUT` the bytes to `upload_url` — **with no credential**, because the
 signed token is the capability — and `POST .../confirm/`.

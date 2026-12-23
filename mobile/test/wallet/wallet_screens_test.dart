@@ -311,6 +311,11 @@ void main() {
     });
   });
 
+  // Seeded with a kind that has **no faces** — Release 2 Phase R puts *Which
+  // side is this?* in front of the source picker for a card, and each test
+  // here is about a source, a refusal or the queue rather than about which
+  // face a photograph is. `test/wallet/scan_sides_test.dart` drives the
+  // other flow.
   group('capturing', () {
     testWidgets('offers three sources and opens the one that was tapped', (
       tester,
@@ -318,7 +323,7 @@ void main() {
       final harness = await WalletHarness.pump(
         tester,
         route: Routes.documentDetail('1'),
-        seed: [document(id: '1')],
+        seed: [document(id: '1', kind: 'academic_certificate')],
       );
 
       await tester.tap(find.text(en.walletAddScan).first);
@@ -340,7 +345,7 @@ void main() {
       final harness = await WalletHarness.pump(
         tester,
         route: Routes.documentDetail('1'),
-        seed: [document(id: '1')],
+        seed: [document(id: '1', kind: 'academic_certificate')],
       );
 
       await tester.tap(find.text(en.walletAddScan).first);
@@ -361,7 +366,7 @@ void main() {
       final harness = await WalletHarness.pump(
         tester,
         route: Routes.documentDetail('1'),
-        seed: [document(id: '1')],
+        seed: [document(id: '1', kind: 'academic_certificate')],
         picker: FakeDocumentPicker(cancels: true),
       );
 
@@ -379,7 +384,7 @@ void main() {
       await WalletHarness.pump(
         tester,
         route: Routes.documentDetail('1'),
-        seed: [document(id: '1')],
+        seed: [document(id: '1', kind: 'academic_certificate')],
         picker: FakeDocumentPicker(blocker: PickBlocker.permissionDenied),
       );
 
@@ -397,7 +402,7 @@ void main() {
       await WalletHarness.pump(
         tester,
         route: Routes.documentDetail('1'),
-        seed: [document(id: '1')],
+        seed: [document(id: '1', kind: 'academic_certificate')],
         picker: FakeDocumentPicker(blocker: PickBlocker.noCamera),
       );
 
@@ -415,7 +420,7 @@ void main() {
       final harness = await WalletHarness.pump(
         tester,
         route: Routes.documentDetail('1'),
-        seed: [document(id: '1')],
+        seed: [document(id: '1', kind: 'academic_certificate')],
         scenario: MockWalletScenario.uploadFails,
       );
 
@@ -444,7 +449,7 @@ void main() {
       final harness = await WalletHarness.pump(
         tester,
         route: Routes.documentDetail('1'),
-        seed: [document(id: '1')],
+        seed: [document(id: '1', kind: 'academic_certificate')],
         scenario: MockWalletScenario.quotaFull,
       );
 

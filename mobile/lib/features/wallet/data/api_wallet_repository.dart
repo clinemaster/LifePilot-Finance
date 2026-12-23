@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import '../../../core/api/api_client.dart';
 import '../domain/document.dart';
 import '../domain/document_event.dart';
@@ -129,6 +131,18 @@ class ApiWalletRepository implements WalletRepository {
   }
 
   @override
+  Future<Uint8List> scanBytes(String documentId, String fileId) async {
+    // Two requests, and the second one does not go through `ApiClient`:
+    // the signed URL points at the **store**, which since Phase 2 may be
+    // an object store that this server never sees the fetch of. Sending
+    // it through a client that attaches an `Authorization` header would
+    // be sending this account's credential to somewhere that is not this
+    // account's server.
+    final url = await downloadUrl(documentId, fileId);
+    return client.fetchBytes(url);
+  }
+
+  @override
   Future<void> deleteFile(String documentId, String fileId) =>
       client.delete('$_documents$documentId/files/$fileId/');
 
@@ -137,6 +151,7 @@ class ApiWalletRepository implements WalletRepository {
     String documentId, {
     required List<int> bytes,
     required String contentType,
+    ScanSide side = ScanSide.unstated,
   }) async {
     // 1. Ask where the bytes go. The server checks the type, the size, the
     //    per-document count and the account's quota here, so a refusal
@@ -144,6 +159,11 @@ class ApiWalletRepository implements WalletRepository {
     final ticket = await client.post('$_documents$documentId/files/', {
       'content_type': contentType,
       'byte_size': bytes.length,
+      // Sent on the **ticket** rather than the confirm, because the server
+      // writes the row there and the confirm only fills in what the store
+      // measured. An omitted side and an explicit `''` mean the same thing
+      // — nobody said — so this is always sent.
+      'side': side.wire,
     });
 
     final fileId = '${ticket['id']}';
@@ -304,6 +324,13 @@ class ApiWalletRepository implements WalletRepository {
     fileCount: _int(row['file_count']),
     byteSize: _int(row['byte_size']),
     ocrState: OcrState.parse(row['ocr_state'] as String?),
+    // Both the server's. Which kinds have two faces is a list, and a second
+    // copy of it in Dart would disagree the day a kind is added.
+    asksForSides: row['asks_for_sides'] == true,
+    missingSides: [
+      for (final side in _strings(row['missing_sides']))
+        ScanSide.fromName(side),
+    ],
     notes: '${row['notes'] ?? ''}',
     deletedAt: _parseDate(row['deleted_at']),
   );
@@ -316,6 +343,7 @@ class ApiWalletRepository implements WalletRepository {
     ocrState: OcrState.parse(row['ocr_state'] as String?),
     pageCount: row['page_count'] is int ? row['page_count'] as int : null,
     checksum: '${row['checksum_sha256'] ?? ''}',
+    side: ScanSide.fromName(row['side'] as String?),
   );
 
   DocumentShare _shareFrom(Map<String, dynamic> row) => DocumentShare(
@@ -334,6 +362,9 @@ class ApiWalletRepository implements WalletRepository {
 
   static Iterable<Map<String, dynamic>> _rows(Object? value) =>
       (value as List<Object?>? ?? const []).whereType<Map<String, dynamic>>();
+
+  static Iterable<String> _strings(Object? value) =>
+      (value as List<Object?>? ?? const []).whereType<String>();
 
   static int _int(Object? value) => value is int
       ? value

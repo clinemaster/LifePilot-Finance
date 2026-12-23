@@ -246,12 +246,14 @@ DocumentFile scan({
   String contentType = 'image/jpeg',
   int byteSize = 842113,
   OcrState ocrState = OcrState.none,
+  ScanSide side = ScanSide.unstated,
 }) => DocumentFile(
   id: id,
   contentType: contentType,
   byteSize: byteSize,
   uploadState: FileUploadState.stored,
   ocrState: ocrState,
+  side: side,
 );
 
 class _SignedInAuthController extends AuthController {

@@ -523,6 +523,25 @@ class _Files extends ConsumerWidget {
               children: [
                 for (final file in value)
                   _FileRow(document: document, file: file),
+                if (value.any((file) => file.isStored)) ...[
+                  const SizedBox(height: AppSpacing.md),
+                  AppButton.outlined(
+                    label: strings.walletShowScan,
+                    icon: AppIcons.documentScan,
+                    onPressed: () =>
+                        context.push(Routes.documentScans(document.id)),
+                  ),
+                ],
+                if (missingSidesSentence(strings, document)
+                    case final sentence?) ...[
+                  const SizedBox(height: AppSpacing.sm),
+                  Text(
+                    sentence,
+                    style: AppTypography.caption.copyWith(
+                      color: context.finance.textSecondary,
+                    ),
+                  ),
+                ],
               ],
             ),
             AsyncError(:final error) => Text(
@@ -575,9 +594,18 @@ class _FileRow extends ConsumerWidget {
                       color: finance.textPrimary,
                     ),
                   ),
-                  if (file.ocrState != OcrState.none) ...[
+                  if (file.side.isStated || file.ocrState != OcrState.none) ...[
                     const SizedBox(height: AppSpacing.xxs),
-                    OcrBadge(state: file.ocrState),
+                    Wrap(
+                      spacing: AppSpacing.xs,
+                      runSpacing: AppSpacing.xxs,
+                      children: [
+                        if (file.side.isStated)
+                          AppBadge(label: file.side.label(strings)),
+                        if (file.ocrState != OcrState.none)
+                          OcrBadge(state: file.ocrState),
+                      ],
+                    ),
                   ],
                 ],
               ),

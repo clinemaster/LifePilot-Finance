@@ -637,16 +637,148 @@ space meter, the reading note and the preview placeholder.
   server that could search it would be a server that could read every one of
   them to answer a query. The text is not indexed yet either; the search
   reaches the title, the issuing authority and the notes.
-- **Opening a scan in a viewer.** The file is reached through a signed URL
-  that lasts minutes; the app copies it rather than launching it, because
-  launching a URL needs a plugin this app does not carry yet, and a button
-  that silently does nothing is worse than a link somebody can paste.
-- **Drawing the scan.** A placeholder, not the image: an API build would
-  need the signed URL fetched into an image widget, and a mock build has no
-  bytes at all. Phase 4's thumbnails are the right place for it.
+- **Rendering a PDF.** Narrowed from *drawing the scan*, which stopped
+  being true in Release 2 Phase R: a photograph now opens **inside** the app
+  (§18 below), and a PDF is the one case left where the old sentence holds —
+  there is no renderer here, so the viewer shows what it is and offers the
+  link out to something that can open it. The same shape as D78 on the
+  server, where PDF minutes waited for a renderer that was statement-shaped.
+- **Zooming beyond the file.** `InteractiveViewer` scales what arrived. A
+  scan photographed at 480p does not become readable by being magnified, and
+  nothing here sharpens one.
 - **Offline.** R7 is still open. The list, the detail screen and the trail
   all need a server; only the upload queue survives a connection dropping.
 - **Paging the list.** The server offers `next_offset` and the app reads it,
   but nothing asks for a second page yet: twenty documents is more than most
   people hold, and an endless scroll with nothing to scroll is a cost with
   no user.
+
+
+---
+
+## §18 Both faces of a card, and showing them
+
+Release 2 Phase R. Two halves, and the smaller one is the server's: a `side`
+column on `wallet_documentfile` (`wallet/0006_phase_r_scan_side`), the
+vocabulary in `wallet/sides.py`, and two derived fields on a document's
+payload. The app's half is a screen.
+
+### A side is a fact somebody stated, never one inferred
+
+`sides.UNSTATED` is the empty string and it means **nobody said** — not
+*front by default* and not *missing*. Every scan uploaded before this column
+existed was uploaded by a client that was never asked, which is what makes
+the migration additive in meaning as well as in schema and why it carries no
+backfill. `payments.UNSTATED` is the precedent and the same sentence applies:
+a blank method is not cash, and a blank side is not the front.
+
+Nothing is read from the image. An ID whose back was photographed and filed
+as a front is this feature's worst outcome, and a guess is how that happens,
+so the **edge refuses** a side it does not recognise — `wallet.scan.side.
+unknown`, worded in both languages — while `sides.normalised` stays forgiving
+for a value already in the column.
+
+### Which kinds have two faces is advice, and it is one list
+
+`sides.TWO_SIDED` names five — NIDA, NSSF, a driving licence, a staff ID, an
+insurance card — and `asks_for_sides` is what reaches the client, because
+*which documents are cards* is a list and a second copy of it in Dart would
+disagree the day a kind is added. It is **not a constraint**: nothing refuses
+a `back` on a certificate. A guess hardened into a refusal is a guess
+somebody has to work around.
+
+The first draft of that list named eight kinds and **five of them did not
+exist**, guessed from what a wallet usually holds rather than read from
+`kinds.ALL`. Nothing would have failed: a kind that cannot match simply makes
+`asks_for_sides` false everywhere, the capture screen never offers the
+choice, and no test anywhere says why. `tests/test_wallet_sides.py` is the
+gate, and `tests/test_api_documents.py` holds the app's copy equal to it.
+
+### *The back has not been added yet*
+
+`missing_sides` is computed in `_counts`, in the same pass as the OCR state,
+so the list and the detail screen both have it for no extra query. Two rules:
+an **unlabelled** scan counts for nothing (three photographs nobody labelled
+are not a front and a back), and a document nobody asks about is missing
+nothing. The list is empty both for a certificate and for a card that has
+both faces, which is the same answer to a screen — there is nothing left to
+ask for — and a screen that needs to tell those apart reads `asks_for_sides`.
+
+### Showing it: bytes, never a URL
+
+`ScanViewerScreen` is a page per stored scan, pageable, with the side as a
+badge and the counter in the bar. `WalletRepository.scanBytes` is what feeds
+it, and it hands back a `Uint8List` rather than a link for two reasons
+pointing the same way.
+
+**One code path.** A mock build has no server and composes a placeholder; an
+API build fetches the signed link. Both answer with bytes, so `Image.memory`
+is the only widget the screen needs and there is no branch in it.
+
+**Where a signed URL would otherwise end up.** `Image.network` would put
+somebody's identity document into Flutter's image cache, keyed by a URL that
+is itself a capability. `scanBytesProvider` is `autoDispose` instead — unlike
+`ocrTextProvider` beside it — so a NIDA photograph leaves memory when the
+screen closes. That is D123 on the reading side.
+
+`ApiClient.fetchBytes` is `putBytes`' reading half and carries **no
+credential**: the signed token is the authorisation, and with the `s3`
+provider the address is an absolute URL to a bucket, so a bearer header would
+send this account's Google ID token to somebody else's server.
+
+### The placeholder is composed, not rasterised
+
+`scan_placeholder.dart` writes a PNG byte by byte — IHDR, stored deflate
+blocks, CRC32 — where the obvious version was a `Canvas` and
+`toImage().toByteData(png)`.
+
+The reason is worth keeping, because it cost nine failing sweeps first. **A
+widget test's fake clock never completes an engine future.** `Picture.
+toImage`, `Image.toByteData` and `decodeImageFromPixels` are all completed by
+the rasterizer rather than by a timer inside `FakeAsync`, so a screen whose
+content came from one never settled: `test/wallet/layout_test.dart` and
+`test/core/screen_accessibility_test.dart` open every destination and wait,
+and the viewer answered `pumpAndSettle timed out` at every size while saying
+nothing about why. Measured with a probe — twenty frames over a second of
+fake time, future still pending, where the same call in a plain `test()`
+returns in milliseconds.
+
+What settles a screen is the **bytes arriving**, not the picture
+appearing. A PNG composed in pure Dart completes under the fake clock, so the
+viewer leaves its loading state and the sweeps can measure it —
+`Image.memory` still does not resolve there (measured: unresolved, zero size,
+until `tester.runAsync`), so a widget test lays this screen out around an
+image with no size, which is all those gates need.
+
+The front and the back are drawn with different layouts so paging between
+them visibly does something, and there are **no words on the image**:
+composing glyphs by hand is a font renderer, and the words a reviewer needs
+are on the screen around it as real widgets in the reader's language, where
+the layout sweeps and the contrast gate can see them.
+
+**One `PageController`, made in `initState` and never replaced.** The
+obvious version built it on the first frame that had the file list so it
+could take `initialPage`, which left the `PageView` swapping from its own
+internal controller to that one — and a `PageView` whose controller changes
+identity keeps a scroll position the new controller does not own. The symptom
+was the feature silently not working: two scans, *1 of 2*, and no gesture
+moving it. Found on a phone, by nothing else.
+
+**Panning is off until somebody zooms in**, which is right on its own terms —
+at 1x the image is `BoxFit.contain` and there is nothing to pan to. It is
+*not* what fixed the swipe, though it was the first and very plausible guess;
+see `docs/RELEASE_2_PHASE_R.md` §7 for why that matters more than the fix.
+
+### Asking at capture, not afterwards
+
+`CaptureSheet` puts *Which side is this?* **in front of** the source picker,
+so the camera opens knowing what it is being pointed at. Asking afterwards
+works and is worse: the photograph is taken, the person has moved on, and the
+answer becomes a form to fill in. The missing face is offered first and says
+*Not uploaded*, which is a hint and not a restriction — a second photograph
+of the front is a thing people do when the first one was blurred.
+
+The side is **persisted with the queued record** (`QueuedUpload.side`), and
+that matters because the bytes deliberately are not (D123): a queue that came
+back from a killed process having forgotten it was going to be the back is a
+queue that asks for the wrong photograph.

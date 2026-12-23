@@ -6,6 +6,7 @@ import '../../../../core/api/api_client.dart';
 import '../../../../core/storage/key_value_store.dart';
 import '../../../../core/time/clock.dart';
 import '../../data/upload_store.dart';
+import '../../domain/document_file.dart';
 import '../../domain/document_picker.dart';
 import '../../domain/queued_upload.dart';
 import 'wallet_providers.dart';
@@ -104,6 +105,7 @@ class UploadQueueController extends Notifier<List<QueuedUpload>> {
     PickedDocument picked, {
     required String documentId,
     required String documentTitle,
+    ScanSide side = ScanSide.unstated,
   }) {
     final upload = QueuedUpload(
       id: '${ref.read(clockProvider)().microsecondsSinceEpoch}-${_counter++}',
@@ -114,6 +116,7 @@ class UploadQueueController extends Notifier<List<QueuedUpload>> {
       byteSize: picked.byteSize,
       queuedAt: ref.read(clockProvider)(),
       bytes: picked.bytes,
+      side: side,
     );
 
     _put([...state, upload]);
@@ -178,6 +181,7 @@ class UploadQueueController extends Notifier<List<QueuedUpload>> {
             next.documentId,
             bytes: next.bytes!,
             contentType: next.contentType,
+            side: next.side,
           );
 
       // The bytes are dropped the moment they are somebody else's problem.

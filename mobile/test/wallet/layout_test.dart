@@ -108,6 +108,14 @@ void main() {
           (tester) => check(tester, Routes.documentFile('1', 'f1')),
         );
 
+        // Release 2 Phase R. The caption carries a side badge, a weight and
+        // a *the back has not been added yet* sentence, which is three runs
+        // of words across the bottom of a 320pt screen at 2.0x text.
+        testWidgets(
+          'the scan viewer',
+          (tester) => check(tester, Routes.documentScans('1')),
+        );
+
         testWidgets('the form', (tester) => check(tester, Routes.documentNew));
 
         testWidgets(

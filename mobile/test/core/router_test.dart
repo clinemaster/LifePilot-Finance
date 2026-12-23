@@ -141,6 +141,10 @@ void main() {
     'documentDetailPattern': overShell,
     'documentEditPattern': overShell,
     'documentFilePattern': overShell,
+    // Release 2 Phase R. Somebody's ID, full screen and pageable: a
+    // bottom bar under a document being read is a bar they tap by
+    // accident while pinching to zoom.
+    'documentScansPattern': overShell,
     'noteNew': overShell,
     'noteEditorPattern': overShell,
     'folders': overShell,

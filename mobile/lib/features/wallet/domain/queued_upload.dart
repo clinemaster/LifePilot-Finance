@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import '../../../core/l10n/strings.dart';
+import 'document_file.dart';
 
 /// Where one scan is between being taken and being stored.
 enum UploadState {
@@ -99,6 +100,7 @@ class QueuedUpload {
     this.state = UploadState.waiting,
     this.attempts = 0,
     this.message = '',
+    this.side = ScanSide.unstated,
   });
 
   /// Local to this device. Not the file id — that one belongs to the server
@@ -127,6 +129,15 @@ class QueuedUpload {
   /// gone wrong.
   final String message;
 
+  /// Which face of the document this scan was taken to be.
+  ///
+  /// Release 2 Phase R, and it is **persisted** with the rest of the record
+  /// rather than held only in memory: the bytes are deliberately not kept
+  /// (D123), so an interrupted upload comes back as a row asking to be
+  /// taken again — and a row that has forgotten it was going to be the back
+  /// is a row that asks for the wrong photograph.
+  final ScanSide side;
+
   bool get hasBytes => bytes != null && bytes!.isNotEmpty;
 
   QueuedUpload copyWith({
@@ -146,6 +157,7 @@ class QueuedUpload {
     state: state ?? this.state,
     attempts: attempts ?? this.attempts,
     message: message ?? this.message,
+    side: side,
   );
 
   /// Everything but the image. See the class docstring.
@@ -160,6 +172,7 @@ class QueuedUpload {
     'state': state.wire,
     'attempts': attempts,
     'message': message,
+    'side': side.wire,
   };
 
   /// Back from storage, which means the bytes are gone.
@@ -185,6 +198,7 @@ class QueuedUpload {
           : state,
       attempts: json['attempts'] is int ? json['attempts'] as int : 0,
       message: '${json['message'] ?? ''}',
+      side: ScanSide.fromName(json['side'] as String?),
     );
   }
 }

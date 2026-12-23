@@ -4995,6 +4995,10 @@ class AppStringsEn extends AppStrings {
   String get walletNoScansTitle => 'No scans yet';
 
   @override
+  String get walletNoScansBody =>
+      'Add a photograph of this document and it will show here.';
+
+  @override
   String get walletNumberKeep => 'Leave blank to keep the stored number';
 
   @override
@@ -5022,6 +5026,38 @@ class AppStringsEn extends AppStrings {
   @override
   String get walletPreviewUnavailable =>
       'The scan opens outside LifePilot. Use Open to get a link to it.';
+
+  @override
+  String get walletSideFront => 'Front';
+
+  @override
+  String get walletSideBack => 'Back';
+
+  @override
+  String get walletSideUnstated => 'Side not set';
+
+  @override
+  String get walletShowScan => 'Show';
+
+  @override
+  String walletScanCounter(int at, int count) {
+    return '$at of $count';
+  }
+
+  @override
+  String get walletFrontMissing => 'The front has not been added yet.';
+
+  @override
+  String get walletBackMissing => 'The back has not been added yet.';
+
+  @override
+  String get walletBothSidesMissing => 'Neither side has been added yet.';
+
+  @override
+  String get walletScanUnreadable => 'This scan could not be opened.';
+
+  @override
+  String get walletWhichSide => 'Which side is this?';
 
   @override
   String get linkOpen => 'Open';

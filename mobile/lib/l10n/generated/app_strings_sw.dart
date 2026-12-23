@@ -4994,6 +4994,10 @@ class AppStringsSw extends AppStrings {
   String get walletNoScansTitle => 'Hakuna picha bado';
 
   @override
+  String get walletNoScansBody =>
+      'Ongeza picha ya hati hii nayo itaonekana hapa.';
+
+  @override
   String get walletNumberKeep => 'Acha wazi ili kubaki na namba iliyohifadhiwa';
 
   @override
@@ -5021,6 +5025,38 @@ class AppStringsSw extends AppStrings {
   @override
   String get walletPreviewUnavailable =>
       'Picha hufunguliwa nje ya LifePilot. Tumia Fungua kupata kiungo chake.';
+
+  @override
+  String get walletSideFront => 'Mbele';
+
+  @override
+  String get walletSideBack => 'Nyuma';
+
+  @override
+  String get walletSideUnstated => 'Upande haujawekwa';
+
+  @override
+  String get walletShowScan => 'Onyesha';
+
+  @override
+  String walletScanCounter(int at, int count) {
+    return '$at kati ya $count';
+  }
+
+  @override
+  String get walletFrontMissing => 'Upande wa mbele haujaongezwa bado.';
+
+  @override
+  String get walletBackMissing => 'Upande wa nyuma haujaongezwa bado.';
+
+  @override
+  String get walletBothSidesMissing => 'Hakuna upande ulioongezwa bado.';
+
+  @override
+  String get walletScanUnreadable => 'Picha hii haikuweza kufunguliwa.';
+
+  @override
+  String get walletWhichSide => 'Huu ni upande gani?';
 
   @override
   String get linkOpen => 'Fungua';

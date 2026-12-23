@@ -1,9 +1,11 @@
 import 'dart:async';
 import 'dart:math';
+import 'dart:typed_data';
 
 import '../../../core/api/api_client.dart';
 import '../../../core/review/broken_reads.dart';
 import '../../../core/l10n/strings.dart';
+import 'scan_placeholder.dart';
 import '../domain/document.dart';
 import '../domain/document_event.dart';
 import '../domain/document_file.dart';
@@ -116,6 +118,21 @@ class MockWalletRepository implements WalletRepository {
 
   /// Everything held, deleted rows included. For tests.
   List<HeldDocument> get all => List.unmodifiable(_held);
+
+  /// Which kinds have two faces worth asking about.
+  ///
+  /// `wallet/sides.py`'s `TWO_SIDED`, and held to it by
+  /// `tests/test_api_documents.py` — the rule for every figure in this file.
+  /// A list that drifted here would offer *Front / Back* for a certificate
+  /// in the build every wallet screen is reviewed in, and never offer it for
+  /// a card.
+  static const Set<String> twoSidedKinds = {
+    'nida',
+    'nssf',
+    'driving_licence',
+    'staff_id',
+    'insurance',
+  };
 
   // --- the figures the server owns, and their thresholds ------------------
 
@@ -313,6 +330,59 @@ class MockWalletRepository implements WalletRepository {
   }
 
   @override
+  Future<Uint8List> scanBytes(String documentId, String fileId) async {
+    // A read, and asked at the moment of the read: the viewer's own error
+    // state is one of the screens *Break every read* exists to reach.
+    _refuseIfReadsAreBroken();
+    await _wait();
+
+    final held = _found(documentId);
+    final file = _fileOf(held, fileId);
+
+    if (!file.isStored) {
+      throw const ApiRejected('Those bytes have not arrived yet.');
+    }
+
+    return ScanPlaceholder.forSide(file.side);
+  }
+
+  /// A card-shaped PNG, drawn rather than shipped.
+  ///
+  /// Release 2 Phase R. A photograph of an identity document committed to
+  /// this repository is a photograph of an identity document committed to
+  /// this repository, even a fabricated one — and the thing a reviewer needs
+  /// from the viewer screen is not a convincing NIDA card. It is a page that
+  /// loads, is the right shape, says which face it is, and can be paged
+  /// through.
+  ///
+  /// `ScanPlaceholder` composes the bytes without the engine, and its
+  /// docstring carries the reason: a widget test's fake clock never
+  /// completes `Picture.toImage`, so the obvious canvas version hung every
+  /// sweep that opens this screen.
+  ///
+  /// The side is read off the scan rather than guessed, and an unlabelled
+  /// one is drawn as a front — the only honest choice between two pictures,
+  /// and the caption beside it still says *side not set*.
+  /// Which faces this document is still missing, in the picker's order.
+  ///
+  /// `wallet/sides.missing_from`, and the same two rules: an unlabelled scan
+  /// counts for nothing, and a document nobody asks about is missing
+  /// nothing.
+  List<ScanSide> _missingSides(HeldDocument held) {
+    if (!twoSidedKinds.contains(held.kind)) return const [];
+
+    final photographed = {
+      for (final file in held.files)
+        if (file.isStored) file.side,
+    };
+
+    return [
+      for (final side in ScanSide.offered)
+        if (!photographed.contains(side)) side,
+    ];
+  }
+
+  @override
   Future<void> deleteFile(String documentId, String fileId) async {
     await _wait();
     final held = _found(documentId);
@@ -325,6 +395,7 @@ class MockWalletRepository implements WalletRepository {
     String documentId, {
     required List<int> bytes,
     required String contentType,
+    ScanSide side = ScanSide.unstated,
   }) async {
     final held = _found(documentId);
 
@@ -373,6 +444,7 @@ class MockWalletRepository implements WalletRepository {
       ocrState: OcrState.none,
       pageCount: contentType == 'application/pdf' ? 1 : null,
       checksum: _checksum(),
+      side: side,
     );
 
     held.files.add(file);
@@ -598,6 +670,8 @@ class MockWalletRepository implements WalletRepository {
       daysUntilExpiry: days,
       expiryState: _stateOf(days, held.remindDaysBefore),
       fileCount: held.files.length,
+      asksForSides: twoSidedKinds.contains(held.kind),
+      missingSides: _missingSides(held),
       byteSize: held.files.fold(0, (sum, file) => sum + file.byteSize),
       ocrState: _rolledUp(held.files),
       notes: held.notes,

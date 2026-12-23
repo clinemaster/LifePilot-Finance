@@ -1642,6 +1642,102 @@ reason: the renderer this product has is statement-shaped — rows, amounts,
 a currency — and minutes are headings and cited sentences. Not *nobody
 wants a PDF*, but *this is not the renderer this document needs*.
 
+### Which face of a document a scan is, and showing both
+
+Release 2 Phase R, one Django migration (`wallet/0006_phase_r_scan_side`) and
+no endpoint. `docs/RELEASE_2_PHASE_R.md` is the design record and
+`docs/WALLET.md` §18 the feature view. The upload itself was already built in
+Phase 2 Stage 2 and this phase did not touch it: what was missing was *which
+face*, and a screen that shows one.
+
+Five things are load-bearing:
+
+- **Blank means nobody said.** `sides.UNSTATED` is the empty string — not
+  *front by default* and not *missing* — which is the truth about every scan
+  uploaded before the column existed and what makes the migration additive in
+  **meaning** as well as in schema. `payments.UNSTATED` is the precedent, and
+  the consequence is the same: a blank method is not cash and a blank side is
+  not the front. Nothing is inferred from the image, so the **edge refuses** a
+  side it does not recognise (`wallet.scan.side.unknown`) while
+  `sides.normalised` stays forgiving about a value already stored.
+- **`TWO_SIDED` is advice, and its first draft named five kinds that did not
+  exist.** Nothing would have failed — a kind that cannot match makes
+  `asks_for_sides` false everywhere, so the question is never asked and no
+  test says why. *A list of guesses nobody checks is a list that silently
+  does nothing*; `tests/test_wallet_sides.py` reads it against `kinds.ALL`,
+  and `tests/test_api_documents.py` holds the app's copy equal to it. Nothing
+  refuses a `back` on a certificate: a guess hardened into a refusal is a
+  guess somebody has to work around.
+- **An unlabelled scan counts for nothing.** `missing_sides` is computed in
+  `_counts`, in the same pass as the OCR state, and three photographs nobody
+  labelled are still not a front and a back. It is empty both for a
+  certificate and for a card with both faces — the same answer to a screen,
+  *there is nothing left to ask for* — and a screen that must tell those apart
+  reads `asks_for_sides`.
+- **The viewer takes bytes, never a URL.** `scanBytes` gives the screen one
+  code path (a mock composes a placeholder, an API build fetches the signed
+  link, both answer `Uint8List`, so `Image.memory` is the only widget), and it
+  keeps a capability out of Flutter's image cache. `scanBytesProvider` is
+  `autoDispose` where `ocrTextProvider` beside it is not, because a NIDA
+  photograph is not something to leave in memory after its screen closed —
+  D123 on the reading side. `ApiClient.fetchBytes` is `putBytes`' reading half
+  and carries **no credential**, for that method's own reason: with the `s3`
+  provider the address is a bucket, not this server.
+- **The side is asked before the camera opens and persisted with the queued
+  record.** Asking afterwards makes the answer a form to fill in. Persisting
+  it matters *because* the bytes deliberately are not (D123): a queue that
+  came back from a killed process having forgotten it was going to be the back
+  asks for the wrong photograph.
+
+**A widget test's fake clock never completes an engine future**, and this is
+the general lesson the phase paid for. The placeholder began as a `Canvas` and
+`toImage().toByteData(png)`; `testWidgets` runs its body inside `FakeAsync`,
+and `Picture.toImage`, `Image.toByteData` and `decodeImageFromPixels` are
+completed by the rasterizer rather than by a timer in that zone. Measured —
+twenty frames over a second of fake time, future still pending, where the same
+call in a plain `test()` returns in milliseconds.
+
+The cost was not one test. `test/wallet/layout_test.dart` and
+`test/core/screen_accessibility_test.dart` open **every** destination and wait
+for it to settle, so a screen whose content never arrives hangs the gates that
+review every screen — nine sweeps failed with `pumpAndSettle timed out`, which
+points at the test rather than at the cause. What settles a screen is the
+**bytes arriving**, not the picture appearing — a PNG composed in pure Dart
+(`scan_placeholder.dart`: IHDR, stored deflate blocks, Adler-32, CRC-32)
+completes under that clock, so the screen leaves its loading state. So if a
+mock has to produce an image, compose it; do not rasterise it.
+
+`Image.memory` does **not** resolve under that clock either — measured:
+unresolved, `pixels: null`, zero size after a simulated second, resolving only
+inside `tester.runAsync`. That claim was written down four times as *decoding
+is fine* before anybody measured it, and it matters twice: a widget test lays
+a screen out around an image that has no size, and **an image with no size
+claims no gestures**, which is why no gesture test could reproduce the defect
+below.
+
+**A `PageView` whose controller changes identity stops scrolling**, and
+nothing says so. The viewer built its `PageController` on the first frame
+that had the file list, so it could take `initialPage` — which left the
+`PageView` using its own internal controller first and being handed a
+different one after, keeping a scroll position the new controller does not
+own. Two scans, *1 of 2*, no gesture moving it, no error, every test passing.
+Make the controller in `initState` and apply the starting page with
+`jumpToPage`.
+
+**The first diagnosis was wrong and that is the lesson.** An
+`InteractiveViewer` wraps each page, a pan is a horizontal drag and so is
+paging, so it looked like the inner widget winning the arena. Panning was
+gated on zoom, the app rebuilt — and the screen still would not swipe. *A
+plausible cause that is not re-measured after the fix is a guess that gets
+written down.* (The gating stayed, because it is right on its own terms.)
+
+**No gesture test can hold it.** `fling` at a `PageView` dispatches at its own
+render object; flinging at the image hits one that is unresolved under the
+fake clock; resolving it with `runAsync` still loses the arena to a fast
+horizontal drag. All three passed with the defect restored on purpose, so the
+test that ships asserts the flag instead. Phase N's lesson in a new shape: a
+test that cannot dispatch the suspect gesture cannot find a fault in it.
+
 ### Repeating income and expenses are engine tables, not ORM ones
 
 Release 2. A recurring schedule **is a financial record that produces

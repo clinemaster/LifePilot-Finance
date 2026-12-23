@@ -63,6 +63,8 @@ class Document {
     this.remindDaysBefore = 30,
     this.daysUntilExpiry,
     this.fileCount = 0,
+    this.asksForSides = false,
+    this.missingSides = const [],
     this.byteSize = 0,
     this.ocrState = OcrState.none,
     this.notes = '',
@@ -108,6 +110,23 @@ class Document {
 
   /// **Stored** files only. A ticket is a promise, not a file.
   final int fileCount;
+
+  /// Whether this kind of document has two faces worth asking about.
+  ///
+  /// Release 2 Phase R, and **the server's answer**, not this app's:
+  /// which kinds are cards is a list, and a second copy of it here would
+  /// disagree the day a kind is added. Rule 1's argument one step out
+  /// from money.
+  final bool asksForSides;
+
+  /// Which faces nobody has photographed yet, in picker order.
+  ///
+  /// Empty for a document with no sides **and** for one that has both,
+  /// which is the same answer to a screen: there is nothing to ask for.
+  /// A screen that wants to tell those apart reads [asksForSides].
+  final List<ScanSide> missingSides;
+
+  bool get isMissingASide => missingSides.isNotEmpty;
   final int byteSize;
 
   /// One state for all of this document's files, decided by the server's
@@ -150,6 +169,8 @@ class Document {
     remindDaysBefore: remindDaysBefore,
     daysUntilExpiry: daysUntilExpiry,
     fileCount: fileCount,
+    asksForSides: asksForSides,
+    missingSides: missingSides,
     byteSize: byteSize,
     ocrState: ocrState,
     notes: notes,

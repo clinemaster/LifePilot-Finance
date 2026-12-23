@@ -318,6 +318,23 @@ abstract final class Routes {
   static String documentEdit(String id) => '/documents/$id/edit';
 
   /// One scan, full screen.
+  /// Somebody's own scans, full screen, pageable across both faces.
+  ///
+  /// Release 2 Phase R. An errand over the shell rather than a branch root:
+  /// it wants the whole screen, the way the recorder and the transcript do.
+  /// Declared **before** `:id/files/:fileId` for no ordering reason — the
+  /// two cannot collide — and after `:id/edit` for the same reason.
+  static const String documentScansPattern = '/documents/:id/scans';
+
+  /// [fileId] opens on one particular scan, for somebody who tapped *Show*
+  /// on a row rather than on the document. A query parameter rather than a
+  /// path segment because it is a starting position and not a record: the
+  /// screen is the document's scans either way.
+  static String documentScans(String id, {String? fileId}) =>
+      fileId == null || fileId.isEmpty
+      ? '/documents/$id/scans'
+      : '/documents/$id/scans?file=$fileId';
+
   static const String documentFilePattern = '/documents/:id/files/:fileId';
 
   static String documentFile(String id, String fileId) =>

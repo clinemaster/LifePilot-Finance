@@ -415,6 +415,26 @@ class StorageMeter extends StatelessWidget {
   }
 }
 
+/// *The back has not been added yet*, or nothing at all.
+///
+/// Release 2 Phase R. Null for a document with no faces worth asking about
+/// and for one that has both, which is the same answer to a screen: there is
+/// nothing left to ask for. The three sentences rather than one assembled
+/// from a list, because Kiswahili does not join two nouns the way English
+/// does and a built-up phrase is the shape that reads as machine output.
+String? missingSidesSentence(AppStrings strings, Document? document) {
+  final missing = document?.missingSides ?? const <ScanSide>[];
+  if (missing.isEmpty) return null;
+
+  if (missing.length > 1) return strings.walletBothSidesMissing;
+
+  return switch (missing.single) {
+    ScanSide.front => strings.walletFrontMissing,
+    ScanSide.back => strings.walletBackMissing,
+    ScanSide.unstated => null,
+  };
+}
+
 /// A byte count somebody can read.
 ///
 /// ## Why this is not Rule 1's arithmetic

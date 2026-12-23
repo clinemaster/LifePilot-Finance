@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
@@ -323,6 +324,49 @@ class ApiClient {
       body: bytes,
     );
   });
+
+  /// Fetches raw bytes from an address the **server** gave us, carrying no
+  /// credential — `putBytes`' reading half.
+  ///
+  /// ## Why the address may be either shape
+  ///
+  /// `GET /documents/{id}/files/{id}/download/` answers with whatever
+  /// `storage.url()` produced, and the two providers produce different
+  /// things: `local` signs a key into `/api/v1/files/{token}/`, a path on
+  /// this server, and `s3` presigns an absolute URL straight to the bucket.
+  /// Which one a deployment uses is not the app's business, so this takes
+  /// the address as given and only resolves it against the base when it has
+  /// no scheme of its own.
+  ///
+  /// ## Why it sends no `Authorization`
+  ///
+  /// The same reason, with the same force. The signed token **is** the
+  /// authorisation — both receiving endpoints take no credential — and an
+  /// absolute URL points somewhere that is not LifePilot, so a bearer
+  /// header would hand this account's Google ID token to a third party for
+  /// no benefit at all.
+  ///
+  /// A failing status is not parsed. An error from the local path is JSON
+  /// and an error from an object store is XML, and neither says anything a
+  /// person holding a phone can act on, so both become the same failure as
+  /// any other request's.
+  Future<Uint8List> fetchBytes(String address) async {
+    final given = Uri.parse(address);
+    final base = Uri.parse(config.normalizedBaseUrl);
+    final target = given.hasScheme
+        ? given
+        : base.replace(path: '${base.path}$address');
+
+    final response = await _attempt(
+      () async => _client.get(target, headers: const {}),
+    );
+
+    if (response.statusCode >= 400) {
+      throw _failureFor(response.statusCode, const {});
+    }
+
+    return response.bodyBytes;
+  }
 
   /// Runs one request and turns whatever comes back into data or a failure.
   ///

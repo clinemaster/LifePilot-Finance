@@ -69,6 +69,44 @@ enum FileUploadState {
 }
 
 /// One scan of a document.
+/// Which face of a document a scan is.
+///
+/// Release 2 Phase R. The app's copy of `wallet/sides.py`, kept here for
+/// the reason `DocumentKindLabels` is kept: a build with no server still
+/// needs a picker in the reader's language, and
+/// `tests/test_api_documents.py` holds the two sides together.
+///
+/// **`unstated` is not a missing value.** It means nobody said, which is
+/// the truth about every scan uploaded before this existed and about
+/// every scan of something that has no sides — a certificate, a contract,
+/// a letter. The server sends it as the empty string.
+enum ScanSide {
+  unstated(''),
+  front('front'),
+  back('back');
+
+  const ScanSide(this.wire);
+
+  final String wire;
+
+  static ScanSide fromName(String? value) => switch (value) {
+    'front' => ScanSide.front,
+    'back' => ScanSide.back,
+    _ => ScanSide.unstated,
+  };
+
+  /// The two a picker offers, which is one fewer than the column takes.
+  static const List<ScanSide> offered = [ScanSide.front, ScanSide.back];
+
+  bool get isStated => this != ScanSide.unstated;
+
+  String label(AppStrings strings) => switch (this) {
+    ScanSide.front => strings.walletSideFront,
+    ScanSide.back => strings.walletSideBack,
+    ScanSide.unstated => strings.walletSideUnstated,
+  };
+}
+
 class DocumentFile {
   const DocumentFile({
     required this.id,
@@ -78,6 +116,7 @@ class DocumentFile {
     required this.ocrState,
     this.pageCount,
     this.checksum = '',
+    this.side = ScanSide.unstated,
   });
 
   final String id;
@@ -93,6 +132,9 @@ class DocumentFile {
   final int? pageCount;
 
   final String checksum;
+
+  /// Which face of the document this is, where anybody said.
+  final ScanSide side;
 
   bool get isStored => uploadState == FileUploadState.stored;
 

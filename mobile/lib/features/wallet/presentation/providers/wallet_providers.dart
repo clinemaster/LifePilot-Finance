@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/api/api_client.dart';
@@ -197,6 +199,24 @@ class FileRef {
   @override
   int get hashCode => Object.hash(documentId, fileId);
 }
+
+/// One scan's bytes, for showing it inside the app.
+///
+/// Release 2 Phase R, and **`autoDispose` where its neighbour is not**. The
+/// text of a document is a few kilobytes and worth keeping while somebody
+/// moves around the wallet; a photograph of a NIDA card is not something to
+/// leave in memory after the screen showing it has closed. That is D123 on
+/// the reading side — the same decision that keeps the upload queue's bytes
+/// out of `KeyValueStore`.
+///
+/// Keyed per file rather than per document, so paging back to the front of
+/// an ID does not fetch it again while the viewer is open.
+final scanBytesProvider = FutureProvider.autoDispose
+    .family<Uint8List, FileRef>(
+      (ref, file) => ref
+          .read(walletRepositoryProvider)
+          .scanBytes(file.documentId, file.fileId),
+    );
 
 /// What was read out of one scan, or null while there is nothing to show.
 final ocrTextProvider = FutureProvider.family<OcrText?, FileRef>((ref, file) {

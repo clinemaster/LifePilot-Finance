@@ -8267,6 +8267,12 @@ abstract class AppStrings {
   /// **'No scans yet'**
   String get walletNoScansTitle;
 
+  /// No description provided for @walletNoScansBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Add a photograph of this document and it will show here.'**
+  String get walletNoScansBody;
+
   /// No description provided for @walletNumberKeep.
   ///
   /// In en, this message translates to:
@@ -8314,6 +8320,66 @@ abstract class AppStrings {
   /// In en, this message translates to:
   /// **'The scan opens outside LifePilot. Use Open to get a link to it.'**
   String get walletPreviewUnavailable;
+
+  /// No description provided for @walletSideFront.
+  ///
+  /// In en, this message translates to:
+  /// **'Front'**
+  String get walletSideFront;
+
+  /// No description provided for @walletSideBack.
+  ///
+  /// In en, this message translates to:
+  /// **'Back'**
+  String get walletSideBack;
+
+  /// No description provided for @walletSideUnstated.
+  ///
+  /// In en, this message translates to:
+  /// **'Side not set'**
+  String get walletSideUnstated;
+
+  /// No description provided for @walletShowScan.
+  ///
+  /// In en, this message translates to:
+  /// **'Show'**
+  String get walletShowScan;
+
+  /// No description provided for @walletScanCounter.
+  ///
+  /// In en, this message translates to:
+  /// **'{at} of {count}'**
+  String walletScanCounter(int at, int count);
+
+  /// No description provided for @walletFrontMissing.
+  ///
+  /// In en, this message translates to:
+  /// **'The front has not been added yet.'**
+  String get walletFrontMissing;
+
+  /// No description provided for @walletBackMissing.
+  ///
+  /// In en, this message translates to:
+  /// **'The back has not been added yet.'**
+  String get walletBackMissing;
+
+  /// No description provided for @walletBothSidesMissing.
+  ///
+  /// In en, this message translates to:
+  /// **'Neither side has been added yet.'**
+  String get walletBothSidesMissing;
+
+  /// No description provided for @walletScanUnreadable.
+  ///
+  /// In en, this message translates to:
+  /// **'This scan could not be opened.'**
+  String get walletScanUnreadable;
+
+  /// No description provided for @walletWhichSide.
+  ///
+  /// In en, this message translates to:
+  /// **'Which side is this?'**
+  String get walletWhichSide;
 
   /// No description provided for @linkOpen.
   ///

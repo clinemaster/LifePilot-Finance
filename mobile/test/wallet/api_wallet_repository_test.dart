@@ -16,6 +16,8 @@ Map<String, Object?> wireDocument({
   String expiryState = 'expired',
   String number = '••••3456',
   bool hasNumber = true,
+  bool asksForSides = true,
+  List<String> missingSides = const ['back'],
 }) => {
   'id': id,
   'kind': 'driving_licence',
@@ -33,12 +35,14 @@ Map<String, Object?> wireDocument({
   'days_until_expiry': daysUntilExpiry,
   'expiry_state': expiryState,
   'file_count': 2,
+  'asks_for_sides': asksForSides,
+  'missing_sides': missingSides,
   'byte_size': 2048,
   'ocr_state': 'done',
   'notes': 'Renewal booked',
 };
 
-Map<String, Object?> wireFile({int id = 1}) => {
+Map<String, Object?> wireFile({int id = 1, String side = 'front'}) => {
   'id': id,
   'content_type': 'image/jpeg',
   'byte_size': 842113,
@@ -46,6 +50,7 @@ Map<String, Object?> wireFile({int id = 1}) => {
   'ocr_state': 'none',
   'page_count': null,
   'checksum_sha256': 'a' * 64,
+  'side': side,
 };
 
 void main() {
