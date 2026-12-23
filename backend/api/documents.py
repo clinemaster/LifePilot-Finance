@@ -52,7 +52,7 @@ from lifepilot_api.fieldcrypt import FieldCryptUnavailable
 from lifepilot_api import fieldcrypt
 from lifepilot_api.storage import StorageRefused
 from lifepilot_api import quota
-from wallet import expiry, kinds, levels, limits
+from wallet import expiry, kinds, levels, limits, sides
 from wallet.models import Document, DocumentFile, OcrResult, OcrState, UploadState
 
 from . import language
@@ -94,6 +94,7 @@ def document_payload(
     byte_size: int = 0,
     ocr_state: str = "none",
     reveal: str | None = None,
+    held_sides=(),
 ) -> dict:
     """One document, as its owner reads it.
 
@@ -134,6 +135,22 @@ def document_payload(
         ),
         "file_count": file_count,
         "byte_size": byte_size,
+        # Release 2 Phase R. Whether a client should ask *front or back?*
+        # about this kind, and which face nobody has photographed yet.
+        #
+        # **Both are the server's to say**, for Rule 1's reason one step
+        # out from money: `wallet.sides` holds which kinds have two faces,
+        # and a client deciding that for itself would be a second copy of
+        # the list — one that disagrees the day a kind is added.
+        #
+        # `missing_sides` is empty for a document with no sides *and* for
+        # one with both, which is the same answer to a client: there is
+        # nothing to ask for. A screen that wanted to tell those apart
+        # would read `asks_for_sides`.
+        "asks_for_sides": sides.asks_for_sides(document.kind),
+        "missing_sides": list(sides.missing_from(held_sides))
+        if sides.asks_for_sides(document.kind)
+        else [],
         # Stage 3 answers the question Stage 2 declined: one state for a
         # document whose files disagree. `wallet.ocr.PRECEDENCE` holds the
         # order and the argument for it.
@@ -166,6 +183,13 @@ def file_payload(stored: DocumentFile) -> dict:
         "upload_state": stored.upload_state,
         "ocr_state": stored.ocr_state,
         "is_stored": stored.is_stored,
+        #: Which face of the document this is, or **the empty string for
+        #: *nobody said*** — which is the truth about every scan uploaded
+        #: before Release 2 Phase R and about every scan of something that
+        #: has no sides. Sent as `""` rather than as `null`, because the
+        #: column holds a word from a closed list and `sides.UNSTATED`
+        #: *is* one of its words.
+        "side": stored.side,
         "created_at": stored.created_at.isoformat(timespec="seconds"),
     }
 
@@ -209,6 +233,14 @@ class FileTicketWrite(Refusing):
     checksum_sha256 = serializers.CharField(
         max_length=64, required=False, allow_blank=True
     )
+    #: Which face this is. Release 2 Phase R.
+    #:
+    #: Optional and blank-able, because most documents have no sides and a
+    #: client that does not ask should not have to send a word for *I did
+    #: not ask*. An **unknown** value is refused rather than normalised
+    #: away — see the view — so a client that sends `"rear"` learns, where
+    #: `sides.normalised` would have silently filed it as *nobody said*.
+    side = serializers.CharField(max_length=8, required=False, allow_blank=True)
 
 
 # --- helpers --------------------------------------------------------------
@@ -247,7 +279,7 @@ def _found(request, pk: int, *, include_deleted: bool = False):
 
 
 #: What a page of documents needs measuring, per document.
-EMPTY = {"files": 0, "bytes": 0, "ocr_state": OcrState.NONE}
+EMPTY = {"files": 0, "bytes": 0, "ocr_state": OcrState.NONE, "sides": ()}
 
 
 def _counts(documents) -> dict[int, dict]:
@@ -282,14 +314,23 @@ def _counts(documents) -> dict[int, dict]:
     }
 
     states: dict[int, list[str]] = {}
-    for document_id, state in stored.values_list("document_id", "ocr_state"):
+    # Release 2 Phase R. Which faces each document holds, read in the same
+    # pass as the states rather than in a query of its own: both are a
+    # column off the same rows, and a third query for one short string
+    # would undo what the docstring above is about.
+    faces: dict[int, list[str]] = {}
+    for document_id, state, side in stored.values_list(
+        "document_id", "ocr_state", "side"
+    ):
         states.setdefault(document_id, []).append(state)
+        faces.setdefault(document_id, []).append(side)
 
     return {
         document_id: {
             "files": measured.get(document_id, (0, 0))[0],
             "bytes": measured.get(document_id, (0, 0))[1],
             "ocr_state": ocr.state_of_document(states.get(document_id, [])),
+            "sides": tuple(faces.get(document_id, ())),
         }
         for document_id in set(measured) | set(states)
     }
@@ -302,6 +343,7 @@ def _figures(measured: dict, document) -> dict:
         "file_count": row["files"],
         "byte_size": row["bytes"],
         "ocr_state": row["ocr_state"],
+        "held_sides": row["sides"],
     }
 
 
@@ -738,6 +780,23 @@ class DocumentFiles(APIView):
         content_type = str(sent["content_type"])
         byte_size = int(sent["byte_size"])
 
+        # Refused rather than normalised, which is the opposite of what
+        # `sides.normalised` does and is deliberate: that function is for
+        # reading a value already stored, where forgiving is right. Here a
+        # client is *telling* us something, and silently filing `"rear"`
+        # as *nobody said* would leave somebody's ID with an unlabelled
+        # back and nothing anywhere saying why.
+        side = sent.get("side", sides.DEFAULT)
+        if not sides.is_valid(side):
+            return refusal(
+                request,
+                "side",
+                "wallet.scan.side.unknown",
+                side=str(side),
+                options=", ".join(sides.ALL),
+            )
+        side = sides.normalised(side)
+
         held = document.files.exclude(upload_state=UploadState.ORPHANED).count()
         if held >= limits.MAX_FILES_PER_DOCUMENT:
             return refusal(
@@ -784,6 +843,7 @@ class DocumentFiles(APIView):
             content_type=ticket.content_type,
             byte_size=byte_size,
             checksum_sha256=(sent.get("checksum_sha256") or "").strip().lower(),
+            side=side,
             upload_state=UploadState.TICKETED,
         )
 

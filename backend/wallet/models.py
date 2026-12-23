@@ -58,6 +58,7 @@ from django.utils import timezone
 from lifepilot_api.ownership import OwnedManager
 
 from . import kinds
+from . import sides as sides_rules
 
 
 class UploadState(models.TextChoices):
@@ -224,6 +225,24 @@ class DocumentFile(models.Model):
 
     #: An integer in a named unit, per Rule 2's discipline beyond money.
     byte_size = models.BigIntegerField(default=0)
+
+    #: Which face of the document this is. Release 2 Phase R.
+    #:
+    #: Blank means **nobody said**, which is the truth about every scan
+    #: uploaded before this column existed and about every scan of
+    #: something that has no sides — a certificate, a contract, a letter.
+    #: `wallet.sides.UNSTATED` is that value and the reasoning is there.
+    #:
+    #: In the clear, like `content_type` beside it: it is a word from a
+    #: closed list and says nothing about what the document contains. The
+    #: **number** is encrypted and the text read off the scan is
+    #: encrypted; *which side of a card this photograph is* is neither.
+    side = models.CharField(
+        max_length=8,
+        choices=[(one, one) for one in sides_rules.ALL],
+        blank=True,
+        default=sides_rules.DEFAULT,
+    )
 
     #: Filled by Stage 3, when something can open the file to count them.
     #: The limits exist now (`lifepilot_api.storage`), the measuring does

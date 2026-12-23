@@ -1598,6 +1598,11 @@ CATALOGUE: dict[str, dict[str, str]] = {
         ENGLISH: "{priority} is not a priority. Use one of: {options}.",
         SWAHILI: "{priority} si kipaumbele. Tumia moja ya: {options}.",
     },
+    # Release 2 Phase R. Which face of a document a scan is.
+    "wallet.scan.side.unknown": {
+        ENGLISH: "{side} is not a side of a document. Use one of: {options}.",
+        SWAHILI: "{side} si upande wa hati. Tumia moja ya: {options}.",
+    },
     "meetings.note.kind.unknown": {
         ENGLISH: "{keep} is not something that can be saved to the Notepad. Use one of: {options}.",
         SWAHILI: "{keep} si kitu kinachoweza kuhifadhiwa kwenye Daftari. Tumia moja ya: {options}.",

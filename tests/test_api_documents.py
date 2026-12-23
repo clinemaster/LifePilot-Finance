@@ -1116,3 +1116,171 @@ def test_a_level_is_not_policed_against_the_kind(wallet):
 
     assert made.status_code == 201
     assert made.json()["education_level"] == "bachelor"
+
+
+# --- Release 2 Phase R: which face of a document a scan is ---------------
+
+
+class TestTheSideOfAScan:
+    """`side` on a ticket, on the payload, and on the document.
+
+    What is being protected is the one thing a wrong answer here costs:
+    showing somebody the back of their ID labelled as the front. Blank
+    means **nobody said**, and nothing in this phase ever guesses.
+    """
+
+    def test_a_scan_with_no_side_says_so_rather_than_guessing(self, wallet):
+        document_id = a_document(wallet, kind="nida")
+
+        ticket = wallet.post(
+            f"{DOCUMENTS}{document_id}/files/",
+            {"content_type": "image/jpeg", "byte_size": len(JPEG)},
+            format="json",
+        )
+
+        assert ticket.status_code == 201, ticket.json()
+        assert ticket.json()["side"] == ""
+
+    def test_and_one_that_says_front_keeps_it(self, wallet):
+        document_id = a_document(wallet, kind="nida")
+
+        ticket = wallet.post(
+            f"{DOCUMENTS}{document_id}/files/",
+            {
+                "content_type": "image/jpeg",
+                "byte_size": len(JPEG),
+                "side": "front",
+            },
+            format="json",
+        )
+
+        assert ticket.status_code == 201, ticket.json()
+        assert ticket.json()["side"] == "front"
+
+    def test_a_side_that_does_not_exist_is_refused_rather_than_filed_as_blank(
+        self, wallet
+    ):
+        """`sides.normalised` would have silently filed `rear` as *nobody
+        said*, leaving somebody's ID with an unlabelled back and nothing
+        anywhere saying why. The edge refuses so a client learns."""
+        document_id = a_document(wallet, kind="nida")
+
+        answer = wallet.post(
+            f"{DOCUMENTS}{document_id}/files/",
+            {
+                "content_type": "image/jpeg",
+                "byte_size": len(JPEG),
+                "side": "rear",
+            },
+            format="json",
+        )
+
+        assert answer.status_code == 400
+        assert "rear" in answer.json()["side"][0]
+
+    def test_and_it_is_refused_in_the_readers_language(self, wallet):
+        document_id = a_document(wallet, kind="nida")
+
+        answer = wallet.post(
+            f"{DOCUMENTS}{document_id}/files/",
+            {
+                "content_type": "image/jpeg",
+                "byte_size": len(JPEG),
+                "side": "rear",
+            },
+            format="json",
+            HTTP_ACCEPT_LANGUAGE="sw",
+        )
+
+        assert answer.status_code == 400
+        assert "upande" in answer.json()["side"][0]
+
+
+class TestWhichSideIsMissing:
+    """The sentence a detail screen needs: *the back is not there yet*."""
+
+    def test_an_id_with_nothing_uploaded_is_missing_both(self, wallet):
+        document_id = a_document(wallet, kind="nida")
+
+        body = wallet.get(f"{DOCUMENTS}{document_id}/").json()
+
+        assert body["asks_for_sides"] is True
+        assert body["missing_sides"] == ["front", "back"]
+
+    def test_uploading_the_front_leaves_the_back(self, wallet, store):
+        document_id = a_document(wallet, kind="nida")
+        _stored_scan(wallet, document_id, side="front")
+
+        body = wallet.get(f"{DOCUMENTS}{document_id}/").json()
+
+        assert body["missing_sides"] == ["back"]
+
+    def test_and_uploading_both_leaves_nothing(self, wallet, store):
+        document_id = a_document(wallet, kind="nida")
+        _stored_scan(wallet, document_id, side="front")
+        _stored_scan(wallet, document_id, side="back")
+
+        body = wallet.get(f"{DOCUMENTS}{document_id}/").json()
+
+        assert body["missing_sides"] == []
+
+    def test_a_certificate_is_never_asked_about(self, wallet, store):
+        """*Front or back?* has no right answer about a document with
+        pages, so a client is told not to ask — and `missing_sides` is
+        empty rather than naming two faces nobody wants."""
+        document_id = a_document(wallet, kind="academic_certificate")
+        _stored_scan(wallet, document_id)
+
+        body = wallet.get(f"{DOCUMENTS}{document_id}/").json()
+
+        assert body["asks_for_sides"] is False
+        assert body["missing_sides"] == []
+
+    def test_unlabelled_scans_do_not_count_as_a_face(self, wallet, store):
+        """Three photographs nobody labelled are still not a front and a
+        back, which is the truth about them — and about every scan
+        uploaded before this column existed."""
+        document_id = a_document(wallet, kind="nida")
+        _stored_scan(wallet, document_id)
+        _stored_scan(wallet, document_id)
+
+        body = wallet.get(f"{DOCUMENTS}{document_id}/").json()
+
+        assert body["missing_sides"] == ["front", "back"]
+
+    def test_the_list_carries_it_too(self, wallet, store):
+        """Computed in `_counts`, which both the list and the detail
+        screen read — one pass, not a query per row."""
+        document_id = a_document(wallet, kind="nida")
+        _stored_scan(wallet, document_id, side="front")
+
+        listed = wallet.get(DOCUMENTS).json()["results"]
+        row = next(one for one in listed if one["id"] == document_id)
+
+        assert row["missing_sides"] == ["back"]
+
+
+def _stored_scan(client, document_id: int, *, side: str = "") -> int:
+    """One scan, uploaded and confirmed. Returns its id."""
+    from rest_framework.test import APIClient
+
+    body = {"content_type": "image/jpeg", "byte_size": len(JPEG)}
+    if side:
+        body["side"] = side
+
+    ticket = client.post(
+        f"{DOCUMENTS}{document_id}/files/", body, format="json"
+    )
+    assert ticket.status_code == 201, ticket.json()
+    file_id = ticket.json()["id"]
+
+    sent = APIClient().put(
+        ticket.json()["upload_url"], data=JPEG, content_type="image/jpeg"
+    )
+    assert sent.status_code == 201, sent.content
+
+    confirmed = client.post(
+        f"{DOCUMENTS}{document_id}/files/{file_id}/confirm/"
+    )
+    assert confirmed.status_code == 200, confirmed.json()
+    return file_id
