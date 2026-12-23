@@ -1064,6 +1064,12 @@ abstract class AppStrings {
   /// **'No minutes yet'**
   String get meetNoMinutesYet;
 
+  /// No description provided for @meetNoMinutesDrafted.
+  ///
+  /// In en, this message translates to:
+  /// **'No minutes have been drafted for this recording yet.'**
+  String get meetNoMinutesDrafted;
+
   /// No description provided for @meetDraftWhy.
   ///
   /// In en, this message translates to:

@@ -549,6 +549,40 @@ void main() {
       return h;
     }
 
+    testWidgets('the empty state says what the title did not', (tester) async {
+      // Found by running the app: the heading read *No minutes yet* and
+      // the sentence under it read *No minutes yet*. Two defects behind
+      // one symptom — the screen preferred the refusal's own sentence,
+      // and the **mock** was throwing the screen's title as that
+      // sentence, which the server never did.
+      //
+      // The rule this pins is the general one: an empty state's message
+      // has to add something its title did not. Asserting the two are
+      // different is what survives somebody rewording either.
+      final h = await MeetingsHarness.pump(
+        tester,
+        seed: [meeting(id: '1')],
+        route: Routes.recordingDetail('1'),
+      );
+      await tester.tap(find.text('Transcribe'));
+      await tester.pumpAndSettle();
+      await MeetingsHarness.scrollTo(tester, find.text('Open the minutes'));
+      await tester.tap(find.text('Open the minutes'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('No minutes yet'), findsOneWidget);
+      // What the button will do, which is what somebody who can draft
+      // needs to know.
+      expect(
+        find.textContaining('pick out the decisions'),
+        findsOneWidget,
+        reason: 'the message repeats the title instead of adding to it',
+      );
+      expect(find.text('Draft the minutes'), findsOneWidget);
+
+      h.container.dispose();
+    });
+
     testWidgets('shows one of each kind under its own heading', (tester) async {
       await drafted(tester);
 

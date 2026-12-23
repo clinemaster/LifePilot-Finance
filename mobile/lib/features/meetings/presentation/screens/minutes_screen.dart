@@ -164,7 +164,23 @@ class _Absent extends ConsumerWidget {
     return EmptyState(
       icon: AppIcons.minutes,
       title: strings.meetNoMinutesYet,
-      message: state.message.isEmpty ? strings.meetDraftWhy : state.message,
+      // **The message has to add something the title did not.**
+      //
+      // It used to be the refusal's own sentence, falling back to
+      // `meetDraftWhy` only when that was empty — and the refusal for
+      // *nothing has been drafted* says exactly what the title says. On a
+      // mock build the two were word for word identical: *"No minutes
+      // yet"* above *"No minutes yet"*. Found by running it.
+      //
+      // `canDraft` is the right question to ask, because it separates the
+      // two things a reader needs here. When a draft is possible they
+      // need to know **what the button will do**; when it is not, they
+      // need to know **why there is no button**, and that is precisely
+      // what the refusal's sentence says — the allowance is spent, or
+      // nothing in this reads as a decision.
+      message: state.canDraft || state.message.isEmpty
+          ? strings.meetDraftWhy
+          : state.message,
       // Not offered where the answer will not change — *nothing in this
       // reads as a decision* — nor where the day's allowance is spent.
       actionLabel: state.canDraft ? strings.meetDraftMinutes : null,

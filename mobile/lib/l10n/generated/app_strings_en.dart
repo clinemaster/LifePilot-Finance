@@ -612,6 +612,10 @@ class AppStringsEn extends AppStrings {
   String get meetNoMinutesYet => 'No minutes yet';
 
   @override
+  String get meetNoMinutesDrafted =>
+      'No minutes have been drafted for this recording yet.';
+
+  @override
   String get meetDraftWhy =>
       'LifePilot can pick out the decisions, the actions and the open questions, and show you where each one was said.';
 

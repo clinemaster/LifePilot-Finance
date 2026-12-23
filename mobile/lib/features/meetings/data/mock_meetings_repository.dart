@@ -1104,7 +1104,15 @@ class MockMeetingsRepository implements MeetingsRepository {
         );
       }
       throw MeetingsUnavailable(
-        strings.meetNoMinutesYet,
+        // **A sentence of its own, not the screen's title.**
+        //
+        // This threw `meetNoMinutesYet` — the heading the empty state
+        // already shows — so a mock build drew *"No minutes yet"* above
+        // *"No minutes yet"*. The server never did that: its sentence for
+        // this code is a fuller one, and a mock quietly saying something
+        // different from the server is the thing that makes a screen
+        // reviewable against behaviour that does not ship.
+        strings.meetNoMinutesDrafted,
         // Not `.nothing`, which means *the engine looked and found
         // nothing*. Nobody has asked yet, and that is an offer to make.
         code: 'meetings.minutes.none',

@@ -295,6 +295,7 @@
   "meetMinutes": "Minutes",
   "meetMinutesLoadFailed": "We could not load the minutes.",
   "meetNoMinutesYet": "No minutes yet",
+  "meetNoMinutesDrafted": "No minutes have been drafted for this recording yet.",
   "meetDraftWhy": "LifePilot can pick out the decisions, the actions and the open questions, and show you where each one was said.",
   "meetDraftMinutes": "Draft the minutes",
   "meetOpenMinutes": "Open the minutes",

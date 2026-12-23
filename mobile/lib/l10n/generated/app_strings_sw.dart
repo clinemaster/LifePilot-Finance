@@ -607,6 +607,10 @@ class AppStringsSw extends AppStrings {
   String get meetNoMinutesYet => 'Hakuna muhtasari bado';
 
   @override
+  String get meetNoMinutesDrafted =>
+      'Hakuna muhtasari ulioandikwa kwa rekodi hii bado.';
+
+  @override
   String get meetDraftWhy =>
       'LifePilot anaweza kuchagua maamuzi, hatua na masuala yaliyosalia, na kukuonyesha wapi kila moja ilisemwa.';
 
