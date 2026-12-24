@@ -2217,8 +2217,30 @@ D136.
 (`features/wallet/presentation/providers/upload_queue.dart`) keeps the *record* of a scan in
 `KeyValueStore` and the image only in memory, so a queue survives backgrounding and a killed
 process comes back saying a scan was interrupted rather than silently resuming from an
-unencrypted copy of a NIDA card. The mock wallet persists nothing at all, for the same
-reason. Decision D123, `docs/RELEASE_1_PHASE_2_STAGE_5.md`.
+unencrypted copy of a NIDA card. Decision D123,
+`docs/RELEASE_1_PHASE_2_STAGE_5.md`.
+
+**The mock wallet persisted nothing at all for the same reason, and since
+Release 2 Phase R it keeps its records** — D126 reversed, narrowly, on the
+owner's decision. What forced it was a bug report that was not a bug: *"I
+have attempted to upload the document, but it does not appear in the system
+after the upload is completed."* Reproduced on a phone, the scan appeared
+immediately and was gone after a restart, because a demo build keeps no
+server and D126 kept no file either. A reviewer cannot tell that from a
+broken upload.
+
+`wallet_store.dart` keeps the documents, their scans and **which face each
+scan is**, the links and the trail. It still never writes **`number` or the
+OCR `texts`** — the two columns `fieldcrypt` protects on the server (D76,
+D112), the second being on that list precisely because the text of a card
+contains the number. So the thing D123 exists to prevent still cannot
+happen: there is no NIDA number in `shared_preferences`.
+
+The gap that let this ship is worth more than the fix. Every wallet test
+built its own repository and **none ever restarted one**, so a mock that
+dropped everything on relaunch was invisible to a suite of 796 tests.
+`test/wallet/wallet_store_test.dart` is the shape that catches it — build a
+second repository over the same store, which is what a relaunch is.
 
 **A meeting's audio is written down sealed, and that is a reversal.** D123 said it was
 never written down at all — the plugin writes a temporary file, `DeviceAudioRecorder`

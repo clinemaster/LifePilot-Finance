@@ -132,6 +132,7 @@ and says so: the item comes back `interrupted`, which is better than a
 silent disappearance that leaves somebody believing their licence is filed.
 
 The mock repository persists nothing at all, for the same reason.
+**Amended in Release 2 Phase R** — see the decision table below.
 
 ### D124 — screen layout is swept, not photographed
 
@@ -309,7 +310,7 @@ with a different target kind.
 | D123 | The upload queue persists the record of a scan and never the image | **Implemented** | §3. Survives backgrounding, not a kill; an interrupted scan says so |
 | D124 | Goldens stay a local review artefact; a layout sweep across three widths and three text scales is the portable gate | **Implemented** | §3. Settles the gap Stage 4 flagged. Found four overflows, and R38 |
 | D125 | The scan screen polls a running reading every three seconds, and only while it is queued or running | **Implemented** | §3. Replaced by a push channel when one exists |
-| D126 | The mock wallet persists nothing between launches | **Implemented** | §3, the same reasoning as D123 |
+| D126 | The mock wallet persists nothing between launches | **Amended, Release 2 Phase R** | §3, the same reasoning as D123 — narrowed to *the number and the OCR text are never written*, because a demo wallet that lost somebody's scan on every relaunch was reported as a broken upload |
 | D127 | The entry point is one button in the dashboard header until the Organize tab (D69) | **Implemented** | §2. Additive and removable |
 
 ## 10. Risk register additions

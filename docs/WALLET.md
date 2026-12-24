@@ -584,9 +584,13 @@ document into app storage, so that a failed upload could be retried without
 taking the photograph again — would put a NIDA card outside the one place in
 this product that is designed to hold one. Decision **D123**.
 
-For the same reason the **mock wallet persists nothing**: a reviewer who
-types their real number into a demo build should not find it in
-`shared_preferences` afterwards.
+For the same reason the mock wallet wrote nothing down at all until
+Release 2 Phase R, when that was **narrowed rather than kept**: it now keeps
+its records so a demo document survives the app closing, and still never
+writes the **number** or the OCR **text** — a reviewer who types their real
+number into a demo build does not find it in `shared_preferences`
+afterwards, which was always the point. `wallet_store.dart` carries the
+reasoning and D126 is the decision it amends.
 
 ### The reveal is an event on this side too
 

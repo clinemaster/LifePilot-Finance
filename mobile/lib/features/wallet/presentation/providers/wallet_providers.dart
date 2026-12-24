@@ -4,8 +4,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/api/api_client.dart';
 import '../../../../core/l10n/locale_providers.dart';
+import '../../../../core/storage/key_value_store.dart';
 import '../../../../core/time/clock.dart';
 import '../../data/api_wallet_repository.dart';
+import '../../data/wallet_store.dart';
 import '../../data/device_document_picker.dart';
 import '../../data/fake_document_picker.dart';
 import '../../data/mock_wallet_repository.dart';
@@ -64,6 +66,10 @@ final walletRepositoryProvider = Provider<WalletRepository>((ref) {
     // somebody's demo documents over.
     strings: ref.read(appStringsProvider),
     scenario: ref.watch(mockWalletScenarioProvider),
+    // What makes a demo wallet survive the app being closed. Read rather
+    // than watched for the same reason `strings` is: rebuilding this
+    // repository reseeds it.
+    store: WalletStore(ref.read(keyValueStoreProvider)),
   );
 });
 

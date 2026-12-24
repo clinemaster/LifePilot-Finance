@@ -3,9 +3,11 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import '../../../core/api/api_client.dart';
+import '../../../core/platform/forget.dart';
 import '../../../core/review/broken_reads.dart';
 import '../../../core/l10n/strings.dart';
 import 'scan_placeholder.dart';
+import 'wallet_store.dart';
 import '../domain/document.dart';
 import '../domain/document_event.dart';
 import '../domain/document_file.dart';
@@ -67,14 +69,26 @@ enum MockWalletScenario {
 /// no server to word anything, and it is a review affordance rather than a
 /// shipping one.
 ///
-/// ## It deliberately keeps nothing
+/// ## It keeps what somebody put in it, and two fields it never writes
 ///
-/// Transactions and budgets persist their mock data between launches. This
-/// does not, and the difference is on purpose: a document number is the one
-/// field in this product that is encrypted at rest, and a reviewer who types
-/// their real NIDA number into a demo build should not have it written to
-/// `shared_preferences` in the clear to make the demo nicer. A fresh,
-/// realistic wallet is seeded on every launch instead.
+/// This kept **nothing** for fifty-odd stages, and the reasoning was D123's:
+/// a reviewer who types their real NIDA number into a demo build should not
+/// find it in `shared_preferences` afterwards. What that argument missed is
+/// that a demo wallet is still somebody's afternoon — they add a scan, close
+/// the app, reopen it, and the document is gone with no explanation. Reported
+/// as *"uploaded documents are not saved"*, which is what it looks like from
+/// the outside.
+///
+/// So a [WalletStore] now keeps the records, on the owner's decision and with
+/// the trade stated: **`number` and the OCR `texts` are still never
+/// written**, because those are the two fields `fieldcrypt` protects on the
+/// server (D76, D112) and the second is on that list precisely because the
+/// text of a card contains the number. Everything a person would notice
+/// survives — documents, scans and which face each one is, links, the trail.
+///
+/// A build with no store (`store: null`) keeps nothing, which is what every
+/// test gets by default: a suite that wrote to a real `shared_preferences`
+/// would carry one test's documents into the next.
 class MockWalletRepository implements WalletRepository {
   MockWalletRepository({
     required this.now,
@@ -84,7 +98,17 @@ class MockWalletRepository implements WalletRepository {
     this.readingTime = const Duration(milliseconds: 1500),
     List<HeldDocument>? seed,
     this.readsFail = readsWork,
-  }) : _held = seed ?? seeded(now());
+    this.store,
+  }) // Copied rather than held: a caller passing a `const []` would
+       // otherwise get a repository that throws on the first `create`,
+       // which a test found the hard way.
+       : _held = [...?seed ?? store?.read() ?? seeded(now())];
+
+  /// Where the records are kept between launches, or null to keep none.
+  ///
+  /// Null is the default and what every test gets. See the class docstring
+  /// for the two fields this never writes.
+  final WalletStore? store;
 
   /// Whether a read should fail, asked **at the moment of the read**.
   ///
@@ -388,6 +412,7 @@ class MockWalletRepository implements WalletRepository {
     final held = _found(documentId);
     held.files.removeWhere((file) => file.id == fileId);
     held.texts.remove(fileId);
+    _keep();
   }
 
   @override
@@ -448,6 +473,7 @@ class MockWalletRepository implements WalletRepository {
     );
 
     held.files.add(file);
+    _keep();
     return file;
   }
 
@@ -541,6 +567,12 @@ class MockWalletRepository implements WalletRepository {
     held.events.add(
       DocumentEvent(event: event, label: label, at: now(), sourceAddress: ''),
     );
+
+    // Every audited change ends here — created, changed, deleted, revealed,
+    // shared, revoked — so this is the one call that covers all six. The two
+    // that change a document without auditing it (`upload`, `deleteFile`)
+    // call `_keep` themselves.
+    _keep();
   }
 
   // --- sharing ------------------------------------------------------------
@@ -809,6 +841,22 @@ class MockWalletRepository implements WalletRepository {
   /// reviewable.
   void _refuseIfReadsAreBroken() {
     if (readsFail()) throw const ApiUnreachable();
+  }
+
+  /// Write the wallet down, if this build keeps one.
+  ///
+  /// Called at the end of every method that changes `_held` — one place per
+  /// change rather than one clever wrapper, because a mutation that forgets
+  /// to call this is a document that silently does not survive the app being
+  /// closed, which is the whole defect this exists to fix.
+  ///
+  /// `forget` rather than awaited: a save is a side effect of somebody's
+  /// action, and a screen must not wait on `shared_preferences` to show the
+  /// scan it has already accepted. A failed write is the next launch missing
+  /// the newest change, not a failed upload.
+  void _keep() {
+    final keeping = store;
+    if (keeping != null) forget(keeping.write(_held), what: 'keeping the demo wallet');
   }
 
   Future<void> _wait() =>
