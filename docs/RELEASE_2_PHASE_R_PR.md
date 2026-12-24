@@ -16,16 +16,23 @@ Two sentences, and they are two features. *Click Show and see it* is a screen
 the wallet never had. *Both sides* is the one that needed a column.
 
 ```
+5e4f0c3  a demo wallet keeps what somebody put in it              ← Phase R, after review
+788075e  this description                                         ← Phase R
 90df2ef  a scan opens inside the app, and says which face it is   ← Phase R, the app
 1a107c8  a scan knows which face of the document it is            ← Phase R, the server
 9b73495  the empty minutes state said the same thing twice        ← not Phase R
 1d8d1db  Phase Q's pull-request description                       ← not Phase R
 ```
 
-**Read the last two first and separately.** They are small, they predate this
-phase, and they are only here because the branch split was never finished —
-`release-2/phase-n` still carries Phase Q's four commits, so this compare is
-Phase R plus those two leftovers rather than Phase R alone.
+**Read the bottom two first and separately.** They are small, they predate
+this phase, and they are only here because the branch split was never
+finished — `release-2/phase-n` still carries Phase Q's four commits, so this
+compare is Phase R plus those two leftovers rather than Phase R alone.
+
+**`5e4f0c3` came after the rest had been built, tested and shipped as an
+APK**, out of a bug report that turned out not to be a bug. *A demo wallet
+that forgets* has a section of its own below, and it is the most interesting
+commit here.
 
 **One migration**, additive and needing no backfill:
 `wallet/0006_phase_r_scan_side`.
@@ -187,6 +194,12 @@ it into four files before measuring it. See above for what is actually true.
 The lesson this phase adds to Phase N's: *a plausible cause that is not
 re-measured after the fix is a guess that gets written down.*
 
+Both of those were mine. A third thing turned out to be wrong after review
+and was nobody's mistake — an inherited decision (D126) that read correctly
+on paper and not in somebody's hands, because **a demo build that forgets
+everything looks exactly like a feature that does not work**. It has a
+section of its own below.
+
 ---
 
 ## What the gates said
@@ -208,17 +221,67 @@ re-measured after the fix is a guess that gets written down.*
 
 ---
 
+## A second defect only a phone could show
+
+*"I have attempted to upload the document, but it does not appear in the
+system after the upload is completed."*
+
+Reported against the APK built from `788075e`, and **it was not an upload
+defect.** Reproduced on a device: the scan stored correctly, appeared
+immediately as a row carrying its side badge, and was gone after a restart.
+
+That build has no `API_BASE_URL`, so every repository is a mock — and
+`MockWalletRepository` deliberately kept nothing between launches (D126), for
+D123's reason: a reviewer who types their real NIDA number into a demo build
+should not find it in `shared_preferences` afterwards. That argument is right
+about the number and wrong about everything else, because **from outside, a
+demo wallet that forgets is indistinguishable from an upload that failed.**
+
+So D126 is reversed, narrowly, on the owner's decision after the trade was
+put to them. `wallet_store.dart` keeps the documents, their scans **with
+which face each one is**, the links and the trail. It still never writes:
+
+- **the document number**;
+- **the OCR text**, on the same list for the reason that settles it — the
+  text of a card contains the number (D76, D112);
+- **a share token**, because that one *is* the capability, which is why the
+  server stores it hashed and shows it once.
+
+The outcome D123 exists to prevent therefore still cannot happen. A restored
+document asks for its number again, which is the honest state rather than a
+silent blank.
+
+**Why 796 passing tests did not catch it:** every wallet test builds its own
+repository and **none ever restarted one**, so a mock that discarded
+everything on relaunch was invisible to the suite by construction — not
+missed, unreachable. `wallet_store_test.dart` is the shape that reaches it:
+build a **second** repository over the same store, which is what a relaunch
+is. Eight tests — three on what survives, three on what must never be written
+down, one on a build with no store, one on unreadable state seeding a working
+demo rather than opening to an error.
+
+One sharp edge fell out of it immediately: passing `seed: const []` gave a
+repository that threw `Cannot add to an unmodifiable list` on the first
+`create`. The seed list is copied now.
+
+Verified the way the defect was found rather than only in a test: add a Back
+scan, `am force-stop`, relaunch — the scan is still listed with its badge,
+and the sentence beneath has become *"The front has not been added yet"*,
+which it can only say by having read the side back off disk.
+
+---
+
 ## The figures
 
 | | |
 |---|---|
-| Phase R's two commits | 2,962 insertions across 41 file-changes (7 + 34). The whole compare is 3,303 over 44 files; the rest is the two leftovers |
+| Phase R's four commits | 3,692 insertions — 574 server, 2,388 app, 253 this description, 477 persistence. The whole compare is 3,780; the rest is the two leftovers |
 | Migrations | one, additive, no backfill |
 | New endpoints | none |
 | Python tests added | 28 (`test_wallet_sides.py`) + 12 (`test_api_documents.py`, incl. two cross-language gates) |
-| Dart tests added | 23 (`test/wallet/scan_sides_test.dart`) |
+| Dart tests added | 31 — 23 in `scan_sides_test.dart`, 8 in `wallet_store_test.dart` |
 | `flutter analyze` | 0 issues |
-| `flutter test test/wallet/ test/core/` | 796 passed |
+| `flutter test test/wallet/ test/core/` | 804 passed |
 | `pytest` | 4,035 passed, 23 skipped |
 | On a device | driven end to end on an emulator — Show, the card, the counter, *the back has not been added yet*, paging to 2 of 2 |
 
