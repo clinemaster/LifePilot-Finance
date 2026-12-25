@@ -70,7 +70,10 @@ class ApiAccountRepository implements AccountRepository {
           DateTime.tryParse('${body['created_at']}')?.toLocal() ??
           DateTime.now(),
       byteSize: _int(body['byte_size']),
-      url: '${body['url']}',
+      // Absolute: strategy §7's promise is collected by opening this in a
+      // browser, and a path with no host collects nothing. See
+      // `ApiClient.absolute`.
+      url: client.absolute('${body['url']}').toString(),
       checksum: '${body['checksum_sha256'] ?? ''}',
       expiresInSeconds: _int(body['expires_in_seconds']),
     );

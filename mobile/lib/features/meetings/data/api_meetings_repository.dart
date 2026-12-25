@@ -208,7 +208,11 @@ class ApiMeetingsRepository implements MeetingsRepository {
   @override
   Future<String> audioUrl(String id) async {
     final body = await client.get('$_recordings$id/audio/download/');
-    return '${body['url'] ?? ''}';
+    // Absolute: this goes to the player *and* to the phone's browser, and
+    // a path with no host can be opened by neither. See `ApiClient.absolute`.
+    final signed = '${body['url'] ?? ''}';
+    if (signed.isEmpty) return signed;
+    return client.absolute(signed).toString();
   }
 
   // --- transcription ------------------------------------------------------

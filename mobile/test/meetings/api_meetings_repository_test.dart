@@ -502,6 +502,40 @@ void main() {
     });
   });
 
+  // The player resolves a path itself; the *browser* does not, and
+  // `recording_detail_screen` hands this same link to `openLink`. See
+  // `ApiClient.absolute`.
+  group('an audio link', () {
+    test('comes back absolute, though the server sent a path', () async {
+      final backend = FakeBackend()
+        ..endpoint('recordings/7/audio/download/', const {
+          'url': '/api/v1/files/abc/',
+          'expires_in_seconds': 300,
+        });
+
+      expect(
+        await repositoryOver(backend).audioUrl('7'),
+        'https://ledger.example/api/v1/files/abc/',
+      );
+    });
+
+    test('keeps an object store\'s own URL exactly as it arrived', () async {
+      const presigned =
+          'https://bucket.s3.eu-west-1.amazonaws.com/7/abc?X-Amz-Signature=d';
+      final backend = FakeBackend()
+        ..endpoint('recordings/7/audio/download/', const {'url': presigned});
+
+      expect(await repositoryOver(backend).audioUrl('7'), presigned);
+    });
+
+    test('stays empty when the server sent none', () async {
+      final backend = FakeBackend()
+        ..endpoint('recordings/7/audio/download/', const <String, Object?>{});
+
+      expect(await repositoryOver(backend).audioUrl('7'), '');
+    });
+  });
+
   group('the export', () {
     test('asks for a format and reads the file as text', () async {
       // `getText`, because the server answers `text/markdown` and every

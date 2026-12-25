@@ -325,6 +325,32 @@ class ApiClient {
     );
   });
 
+  /// Resolves an address the **server** gave us into one that can be used.
+  ///
+  /// There is **one reader** of the two shapes a signed URL comes in, and
+  /// this is it. `local` signs a key into `/api/v1/files/{token}/`, a path
+  /// on this server; `s3` presigns an absolute URL straight to the bucket.
+  /// Which one a deployment uses is not the app's business, so an address
+  /// that carries a scheme is taken exactly as given and one that does not
+  /// is resolved against the base.
+  ///
+  /// It is public because fetching is not the only thing done with one of
+  /// these. A **PDF** has no renderer in this app, so the scan viewer hands
+  /// the link to the phone's browser instead — and a meeting's audio and an
+  /// account's exported copy are handed over the same way. All three used
+  /// to pass `/api/v1/files/…` to `openLink` verbatim: `launchUrl` is given
+  /// no scheme, `ACTION_VIEW` resolves to nothing, and the fallback copies
+  /// a path to the clipboard that names no host. The outcome a person saw
+  /// was *link copied instead* and a clipboard they could do nothing with,
+  /// which for a PDF meant the document could not be opened at all.
+  Uri absolute(String address) {
+    final given = Uri.parse(address);
+    if (given.hasScheme) return given;
+
+    final base = Uri.parse(config.normalizedBaseUrl);
+    return base.replace(path: '${base.path}$address');
+  }
+
   /// Fetches raw bytes from an address the **server** gave us, carrying no
   /// credential — `putBytes`' reading half.
   ///
@@ -351,14 +377,8 @@ class ApiClient {
   /// person holding a phone can act on, so both become the same failure as
   /// any other request's.
   Future<Uint8List> fetchBytes(String address) async {
-    final given = Uri.parse(address);
-    final base = Uri.parse(config.normalizedBaseUrl);
-    final target = given.hasScheme
-        ? given
-        : base.replace(path: '${base.path}$address');
-
     final response = await _attempt(
-      () async => _client.get(target, headers: const {}),
+      () async => _client.get(absolute(address), headers: const {}),
     );
 
     if (response.statusCode >= 400) {

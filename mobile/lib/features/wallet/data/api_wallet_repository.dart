@@ -127,7 +127,13 @@ class ApiWalletRepository implements WalletRepository {
       '$_documents$documentId/files/$fileId/download/',
     );
 
-    return '${body['url'] ?? ''}';
+    // Absolute, because this is handed to the phone's browser as well as
+    // to `fetchBytes` — a PDF has no renderer here — and a browser cannot
+    // open a path with no host. `absolute` leaves an `s3` presigned URL
+    // exactly as it arrived.
+    final signed = '${body['url'] ?? ''}';
+    if (signed.isEmpty) return signed;
+    return client.absolute(signed).toString();
   }
 
   @override

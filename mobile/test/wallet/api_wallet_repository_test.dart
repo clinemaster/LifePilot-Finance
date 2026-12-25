@@ -483,4 +483,47 @@ void main() {
       expect((await repositoryOver(backend).kinds()).single.label, 'nida');
     });
   });
+
+  // A PDF has no renderer in this app, so the scan viewer offers *Open
+  // file* and hands this link to the phone's browser. It used to hand over
+  // what the server sent — `/api/v1/files/{token}/` — and `launchUrl` given
+  // a path with no host resolves to no activity at all, so the fallback
+  // copied a path naming no server and the document could not be opened.
+  group('a download link', () {
+    test('comes back absolute, though the server sent a path', () async {
+      final backend = FakeBackend()
+        ..endpoint('documents/1/files/4/download/', const {
+          'url': '/api/v1/files/abc/',
+          'content_type': 'application/pdf',
+          'byte_size': 346778,
+          'expires_in_seconds': 300,
+        });
+
+      expect(
+        await repositoryOver(backend).downloadUrl('1', '4'),
+        'https://ledger.example/api/v1/files/abc/',
+      );
+    });
+
+    test('keeps an object store\'s own URL exactly as it arrived', () async {
+      // `s3` presigns an absolute URL and the signature covers it, so
+      // resolving one against this server would break it and point at the
+      // wrong host besides.
+      const presigned =
+          'https://bucket.s3.eu-west-1.amazonaws.com/7/abc?X-Amz-Signature=d';
+      final backend = FakeBackend()
+        ..endpoint('documents/1/files/4/download/', const {'url': presigned});
+
+      expect(await repositoryOver(backend).downloadUrl('1', '4'), presigned);
+    });
+
+    test('stays empty when the server sent none', () async {
+      // Rather than becoming the base URL on its own, which would be a
+      // link to this server's root offered as somebody's document.
+      final backend = FakeBackend()
+        ..endpoint('documents/1/files/4/download/', const <String, Object?>{});
+
+      expect(await repositoryOver(backend).downloadUrl('1', '4'), '');
+    });
+  });
 }

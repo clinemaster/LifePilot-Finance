@@ -131,9 +131,31 @@ void main() {
       final copy = await over(backend).export();
 
       expect(copy.byteSize, 184310);
-      expect(copy.url, '/api/v1/files/signed/');
+      // **Absolute**, though the server sent a path. Strategy §7's promise
+      // is collected by opening this in a browser, and `launchUrl` given a
+      // path with no host resolves to nothing — so the person was told
+      // *link copied instead* and handed a clipboard naming no server.
+      expect(copy.url, 'https://ledger.example/api/v1/files/signed/');
       expect(copy.checksum, 'abc');
       expect(copy.expiresInSeconds, 300);
+    });
+
+    test('keeps an object store\'s own URL exactly as it arrived', () async {
+      // The `s3` provider presigns an absolute URL straight to the bucket,
+      // and the signature covers it: resolving one against this server's
+      // base would both break the signature and point at the wrong host.
+      const presigned =
+          'https://bucket.s3.eu-west-1.amazonaws.com/7/abc?X-Amz-Signature=d';
+      final backend = FakeBackend()
+        ..endpoint('account/export', {
+          'created_at': '2026-12-10T09:05:00+00:00',
+          'byte_size': 184310,
+          'checksum_sha256': 'abc',
+          'url': presigned,
+          'expires_in_seconds': 300,
+        });
+
+      expect((await over(backend).export()).url, presigned);
     });
 
     test('a 409 while it is being built keeps its code', () async {
