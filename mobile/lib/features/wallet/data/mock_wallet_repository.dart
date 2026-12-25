@@ -102,7 +102,9 @@ class MockWalletRepository implements WalletRepository {
   }) // Copied rather than held: a caller passing a `const []` would
        // otherwise get a repository that throws on the first `create`,
        // which a test found the hard way.
-       : _held = [...?seed ?? store?.read() ?? seeded(now())];
+       // `...` and not `...?`: `read()` is nullable, but its null falls
+       // through to `seeded`, so the chain itself never is.
+       : _held = [...seed ?? store?.read() ?? seeded(now())];
 
   /// Where the records are kept between launches, or null to keep none.
   ///
