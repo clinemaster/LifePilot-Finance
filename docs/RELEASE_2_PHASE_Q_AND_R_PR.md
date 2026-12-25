@@ -9,11 +9,15 @@
 
 `release-2/phase-q` → `release-2/phase-n`
 
-Two phases, eleven commits, **three migrations**, and no new endpoint in the
-second of them. They are unrelated features reviewed together because they
-sit on one branch; read them as two reviews rather than one.
+Two phases, thirteen commits, **three migrations**, and no new endpoint in
+the second of them. They are unrelated features reviewed together because
+they sit on one branch; read them as two reviews rather than one.
 
 ```
+── after review — found while filing a document ──────────────────────
+4c4388b  a null-aware spread over something that is never null
+9be5323  a signed link carries its host, so a browser can open it
+
 ── Phase R — both faces of a document, and showing them ──────────────
 b99f475  its description catches up with its own branch
 5e4f0c3  a demo wallet keeps what somebody put in it        ← after review
@@ -127,12 +131,40 @@ two of them are worth a reviewer's time more than the fix:
 
 ---
 
-## The one commit belonging to neither
+## The three commits belonging to neither
 
 `9b73495` fixes a minutes empty state that said the same thing twice — two
 defects, one in the screen preferring a message over an explanation, one in
 the mock throwing a title where a sentence belonged. Small, and reviewable
 on its own.
+
+`9be5323` is the one worth reading, and it is **Phase R's own limitation
+failing to hold**. That phase shipped *a PDF shows what it is and offers
+the link out* — and the link out could not work. `downloadUrl`, `audioUrl`
+and the account export's `url` returned what the server sent, which with
+the `local` provider is a **path**; `launchUrl` hands `url.toString()` to
+`ACTION_VIEW`, no scheme resolves to no activity, and `openLink` fell
+through to copying a path naming no host. Four call sites: the scan viewer,
+the file screen, a meeting's audio, and strategy §7's exported copy.
+
+`fetchBytes` already resolved both shapes and was the only thing that did;
+that resolution is now `ApiClient.absolute`, which it calls — **one
+reader**, so a second place cannot come to disagree with it. An address
+carrying a scheme is returned untouched, which is what keeps an `s3`
+presigned URL intact, since resolving one would break its signature as well
+as point at the wrong host. Each of the three gains a case for a path, a
+case for a presigned URL, and a case for a link the server did not send.
+
+Found by putting a scanned PDF into the wallet and trying to read it, and
+verified the same way: on an emulator Chrome receives
+`10.0.2.2:8000/api/v1/…` and fetches the file.
+
+`4c4388b` removes a `...?` over a `??` chain that cannot produce null.
+`flutter analyze` had reported it since `5e4f0c3`, and CI runs analyze bare
+— so `flutter analyze and test` was **red on this branch for three
+commits**, failing at its first step and never reaching the tests. The
+other four jobs were green throughout. Nothing changes but the analyzer's
+opinion.
 
 ---
 
@@ -141,14 +173,20 @@ on its own.
 | | |
 |---|---|
 | `pytest` | 4,035 passed, 23 skipped |
-| `flutter test test/wallet/ test/core/` | 804 passed |
+| `flutter test test/wallet/ test/core/` | 807 passed |
+| `flutter test --exclude-tags golden` | 4,091 passed |
 | `flutter analyze` | 0 issues |
 | `makemigrations --check` | No changes detected |
 | Migrations | three, additive, no backfills |
 | New endpoints | Phase Q's; none in Phase R |
 
 Both phases were driven on a device as well as tested, which is where four
-of the defects above came from.
+of the defects above came from — and `9be5323` is a fifth, found the same
+way after review.
+
+`flutter analyze` reads 0 issues **as of `4c4388b`**; it read 1 from
+`5e4f0c3` onwards, and CI was red on that step for three commits. The run
+on `4c4388b` is the first green one on this branch.
 
 ---
 
@@ -158,7 +196,9 @@ of the defects above came from.
   product has is statement-shaped — rows, amounts, a currency — and minutes
   are headings and cited sentences.
 - **No PDF renderer in the viewer** (Phase R), for the same reason narrowed
-  to one case; a PDF shows what it is and offers the link out.
+  to one case; a PDF shows what it is and offers the link out. That offer
+  only began working in `9be5323` — a reviewer reading this before that
+  commit would have found it did nothing.
 - **No cloud or model provider** in any seam. The defaults run in process.
 - **Kiswahili quality is still unmeasured** (R16), now across more tables.
 
