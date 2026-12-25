@@ -9,11 +9,13 @@
 
 `release-2/phase-q` → `main`
 
-> **This PR targets `main`, so it carries the whole of Release 2** — thirty
-> commits over three hundred files, phases I through R, because none of the
-> earlier phase branches were merged down and each sits in this one's
-> history. What is **new** here, and all this description covers, is Phases
-> Q and R: the thirteen commits listed below.
+> **This PR targets `main`, so it carries the whole of Release 2** — every
+> commit on this branch since `main`, phases I through R, because none of
+> the earlier phase branches were merged down and each sits in this one's
+> history. GitHub's own count is the one to trust; a number written here
+> would be wrong by one the moment somebody amends this paragraph, which it
+> was. What is **new**, and all this description covers, is Phases Q and R:
+> the thirteen commits listed below.
 >
 > The earlier phases were reviewed on their own branches. Four have a
 > description of their own — `docs/RELEASE_2_PHASE_K_PR.md`, `_L_PR.md`,
