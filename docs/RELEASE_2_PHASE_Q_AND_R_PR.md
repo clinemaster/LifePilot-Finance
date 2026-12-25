@@ -7,7 +7,20 @@
 
 # Meeting intelligence, and both faces of a document — Phases Q and R
 
-`release-2/phase-q` → `release-2/phase-n`
+`release-2/phase-q` → `main`
+
+> **This PR targets `main`, so it carries the whole of Release 2** — thirty
+> commits over three hundred files, phases I through R, because none of the
+> earlier phase branches were merged down and each sits in this one's
+> history. What is **new** here, and all this description covers, is Phases
+> Q and R: the thirteen commits listed below.
+>
+> The earlier phases were reviewed on their own branches. Four have a
+> description of their own — `docs/RELEASE_2_PHASE_K_PR.md`, `_L_PR.md`,
+> `_M_PR.md`, `_N_PR.md` — and the rest are covered only by their design
+> records, `docs/RELEASE_2_PHASE_I.md` through `_P.md`. Read those for
+> anything below the Q and R commits; re-reviewing them here would be a
+> second pass over work that already had one.
 
 Two phases, thirteen commits, **three migrations**, and no new endpoint in
 the second of them. They are unrelated features reviewed together because
