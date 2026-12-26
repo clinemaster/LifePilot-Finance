@@ -480,3 +480,122 @@ stopping, from a stream error and from disposal, and two of those can run at
 once — a probe showed the discard entered twice with the first continuation
 never resuming, leaving the sheet on *Finishing…* with the transcript
 already in hand.
+
+---
+
+## 13. Voice-driven life management
+
+Phase 3. `docs/SPEECH_PHASE_3_DELIVERY.md` is that phase's report.
+
+§2 asks for three stages kept apart, and they are three layers:
+
+| Stage | What it does | Where |
+|---|---|---|
+| **A** recognition | audio → text | `speech/`, Phases 1–2 |
+| **B** interpretation | text → intent + fields | `intent.py`, `when.py`, `spoken_notes.py`, `voice.py` |
+| **C** confirmation | fields → a record somebody confirmed | the screens that already exist |
+
+Stage C has **no new screen**, deliberately: a transaction, a budget and a
+goal already have a spoken review screen, and a note already has an editor
+that shows a title, a body and a reminder and saves through the Notepad's
+own API. A screen of this feature's own would have been a second note form
+to keep in step with the first.
+
+### Which part of LifePilot a sentence is about
+
+`src/lifepilot/intent.py`, and the whole module is a precedence:
+
+    question > reminder > note > goal > budget > transaction
+
+Four steps of that order exist because of a sentence that is wrong without
+them:
+
+- *"How much did I spend this month?"* carries `spend`. Read as a
+  transaction it opens a form asking somebody to confirm an expense they
+  were asking about.
+- *"Remind me to pay the rent on Monday"* carries `pay`. Read as a
+  transaction it **files money nobody has spent yet**, which §3 forbids
+  outright.
+- *"Create a note about my budget"* carries `budget`. Read as a budget it
+  changes what the app calls overspending.
+- *"Add a goal to save for a car"* carries both a saving word and, in
+  Kiswahili, a budget one. A goal is the more specific.
+
+This is Phase Q's D462 in a new place — when two cues fire, the one whose
+mistake is worse loses.
+
+**A question is recognised by how a sentence opens**, because speech has no
+punctuation. The marker has to be in the first four words, or it is
+somebody using the words in passing: *"I spent twenty thousand, which is
+not how much I meant"* is not a question. Kiswahili's own interrogatives are
+the exception — *kiasi gani* is interrogative wherever it appears, and is
+matched as a **pair**, because `kiasi` alone means *amount*.
+
+**Nothing is guessed.** A sentence with no cue comes back as `intent: null`
+and the app offers the choice in a tap. Reading it as the commonest intent
+would cost somebody a form to cancel.
+
+**The spending words are not copied.** The transaction cue is read out of
+`voice._SPENT | voice._RECEIVED` at import, because a second list of
+spending words is a second answer to *is this an expense*.
+
+### When a reminder fires
+
+`src/lifepilot/when.py` is a **forward**-looking date and time reader, and
+that direction is why it is not a branch in `voice._date_in`: that one reads
+the date of money already spent and says in its own code that *"a date in
+the future is a misheard date, not a plan"*. Every weekday name is in its
+vague list, because *"on Monday"* about a payment means the Monday that has
+gone.
+
+Two things are reported rather than resolved, which is §5's *ask the user to
+clarify*:
+
+- **A bare hour.** *"At ten"* is ten in the morning or ten at night, so it
+  comes back with `meridiem` and the screen asks.
+- **A weekday with no week.** *"Monday"* on a Monday is today or in seven
+  days; the next one that is not today is assumed, and `next_week` says so.
+
+**Kiswahili counts hours from dawn.** *Saa nne asubuhi* is **ten** in the
+morning, not four: the Swahili clock starts at sunrise, so its hour N is
+N + 6. The introducing word says which reckoning is in use — `saa` for one,
+`at` for the other. This was wrong in the first version of the module *and
+in the test that passed over it*, which asserted 04:00 for the same reason
+the reader produced it.
+
+### A note, and a reminder
+
+`src/lifepilot/spoken_notes.py`. **The body is every word that was said and
+the title is a shortening of it** — §4's *title and content extraction* read
+the way that loses nothing. So *"Create a note about the new business idea"*
+becomes a title of *"The new business idea"* over a body of the whole
+sentence, which looks redundant and is honest: the user edits either, and
+nothing has been deleted to make room for a guess.
+
+**A reminder is a note with a time on it**, which is the owner's decision for
+this phase: there is no Tasks module, §1 forbids duplicating one that does
+not exist, and `Note.remind_at` carries four of §5's five fields. The fifth,
+**priority, is absent rather than invented** — a number stored nowhere would
+show on a confirmation screen and then vanish.
+
+### `POST /api/v1/voice/interpret/`
+
+One sentence in; the intent and the reading for that intent out. It
+**dispatches** to the three extraction readers rather than being a fourth,
+so a client that already handles `/voice/transactions/extract/` handles this
+too — which is what makes the review screens reusable instead of rewritten.
+
+A question comes back **unanswered**, with the sentence: the assistant
+answers questions, through its own endpoint, with its own permissions and
+its own allowance. §11 asks that speech-recognition cost and AI
+interpretation cost stay distinguishable, and two endpoints is how that is
+kept honest. `interpret` never calls the assistant, and a test holds it.
+
+### The currency, which was wrong
+
+§3 says *do not assume all spoken amounts are in TZS; use the user's
+selected currency unless the user explicitly specifies another.* The server
+has taken a `currency` since Release 2 Phase L and **the app never sent
+one**, so a Kenyan account's *"I spent forty five thousand"* came back as
+TZS 45,000. The app now sends the profile's code on every extraction, and
+what a sentence names still wins over it.

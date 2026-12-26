@@ -4106,6 +4106,83 @@ exports — the meeting happened.
 
 ---
 
+## Reading a spoken sentence
+
+Phase 3, §2's Stage B. Three endpoints have read a sentence since Release 2
+Phase F — as a transaction, a budget or a goal — and in each the **screen**
+chose which, because the user chose by tapping *Add expense* or *Create
+goal*. This one asks the sentence itself.
+
+### `POST /api/v1/voice/interpret/`
+
+```json
+{"transcription": "Remind me to call John tomorrow at ten in the morning",
+ "today": "2026-12-16",
+ "currency": "TZS",
+ "language": "en"}
+```
+
+`currency` is the **account's** currency and is optional. A currency named
+in the sentence wins over it — somebody spending abroad says so — and
+sending it is what stops every spoken amount being read as shillings. An
+unsupported code is a 400 (`currency.unsupported`).
+
+Answers with an `intent` and the reading for it. **Creates nothing**, like
+the three endpoints it dispatches to.
+
+| `intent` | What comes back |
+|---|---|
+| `transaction` | the same body as `/voice/transactions/extract/`, plus `intent` |
+| `budget` | the same body as `/voice/budgets/extract/`, plus `intent` |
+| `goal` | the same body as `/voice/goals/extract/`, plus `intent` |
+| `note`, `reminder` | a `note` object, below |
+| `question` | the transcription, **unanswered** |
+| `null` | the transcription, and nothing read from it |
+
+**The money shapes are the existing ones on purpose.** A client that already
+handles those three endpoints handles this too, so the review screens are
+reused rather than rewritten — which is the whole reason this dispatches
+instead of being a fourth reader.
+
+```json
+{"intent": "reminder",
+ "transcription": "Remind me to call John tomorrow at ten in the morning",
+ "language": "en",
+ "note": {"title": "Call John",
+          "body": "Remind me to call John tomorrow at ten in the morning",
+          "remind_on": "2026-12-17",
+          "remind_at": "10:00"},
+ "unclear": [],
+ "uncertain": [],
+ "is_reminder": true}
+```
+
+**The body is every word that was said**, and the title is a shortening of
+it. Nothing is deleted to make a title, so a user who disagrees with the
+shortening still has what they said.
+
+**`unclear` is what to ask about**, not what went wrong: `meridiem` means an
+hour was named without saying morning or evening, and `next_week` means a
+weekday was named with no week and the next one was assumed. §5 asks for an
+ambiguous date or time to be put to the user, and the reader deliberately
+did not resolve it.
+
+**A `question` is routed, not answered.** The assistant answers questions,
+through `POST /assistant/chat/`, with its own permissions and its own daily
+allowance — §11 asks that speech-recognition cost and AI interpretation cost
+stay distinguishable, and two endpoints is how. Nothing is read out of a
+question either: *"how much did I spend"* carries `spend`, and a reader
+would find an amount in it.
+
+**`intent: null` is the honest answer** to a sentence with no cue, rather
+than the commonest intent. The app offers the choice in a tap, which is
+cheaper than a form somebody has to cancel.
+
+Throttled on the `voice` scope with the three readers, and it creates
+nothing, so it spends no allowance of its own.
+
+---
+
 ## Speech recognition
 
 Phase 1 of the shared speech engine. A **reusable** capability rather than a

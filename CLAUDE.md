@@ -1795,6 +1795,71 @@ horizontal drag. All three passed with the defect restored on purpose, so the
 test that ships asserts the flag instead. Phase N's lesson in a new shape: a
 test that cannot dispatch the suspect gesture cannot find a fault in it.
 
+### Which part of LifePilot a spoken sentence is about
+
+Phase 3 of the shared speech engine, §2's Stage B. Three engine modules, no
+table, no migration: a sentence is read and then **thrown away** — what gets
+stored is the record the user confirms, through the API they would have used
+by hand.
+
+`src/lifepilot/intent.py` says which module a sentence belongs to.
+`when.py` reads a **future** date and time. `spoken_notes.py` turns a
+sentence into a note or a reminder. All three are pure — no Django, no
+clock, no database — so each is tested as a table of cases, and the first
+two are tested against a **corpus**: forty sentences in both languages, which
+is what found five defects in the merchant reader in Release 2 Phase G.
+
+Six things are load-bearing:
+
+- **Precedence is the whole of `intent.py`**, and the order is
+  `question > reminder > note > goal > budget > transaction`. Four steps of
+  it exist because of a sentence that is wrong without them, and the one
+  that matters most is *"remind me to pay the rent on Monday"*: read as a
+  transaction it **files money nobody has spent yet**. This is Phase Q's
+  D462 in a new place — when two cues fire, the one whose mistake is worse
+  loses.
+- **A question is recognised by how a sentence opens**, because speech has
+  no punctuation. The marker must be in the first four words, or it is
+  somebody using the words in passing. Kiswahili's own interrogatives are
+  the exception: *kiasi gani* is interrogative anywhere, and is matched as a
+  **pair**, because `kiasi` alone means *amount*.
+- **The spending words are not copied.** `intent.py` reads the transaction
+  cue out of `voice._SPENT | voice._RECEIVED` at import, because a second
+  list of spending words is a second answer to *is this an expense*. A test
+  compares the sets rather than searching the source — the first version
+  searched the text and failed on the module's own docstring, and **a gate a
+  comment can trip is a gate that gets weakened to shut it up**.
+- **`when.py` is forward-looking and `voice._date_in` is backward-looking**,
+  which is why there are two. That one reads the date of money already
+  spent and says so in its own code; every weekday name is in its vague
+  list, because *"on Monday"* about a payment means the Monday that has
+  gone. One function doing both would be a flag that reverses its every
+  rule.
+- **Kiswahili counts hours from dawn.** *Saa nne asubuhi* is **ten** in the
+  morning, not four, and the introducing word says which reckoning is in
+  use — `saa` or `at`. This was wrong in the module's first version *and in
+  the test that passed over it*, which asserted 04:00 for the same reason
+  the reader produced it. Two mistakes an hour apart by somebody who knew
+  better; a reminder six hours early is reported as *"it just does not
+  work"*.
+- **A reminder is a note with a time on it**, which is the owner's decision
+  for this phase: there is no Tasks module, §1 forbids duplicating one that
+  does not exist, and `Note.remind_at` carries four of the five fields asked
+  for. The fifth, **priority, is absent rather than invented**.
+
+**`POST /voice/interpret/` dispatches rather than reading.** It asks the
+intent and then calls whichever of the three existing extraction readers
+belongs, answering with **their** payload plus `intent` — so a client that
+handles `/voice/transactions/extract/` handles this too, and the review
+screens are reused rather than rewritten. A question comes back
+**unanswered**: the assistant answers those, through its own endpoint and
+its own allowance, and a test holds that `interpret` never calls it.
+
+**The app sends the account's currency now, and did not before.** The server
+has taken a `currency` since Release 2 Phase L; the app sent none, so every
+spoken amount was read as shillings whatever the profile said. A currency
+named in the sentence still wins over it.
+
 ### Repeating income and expenses are engine tables, not ORM ones
 
 Release 2. A recurring schedule **is a financial record that produces
