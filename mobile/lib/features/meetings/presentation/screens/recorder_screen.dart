@@ -10,6 +10,7 @@ import '../../../notifications/presentation/providers/notification_providers.dar
 import '../../domain/language_hint.dart';
 import '../providers/recorder.dart';
 import '../widgets/meeting_widgets.dart';
+import '../../../voice/presentation/widgets/dictation_sheet.dart';
 
 /// Recording a meeting.
 ///
@@ -173,6 +174,10 @@ class _RecorderScreenState extends ConsumerState<RecorderScreen> {
 
       AppTextField(
         controller: _title,
+        suffix: DictationButton(
+          controller: _title,
+          fieldLabel: strings.meetWhatIsItAbout,
+        ),
         label: strings.meetWhatIsItAbout,
         hint: strings.meetTitleHint,
         // No counter and no hard stop: the server trims to 160 and a
@@ -194,6 +199,10 @@ class _RecorderScreenState extends ConsumerState<RecorderScreen> {
       // is what explains it — somebody in a hurry fills in one of them.
       AppTextField(
         controller: _description,
+        suffix: DictationButton(
+          controller: _description,
+          fieldLabel: strings.meetDescription,
+        ),
         label: strings.meetDescription,
         hint: strings.meetDescriptionHint,
         maxLines: 3,

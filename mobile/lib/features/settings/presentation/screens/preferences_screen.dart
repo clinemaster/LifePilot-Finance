@@ -10,6 +10,8 @@ import '../../../onboarding/presentation/providers/onboarding_providers.dart';
 import '../../domain/app_timezone.dart';
 import '../providers/settings_providers.dart';
 import '../widgets/settings_widgets.dart';
+import '../../../voice/domain/voice_language.dart';
+import '../../../voice/presentation/providers/voice_providers.dart';
 
 /// Language, money, place and appearance.
 ///
@@ -28,6 +30,7 @@ class PreferencesScreen extends ConsumerWidget {
     final timezone = ref.watch(timezoneProvider);
     final themeMode = ref.watch(themeModeProvider);
     final trustedSave = ref.watch(trustedVoiceSaveProvider);
+    final voiceLanguage = ref.watch(preferredVoiceLanguageProvider);
 
     return Scaffold(
       appBar: AppTopBar(
@@ -137,6 +140,31 @@ class PreferencesScreen extends ConsumerWidget {
                 if (mode == null) return;
                 ref.read(themeModeProvider.notifier).set(mode);
               },
+            ),
+            const SizedBox(height: AppSpacing.xl),
+
+            // Phase 2 of the shared speech engine, §4's *application-level
+            // preferred voice language*. A preference and not a review
+            // control: it is a fact about the person using the app, and
+            // the per-session override in the dictation sheet starts from
+            // it rather than replacing it — so correcting one misheard
+            // sentence does not quietly re-aim every future dictation.
+            AppDropdown<VoiceLanguage>(
+              label: strings.dictatePreferredLanguage,
+              items: VoiceLanguage.values,
+              value: voiceLanguage,
+              itemLabel: (one) => one.label(strings),
+              onChanged: (one) {
+                if (one == null) return;
+                ref.read(preferredVoiceLanguageProvider.notifier).choose(one);
+              },
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            Text(
+              strings.dictatePreferredLanguageNote,
+              style: AppTypography.caption.copyWith(
+                color: finance.textTertiary,
+              ),
             ),
             const SizedBox(height: AppSpacing.xl),
 

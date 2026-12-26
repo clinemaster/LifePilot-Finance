@@ -21,6 +21,7 @@ import '../../domain/transaction_draft.dart';
 import '../../domain/transaction_validator.dart';
 import '../providers/transaction_providers.dart';
 import '../widgets/category_picker.dart';
+import '../../../voice/presentation/widgets/dictation_sheet.dart';
 
 /// Recording a transaction, and editing one.
 ///
@@ -604,6 +605,16 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
                   AppTextField(
                     label: strings.txnDescription,
                     controller: _descriptionController,
+                    suffix: DictationButton(
+                      controller: _descriptionController,
+                      fieldLabel: strings.txnDescription,
+                      onInserted: (_) {
+                        // The form re-validates: a description
+                        // dictated into an empty required field
+                        // has to clear its own error.
+                        if (_showErrors) setState(() {});
+                      },
+                    ),
                     // Generic examples on purpose: a hint that reads like
                     // a real entry is mistaken for one, both by a user
                     // glancing at a pre-filled edit form and by a test.
@@ -641,6 +652,12 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
                         ? strings.txnReceivedFrom
                         : strings.txnPaidTo,
                     controller: _merchantController,
+                    suffix: DictationButton(
+                      controller: _merchantController,
+                      fieldLabel: _type.isIncome
+                          ? strings.txnReceivedFrom
+                          : strings.txnPaidTo,
+                    ),
                     hint: strings.txnMerchantHint,
                     helper: strings.txnDescriptionHelper,
                     error: _serverErrors['merchant'],
@@ -670,6 +687,10 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
                   AppTextField(
                     label: strings.txnNotes,
                     controller: _notesController,
+                    suffix: DictationButton(
+                      controller: _notesController,
+                      fieldLabel: strings.txnNotes,
+                    ),
                     hint: strings.txnNotesHint,
                     error: _serverErrors['notes'],
                     // Three lines, because this is where a record made by

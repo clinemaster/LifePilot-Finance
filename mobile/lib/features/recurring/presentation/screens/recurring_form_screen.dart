@@ -12,6 +12,7 @@ import '../../../transactions/domain/transaction.dart';
 import '../../../transactions/presentation/providers/category_providers.dart';
 import '../../domain/recurring_schedule.dart';
 import '../providers/recurring_providers.dart';
+import '../../../voice/presentation/widgets/dictation_sheet.dart';
 
 /// Setting up a repeating income or expense.
 ///
@@ -116,6 +117,10 @@ class _RecurringFormScreenState extends ConsumerState<RecurringFormScreen> {
           AppTextField(
             label: strings.recurringNameLabel,
             controller: _name,
+            suffix: DictationButton(
+              controller: _name,
+              fieldLabel: strings.recurringNameLabel,
+            ),
             hint: strings.recurringNameHint,
             error: _showErrors && _name.text.trim().isEmpty
                 ? strings.recurringNameRequired
@@ -190,6 +195,10 @@ class _RecurringFormScreenState extends ConsumerState<RecurringFormScreen> {
           AppTextField(
             label: strings.recurringNoteLabel,
             controller: _note,
+            suffix: DictationButton(
+              controller: _note,
+              fieldLabel: strings.recurringNoteLabel,
+            ),
             maxLines: 3,
           ),
           const SizedBox(height: AppSpacing.lg),

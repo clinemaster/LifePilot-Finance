@@ -14,6 +14,7 @@ import '../widgets/attach_sheet.dart';
 import '../widgets/folder_sheet.dart';
 import '../widgets/notes_widgets.dart';
 import '../widgets/reminder_sheet.dart';
+import '../../../voice/presentation/widgets/dictation_sheet.dart';
 
 /// Writing a note, or correcting one.
 ///
@@ -279,6 +280,10 @@ class _Editor extends ConsumerWidget {
         AppTextField(
           label: strings.noteTitleHint,
           controller: title,
+          suffix: DictationButton(
+            controller: title,
+            fieldLabel: strings.noteTitleHint,
+          ),
           enabled: !session.isDeleted,
           onChanged: editor.onTitle,
         ),
@@ -287,6 +292,10 @@ class _Editor extends ConsumerWidget {
         AppTextField(
           label: strings.noteBodyHint,
           controller: body,
+          suffix: DictationButton(
+            controller: body,
+            fieldLabel: strings.noteBodyHint,
+          ),
           enabled: !session.isDeleted,
           // Tall, because this is the field the screen is for. Not
           // unbounded: a `maxLines: null` inside a `ListView` grows
