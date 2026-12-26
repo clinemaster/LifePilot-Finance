@@ -229,6 +229,12 @@ class _LiveTranscriptionScreenState
           ),
           child: RecordingIndicator(
             elapsedMs: live.elapsedMs,
+            // Phase 2, §6's *audio level*. The same indicator the
+            // device-recording screen has had since Stage 11; it took an
+            // argument for this all along and the live screen was not
+            // passing one, so a live meeting drew a steady dot whether the
+            // room was talking or silent.
+            amplitude: live.amplitude,
             // §5. A paused live meeting is still a recorder in the room,
             // so the indicator stays and says which of the two it is —
             // `CaptureState.paused`'s rule, kept here deliberately.
