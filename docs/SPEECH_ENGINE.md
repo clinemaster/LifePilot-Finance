@@ -400,3 +400,83 @@ pytest tests/test_rotation.py         # the encrypted column is reachable by a r
 which is where `tests/test_api_live.py` mocks it and for the same reason:
 what these tests are about is the endpoint around it. The base URL points
 at a host that does not resolve, so a mistake fails rather than bills.
+
+---
+
+## 12. The app half
+
+Phase 2. `docs/SPEECH_PHASE_2_DELIVERY.md` is that phase's report; this is
+where the app's side of the engine lives.
+
+```
+features/voice/
+  domain/dictation.dart          the state, the phases, and `joinDictation`
+  domain/speech_session.dart     the server's models
+  domain/speech_repository.dart  four requests: capability, create, start, finish
+  data/api_speech_repository.dart
+  data/mock_speech_repository.dart
+  presentation/providers/dictation.dart   the microphone, the socket, the words
+  presentation/widgets/dictation_sheet.dart   the component, and the button
+```
+
+**It is not the spoken-entry flow beside it.** `VoiceSession` and
+`SpokenEntryController` dictate a *whole record* through the device's own
+recogniser and hand the sentence to an extractor; this dictates *text into a
+field* through the shared engine. Two states with one purpose would have
+been one state doing neither job well — and a dictation that could hold a
+draft is a dictation somebody eventually wires straight into a save, which
+is the separation §5 of both directives insists on.
+
+### Three requests, however long somebody talks
+
+Create, start, finish. The words go straight to the provider over the socket
+the server mints a key for, so the only traffic to LifePilot is the
+session's bookends. `POST .../events/` exists for a client that wants the
+transcript stored as it arrives; a field dictation does not — the user is
+standing there reading it.
+
+### The order in `DictationController.start` is the whole class
+
+1. **What this server can do**, before anything opens.
+2. **Permission**, before a session is created, so a refusal spends none.
+3. **The session and the credential**, before the microphone.
+4. **The socket, then the microphone** — a microphone opened first is a
+   recording with nowhere to go.
+
+`LiveTranscriptionController`'s order, for its reasons. Two rules from that
+class are kept verbatim because both were paid for: **pause withholds the
+chunks** rather than pausing the subscription (which buffers, so resuming
+would send the paused seconds in a burst and bill for them), and **nothing
+reads a `Ref` in a life-cycle hook** (the recorder is held in `build`).
+
+### What the component guarantees
+
+- **Nothing is erased on start.** The field's text is passed in, never
+  reached for; append is the default and *replace* appears only once there
+  is a transcript.
+- **The listening indicator is `phase.isCapturing` and nothing else**, so a
+  blocked microphone cannot draw one.
+- **Provisional words are never inserted**, and are drawn outside the
+  editable field so they cannot be usefully corrected.
+- **A failure keeps the words.** A dropped stream or an unreachable server
+  leaves the transcript on screen and insertable.
+
+### Where the microphone is, and where it is not
+
+Beside: a transaction's description, merchant and notes; a note's title and
+body; a goal's name and note; a budget's note; a repeating entry's name and
+note; a meeting's title and description; the assistant's question.
+
+Never: an amount, a date, a dropdown, a repeating interval, a document
+number or issuing authority, a profile name, a category name, a tag. §3 asks
+for that absence as plainly as it asks for the rest, and
+`test/voice/dictation_field_test.dart` asserts it of the amount field.
+
+### Nothing waits on the microphone handle
+
+`_release` cancels the audio subscription and **lets go** of the platform's
+discard. Awaiting it deadlocked `stop()`: `_release` is reachable from
+stopping, from a stream error and from disposal, and two of those can run at
+once — a probe showed the discard entered twice with the first continuation
+never resuming, leaving the sheet on *Finishing…* with the transcript
+already in hand.

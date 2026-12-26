@@ -2580,6 +2580,48 @@ all followed. Read the code before trusting them:
   pretending; the speech seam needs a **key**, for the reason above. Whatever
   words an answer, the *figures* are always calculated from the ledger.
 
+  **Dictating into a field is a different feature from speaking a record**,
+  and the two live side by side in `features/voice/` (Phase 2 of the shared
+  speech engine). `VoiceSession` + `SpokenEntryController` dictate a **whole
+  record** through the *device's* recogniser and hand the sentence to an
+  extractor; `DictationState` + `DictationController` dictate **text into a
+  field** through the shared engine's socket. One state serving both would
+  be one state doing neither job well — and a dictation that could hold a
+  draft is a dictation somebody eventually wires straight into a save, which
+  is the separation both directives' §5 insists on.
+
+  Four things about the component are load-bearing:
+
+  - **`DictationButton` goes in `AppTextField`'s `suffix`, and nowhere
+    else.** Beside a description, a note, a goal's name, a meeting's title,
+    the assistant's question. **Never** beside an amount, a date, a
+    dropdown, a document number or a tag — the directive asks for that
+    absence as plainly as for the rest, and
+    `test/voice/dictation_field_test.dart` asserts it of the amount field so
+    the next person to add one helpfully has to argue with a test.
+  - **Nothing is erased on start.** The field's text is passed *into* the
+    sheet rather than reached for, append is the default, and *replace*
+    appears only once there is a transcript.
+  - **The listening indicator is `phase.isCapturing` and nothing else**, so
+    a blocked microphone cannot draw one however a screen is wired —
+    `dictation_test.dart` asserts that of every phase.
+  - **Nothing waits on the microphone handle.** `_release` lets go of the
+    platform's discard: awaiting it **deadlocked `stop()`**, because
+    `_release` is reachable from stopping, a stream error and disposal, and
+    two of those can run at once. The sheet sat on *Finishing…* for ever
+    with the transcript already in hand. Found by a widget test and
+    invisible to the unit tests, which stop a session nothing else is
+    tearing down.
+
+  **The two microphone seams are still two**, and the dictation uses the
+  recorder's: `SpeechService` is the device recogniser the spoken-entry flow
+  uses, and `AudioRecorder` + `TranscriptionStream` are what stream PCM to
+  the engine. So `features/voice` imports `features/meetings` for those two
+  seams — one direction, no cycle, and the honest fix is to move them to
+  `core/` the way `LinkOpener` moved when a second feature needed it.
+  `TranscriptSegment` would have to move with them, which is why it is
+  written down rather than done.
+
   **Voice is the default way in, not an alternative** (Release 2 Phase G).
   *Add expense*, *Add income* and *Create goal* open the voice screen with
   the side of the ledger carried through; **Type it** is the third quick
