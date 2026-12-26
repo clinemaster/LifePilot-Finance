@@ -463,29 +463,12 @@ class ApiMeetingsRepository implements MeetingsRepository {
         : '${row['failure_code']}',
   );
 
-  LiveStream _liveStreamFrom(Map<String, Object?> row) {
-    final how = row['authorization'];
-    final auth = how is Map ? how.cast<String, Object?>() : const {};
-    final config = row['config'];
-    final protocols = auth['protocols'];
-
-    return LiveStream(
-      sessionId: '${row['session_id'] ?? ''}',
-      websocketUrl: '${row['websocket_url'] ?? ''}',
-      apiKey: '${row['api_key'] ?? ''}',
-      expiresAt: _time(row['expires_at']) ?? DateTime.now(),
-      // Passed through as the server built it. Nothing here reads a key
-      // out of it or adds one to it: the provider refuses a key sent in
-      // the start message from 15 January 2027.
-      config: config is Map ? config.cast<String, Object?>() : const {},
-      authHeader: '${auth['header'] ?? ''}',
-      protocols: protocols is List
-          ? [for (final one in protocols) '$one']
-          : const [],
-      inStartMessage: auth['in_start_message'] == true,
-      maxSessionDurationSeconds: _int(row['max_session_duration_seconds']),
-    );
-  }
+  /// Delegated to the model since Phase 2, because a dictation's
+  /// `POST /speech/sessions/{id}/start/` answers with the same shape — so
+  /// the credential rules, including the one with a date on it, are read
+  /// in one place rather than two. See `LiveStream.fromPayload`.
+  LiveStream _liveStreamFrom(Map<String, Object?> row) =>
+      LiveStream.fromPayload(row);
 
   // --- minutes ------------------------------------------------------------
 

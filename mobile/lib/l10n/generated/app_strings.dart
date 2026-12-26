@@ -12328,6 +12328,198 @@ abstract class AppStrings {
   /// In en, this message translates to:
   /// **'Transcribe as it happens'**
   String get meetTranscribeLive;
+
+  /// No description provided for @dictateFieldHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Dictate into {field}'**
+  String dictateFieldHint(String field);
+
+  /// No description provided for @dictateTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Speak'**
+  String get dictateTitle;
+
+  /// No description provided for @dictatePrompt.
+  ///
+  /// In en, this message translates to:
+  /// **'Tap the microphone and say it in your own words. Nothing is saved until you add it.'**
+  String get dictatePrompt;
+
+  /// No description provided for @dictateStart.
+  ///
+  /// In en, this message translates to:
+  /// **'Start'**
+  String get dictateStart;
+
+  /// No description provided for @dictateStop.
+  ///
+  /// In en, this message translates to:
+  /// **'Stop'**
+  String get dictateStop;
+
+  /// No description provided for @dictatePause.
+  ///
+  /// In en, this message translates to:
+  /// **'Pause'**
+  String get dictatePause;
+
+  /// No description provided for @dictateResume.
+  ///
+  /// In en, this message translates to:
+  /// **'Resume'**
+  String get dictateResume;
+
+  /// No description provided for @dictateCancel.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel'**
+  String get dictateCancel;
+
+  /// No description provided for @dictateClear.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear'**
+  String get dictateClear;
+
+  /// No description provided for @dictateAdd.
+  ///
+  /// In en, this message translates to:
+  /// **'Add to field'**
+  String get dictateAdd;
+
+  /// No description provided for @dictateReplace.
+  ///
+  /// In en, this message translates to:
+  /// **'Replace'**
+  String get dictateReplace;
+
+  /// No description provided for @dictateReplaceNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Replaces what is in the field'**
+  String get dictateReplaceNote;
+
+  /// No description provided for @dictatePreparing.
+  ///
+  /// In en, this message translates to:
+  /// **'Getting ready…'**
+  String get dictatePreparing;
+
+  /// No description provided for @dictateConnecting.
+  ///
+  /// In en, this message translates to:
+  /// **'Connecting…'**
+  String get dictateConnecting;
+
+  /// No description provided for @dictateListening.
+  ///
+  /// In en, this message translates to:
+  /// **'Listening'**
+  String get dictateListening;
+
+  /// No description provided for @dictatePaused.
+  ///
+  /// In en, this message translates to:
+  /// **'Paused'**
+  String get dictatePaused;
+
+  /// No description provided for @dictateSettling.
+  ///
+  /// In en, this message translates to:
+  /// **'Finishing…'**
+  String get dictateSettling;
+
+  /// No description provided for @dictateLinkOpening.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for words'**
+  String get dictateLinkOpening;
+
+  /// No description provided for @dictateLinkOpen.
+  ///
+  /// In en, this message translates to:
+  /// **'Words are coming through'**
+  String get dictateLinkOpen;
+
+  /// No description provided for @dictateLinkLost.
+  ///
+  /// In en, this message translates to:
+  /// **'The connection dropped'**
+  String get dictateLinkLost;
+
+  /// No description provided for @dictateProvisionalNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Faint words are still being checked'**
+  String get dictateProvisionalNote;
+
+  /// No description provided for @dictateLanguage.
+  ///
+  /// In en, this message translates to:
+  /// **'Language'**
+  String get dictateLanguage;
+
+  /// No description provided for @dictateHeardAs.
+  ///
+  /// In en, this message translates to:
+  /// **'Heard as {language}'**
+  String dictateHeardAs(String language);
+
+  /// No description provided for @dictateHeardAsWrong.
+  ///
+  /// In en, this message translates to:
+  /// **'Not right? Choose the language and say it again.'**
+  String get dictateHeardAsWrong;
+
+  /// No description provided for @dictateNothingHeard.
+  ///
+  /// In en, this message translates to:
+  /// **'No words came through. Try again, closer to the microphone.'**
+  String get dictateNothingHeard;
+
+  /// No description provided for @dictateUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Speaking is not set up on this server. You can still type it.'**
+  String get dictateUnavailable;
+
+  /// No description provided for @dictateOffline.
+  ///
+  /// In en, this message translates to:
+  /// **'We could not reach LifePilot to listen. Speaking needs a connection — you can type it instead.'**
+  String get dictateOffline;
+
+  /// No description provided for @dictateFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Something went wrong while listening. What was heard is still here.'**
+  String get dictateFailed;
+
+  /// No description provided for @dictateMicBlocked.
+  ///
+  /// In en, this message translates to:
+  /// **'LifePilot needs the microphone to hear you. Turn it on in Settings.'**
+  String get dictateMicBlocked;
+
+  /// No description provided for @dictateOffsiteNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Your voice is sent to the speech service to be turned into words.'**
+  String get dictateOffsiteNote;
+
+  /// No description provided for @dictatePreferredLanguage.
+  ///
+  /// In en, this message translates to:
+  /// **'Voice language'**
+  String get dictatePreferredLanguage;
+
+  /// No description provided for @dictatePreferredLanguageNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Which language dictation listens for. You can change it for one recording at a time.'**
+  String get dictatePreferredLanguageNote;
 }
 
 class _AppStringsDelegate extends LocalizationsDelegate<AppStrings> {

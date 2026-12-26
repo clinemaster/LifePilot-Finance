@@ -1,5 +1,6 @@
 import '../../../core/storage/key_value_store.dart';
 import '../domain/app_timezone.dart';
+import '../../voice/domain/voice_language.dart';
 import '../domain/subscription.dart';
 
 /// The settings that are the user's own choices.
@@ -17,6 +18,7 @@ class SettingsStore {
   static const String _timezoneKey = 'settings.timezone';
   static const String _planKey = 'settings.plan';
   static const String _trustedSaveKey = 'settings.trustedVoiceSave';
+  static const String _voiceLanguageKey = 'settings.voiceLanguage';
 
   AppTimezone readTimezone() =>
       AppTimezone.fromId(_store.getString(_timezoneKey));
@@ -60,9 +62,34 @@ class SettingsStore {
   Future<void> writeTrustedVoiceSave(bool enabled) =>
       _store.setString(_trustedSaveKey, enabled ? 'on' : 'off');
 
+  /// Which language dictation listens for.
+  ///
+  /// Phase 2 of the shared speech engine, §4's *application-level preferred
+  /// voice language*. **Automatic unless somebody chose otherwise**, which
+  /// is `languages.DEFAULT`'s reasoning on the server reaching the app:
+  /// defaulting to English would make the common Kiswahili case the one
+  /// that needs configuring, and this product is built for a market where
+  /// that is the wrong way round.
+  ///
+  /// Stored as the enum's own name, so an unreadable value falls back to
+  /// automatic rather than to a guess — a stored language this build does
+  /// not have is a build that was downgraded, and detection is the safe
+  /// answer to it.
+  VoiceLanguage readVoiceLanguage() {
+    final stored = _store.getString(_voiceLanguageKey);
+    for (final one in VoiceLanguage.values) {
+      if (one.name == stored) return one;
+    }
+    return VoiceLanguage.automatic;
+  }
+
+  Future<void> writeVoiceLanguage(VoiceLanguage language) =>
+      _store.setString(_voiceLanguageKey, language.name);
+
   Future<void> clear() async {
     await _store.remove(_timezoneKey);
     await _store.remove(_planKey);
     await _store.remove(_trustedSaveKey);
+    await _store.remove(_voiceLanguageKey);
   }
 }

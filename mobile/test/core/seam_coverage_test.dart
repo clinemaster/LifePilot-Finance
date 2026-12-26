@@ -234,6 +234,11 @@ void main() {
           'drives the live controller through the providers rather than '
           'a harness — the wiring is the subject, which is what a widget '
           'test going through `deviceSeams()` cannot reach',
+      'test/voice/dictation_controller_test.dart':
+          'the same, for dictation: the microphone and the socket are what '
+          'the controller is being held to — that pausing withholds audio '
+          'and that a blocked microphone never reaches `listening` — and '
+          'neither is observable from a widget test',
       'test/meetings/upload_queue_test.dart':
           'overrides it with the **device** implementation on a temporary '
           'directory, because the sealing is the subject: a fake vault '

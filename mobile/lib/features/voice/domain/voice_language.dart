@@ -124,6 +124,22 @@ enum VoiceLanguage {
     VoiceLanguage.automatic => '',
   };
 
+  /// What the **shared speech engine** calls this language.
+  ///
+  /// Phase 2. Not [subtag], and the difference is the whole reason this
+  /// exists: the server's vocabulary has four values where a recogniser's
+  /// has two, and *automatic* is `unknown` there rather than an empty
+  /// string — which is how a provider is told to **detect** rather than
+  /// being told nothing and left to assume. `mixed` is the server's fourth
+  /// and this app never sends it: choosing "both languages" from a list is
+  /// a claim about a whole session, where detection per segment is what
+  /// somebody switching mid-sentence actually needs.
+  String get speechHint => switch (this) {
+    VoiceLanguage.swahili => 'sw',
+    VoiceLanguage.english => 'en',
+    VoiceLanguage.automatic => 'unknown',
+  };
+
   /// The locale to ask the device for first.
   ///
   /// Tanzania for Kiswahili, because that is the launch market and
