@@ -38,11 +38,25 @@ class ApiVoiceRepository implements VoiceRepository {
   ApiVoiceRepository({
     required this.client,
     required this.now,
+    required this.currency,
     AppStrings? strings,
   }) : strings = strings ?? DateLabels.fallback.strings;
 
   final ApiClient client;
   final DateTime Function() now;
+
+  /// The account's own currency, as an ISO code.
+  ///
+  /// Phase 3, §3: *do not assume all spoken amounts are in TZS; use the
+  /// user's selected currency unless the user explicitly specifies
+  /// another.* The server has taken a `currency` since Release 2 Phase L
+  /// and **this app never sent one**, so every spoken amount was read as
+  /// shillings whatever the profile said — a Kenyan account's *"I spent
+  /// forty five thousand"* came back as TZS 45,000.
+  ///
+  /// A function rather than a value so the repository does not have to be
+  /// rebuilt when somebody changes their currency mid-session.
+  final String Function() currency;
 
   /// What to say when the server cannot be reached, or when there was
   /// nothing to send it. A repository that threw an English sentence
@@ -229,6 +243,11 @@ class ApiVoiceRepository implements VoiceRepository {
         if (!transcript.language.isAutomatic)
           'language': transcript.language.subtag,
         'today': _dateOnly(now()),
+        // What the sentence says still wins — `voice._currency_in` prefers
+        // a currency named out loud over this one — so sending it is what
+        // makes *"I spent forty five thousand"* read in the account's own
+        // money and *"forty five thousand shillings"* read in shillings.
+        'currency': currency(),
       });
     } on ApiRejected catch (rejection) {
       throw VoiceFailure(

@@ -27,6 +27,8 @@ import '../../../../core/l10n/strings.dart';
 import '../../../../core/platform/forget.dart';
 import '../../../../core/review/broken_reads.dart';
 import '../../../settings/presentation/providers/settings_providers.dart';
+import '../../../../core/money/money.dart';
+import '../../../onboarding/presentation/providers/onboarding_providers.dart';
 
 /// Whether this build drives a real microphone.
 ///
@@ -72,6 +74,11 @@ final voiceRepositoryProvider = Provider<VoiceRepository>((ref) {
     return ApiVoiceRepository(
       client: client,
       now: ref.watch(clockProvider),
+      // §3. Read through a closure rather than captured, so changing the
+      // profile's currency does not have to rebuild the repository.
+      currency: () =>
+          ref.read(onboardingControllerProvider).draft?.currency.code ??
+          Currency.tzs.code,
       strings: ref.watch(appStringsProvider),
     );
   }
