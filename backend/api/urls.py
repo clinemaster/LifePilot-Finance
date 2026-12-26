@@ -400,6 +400,15 @@ urlpatterns = [
         savings.GoalMovements.as_view(),
         name="savings-goal-movements",
     ),
+    # Phase 3, §2's Stage B. One sentence in, which part of LifePilot it is
+    # about and the reading for that part out — dispatching to the three
+    # below rather than repeating them. Above them because it is the one a
+    # client that does not know what it heard asks first.
+    path(
+        "voice/interpret/",
+        voice.VoiceInterpret.as_view(),
+        name="voice-interpret",
+    ),
     path(
         "voice/transactions/extract/",
         voice.VoiceExtract.as_view(),

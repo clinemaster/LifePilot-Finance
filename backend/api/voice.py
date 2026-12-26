@@ -33,7 +33,7 @@ from rest_framework.response import Response
 from rest_framework.throttling import UserRateThrottle
 from rest_framework.views import APIView
 
-from lifepilot import currencies, payments, voice
+from lifepilot import currencies, intent, payments, spoken_notes, voice
 
 from .errors import detail, refusal, refused
 from .extraction import (
@@ -269,6 +269,40 @@ def _goal_payload(extraction, *, engine) -> dict:
     }
 
 
+def _note_payload(spoken, *, intent_name: str) -> dict:
+    """A note or a reminder, shaped for the same review screen.
+
+    One shape for both, because the difference between them is a time and
+    not a form: a reminder is a note with `remind_on` set, which is the
+    owner's decision for this phase — there is no Tasks module and §1
+    forbids duplicating one that does not exist.
+
+    `unclear` is passed through untouched. §5 asks that an ambiguous date or
+    time be put to the user, and the reader deliberately did not resolve it:
+    resolving it here would remove the thing the screen has to ask about.
+    """
+    return {
+        "transcription": spoken.body,
+        "language": spoken.language,
+        "note": {
+            "title": spoken.title,
+            # Word for word, so nothing somebody said is dropped to make a
+            # title. See `spoken_notes.read`.
+            "body": spoken.body,
+            "remind_on": spoken.remind_on.isoformat() if spoken.remind_on else None,
+            "remind_at": (
+                spoken.remind_at.isoformat(timespec="minutes")
+                if spoken.remind_at
+                else None
+            ),
+        },
+        # What the reader could not settle, for the screen to ask about.
+        "unclear": list(spoken.unclear),
+        "uncertain": sorted(spoken.uncertain),
+        "is_reminder": intent_name == intent.REMINDER,
+    }
+
+
 class _VoiceExtract(APIView):
     """What the three extraction endpoints have in common, which is all of it.
 
@@ -399,3 +433,113 @@ class VoiceGoalExtract(_VoiceExtract):
     reader = "extract_goal"
     checker = staticmethod(validate_goal)
     shaper = staticmethod(_goal_payload)
+
+
+#: Which reader, re-check and shape each money intent uses.
+#:
+#: The same three things `_VoiceExtract`'s subclasses set, in a table, so
+#: `VoiceInterpret` dispatches rather than repeating them. A fourth entry
+#: added here is a fourth intent routed, with no fourth copy of the
+#: throttle, the date or the 503-rather-than-500 rule.
+_FOR_MONEY = {
+    intent.TRANSACTION: ("extract", validate, _payload),
+    intent.BUDGET: ("extract_budget", validate_budget, _budget_payload),
+    intent.GOAL: ("extract_goal", validate_goal, _goal_payload),
+}
+
+
+class VoiceInterpret(_VoiceExtract):
+    """`POST /api/v1/voice/interpret/`.
+
+    Phase 3, §2's Stage B: one sentence in, **which part of LifePilot it is
+    about** and the reading for that part out. Creates nothing, like the
+    three endpoints it dispatches to.
+
+    ## Why this is one endpoint and not a fourth reader
+
+    The three extraction endpoints each answer *read this as a transaction /
+    a budget / a goal* — the **screen** chose which, because until this
+    phase the user chose it by tapping *Add expense* or *Create goal*. §2
+    asks for the sentence itself to say, which is a different question and
+    the only new one: everything after it is the readers that already exist.
+
+    So this reads the intent and then delegates, and the response is the
+    delegate's own payload with `intent` added beside it. A client that
+    already handles `/voice/transactions/extract/` therefore handles this
+    too, which is what makes the review screens reusable.
+
+    ## A question is routed and not answered
+
+    `intent: question` comes back with the sentence and **no answer**. The
+    assistant answers questions, through its own endpoint, with its own
+    permissions and its own usage allowance — §11 asks that speech
+    recognition costs and AI interpretation costs be distinguished, and two
+    endpoints is how that distinction is kept honest. This one never calls
+    it.
+
+    ## And an unreadable sentence is answered honestly
+
+    `intent: null`, with the transcription, and nothing else. The app offers
+    the choice in a tap rather than filing the sentence under whichever
+    intent is commonest — `intent.read`'s own rule, for its reason.
+    """
+
+    def post(self, request):
+        data = request.data if isinstance(request.data, dict) else {}
+
+        transcription = data.get("transcription")
+        if not isinstance(transcription, str):
+            return refusal(request, "transcription", "transcription.required")
+
+        try:
+            today = _today(request.query_params, data)
+        except BadRequest as error:
+            return refused(request, error)
+
+        words = voice._tokenise(transcription)
+        kind = intent.read(words)
+
+        if kind == intent.QUESTION:
+            # Handed back for the client to send to the assistant. Nothing
+            # is read out of it here: a question is not a record, and the
+            # readers below would find an amount in "how much did I spend".
+            return Response(
+                {
+                    "intent": intent.QUESTION,
+                    "transcription": transcription,
+                    "language": _language(data) or "",
+                }
+            )
+
+        if kind in (intent.NOTE, intent.REMINDER):
+            spoken = spoken_notes.read(
+                transcription,
+                language=_language(data),
+                today=today,
+            )
+            answer = _note_payload(spoken, intent_name=kind)
+            answer["intent"] = kind
+            return Response(answer)
+
+        if kind is None:
+            return Response(
+                {
+                    "intent": None,
+                    "transcription": transcription,
+                    "language": _language(data) or "",
+                }
+            )
+
+        # Money. Delegated to the reader that already does this, with the
+        # intent added beside its answer.
+        reader, checker, shaper = _FOR_MONEY[kind]
+        self.reader = reader
+        self.checker = staticmethod(checker).__func__
+        self.shaper = staticmethod(shaper).__func__
+
+        answered = super().post(request)
+        if answered.status_code == http.HTTP_200_OK and isinstance(
+            answered.data, dict
+        ):
+            answered.data["intent"] = kind
+        return answered

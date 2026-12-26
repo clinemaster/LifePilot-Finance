@@ -1183,6 +1183,10 @@ NOT_ACCOUNT_SCOPED = {
     "assistant/conversations/": "covered by the sweep",
     "assistant/chat/": "no records returned",
     "assistant/usage/": "the caller's own allowance",
+    # Phase 3, §2's Stage B. It reads a sentence and dispatches to the
+    # three below, and like them it reads no row and writes none: what
+    # comes back is a suggestion over the words the caller just sent.
+    "voice/interpret/": "creates nothing, stores nothing",
     "voice/transactions/extract/": "creates nothing, stores nothing",
     "voice/budgets/extract/": "creates nothing, stores nothing",
     "voice/goals/extract/": "creates nothing, stores nothing",
