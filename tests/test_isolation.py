@@ -853,7 +853,9 @@ def owner_holding_models():
     """Every model of ours with an `owner` foreign key to an account."""
     from django.apps import apps
 
-    ours = ("accounts", "audit", "jobs", "wallet", "notes", "meetings")
+    from tests.conftest import our_apps
+
+    ours = our_apps()
     found = []
     for model in apps.get_models():
         if model._meta.app_label not in ours:

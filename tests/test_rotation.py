@@ -248,7 +248,9 @@ def test_every_encrypted_column_is_in_the_registry():
 
     from lifepilot_api import rotation
 
-    ours = ("accounts", "audit", "jobs", "wallet", "notes", "meetings")
+    from tests.conftest import our_apps
+
+    ours = our_apps()
     found = set()
     for model in apps.get_models():
         if model._meta.app_label not in ours:
@@ -306,7 +308,9 @@ def test_everything_a_field_key_writes_is_reached():
 
     from lifepilot_api import rotation
 
-    ours = ("accounts", "audit", "jobs", "wallet", "notes", "meetings")
+    from tests.conftest import our_apps
+
+    ours = our_apps()
     found = set()
     for model in apps.get_models():
         if model._meta.app_label not in ours:

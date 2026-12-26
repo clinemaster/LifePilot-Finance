@@ -48,17 +48,21 @@ KEPT: dict[str, str] = {}
 #: of the gate meaningful.
 NOT_BUILT: dict[str, str] = {}
 
-OURS = ("accounts", "audit", "jobs", "wallet", "notes", "meetings")
-
-
 def our_models():
-    """Every model in our own apps, by label."""
+    """Every model in our own apps, by label.
+
+    The app list is derived rather than written down -- see
+    `tests.conftest.our_apps`, which explains why five copies of that
+    tuple was four too many.
+    """
     from django.apps import apps
+
+    from tests.conftest import our_apps
 
     return {
         f"{model._meta.app_label}.{model.__name__}": model
         for model in apps.get_models()
-        if model._meta.app_label in OURS
+        if model._meta.app_label in our_apps()
     }
 
 

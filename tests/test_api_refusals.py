@@ -281,17 +281,17 @@ class TestEveryRaisedCodeExists:
         """
         import pathlib
 
+        from tests.conftest import our_apps
+
         root = pathlib.Path(__file__).resolve().parent.parent
+        # Derived rather than listed, for `tests.conftest.our_apps`'s reason:
+        # this tuple named six folders and a code raised from a seventh app
+        # read as **dead**, so the gate's own failure was to report a live
+        # code as an orphan. An app added later is scanned the day it exists.
         sources = []
-        for folder in (
-            "src/lifepilot",
-            "backend/api",
-            "backend/lifepilot_api",
-            "backend/jobs",
-            "backend/wallet",
-            "backend/notes",
-            "backend/meetings",
-        ):
+        for folder in ("src/lifepilot", "backend/lifepilot_api", *(
+            f"backend/{app}" for app in our_apps()
+        )):
             for path in (root / folder).glob("*.py"):
                 if path.name == "refusals.py":
                     continue
