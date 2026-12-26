@@ -4,6 +4,7 @@ import '../../budgets/domain/budget_draft.dart';
 import '../../savings/domain/goal_draft.dart';
 import '../../transactions/domain/transaction.dart';
 import '../../transactions/domain/transaction_draft.dart';
+import '../domain/interpreted.dart';
 import '../domain/spoken_plan.dart';
 import '../domain/voice_extraction.dart';
 import '../domain/voice_language.dart';
@@ -38,11 +39,25 @@ class ApiVoiceRepository implements VoiceRepository {
   ApiVoiceRepository({
     required this.client,
     required this.now,
+    required this.currency,
     AppStrings? strings,
   }) : strings = strings ?? DateLabels.fallback.strings;
 
   final ApiClient client;
   final DateTime Function() now;
+
+  /// The account's own currency, as an ISO code.
+  ///
+  /// Phase 3, §3: *do not assume all spoken amounts are in TZS; use the
+  /// user's selected currency unless the user explicitly specifies
+  /// another.* The server has taken a `currency` since Release 2 Phase L
+  /// and **this app never sent one**, so every spoken amount was read as
+  /// shillings whatever the profile said — a Kenyan account's *"I spent
+  /// forty five thousand"* came back as TZS 45,000.
+  ///
+  /// A function rather than a value so the repository does not have to be
+  /// rebuilt when somebody changes their currency mid-session.
+  final String Function() currency;
 
   /// What to say when the server cannot be reached, or when there was
   /// nothing to send it. A repository that threw an English sentence
@@ -53,6 +68,7 @@ class ApiVoiceRepository implements VoiceRepository {
   static const String _path = '/voice/transactions/extract/';
   static const String _budgetPath = '/voice/budgets/extract/';
   static const String _goalPath = '/voice/goals/extract/';
+  static const String _interpretPath = '/voice/interpret/';
 
   @override
   Future<VoiceExtraction> extract(VoiceTranscript transcript) async =>
@@ -153,7 +169,19 @@ class ApiVoiceRepository implements VoiceRepository {
 
   @override
   Future<SpokenBudget> extractBudget(VoiceTranscript transcript) async {
-    final body = await _read(_budgetPath, transcript);
+    return _budgetFrom(await _read(_budgetPath, transcript), transcript);
+  }
+
+  /// One `budget` payload, read.
+  ///
+  /// Shared with `interpret`, which answers with the same shape because the
+  /// server delegates to the same reader. A second mapper would be a second
+  /// place to get `month: null` right, and that null is the difference
+  /// between a budget that stands every month and one pinned to this one.
+  SpokenBudget _budgetFrom(
+    Map<String, dynamic> body,
+    VoiceTranscript transcript,
+  ) {
     final row = body['budget'] as Map<String, dynamic>? ?? const {};
 
     return SpokenBudget(
@@ -181,7 +209,14 @@ class ApiVoiceRepository implements VoiceRepository {
 
   @override
   Future<SpokenGoal> extractGoal(VoiceTranscript transcript) async {
-    final body = await _read(_goalPath, transcript);
+    return _goalFrom(await _read(_goalPath, transcript), transcript);
+  }
+
+  /// One `goal` payload, read. Shared with `interpret`; see `_budgetFrom`.
+  SpokenGoal _goalFrom(
+    Map<String, dynamic> body,
+    VoiceTranscript transcript,
+  ) {
     final row = body['goal'] as Map<String, dynamic>? ?? const {};
     final confidence =
         body['confidence'] as Map<String, dynamic>? ?? const {};
@@ -229,6 +264,11 @@ class ApiVoiceRepository implements VoiceRepository {
         if (!transcript.language.isAutomatic)
           'language': transcript.language.subtag,
         'today': _dateOnly(now()),
+        // What the sentence says still wins — `voice._currency_in` prefers
+        // a currency named out loud over this one — so sending it is what
+        // makes *"I spent forty five thousand"* read in the account's own
+        // money and *"forty five thousand shillings"* read in shillings.
+        'currency': currency(),
       });
     } on ApiRejected catch (rejection) {
       throw VoiceFailure(
@@ -268,4 +308,83 @@ class ApiVoiceRepository implements VoiceRepository {
       '${value.year.toString().padLeft(4, '0')}-'
       '${value.month.toString().padLeft(2, '0')}-'
       '${value.day.toString().padLeft(2, '0')}';
+
+  @override
+  Future<Interpreted> interpret(VoiceTranscript transcript) async {
+    final body = await _read(_interpretPath, transcript);
+    final intent = SpokenIntent.fromWire(body['intent']);
+    final said = '${body['transcription'] ?? transcript.text}';
+
+    // Each branch reuses the mapper the matching endpoint already has, which
+    // is the whole reason the server answers with those shapes: a client
+    // that handles `/voice/transactions/extract/` handles this too, so the
+    // review screens are reused rather than rewritten.
+    return switch (intent) {
+      SpokenIntent.transaction => Interpreted(
+        intent: intent,
+        transcription: said,
+        transaction: _extractionFrom(body, transcript),
+      ),
+      SpokenIntent.budget => Interpreted(
+        intent: intent,
+        transcription: said,
+        budget: _budgetFrom(body, transcript),
+      ),
+      SpokenIntent.goal => Interpreted(
+        intent: intent,
+        transcription: said,
+        goal: _goalFrom(body, transcript),
+      ),
+      SpokenIntent.note || SpokenIntent.reminder => Interpreted(
+        intent: intent,
+        transcription: said,
+        note: _noteFrom(body),
+      ),
+      // A question is handed back unread: the assistant answers it, through
+      // its own endpoint and its own allowance. §11 asks that speech costs
+      // and AI costs stay distinguishable, and two endpoints is how.
+      SpokenIntent.question ||
+      SpokenIntent.unknown => Interpreted(intent: intent, transcription: said),
+    };
+  }
+
+  SpokenNoteDraft? _noteFrom(Map<String, dynamic> body) {
+    final row = body['note'];
+    if (row is! Map) return null;
+
+    final note = row.cast<String, Object?>();
+    return SpokenNoteDraft(
+      title: '${note['title'] ?? ''}',
+      body: '${note['body'] ?? ''}',
+      remindOn: _dayFrom(note['remind_on']),
+      remindAt: _hourFrom(note['remind_at']),
+      unclear: switch (body['unclear']) {
+        final List<Object?> reasons => [for (final one in reasons) '$one'],
+        _ => const [],
+      },
+    );
+  }
+
+  /// `2026-12-17` as a date, with no time on it.
+  static DateTime? _dayFrom(Object? value) {
+    if (value is! String || value.isEmpty) return null;
+    return DateTime.tryParse(value);
+  }
+
+  /// `10:00` as a duration into the day.
+  ///
+  /// Not a `TimeOfDay`: that is a Material type and this is domain code,
+  /// which `FLUTTER_ARCHITECTURE.md`'s §1 keeps apart — and a `Duration`
+  /// composes with a date without either of them knowing about a widget.
+  static Duration? _hourFrom(Object? value) {
+    if (value is! String) return null;
+    final parts = value.split(':');
+    if (parts.length < 2) return null;
+
+    final hours = int.tryParse(parts[0]);
+    final minutes = int.tryParse(parts[1]);
+    if (hours == null || minutes == null) return null;
+
+    return Duration(hours: hours, minutes: minutes);
+  }
 }

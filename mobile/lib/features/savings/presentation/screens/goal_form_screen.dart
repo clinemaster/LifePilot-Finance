@@ -14,6 +14,7 @@ import '../../domain/savings_validator.dart';
 import '../providers/savings_providers.dart';
 import '../leaving.dart';
 import '../widgets/savings_widgets.dart';
+import '../../../voice/presentation/widgets/dictation_sheet.dart';
 
 /// Creating a goal, and editing one.
 ///
@@ -209,6 +210,10 @@ class _GoalFormScreenState extends ConsumerState<GoalFormScreen> {
                   AppTextField(
                     label: strings.goalName,
                     controller: _nameController,
+                    suffix: DictationButton(
+                      controller: _nameController,
+                      fieldLabel: strings.goalName,
+                    ),
                     hint: strings.goalNameHint,
                     autofocus: !_isEditing,
                     error: nameError,
@@ -287,6 +292,10 @@ class _GoalFormScreenState extends ConsumerState<GoalFormScreen> {
                   AppTextField(
                     label: strings.goalNote,
                     controller: _descriptionController,
+                    suffix: DictationButton(
+                      controller: _descriptionController,
+                      fieldLabel: strings.goalNote,
+                    ),
                     hint: strings.goalNoteHint,
                     helper: strings.budgetNoteHelper,
                     error: descriptionError,

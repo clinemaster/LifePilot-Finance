@@ -258,6 +258,36 @@ abstract final class AppSnackbar {
   static void info(BuildContext context, String message) =>
       _show(context, message, AppIcons.info, _Tone.info);
 
+  /// Something was heard, and here is the screen it belongs to.
+  ///
+  /// Phase 3, §4. The info tone with an action, which the system did not
+  /// have: `undone` is the only other variant that carries one and it is
+  /// green and six seconds long, because it is asking whether somebody
+  /// meant to do a thing they just did. This is telling them what was
+  /// understood and offering a destination — a different sentence, and a
+  /// wrong tone would make a suggestion read as a confirmation.
+  ///
+  /// Used where a spoken sentence turns out to belong somewhere else: the
+  /// alternative is filing an expense as a note because that is the screen
+  /// somebody happened to be standing on.
+  static void offer(
+    BuildContext context,
+    String message, {
+    required String actionLabel,
+    required VoidCallback onPressed,
+  }) => _show(
+    context,
+    message,
+    AppIcons.info,
+    _Tone.info,
+    // Longer than the usual four: this one asks for a decision rather than
+    // reporting a fact, and four seconds is not long enough to read a
+    // sentence and reach for a button.
+    duration: const Duration(seconds: 6),
+    actionLabel: actionLabel,
+    onPressed: onPressed,
+  );
+
   /// A confirmation that can be taken back.
   ///
   /// Release 2 Phase G, for the one thing in this app that records money

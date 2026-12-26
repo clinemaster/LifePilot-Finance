@@ -669,6 +669,11 @@ READ_ENDPOINTS = [
     "/api/v1/note-tags/",
     # Phase 2 Stage 9.
     "/api/v1/recordings/",
+    # Phase 1 of the shared speech engine. One row per session somebody
+    # started, so the list sweep is what proves an account sees only its
+    # own -- including the `client_reference_id` that ties a row to a line
+    # on a provider's bill.
+    "/api/v1/speech/sessions/",
     # Release 2 Phase C. It returns records, so it is swept rather
     # than exempted: a schedule carries an amount, a category and a
     # name somebody chose.
@@ -853,7 +858,9 @@ def owner_holding_models():
     """Every model of ours with an `owner` foreign key to an account."""
     from django.apps import apps
 
-    ours = ("accounts", "audit", "jobs", "wallet", "notes", "meetings")
+    from tests.conftest import our_apps
+
+    ours = our_apps()
     found = []
     for model in apps.get_models():
         if model._meta.app_label not in ours:
@@ -1089,6 +1096,22 @@ DETAIL_ENDPOINTS = {
     "live/<int:pk>/",
     "live/<int:pk>/finalise/",
     "transcripts/<int:transcript_id>/segments/<int:index>/revisions/",
+    # Phase 1 of the shared speech engine. Driven as two accounts at the
+    # end of this file, and two of the four are the ones that matter.
+    #
+    # `speech/sessions/<id>/start/` is the **second** endpoint in this
+    # product that answers with a provider credential, so a failure of
+    # scope here would let one account mint a key against another
+    # account's session and stream under it.
+    #
+    # `speech/sessions/<id>/events/` writes what was said, so a failure
+    # there would put one account's words into another account's
+    # transcript -- `live/<id>/finalise/`'s risk exactly, and a leak the
+    # victim finds by reading their own records.
+    "speech/sessions/<int:pk>/",
+    "speech/sessions/<int:pk>/start/",
+    "speech/sessions/<int:pk>/events/",
+    "speech/sessions/<int:pk>/finish/",
 }
 
 #: Paths that hold no account's records, with the reason each one is here.
@@ -1102,6 +1125,12 @@ NOT_ACCOUNT_SCOPED = {
     # The caller's own account, by definition: there is no id to confuse.
     "account/": "the caller",
     "account/activity/": "the caller",
+    # Phase 1 of the shared speech engine. Today's allowance and whether
+    # this server can do speech at all. Counted for the caller and nobody
+    # else, and there is no id in the path to confuse -- `account/`'s
+    # reason. What it holds about *records* is nothing: counts, a
+    # provider's name, and the two language hints.
+    "speech/usage/": "the caller",
     # Stage 13, strategy section 7. Both act on the caller's own account
     # and neither takes an id — and the export's *contents* are scoped
     # row by row, which `tests/test_data_rights.py` holds by building a
@@ -1154,6 +1183,10 @@ NOT_ACCOUNT_SCOPED = {
     "assistant/conversations/": "covered by the sweep",
     "assistant/chat/": "no records returned",
     "assistant/usage/": "the caller's own allowance",
+    # Phase 3, §2's Stage B. It reads a sentence and dispatches to the
+    # three below, and like them it reads no row and writes none: what
+    # comes back is a suggestion over the words the caller just sent.
+    "voice/interpret/": "creates nothing, stores nothing",
     "voice/transactions/extract/": "creates nothing, stores nothing",
     "voice/budgets/extract/": "creates nothing, stores nothing",
     "voice/goals/extract/": "creates nothing, stores nothing",
@@ -2642,3 +2675,162 @@ def test_a_segments_history_cannot_be_read_across_accounts(both_have_recordings)
     assert theirs.status_code == 404
     assert "Amina" not in theirs.content.decode()
 
+
+# --- the shared speech engine, over HTTP ---------------------------------
+#
+# Phase 1. `DETAIL_ENDPOINTS` above claims these are driven as two
+# accounts, and a classification nothing checks is worse than no
+# classification -- so here they are. A speech session carries its own
+# owner column, like a live session and unlike a transcript, so what these
+# check is the manager rather than a join; checked anyway, because *which*
+# mechanism scopes a row is exactly the sort of thing that changes under
+# somebody later.
+
+
+@pytest.fixture
+def both_have_speech_sessions(two_accounts, settings_override):
+    """One voice session each, created over HTTP.
+
+    The engine is **configured but never called**: a session is created
+    here and no credential is minted, so nothing reaches a provider. §12's
+    rule, and the base URL points at a host that does not resolve so that
+    a mistake fails rather than bills.
+    """
+    from lifepilot_api import fieldcrypt
+
+    amina, juma = two_accounts
+    held = {}
+    with settings_override(
+        LIFEPILOT_SONIOX_API_KEY="test-key",
+        LIFEPILOT_SONIOX_BASE_URL="https://fake.invalid",
+        LIFEPILOT_FIELD_KEYS=f"k1:{fieldcrypt.generate_key()}",
+    ):
+        yield _speech_sessions_for(amina, juma, held)
+
+
+def _speech_sessions_for(amina, juma, held):
+    for client, marker in ((amina, "Amina"), (juma, "Juma")):
+        created = client.post(
+            "/api/v1/speech/sessions/",
+            {"session_type": "voice_input", "language": "sw"},
+            format="json",
+        )
+        assert created.status_code == 201, (marker, created.data)
+        held[marker] = created.data["id"]
+    return amina, juma, held
+
+
+def test_a_speech_session_is_not_in_somebody_elses_list(both_have_speech_sessions):
+    amina, juma, held = both_have_speech_sessions
+
+    mine = amina.get("/api/v1/speech/sessions/")
+    assert mine.status_code == 200
+    assert [one["id"] for one in mine.data["results"]] == [held["Amina"]]
+
+    theirs = juma.get("/api/v1/speech/sessions/")
+    assert [one["id"] for one in theirs.data["results"]] == [held["Juma"]]
+
+
+def test_a_speech_session_cannot_be_read_or_changed_across_accounts(
+    both_have_speech_sessions,
+):
+    amina, juma, held = both_have_speech_sessions
+    mine = held["Amina"]
+
+    assert amina.get(f"/api/v1/speech/sessions/{mine}/").status_code == 200
+    assert juma.get(f"/api/v1/speech/sessions/{mine}/").status_code == 404
+
+    refused = juma.patch(
+        f"/api/v1/speech/sessions/{mine}/", {"state": "active"}, format="json"
+    )
+    assert refused.status_code == 404
+
+    from speech.models import SessionState, SpeechSession
+
+    standing = SpeechSession.across_accounts.get(pk=mine)
+    assert standing.state == SessionState.CREATED
+
+
+def test_a_speech_credential_cannot_be_minted_against_somebody_elses_session(
+    both_have_speech_sessions,
+):
+    """The one that matters most: minting a key against another account.
+
+    `recordings/<id>/live/`'s risk in a second place. The 404 is checked
+    rather than a 403 for the same reason as everywhere else -- a stranger
+    learns nothing from the difference -- and the session is checked
+    afterwards, because an endpoint that refused the answer *after*
+    spending the owner's allowance would still be a leak of their
+    allowance.
+    """
+    amina, juma, held = both_have_speech_sessions
+    mine = held["Amina"]
+
+    refused = juma.post(f"/api/v1/speech/sessions/{mine}/start/", {}, format="json")
+    assert refused.status_code == 404
+
+    from speech.models import SessionState, SpeechSession
+
+    standing = SpeechSession.across_accounts.get(pk=mine)
+    assert standing.state == SessionState.CREATED
+    assert standing.credential_count == 0
+
+
+def test_words_cannot_be_written_into_somebody_elses_session(
+    both_have_speech_sessions,
+):
+    """Putting one account's words into another account's transcript."""
+    amina, juma, held = both_have_speech_sessions
+    mine = held["Amina"]
+
+    refused = juma.post(
+        f"/api/v1/speech/sessions/{mine}/events/",
+        {
+            "tokens": [
+                {
+                    "text": "Juma put this in somebody else's session.",
+                    "start_ms": 0,
+                    "end_ms": 1000,
+                    "is_final": True,
+                }
+            ]
+        },
+        format="json",
+    )
+    assert refused.status_code == 404
+
+    from speech.models import TranscriptEvent
+
+    assert TranscriptEvent.objects.filter(session_id=mine).count() == 0
+
+
+def test_a_speech_session_cannot_be_finished_across_accounts(
+    both_have_speech_sessions,
+):
+    amina, juma, held = both_have_speech_sessions
+    mine = held["Amina"]
+
+    assert (
+        juma.post(f"/api/v1/speech/sessions/{mine}/finish/", {}, format="json")
+    ).status_code == 404
+
+    from speech.models import SessionState, SpeechSession
+
+    assert (
+        SpeechSession.across_accounts.get(pk=mine).state == SessionState.CREATED
+    )
+
+
+def test_speech_usage_counts_only_the_callers_own_sessions(both_have_speech_sessions):
+    """`speech/usage/` is classified as *the caller*, so this is that claim.
+
+    An allowance that counted across accounts would be two defects at once:
+    one account could exhaust another's, and the figure on screen would be
+    a count of somebody else's dictations.
+    """
+    amina, juma, held = both_have_speech_sessions
+
+    for client in (amina, juma):
+        answered = client.get("/api/v1/speech/usage/")
+        assert answered.status_code == 200
+        assert answered.data["sessions"]["voice_input"]["started_today"] == 1

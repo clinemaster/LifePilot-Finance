@@ -27,7 +27,13 @@ import 'fake_backend.dart';
 final DateTime today = DateTime(2026, 12, 14, 9, 15);
 
 ApiVoiceRepository repositoryOver(FakeBackend backend) =>
-    ApiVoiceRepository(client: backend.apiClient(), now: () => today);
+    ApiVoiceRepository(
+      client: backend.apiClient(),
+      now: () => today,
+      // §3's currency. The server prefers one named in the sentence over
+      // this, so a fixed code here still exercises both paths.
+      currency: () => 'TZS',
+    );
 
 VoiceTranscript spoken(
   String text, {

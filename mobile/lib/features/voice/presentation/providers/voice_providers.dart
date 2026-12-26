@@ -7,10 +7,14 @@ import '../../../../core/time/clock.dart';
 import '../../../budgets/domain/budget_draft.dart';
 import '../../../savings/domain/goal_draft.dart';
 import '../../../transactions/domain/transaction_draft.dart';
+import '../../data/api_speech_repository.dart';
 import '../../data/api_voice_repository.dart';
 import '../../data/device_speech_service.dart';
 import '../../data/fake_speech_service.dart';
+import '../../data/mock_speech_repository.dart';
 import '../../data/mock_voice_repository.dart';
+import '../../domain/speech_repository.dart';
+import '../../domain/speech_session.dart';
 import '../../domain/speech_service.dart';
 import '../../domain/spoken_draft.dart';
 import '../../domain/spoken_plan.dart';
@@ -21,6 +25,10 @@ import '../../domain/voice_session.dart';
 import '../../../../core/l10n/locale_providers.dart';
 import '../../../../core/l10n/strings.dart';
 import '../../../../core/platform/forget.dart';
+import '../../../../core/review/broken_reads.dart';
+import '../../../settings/presentation/providers/settings_providers.dart';
+import '../../../../core/money/money.dart';
+import '../../../onboarding/presentation/providers/onboarding_providers.dart';
 
 /// Whether this build drives a real microphone.
 ///
@@ -66,12 +74,94 @@ final voiceRepositoryProvider = Provider<VoiceRepository>((ref) {
     return ApiVoiceRepository(
       client: client,
       now: ref.watch(clockProvider),
+      // §3. Read through a closure rather than captured, so changing the
+      // profile's currency does not have to rebuild the repository.
+      currency: () =>
+          ref.read(onboardingControllerProvider).draft?.currency.code ??
+          Currency.tzs.code,
       strings: ref.watch(appStringsProvider),
     );
   }
 
   return MockVoiceRepository(now: ref.watch(clockProvider));
 });
+
+/// Where the **shared speech engine** is reached.
+///
+/// Phase 2, and a second repository beside [voiceRepositoryProvider]
+/// rather than more methods on it: §5 keeps hearing and interpreting
+/// apart, and one repository holding both would be one import away from a
+/// `speechToTransaction` nobody could correct in between.
+final speechRepositoryProvider = Provider<SpeechRepository>((ref) {
+  final client = ref.watch(apiClientProvider);
+  if (client != null) {
+    return ApiSpeechRepository(
+      client: client,
+      strings: ref.watch(appStringsProvider),
+    );
+  }
+
+  return MockSpeechRepository(
+    // Review controls' one switch (Stage 23, risk R72). `read` in a
+    // closure rather than `watch`, so flipping it does not rebuild the
+    // repository and lose the session somebody is in the middle of.
+    readsFail: () => ref.read(brokenReadsProvider),
+    isConfigured: ref.watch(mockSpeechConfiguredProvider),
+  );
+});
+
+/// What this server can do about speech, asked once.
+///
+/// A `FutureProvider` so that twenty fields drawing a microphone cost **one**
+/// request: Riverpod caches the answer, and the alternative — each
+/// `DictationButton` asking for itself — would be a request per field on
+/// every form in the app.
+///
+/// It is also what makes the button *absent* rather than disabled where the
+/// server has no engine. A disabled microphone invites a tap that explains
+/// nothing; a field without one is simply a field, and the keyboard is
+/// already there.
+final speechCapabilityProvider = FutureProvider<SpeechCapability>((ref) {
+  return ref.watch(speechRepositoryProvider).capability();
+});
+
+/// Whether the mock server is pretending to have an engine configured.
+///
+/// A review control, like the meetings scenarios beside it: *speaking is
+/// not set up on this server* is a real state of a real deployment — the
+/// default on the backend is a server with no key — and a build that could
+/// not show it would ship a sentence nobody had read.
+final mockSpeechConfiguredProvider =
+    NotifierProvider<MockSpeechConfigured, bool>(MockSpeechConfigured.new);
+
+class MockSpeechConfigured extends Notifier<bool> {
+  @override
+  bool build() => true;
+
+  void set(bool configured) => state = configured;
+}
+
+/// Which language dictation listens for unless somebody says otherwise.
+///
+/// §4's application-level preference. Read from the settings store, so it
+/// survives a relaunch, and the per-session override in
+/// `DictationController.chooseLanguage` starts from it without writing to
+/// it — correcting one misheard sentence must not quietly re-aim every
+/// future dictation.
+final preferredVoiceLanguageProvider =
+    NotifierProvider<PreferredVoiceLanguage, VoiceLanguage>(
+      PreferredVoiceLanguage.new,
+    );
+
+class PreferredVoiceLanguage extends Notifier<VoiceLanguage> {
+  @override
+  VoiceLanguage build() => ref.read(settingsStoreProvider).readVoiceLanguage();
+
+  Future<void> choose(VoiceLanguage language) async {
+    state = language;
+    await ref.read(settingsStoreProvider).writeVoiceLanguage(language);
+  }
+}
 
 /// One attempt at speaking a record.
 ///

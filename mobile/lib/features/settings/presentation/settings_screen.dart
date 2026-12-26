@@ -30,6 +30,7 @@ import 'providers/settings_providers.dart';
 import 'widgets/accent_picker.dart';
 import 'widgets/settings_widgets.dart';
 import '../../../core/review/broken_reads.dart';
+import '../../voice/presentation/providers/voice_providers.dart';
 
 /// Everything about the account, in one place.
 ///
@@ -361,6 +362,30 @@ class SettingsScreen extends ConsumerWidget {
                       ref.watch(mockMeetingsScenarioProvider),
                     ),
                     onTap: () => _pickMeetingsScenario(context, ref),
+                  ),
+                  const AppDivider(),
+                  // Phase 2 of the shared speech engine. *Speaking is not
+                  // set up on this server* is the **default** state of a
+                  // real deployment — the backend ships with no provider
+                  // key — and nothing a reviewer does in the app can
+                  // produce it, so without this switch the sentence would
+                  // ship unread and the microphone's absence from every
+                  // field would never be seen.
+                  SettingsRow(
+                    title: strings.dictatePreferredLanguage,
+                    subtitle: ref.watch(mockSpeechConfiguredProvider)
+                        ? strings.dictateLinkOpen
+                        : strings.dictateUnavailable,
+                    icon: AppIcons.voice,
+                    trailing: Switch(
+                      value: ref.watch(mockSpeechConfiguredProvider),
+                      onChanged: (on) => ref
+                          .read(mockSpeechConfiguredProvider.notifier)
+                          .set(on),
+                    ),
+                    onTap: () => ref
+                        .read(mockSpeechConfiguredProvider.notifier)
+                        .set(!ref.read(mockSpeechConfiguredProvider)),
                   ),
                   const AppDivider(),
                   // The data rights (Stage 13). Three of the four states

@@ -137,6 +137,50 @@ class LiveStream {
     this.maxSessionDurationSeconds = 0,
   });
 
+  /// One `stream` payload, read.
+  ///
+  /// **The one reader of this shape**, and it is public for that reason.
+  /// Two endpoints answer with it — `POST /recordings/{id}/live/` for a
+  /// meeting and `POST /speech/sessions/{id}/start/` for a dictation,
+  /// which Phase 1 built from the first — and a second parser would be a
+  /// second place to get the credential rules right. One of those rules
+  /// has a **date** on it: the provider refuses a key sent in the start
+  /// message from 15 January 2027, so `authorization` travels on the
+  /// payload and is passed through rather than interpreted.
+  ///
+  /// Nothing here reads the key out of [config] or writes one into it.
+  factory LiveStream.fromPayload(Map<String, Object?> row) {
+    final how = row['authorization'];
+    final auth = how is Map ? how.cast<String, Object?>() : const {};
+    final config = row['config'];
+    final protocols = auth['protocols'];
+    final expires = row['expires_at'];
+
+    return LiveStream(
+      sessionId: '${row['session_id'] ?? ''}',
+      websocketUrl: '${row['websocket_url'] ?? ''}',
+      apiKey: '${row['api_key'] ?? ''}',
+      // A payload with an unreadable expiry is still a usable session:
+      // the key works until the provider says it does not, and refusing
+      // one over a date format would throw away a dictation somebody is
+      // waiting to give.
+      expiresAt: (expires is String ? DateTime.tryParse(expires) : null) ??
+          DateTime.now(),
+      config: config is Map ? config.cast<String, Object?>() : const {},
+      authHeader: '${auth['header'] ?? ''}',
+      protocols: protocols is List
+          ? [for (final one in protocols) '$one']
+          : const [],
+      inStartMessage: auth['in_start_message'] == true,
+      maxSessionDurationSeconds: switch (row['max_session_duration_seconds']) {
+        final int value => value,
+        final num value => value.toInt(),
+        final String value => int.tryParse(value) ?? 0,
+        _ => 0,
+      },
+    );
+  }
+
   final String sessionId;
   final String websocketUrl;
 

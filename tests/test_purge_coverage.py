@@ -48,17 +48,22 @@ KEPT: dict[str, str] = {}
 #: of the gate meaningful.
 NOT_BUILT: dict[str, str] = {}
 
-OURS = ("accounts", "audit", "jobs", "wallet", "notes", "meetings")
-
 
 def our_models():
-    """Every model in our own apps, by label."""
+    """Every model in our own apps, by label.
+
+    The app list is derived rather than written down -- see
+    `tests.conftest.our_apps`, which explains why five copies of that
+    tuple was four too many.
+    """
     from django.apps import apps
+
+    from tests.conftest import our_apps
 
     return {
         f"{model._meta.app_label}.{model.__name__}": model
         for model in apps.get_models()
-        if model._meta.app_label in OURS
+        if model._meta.app_label in our_apps()
     }
 
 
@@ -254,6 +259,37 @@ def everything(api, tmp_path, settings_override, owner_email):
             recording=recording,
             note=Note.objects.owned_by(owner).get(pk=note_id),
             keep="summary",
+        )
+
+        # --- the shared speech engine, Phase 1 ------------------------
+        #
+        # A session with an event under it. The event reaches an account
+        # only through its session, which is `TranscriptSegment`'s shape
+        # and the reason this gate walks the models rather than a list:
+        # the purge has no statement naming either table and takes both
+        # through the owner's own cascade.
+        from speech.models import SessionState, SpeechSession, TranscriptEvent
+        from speech.models import SessionType, TranscriptionState
+
+        spoken = SpeechSession.objects.create_for(
+            owner,
+            session_type=SessionType.VOICE_INPUT,
+            state=SessionState.COMPLETED,
+            transcription_state=TranscriptionState.SETTLED,
+            provider="soniox",
+            client_reference_id="lp-purge-speech",
+            language_hint="sw",
+            expires_at=timezone.now(),
+            ended_at=timezone.now(),
+        )
+        TranscriptEvent.objects.create(
+            session=spoken,
+            sequence=0,
+            start_ms=0,
+            end_ms=2_000,
+            text_cipher=b"",
+            text_key_id="",
+            is_final=True,
         )
 
         # --- accounts.AccountExport ----------------------------------

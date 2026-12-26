@@ -9,6 +9,7 @@ import '../../../../core/time/clock.dart';
 import '../../domain/suggested_question.dart';
 import '../providers/assistant_providers.dart';
 import '../widgets/assistant_widgets.dart';
+import '../../../voice/presentation/widgets/dictation_sheet.dart';
 
 /// Asking about your own money, in your own words.
 ///
@@ -332,7 +333,17 @@ class _Composer extends ConsumerWidget {
               ),
             ),
           ),
-          const SizedBox(width: AppSpacing.sm),
+          const SizedBox(width: AppSpacing.xs),
+          // Phase 2, §3: *LifePilot AI questions* is one of the fields it
+          // names. Beside the send button rather than inside the field,
+          // because this composer is a bare `TextField` — the one place in
+          // the app a question is typed, and it has no `suffix` slot to
+          // hang anything in.
+          DictationButton(
+            controller: controller,
+            fieldLabel: context.strings.asstComposerHint,
+          ),
+          const SizedBox(width: AppSpacing.xs),
           // Disabled while an answer is on its way: two questions in
           // flight would land in either order, and the second would read
           // as an answer to the first.

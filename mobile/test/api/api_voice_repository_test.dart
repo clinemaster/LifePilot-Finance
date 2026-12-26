@@ -13,7 +13,13 @@ import 'fake_backend.dart';
 final DateTime today = DateTime(2026, 11, 26, 15, 30);
 
 ApiVoiceRepository repositoryOver(FakeBackend backend) =>
-    ApiVoiceRepository(client: backend.apiClient(), now: () => today);
+    ApiVoiceRepository(
+      client: backend.apiClient(),
+      now: () => today,
+      // §3's currency. The server prefers one named in the sentence over
+      // this, so a fixed code here still exercises both paths.
+      currency: () => 'TZS',
+    );
 
 VoiceTranscript spoken(
   String text, {
@@ -21,6 +27,30 @@ VoiceTranscript spoken(
 }) => VoiceTranscript(text: text, language: language);
 
 void main() {
+  test('the account currency is sent with the sentence', () async {
+    // Phase 3, §3: *do not assume all spoken amounts are in TZS.* The
+    // server has taken a `currency` since Release 2 Phase L and this app
+    // sent none, so a Kenyan account's "I spent forty five thousand" came
+    // back as shillings whatever the profile said. What the sentence names
+    // still wins server-side; this is only about what the profile
+    // contributes when the sentence names nothing.
+    //
+    // `wireExtraction()` rather than a hand-written body: the first version
+    // of this test spelled one out and got `questions` wrong, which is the
+    // drift `tests/test_app_contract.py` exists to catch.
+    final backend = FakeBackend()..write(wireExtraction(), status: 200);
+
+    final repository = ApiVoiceRepository(
+      client: backend.apiClient(),
+      now: () => today,
+      currency: () => 'KES',
+    );
+
+    await repository.extract(spoken('I spent forty five thousand'));
+
+    expect(backend.lastBody['currency'], 'KES');
+  });
+
   group('what it sends', () {
     test('the transcript and the device date', () async {
       final backend = FakeBackend()..write(wireExtraction(), status: 200);

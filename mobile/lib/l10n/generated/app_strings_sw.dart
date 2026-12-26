@@ -7318,4 +7318,137 @@ class AppStringsSw extends AppStrings {
 
   @override
   String get meetTranscribeLive => 'Nakili inavyoendelea';
+
+  @override
+  String dictateFieldHint(String field) {
+    return 'Nena ndani ya $field';
+  }
+
+  @override
+  String get dictateTitle => 'Sema';
+
+  @override
+  String get dictatePrompt =>
+      'Gusa kipaza sauti useme kwa maneno yako mwenyewe. Hakuna kitu kinachohifadhiwa hadi uongeze.';
+
+  @override
+  String get dictateStart => 'Anza';
+
+  @override
+  String get dictateStop => 'Simamisha';
+
+  @override
+  String get dictatePause => 'Pumzisha';
+
+  @override
+  String get dictateResume => 'Endelea';
+
+  @override
+  String get dictateCancel => 'Ghairi';
+
+  @override
+  String get dictateClear => 'Futa';
+
+  @override
+  String get dictateAdd => 'Ongeza kwenye sehemu';
+
+  @override
+  String get dictateReplace => 'Badilisha';
+
+  @override
+  String get dictateReplaceNote => 'Inabadilisha kilichomo kwenye sehemu';
+
+  @override
+  String get dictatePreparing => 'Inajiandaa…';
+
+  @override
+  String get dictateConnecting => 'Inaunganisha…';
+
+  @override
+  String get dictateListening => 'Inasikiliza';
+
+  @override
+  String get dictatePaused => 'Imepumzishwa';
+
+  @override
+  String get dictateSettling => 'Inamaliza…';
+
+  @override
+  String get dictateLinkOpening => 'Inasubiri maneno';
+
+  @override
+  String get dictateLinkOpen => 'Maneno yanafika';
+
+  @override
+  String get dictateLinkLost => 'Muunganisho umekatika';
+
+  @override
+  String get dictateProvisionalNote => 'Maneno hafifu bado yanahakikiwa';
+
+  @override
+  String get dictateLanguage => 'Lugha';
+
+  @override
+  String dictateHeardAs(String language) {
+    return 'Imesikika kama $language';
+  }
+
+  @override
+  String get dictateHeardAsWrong => 'Si sahihi? Chagua lugha na useme tena.';
+
+  @override
+  String get dictateNothingHeard =>
+      'Hakuna maneno yaliyofika. Jaribu tena, karibu na kipaza sauti.';
+
+  @override
+  String get dictateUnavailable =>
+      'Kunena hakujawekwa kwenye seva hii. Bado unaweza kuandika.';
+
+  @override
+  String get dictateOffline =>
+      'Hatukuweza kufikia LifePilot ili kusikiliza. Kunena kunahitaji muunganisho — unaweza kuandika badala yake.';
+
+  @override
+  String get dictateFailed =>
+      'Kuna hitilafu ilitokea wakati wa kusikiliza. Yaliyosikika bado yapo.';
+
+  @override
+  String get dictateMicBlocked =>
+      'LifePilot inahitaji kipaza sauti ili kukusikia. Iwashe kwenye Mipangilio.';
+
+  @override
+  String get dictateOffsiteNote =>
+      'Sauti yako hutumwa kwa huduma ya usemi ili kugeuzwa kuwa maneno.';
+
+  @override
+  String get dictatePreferredLanguage => 'Lugha ya sauti';
+
+  @override
+  String get dictatePreferredLanguageNote =>
+      'Lugha ambayo unenaji husikiliza. Unaweza kuibadilisha kwa rekodi moja kwa wakati.';
+
+  @override
+  String get noteSpeakTooltip => 'Sema dokezo';
+
+  @override
+  String get noteSpeakTitle => 'Sema';
+
+  @override
+  String get noteSpeakHeardMoney =>
+      'Hilo lilisikika kama fedha ulizotumia au kupokea.';
+
+  @override
+  String get noteSpeakHeardBudget =>
+      'Hilo lilisikika kama kikomo cha matumizi.';
+
+  @override
+  String get noteSpeakHeardGoal =>
+      'Hilo lilisikika kama kitu unachowekea akiba.';
+
+  @override
+  String get noteSpeakHeardQuestion =>
+      'Hilo lilisikika kama swali kuhusu kumbukumbu zako.';
+
+  @override
+  String get noteSpeakOpen => 'Fungua';
 }

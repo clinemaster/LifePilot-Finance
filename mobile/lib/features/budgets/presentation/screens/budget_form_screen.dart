@@ -14,6 +14,7 @@ import '../../domain/budget.dart';
 import '../../domain/budget_draft.dart';
 import '../../domain/budget_validator.dart';
 import '../providers/budget_providers.dart';
+import '../../../voice/presentation/widgets/dictation_sheet.dart';
 
 /// Creating a budget, and editing one.
 ///
@@ -276,6 +277,10 @@ class _BudgetFormScreenState extends ConsumerState<BudgetFormScreen> {
                   AppTextField(
                     label: strings.budgetNote,
                     controller: _descriptionController,
+                    suffix: DictationButton(
+                      controller: _descriptionController,
+                      fieldLabel: strings.budgetNote,
+                    ),
                     hint: strings.budgetNoteHint,
                     helper: strings.budgetNoteHelper,
                     error: descriptionError,

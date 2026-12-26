@@ -24,6 +24,7 @@ from . import (
     minutes_views,
     notes_views,
     recordings,
+    speech_views,
     recurring,
     shares,
     notifications,
@@ -399,6 +400,15 @@ urlpatterns = [
         savings.GoalMovements.as_view(),
         name="savings-goal-movements",
     ),
+    # Phase 3, §2's Stage B. One sentence in, which part of LifePilot it is
+    # about and the reading for that part out — dispatching to the three
+    # below rather than repeating them. Above them because it is the one a
+    # client that does not know what it heard asks first.
+    path(
+        "voice/interpret/",
+        voice.VoiceInterpret.as_view(),
+        name="voice-interpret",
+    ),
     path(
         "voice/transactions/extract/",
         voice.VoiceExtract.as_view(),
@@ -626,6 +636,46 @@ urlpatterns = [
         "recordings/<int:pk>/export/",
         minutes_views.RecordingExport.as_view(),
         name="recording-export",
+    ),
+    # --- the shared speech engine (Phase 1) ------------------------------
+    #
+    # Under `speech/` rather than `voice/`, which is taken: those three
+    # endpoints read a sentence and suggest a record from it, where these
+    # produce the sentence. Two different jobs behind one English word, and
+    # a client that confused them would be posting audio to an extractor.
+    #
+    # The literals come above `<int:pk>` for the reason every literal in
+    # this file does: `speech/sessions/<int:pk>/` would otherwise swallow
+    # `speech/usage/` if the two were ever siblings.
+    path(
+        "speech/usage/",
+        speech_views.SpeechUsage.as_view(),
+        name="speech-usage",
+    ),
+    path(
+        "speech/sessions/<int:pk>/start/",
+        speech_views.SpeechSessionStart.as_view(),
+        name="speech-session-start",
+    ),
+    path(
+        "speech/sessions/<int:pk>/events/",
+        speech_views.SpeechSessionEvents.as_view(),
+        name="speech-session-events",
+    ),
+    path(
+        "speech/sessions/<int:pk>/finish/",
+        speech_views.SpeechSessionFinish.as_view(),
+        name="speech-session-finish",
+    ),
+    path(
+        "speech/sessions/<int:pk>/",
+        speech_views.SpeechSessionDetail.as_view(),
+        name="speech-session-detail",
+    ),
+    path(
+        "speech/sessions/",
+        speech_views.SpeechSessions.as_view(),
+        name="speech-sessions",
     ),
     path(
         "minutes/<int:pk>/approve/",

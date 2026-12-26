@@ -550,3 +550,40 @@ def _a_fixed_today(monkeypatch):
         monkeypatch.setattr(
             importlib.import_module(module), "Date", _Frozen, raising=True
         )
+
+
+#: Third-party and framework apps, which our own gates must skip.
+#:
+#: The inverse of a hard-coded list of our own, and that inversion is the
+#: point — see `our_apps` below.
+NOT_OURS = frozenset({"contenttypes", "auth", "rest_framework"})
+
+
+def our_apps() -> tuple[str, ...]:
+    """Every app in this project that could hold a table of somebody's data.
+
+    Derived from Django's registry rather than written down, because five
+    gates in four files need this list and **every one of them had its own
+    copy**. Each copy read `("accounts", "audit", "jobs", "wallet", "notes",
+    "meetings")`, which was right the day it was written and silently
+    excluded the next app from the gate's coverage: a model in a new app
+    would be unmanaged, unpurged, unrotated and unticketed with four green
+    tests over it.
+
+    Phase 1 of the shared speech engine is where that cost something. Adding
+    `speech` meant adding it in five places, and a reader of any one of them
+    had no way to know the other four existed.
+
+    So the question is inverted. Anything Django or a third party installed
+    is skipped by name, and **everything else is ours** — which means the
+    gate covers an app the day somebody adds it rather than the day somebody
+    remembers to add it here. `api` is in the answer and holds no models,
+    which costs nothing: a walk over its tables finds none.
+    """
+    from django.apps import apps
+
+    return tuple(
+        config.label
+        for config in apps.get_app_configs()
+        if config.label not in NOT_OURS and not config.name.startswith("django.")
+    )

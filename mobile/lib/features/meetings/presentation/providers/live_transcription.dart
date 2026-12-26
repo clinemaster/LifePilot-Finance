@@ -93,6 +93,7 @@ class LiveProgress {
     this.error,
     this.audioKept = true,
     this.mayRetry = false,
+    this.amplitude,
   });
 
   final LivePhase phase;
@@ -142,6 +143,16 @@ class LiveProgress {
   /// Whether starting again is worth a tap.
   final bool mayRetry;
 
+  /// How loud the room is, 0..1, or null where the platform does not say.
+  ///
+  /// Phase 2 of the shared speech engine, §6's *audio level or waveform*.
+  /// The device-recording screen has had one since Phase 2 Stage 11 and
+  /// the **live** screen did not, which is the gap: a live meeting showed
+  /// a steady dot whether the microphone was hearing a room or nothing at
+  /// all. Decoration rather than a figure — it is sampled slowly and
+  /// `RecordingIndicator` draws it as a size.
+  final double? amplitude;
+
   bool get hasWords => settled.isNotEmpty || provisional.isNotEmpty;
 
   LiveProgress copyWith({
@@ -158,6 +169,8 @@ class LiveProgress {
     bool clearError = false,
     bool? audioKept,
     bool? mayRetry,
+    double? amplitude,
+    bool clearAmplitude = false,
   }) => LiveProgress(
     phase: phase ?? this.phase,
     link: link ?? this.link,
@@ -171,6 +184,7 @@ class LiveProgress {
     error: clearError ? null : (error ?? this.error),
     audioKept: audioKept ?? this.audioKept,
     mayRetry: mayRetry ?? this.mayRetry,
+    amplitude: clearAmplitude ? null : (amplitude ?? this.amplitude),
   );
 }
 
@@ -199,6 +213,17 @@ class LiveProgress {
 /// the other way round would risk a long upload failing and taking the
 /// only copy of the meeting with it.
 class LiveTranscriptionController extends Notifier<LiveProgress> {
+  /// Samples the room's level while the meeting runs.
+  ///
+  /// Phase 2, §6. Slower than anything else here because it is decoration:
+  /// a platform call four times a second to animate a dot is a platform
+  /// call three too many — `RecorderController.levelTick`'s reasoning, and
+  /// the same figure.
+  Timer? _level;
+
+  /// How often the indicator's level is sampled.
+  static const Duration levelTick = Duration(milliseconds: 500);
+
   StreamSubscription<HeardSoFar>? _listening;
   StreamSubscription<void>? _sending;
   TranscriptionStream? _stream;
@@ -215,6 +240,7 @@ class LiveTranscriptionController extends Notifier<LiveProgress> {
     ref.onDispose(() {
       // A socket and a microphone must not outlive the screen that owns
       // them. `close` is safe when nothing is open.
+      _level?.cancel();
       _listening?.cancel();
       _sending?.cancel();
       _stream?.close();
@@ -385,12 +411,32 @@ class LiveTranscriptionController extends Notifier<LiveProgress> {
   /// progress.
   void pause() {
     if (state.phase != LivePhase.listening || state.isPaused) return;
-    state = state.copyWith(isPaused: true);
+    // The level stops with the audio, which is what makes the dot stop
+    // moving: a paused meeting that kept animating would be claiming to
+    // hear a room it is deliberately not listening to.
+    _level?.cancel();
+    state = state.copyWith(isPaused: true, clearAmplitude: true);
   }
 
   void resume() {
     if (state.phase != LivePhase.listening || !state.isPaused) return;
     state = state.copyWith(isPaused: false);
+    _startLevels();
+  }
+
+  /// Poll the microphone for how loud the room is.
+  void _startLevels() {
+    _level?.cancel();
+    _level = Timer.periodic(levelTick, (_) async {
+      if (!state.phase.isCapturing || state.isPaused) return;
+      final level = await ref.read(audioRecorderProvider).amplitude();
+      // Asked again after the await: a sample that lands after the meeting
+      // stopped would put a level on a finished transcript.
+      if (!state.phase.isCapturing || state.isPaused) return;
+      state = level == null
+          ? state.copyWith(clearAmplitude: true)
+          : state.copyWith(amplitude: level);
+    });
   }
 
   void _onStreamError(Object error) {
@@ -557,6 +603,7 @@ class LiveTranscriptionController extends Notifier<LiveProgress> {
 
   /// Close everything, and tell the server why where there is a session.
   Future<void> _abandon({required String reason}) async {
+    _level?.cancel();
     await _sending?.cancel();
     _sending = null;
     await _listening?.cancel();

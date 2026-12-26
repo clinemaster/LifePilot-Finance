@@ -4106,6 +4106,360 @@ exports — the meeting happened.
 
 ---
 
+## Reading a spoken sentence
+
+Phase 3, §2's Stage B. Three endpoints have read a sentence since Release 2
+Phase F — as a transaction, a budget or a goal — and in each the **screen**
+chose which, because the user chose by tapping *Add expense* or *Create
+goal*. This one asks the sentence itself.
+
+### `POST /api/v1/voice/interpret/`
+
+```json
+{"transcription": "Remind me to call John tomorrow at ten in the morning",
+ "today": "2026-12-16",
+ "currency": "TZS",
+ "language": "en"}
+```
+
+`currency` is the **account's** currency and is optional. A currency named
+in the sentence wins over it — somebody spending abroad says so — and
+sending it is what stops every spoken amount being read as shillings. An
+unsupported code is a 400 (`currency.unsupported`).
+
+Answers with an `intent` and the reading for it. **Creates nothing**, like
+the three endpoints it dispatches to.
+
+| `intent` | What comes back |
+|---|---|
+| `transaction` | the same body as `/voice/transactions/extract/`, plus `intent` |
+| `budget` | the same body as `/voice/budgets/extract/`, plus `intent` |
+| `goal` | the same body as `/voice/goals/extract/`, plus `intent` |
+| `note`, `reminder` | a `note` object, below |
+| `question` | the transcription, **unanswered** |
+| `null` | the transcription, and nothing read from it |
+
+**The money shapes are the existing ones on purpose.** A client that already
+handles those three endpoints handles this too, so the review screens are
+reused rather than rewritten — which is the whole reason this dispatches
+instead of being a fourth reader.
+
+```json
+{"intent": "reminder",
+ "transcription": "Remind me to call John tomorrow at ten in the morning",
+ "language": "en",
+ "note": {"title": "Call John",
+          "body": "Remind me to call John tomorrow at ten in the morning",
+          "remind_on": "2026-12-17",
+          "remind_at": "10:00"},
+ "unclear": [],
+ "uncertain": [],
+ "is_reminder": true}
+```
+
+**The body is every word that was said**, and the title is a shortening of
+it. Nothing is deleted to make a title, so a user who disagrees with the
+shortening still has what they said.
+
+**`unclear` is what to ask about**, not what went wrong: `meridiem` means an
+hour was named without saying morning or evening, and `next_week` means a
+weekday was named with no week and the next one was assumed. §5 asks for an
+ambiguous date or time to be put to the user, and the reader deliberately
+did not resolve it.
+
+**A `question` is routed, not answered.** The assistant answers questions,
+through `POST /assistant/chat/`, with its own permissions and its own daily
+allowance — §11 asks that speech-recognition cost and AI interpretation cost
+stay distinguishable, and two endpoints is how. Nothing is read out of a
+question either: *"how much did I spend"* carries `spend`, and a reader
+would find an amount in it.
+
+**`intent: null` is the honest answer** to a sentence with no cue, rather
+than the commonest intent. The app offers the choice in a tap, which is
+cheaper than a form somebody has to cancel.
+
+Throttled on the `voice` scope with the three readers, and it creates
+nothing, so it spends no allowance of its own.
+
+---
+
+## Speech recognition
+
+Phase 1 of the shared speech engine. A **reusable** capability rather than a
+feature: a session, the events it produced, and the finalised text. Two
+things will use it — global voice input and the meeting recorder — and in
+this version one of them does. `docs/SPEECH_ENGINE.md` is the feature view
+and `docs/SPEECH_PHASE_1_ASSESSMENT.md` is why it is its own app.
+
+**This is not `/voice/`.** Those three endpoints read a sentence somebody
+has already produced and suggest a transaction, a budget or a goal from it.
+These produce the sentence. A client that confused them would be posting
+audio to an extractor.
+
+**Nothing here creates anything.** The engine returns text; the caller
+reviews it and posts it to `/transactions/`, `/budgets/` or `/goals/`
+itself, which validates everything again. That separation is the whole
+safety property of voice input — a path that could write to the ledger is
+one mis-hearing away from filing money nobody meant to file.
+
+---
+
+### `POST /api/v1/speech/sessions/`
+
+```json
+{"session_type": "voice_input", "language": "sw"}
+```
+
+`session_type` is `voice_input` or `meeting_recording` and defaults to the
+first. The two are deliberately not mixed: they have different ceilings
+(120 seconds against ninety minutes), different daily allowances, and ask
+the engine for different things.
+
+`language` is one of `en`, `sw`, `mixed`, `unknown`, defaulting to
+`unknown` — which means *work it out*, and is the default so that the
+common Kiswahili case is not the one needing configuration. Anything else
+is a 400.
+
+Answers **201** with the session object below and **no credential**. A
+server with no engine configured answers **503** (`speech.unavailable`)
+*before* writing a row: a session nobody can start is worse than none.
+Past the daily allowance is a 400 (`speech.session.limit`).
+
+### The session object
+
+```json
+{
+  "id": 7, "session_type": "voice_input",
+  "state": "created", "transcription_state": "pending",
+  "provider": "soniox",
+  "language_hint": "sw", "detected_language": null,
+  "client_reference_id": "lp-9f2c…",
+  "expires_at": null,
+  "created_at": "2026-12-26T10:04:00",
+  "started_at": null, "ended_at": null,
+  "claimed_audio_ms": 0, "duration_ms": 0,
+  "credential_count": 0, "interruption_count": 0,
+  "event_count": 0, "final_event_count": 0,
+  "failure_code": null, "is_open": true
+}
+```
+
+`state` is one of **eight**: `created`, `connecting`, `active`,
+`interrupted`, `reconnecting`, `completed`, `failed`, `cancelled`.
+`transcription_state` answers a different question — `pending`, `partial`,
+`settled`, `empty`, `failed` — because a session can be `active` with
+nothing said into it and `completed` having produced one word.
+
+`claimed_audio_ms` is what the client **said** it streamed; `duration_ms` is
+what this server measured between two timestamps it wrote itself. When they
+disagree the second is the fact, and the figure a bill is checked against is
+the provider's own usage log keyed on `client_reference_id`.
+
+**There is no key field, in any state.** There is no column for one.
+
+---
+
+### `POST /api/v1/speech/sessions/{id}/start/`
+
+Mints a credential and answers with it **once**.
+
+```json
+{
+  "session": { "...": "state is now connecting" },
+  "stream": {
+    "session_id": 7, "provider": "soniox",
+    "sends_audio_offsite": true,
+    "websocket_url": "wss://stt-rt.soniox.com/transcribe-websocket",
+    "api_key": "snx_temp_…",
+    "expires_at": "2026-12-26T10:14:00",
+    "authorization": {
+      "header": "Authorization: Bearer <api_key>",
+      "protocols": ["soniox-api-key", "<api_key>"],
+      "in_start_message": false
+    },
+    "config": {
+      "model": "stt-rt-v6", "audio_format": "auto",
+      "enable_speaker_diarization": false,
+      "enable_language_identification": true,
+      "enable_endpoint_detection": true,
+      "language_hints": ["sw"]
+    },
+    "max_session_duration_seconds": 120
+  }
+}
+```
+
+The same rules as `recordings/{id}/live/` above, because it is the same
+provider and the same discipline: the credential is temporary, single-use
+and session-capped, the server's own key never leaves the server, and
+`authorization` says how to send it because the start message's `api_key`
+field is refused from **15 January 2027**.
+
+`config` is built by the server. For a `voice_input` session diarization is
+**off** and endpoint detection is **on** — one person dictating is not two
+people, and finalising when speech stops is what settles a four-second
+sentence. For `meeting_recording` it is the other way round.
+
+`sends_audio_offsite` reaches the client because somebody is entitled to
+know their voice leaves this deployment before they speak.
+
+**Starting an `interrupted` session again is how you recover one** (§4's
+*recover from interruption*). There is no resume endpoint: a provider
+cannot reattach to a socket that has gone, so the honest operation is this
+one — the session moves to `reconnecting`, `credential_count` goes up, and
+every settled word is still there. A `failed`, `completed` or `cancelled`
+session is a 400 (`speech.session.closed`).
+
+A provider that refuses answers **503** and leaves the session `failed`
+with `failure_code`, deliberately: a request that cost an allowance slot
+and produced no credential is a thing the owner is entitled to see.
+
+Audited as `live_transcription_started`.
+
+---
+
+### `GET /api/v1/speech/sessions/`
+
+This account's sessions, newest first. `?session_type=voice_input` or
+`meeting_recording` narrows; anything else is a 400.
+
+**Bounded rather than paginated**, at the hundred most recent, and the bound
+is honest rather than arbitrary: a finished session is kept seven days and
+the daily allowance is fifty, so one account's table cannot hold much more
+than four hundred rows however heavily it is used. `count` is the whole
+figure, so a client can tell a truncated list from a complete one.
+
+---
+
+### `GET` / `PATCH /api/v1/speech/sessions/{id}/`
+
+`PATCH` takes `state`, and only `active`, `interrupted`, `failed` or
+`cancelled`:
+
+```json
+{"state": "interrupted"}
+```
+
+A client may **not** say `completed` — that is what `finish/` means, and a
+client that could set it directly could mark a session finished with
+nothing stored. An illegal move is a 400
+(`speech.session.state.refused`).
+
+`cancelled` is not `failed`: somebody thinking better of a dictation is the
+ordinary case, and the expiry sweep writes `cancelled` for the same reason.
+
+---
+
+### `POST /api/v1/speech/sessions/{id}/events/`
+
+A frame of the engine's own output, passed through untouched.
+
+```json
+{"tokens": [{"text": "Habari", "start_ms": 0, "end_ms": 500,
+             "is_final": true, "speaker": "1"},
+            {"text": " yak", "start_ms": 500, "end_ms": 800,
+             "is_final": false}],
+ "claimed_audio_ms": 800}
+```
+
+Answers **201** with the session and a reconciliation summary — counts, and
+why anything was dropped. **Never the words**: the client already has them.
+
+```json
+{"session": {"...": "..."},
+ "reconciled": {"stored": 2, "settled": 1, "provisional": 1, "retired": 0,
+                "dropped": {"already_final": 0, "before_watermark": 0,
+                            "duplicate": 0, "empty": 0},
+                "event_count": 2, "final_event_count": 1}}
+```
+
+Three properties, and a client can rely on all three:
+
+- **A settled event is never rewritten.** Sending the same frame twice
+  stores one copy (`dropped.already_final`), and a frame that contradicts
+  settled words loses to them (`dropped.before_watermark`).
+- **Provisional events are the tail and are replaced whole.** A guess that
+  settles takes the same sequence number its guess had.
+- **Sequence numbers are the server's**, contiguous from zero, and are what
+  a consumer reconciles against. A client does not send them.
+
+A server with no field keys answers **503**
+(`speech.transcript.unstorable`) rather than storing what was said in the
+clear.
+
+A frame that lost a race for a sequence number to another frame answers
+**409** (`speech.events.raced`) — **not** a 400, because the request was not
+wrong and the right response is to send it again: the next reconciliation
+reads the row the other frame wrote and either drops the duplicate or
+continues past it.
+
+---
+
+### `GET /api/v1/speech/sessions/{id}/events/`
+
+```json
+{"session_id": 7, "transcription_state": "partial", "count": 2,
+ "results": [{"sequence": 0, "start_ms": 0, "end_ms": 500,
+              "text": "Habari", "speaker": "1", "is_final": true,
+              "language": "sw", "confidence": 0.97}],
+ "text": "Habari"}
+```
+
+`text` is the **settled** text only. `?finals_only=true` narrows `results`
+to match it; by default the provisional tail is included, so a client
+reconnecting mid-sentence can be told what the server has.
+
+---
+
+### `POST /api/v1/speech/sessions/{id}/finish/`
+
+Ends the session and answers with the finalised text. Takes an optional
+last frame, because a client's final frame and the end of the session are
+one event — two requests would let them be sent apart, which is how a
+session ends up `completed` with its last sentence missing.
+
+```json
+{"session": {"...": "state is now completed"},
+ "text": "Nimelipia umeme elfu ishirini",
+ "nothing_spoken": false}
+```
+
+A session that heard nothing still **completes**: a microphone in a bag
+streams perfectly and says nothing, which is a real outcome rather than a
+failure. `nothing_spoken` says so rather than leaving a client to infer it
+from an empty string.
+
+---
+
+### `GET /api/v1/speech/usage/`
+
+What a screen asks *before* opening a microphone.
+
+```json
+{"available": true, "provider": "soniox",
+ "sends_audio_offsite": true, "detects_language": true,
+ "languages": ["en", "sw", "mixed", "unknown"],
+ "sessions": {
+   "voice_input": {"started_today": 2, "daily_limit": 50,
+                   "remaining": 48, "ceiling_seconds": 120},
+   "meeting_recording": {"started_today": 0, "daily_limit": 10,
+                         "remaining": 10, "ceiling_seconds": 5400}
+ }}
+```
+
+**200 even when nothing is configured** (`available: false`). A 503 here
+would make a screen that only wanted to know whether to offer the button
+look broken.
+
+---
+
+### Post-recording transcription
+
+Already exists and is not duplicated: `POST /api/v1/recordings/{id}/transcribe/`,
+above, which queues `jobs.Kind.TRANSCRIPTION` and uses the same provider.
+
+---
+
 ## What this version does not have
 
 No CSV upload, no incremental sync endpoint, and no exchange rates.

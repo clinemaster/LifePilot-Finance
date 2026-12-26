@@ -291,7 +291,9 @@ def test_every_table_holding_a_storage_key_is_accounted_for():
 
     from lifepilot_api import uploads
 
-    ours = ("accounts", "audit", "jobs", "wallet", "notes", "meetings")
+    from tests.conftest import our_apps
+
+    ours = our_apps()
     found = set()
     for model in apps.get_models():
         if model._meta.app_label not in ours:

@@ -7304,4 +7304,137 @@ class AppStringsEn extends AppStrings {
 
   @override
   String get meetTranscribeLive => 'Transcribe as it happens';
+
+  @override
+  String dictateFieldHint(String field) {
+    return 'Dictate into $field';
+  }
+
+  @override
+  String get dictateTitle => 'Speak';
+
+  @override
+  String get dictatePrompt =>
+      'Tap the microphone and say it in your own words. Nothing is saved until you add it.';
+
+  @override
+  String get dictateStart => 'Start';
+
+  @override
+  String get dictateStop => 'Stop';
+
+  @override
+  String get dictatePause => 'Pause';
+
+  @override
+  String get dictateResume => 'Resume';
+
+  @override
+  String get dictateCancel => 'Cancel';
+
+  @override
+  String get dictateClear => 'Clear';
+
+  @override
+  String get dictateAdd => 'Add to field';
+
+  @override
+  String get dictateReplace => 'Replace';
+
+  @override
+  String get dictateReplaceNote => 'Replaces what is in the field';
+
+  @override
+  String get dictatePreparing => 'Getting ready…';
+
+  @override
+  String get dictateConnecting => 'Connecting…';
+
+  @override
+  String get dictateListening => 'Listening';
+
+  @override
+  String get dictatePaused => 'Paused';
+
+  @override
+  String get dictateSettling => 'Finishing…';
+
+  @override
+  String get dictateLinkOpening => 'Waiting for words';
+
+  @override
+  String get dictateLinkOpen => 'Words are coming through';
+
+  @override
+  String get dictateLinkLost => 'The connection dropped';
+
+  @override
+  String get dictateProvisionalNote => 'Faint words are still being checked';
+
+  @override
+  String get dictateLanguage => 'Language';
+
+  @override
+  String dictateHeardAs(String language) {
+    return 'Heard as $language';
+  }
+
+  @override
+  String get dictateHeardAsWrong =>
+      'Not right? Choose the language and say it again.';
+
+  @override
+  String get dictateNothingHeard =>
+      'No words came through. Try again, closer to the microphone.';
+
+  @override
+  String get dictateUnavailable =>
+      'Speaking is not set up on this server. You can still type it.';
+
+  @override
+  String get dictateOffline =>
+      'We could not reach LifePilot to listen. Speaking needs a connection — you can type it instead.';
+
+  @override
+  String get dictateFailed =>
+      'Something went wrong while listening. What was heard is still here.';
+
+  @override
+  String get dictateMicBlocked =>
+      'LifePilot needs the microphone to hear you. Turn it on in Settings.';
+
+  @override
+  String get dictateOffsiteNote =>
+      'Your voice is sent to the speech service to be turned into words.';
+
+  @override
+  String get dictatePreferredLanguage => 'Voice language';
+
+  @override
+  String get dictatePreferredLanguageNote =>
+      'Which language dictation listens for. You can change it for one recording at a time.';
+
+  @override
+  String get noteSpeakTooltip => 'Speak a note';
+
+  @override
+  String get noteSpeakTitle => 'Say it';
+
+  @override
+  String get noteSpeakHeardMoney =>
+      'That sounded like money you spent or received.';
+
+  @override
+  String get noteSpeakHeardBudget => 'That sounded like a spending limit.';
+
+  @override
+  String get noteSpeakHeardGoal =>
+      'That sounded like something you are saving for.';
+
+  @override
+  String get noteSpeakHeardQuestion =>
+      'That sounded like a question about your records.';
+
+  @override
+  String get noteSpeakOpen => 'Open';
 }
