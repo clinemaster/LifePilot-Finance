@@ -192,6 +192,23 @@ def windows() -> list[Window]:
             ),
         ),
         Window(
+            kind="speech_sessions",
+            setting="LIFEPILOT_RETAIN_SPEECH_DAYS",
+            hours=24 * _hours("LIFEPILOT_RETAIN_SPEECH_DAYS", 7),
+            why=(
+                "A finished speech session and every word it heard. A week, "
+                "which is the second-shortest window in the policy and short "
+                "for the export's reason rather than the job's: the row "
+                "holds **what somebody said**, the caller was handed that "
+                "text the moment the session ended, and keeping a second "
+                "copy afterwards serves nobody. A session still open is not "
+                "swept here at any age — `sessions.expire_stale` closes "
+                "those, and a row this removed while a client was still "
+                "streaming into it would be a transcript vanishing "
+                "mid-sentence."
+            ),
+        ),
+        Window(
             kind="audit_entries",
             setting="LIFEPILOT_RETAIN_AUDIT_DAYS",
             hours=24 * _hours("LIFEPILOT_RETAIN_AUDIT_DAYS", 400),
@@ -682,6 +699,31 @@ def _accounts(cutoff: datetime, *, dry_run: bool) -> Swept:
     return Swept(kind="accounts", rows=rows, files=files)
 
 
+def _speech_sessions(cutoff, *, dry_run: bool) -> Swept:
+    """Finished speech sessions, and the events they hold.
+
+    Keyed on `ended_at` and **only** on settled states, so a session that
+    is still open cannot be swept however old it is: `created` and
+    `connecting` rows have no `ended_at` at all, and an `active` one is
+    somebody mid-sentence. `sessions.expire_stale` is what closes an
+    abandoned session; this is what forgets a closed one.
+
+    The events cascade, which is why they are not listed — a list here
+    would be a second copy of the schema that could drift from it.
+    """
+    from speech.models import SessionState, SpeechSession
+
+    stale = SpeechSession.across_accounts.filter(
+        state__in=SessionState.settled_states(), ended_at__lt=cutoff
+    )
+    if dry_run:
+        return Swept(kind="speech_sessions", rows=stale.count())
+
+    rows = stale.count()
+    stale.delete()
+    return Swept(kind="speech_sessions", rows=rows)
+
+
 _SWEEPS = {
     "orphan_uploads": _orphan_uploads,
     "orphan_objects": _orphan_objects,
@@ -690,6 +732,7 @@ _SWEEPS = {
     "finished_jobs": _finished_jobs,
     "exports": _exports,
     "accounts": _accounts,
+    "speech_sessions": _speech_sessions,
     "audit_entries": _audit_entries,
 }
 

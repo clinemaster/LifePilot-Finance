@@ -19,6 +19,9 @@ backend/              Django REST Framework over the engine (optional extra)
   wallet/             documents and their scans — the rules, and four tables
   notes/              folders, notes, tags — the rules, and four tables
   meetings/           recordings, transcripts and minutes — the rules, and five tables
+  speech/             the shared speech engine — sessions, transcript events,
+                      and the eighth provider seam (global voice input and
+                      the recorder both read it; neither owns it)
 mobile/               Flutter app — presentation only
                       (features/finance/ and features/organize/ are the two
                       hubs behind the bar's middle tabs; both are the app's,
@@ -156,10 +159,11 @@ curl -s "https://api.github.com/repos/clinemaster/LifePilot-Finance/actions/runs
 and dispatch it in the meantime — `gh workflow run ci.yml --ref main`, which needs a
 token, where every status *read* above needs none because the repository is public.
 
-**Between the two engines, every test executes.** SQLite reports *3886 passed, 23
-skipped* (measured on 2026-12-22, after Release 2 Phase P), and on PostgreSQL those 23 are
-the ones that unskip — so nothing in this suite is skipped everywhere. Worth knowing
-because a test skipped on both engines reads as covered and is not.
+**Between the two engines, every test executes.** SQLite reports *4123 passed, 23
+skipped* (measured on 2026-12-26, after Phase 1 of the shared speech engine), and on
+PostgreSQL those 23 are the ones that unskip — so nothing in this suite is skipped
+everywhere. Worth knowing because a test skipped on both engines reads as covered and is
+not.
 
 Phase K checked that rather than repeating it, and the breakdown is worth having: all 23
 skip for the same reason — *PostgreSQL not configured* — and they sit in **three** files,
@@ -171,11 +175,12 @@ whole suite, which is the expensive thing the nightly is for.
 **The count here is a measurement with a date on it, and it goes stale every phase** —
 it read *3209 passed, 22 skipped* until Phase K added 130 tests and a second
 dialect-dependent one, *3664* until Phase L added the catalogues, *3708* once §5
-and §10 landed, *3836* after Phase M's recorder work, and *3886* after Phase P's.
+and §10 landed, *3836* after Phase M's recorder work, *3886* after Phase P's, *4035*
+once Phases Q and R were merged, and *4123* after the speech engine's 88.
 Re-measure rather than trusting it; what does not go stale is the property, which is that
-the skip count on SQLite equals the number of tests PostgreSQL unskips — neither Phase M
-nor Phase P added a dialect-dependent test, which is why the 23 has not moved since
-Phase K.
+the skip count on SQLite equals the number of tests PostgreSQL unskips — none of Phase M,
+P, Q, R or the speech engine added a dialect-dependent test, which is why the 23 has not
+moved since Phase K.
 
 The PostgreSQL **total** is deliberately not quoted here any more. It was, as *"3139
 passed, 0 skipped"*, and that stopped being true the moment the suite grew — which is
@@ -959,6 +964,58 @@ computes a figure.
   generalised — *a provider may summarise segments it was given, and every
   extracted item points at one*. Nothing may add an item by hand, for the
   same reason. See `docs/MEETINGS.md`.
+
+- **The `speech` tables** — `SpeechSession`, `TranscriptEvent` (Phase 1 of the
+  shared speech engine). One row per time somebody asked for speech
+  recognition, and the events it produced. Operational state and custody of
+  what was said, which is D67's test — and **in their own app**, which is the
+  decision to understand before touching them.
+
+  A capability two features need does not live inside one of them. Global voice
+  input is a finance screen and the recorder is `meetings`, and this product has
+  twice paid for putting a shared read inside one feature: `wallet/quota.py`
+  counted one feature's bytes for twelve stages while the recorder stored past
+  the allowance (R51), and `StorageUsage` sat on `WalletRepository` so the
+  recorder would have had to reach into another feature to ask about its own
+  uploads (R63). `lifepilot_api/quota.py`'s rule — *a read that needs two
+  features moves to where both can see it* — applied before the second feature
+  exists rather than after it has been wrong for twelve stages.
+
+  Four things are load-bearing:
+
+  - **There is no credential column and there must never be one.**
+    `meetings.LiveSession` says this and it is just as true here: the temporary
+    key is handed to the client once and written down nowhere. A column holding
+    one turns a single database read into provider credentials.
+  - **`session_type` is a column because §6 says the two must not be mixed.** A
+    dictation is bounded at two minutes, counted against its own allowance, and
+    asks the engine for endpoint detection and **no** diarization; a meeting runs
+    to D72's ninety and asks for the opposite. One table with a type column
+    rather than two, because every field is the same for both and only the
+    ceilings differ — and those are functions of the type.
+  - **A finalised event is never rewritten**, which is the rule the whole of §7
+    rests on. `speech/events.py` is pure and holds it as a table of cases; the
+    uniqueness constraint on `(session, sequence)` is duplicate prevention in the
+    schema, so a race between two frames cannot produce two rows at one
+    position. **Two watermarks**, and the difference was a defect: the mark that
+    protects settled text is where the *already stored* settled audio ends.
+    Advancing one mark while walking a frame meant two people talking over each
+    other lost a line.
+  - **The words are encrypted and the comparison is not.** `text_cipher` goes
+    through the same `fieldcrypt` envelope as a transcript segment (D128 does not
+    apply: nothing searches a speech event), and `_as_events` decrypts before
+    comparing — *compare the ciphertexts* would silently disable the rule above,
+    because Fernet is randomised and the same sentence sealed twice is two
+    different byte strings.
+
+  **There are two session tables for now, and that is named rather than hidden.**
+  The recorder keeps `meetings.LiveSession` because its payload's state
+  vocabulary is a shipped contract the Flutter app reads; converging them is an
+  app change and is Phase 2's first item. What keeps the overlap small is that
+  the duplication is **of the row, not of the logic** — both paths mint through
+  `meetings.soniox`, parse through `segments.from_soniox` and resolve language
+  through `meetings.languages`. See `docs/SPEECH_ENGINE.md` and
+  `docs/SPEECH_PHASE_1_ASSESSMENT.md`.
 
 ### Who a transaction was paid to, and how
 
@@ -2494,22 +2551,34 @@ all followed. Read the code before trusting them:
   network access. Keep it that way: no JavaScript dependency (every chart has a "Table"
   toggle holding the same values as text), no outbound requests, descriptions HTML-escaped
   and tooltips built with `textContent`.
-- **Seven provider seams, all shaped the same way on purpose** — a Protocol, named
+- **Eight provider seams, all shaped the same way on purpose** — a Protocol, named
   classes, a `PROVIDERS` map, and a `provider()` factory that fails loudly rather
   than quietly falling back. (`backend/lifepilot_api/rates.py` is the seventh,
-  Release 2 Phase L.) Voice extraction, the assistant and file storage
+  Release 2 Phase L; `backend/speech/engine.py` is the eighth, Phase 1 of the
+  shared speech engine.) Voice extraction, the assistant and file storage
   (`backend/api/extraction.py`, `backend/api/assistant.py`,
   `backend/lifepilot_api/storage.py`), then OCR (`backend/wallet/ocr.py`,
   Stage 3), transcription (`backend/meetings/transcribe.py`, Stage 9) and minutes
   (`backend/meetings/draft.py`, Stage 10); `LIFEPILOT_EXTRACTION_PROVIDER`,
   `LIFEPILOT_ASSISTANT_PROVIDER`, `LIFEPILOT_STORAGE_PROVIDER`,
   `LIFEPILOT_OCR_PROVIDER`, `LIFEPILOT_TRANSCRIPTION_PROVIDER`,
-  `LIFEPILOT_MINUTES_PROVIDER`. The point of a seam is that the next one is
-  recognisable, so add the seventh this way too. Every default runs in-process and
-  needs no credential; OCR and transcription need a **system binary** — Tesseract,
-  a `whisper`-compatible CLI — which a pip extra cannot install, so they say
-  `…unavailable` rather than pretending. Whatever words an answer, the *figures*
-  are always calculated from the ledger.
+  `LIFEPILOT_MINUTES_PROVIDER`, `LIFEPILOT_SPEECH_PROVIDER`. The point of a seam
+  is that the next one is recognisable, so add the ninth this way too.
+
+  **The eighth is the one that takes no bytes**, and that is the distinction to
+  hold on to: `backend/speech/engine.py` *arranges* recognition — it mints a
+  credential and says what the client should ask for — where
+  `meetings/transcribe.py` performs it on a file. So it is the one seam with no
+  in-process option: a `whisper` CLI can read a file on this machine and nothing
+  in-process can hand a phone a socket to stream into. A server with nothing
+  configured answers `speech.unavailable` rather than pretending — which is also
+  the one place the sentence below stops being true.
+
+  **Every default but the eighth's runs in-process and needs no credential.** OCR
+  and transcription need a **system binary** — Tesseract, a `whisper`-compatible
+  CLI — which a pip extra cannot install, so they say `…unavailable` rather than
+  pretending; the speech seam needs a **key**, for the reason above. Whatever
+  words an answer, the *figures* are always calculated from the ledger.
 
   **Voice is the default way in, not an alternative** (Release 2 Phase G).
   *Add expense*, *Add income* and *Create goal* open the voice screen with

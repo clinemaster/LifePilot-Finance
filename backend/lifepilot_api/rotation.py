@@ -213,6 +213,19 @@ COLUMNS: tuple[Column, ...] = (
         key_id="name_key_id",
         what="what the owner calls one of the voices",
     ),
+    # Phase 1 of the shared speech engine. Registered with the table in the
+    # same commit that creates it, which is the whole of R82's lesson: a
+    # column a field key writes and this walk cannot see is a column the
+    # operator drops a key out from under, while `--check` reports that
+    # every row is on the current key.
+    Column(
+        label="speech.TranscriptEvent",
+        app="speech",
+        model="TranscriptEvent",
+        cipher="text_cipher",
+        key_id="text_key_id",
+        what="what somebody said into a microphone",
+    ),
 )
 
 

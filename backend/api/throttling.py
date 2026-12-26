@@ -127,3 +127,21 @@ class LiveSessionThrottle(AccountScopedThrottle):
     """
 
     scope = "live"
+
+
+class SpeechSessionThrottle(AccountScopedThrottle):
+    """Minting a credential for the shared speech engine.
+
+    Phase 1 of the shared speech engine. `LiveSessionThrottle`'s argument
+    exactly — this is the second endpoint in the product that hands out a
+    provider credential — with its own scope rather than sharing `live`,
+    because §6 says a dictation and a meeting are not the same request and
+    a shared bucket would let somebody dictating steadily starve their own
+    ability to start a meeting.
+
+    Configured by `LIFEPILOT_SPEECH_RATE`, which is higher than the live
+    meeting's: several dictations in a row is somebody using the feature,
+    where six meetings in a minute is not.
+    """
+
+    scope = "speech"

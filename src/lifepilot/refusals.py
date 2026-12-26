@@ -1689,6 +1689,71 @@ CATALOGUE: dict[str, dict[str, str]] = {
         ENGLISH: "{format} is not a format this can be exported as. Use one of: {options}.",
         SWAHILI: "{format} si muundo ambao hii inaweza kuhamishwa kwake. Tumia moja ya: {options}.",
     },
+    # -- the shared speech engine (Phase 1) -------------------------------
+    #
+    # A speech session is the second thing in this product that hands a
+    # credential to a client, and the first that does it for something other
+    # than a meeting. The wording follows `meetings.live.*`'s lead: say what
+    # is true of *this server* rather than of the request, and say what the
+    # person can do instead -- somebody is standing there with a microphone
+    # open and needs to know whether to carry on by hand.
+    "speech.unavailable": {
+        ENGLISH: (
+            "Speech recognition is not set up on this server. You can still "
+            "type what you wanted to say."
+        ),
+        SWAHILI: (
+            "Utambuzi wa sauti haujawekwa kwenye seva hii. Bado unaweza "
+            "kuandika ulichotaka kusema."
+        ),
+    },
+    "speech.session.unknown": {
+        ENGLISH: "That speech session is not in your account.",
+        SWAHILI: "Kipindi hicho cha sauti hakipo katika akaunti yako.",
+    },
+    # Deliberately one sentence for all three settled states. A client that
+    # needs to tell `completed` from `cancelled` reads the session's own
+    # `state`; a person only needs to know that this one is over.
+    "speech.session.closed": {
+        ENGLISH: "That speech session has already finished.",
+        SWAHILI: "Kipindi hicho cha sauti kimeshamalizika.",
+    },
+    "speech.session.state.refused": {
+        ENGLISH: "{state} is not something this session can be told to do.",
+        SWAHILI: "{state} si jambo ambalo kipindi hiki kinaweza kuambiwa kufanya.",
+    },
+    "speech.session.limit": {
+        ENGLISH: (
+            "You have started {count} voice sessions today, which is the "
+            "limit. You can still type what you wanted to say."
+        ),
+        SWAHILI: (
+            "Umeanzisha vipindi {count} vya sauti leo, ambayo ni kikomo. "
+            "Bado unaweza kuandika ulichotaka kusema."
+        ),
+    },
+    # The server has keys for everything else and none for this, which is a
+    # configuration fault rather than anything the person did -- so the
+    # sentence does not ask them to try again.
+    # A retryable one, and the only retryable refusal in this group. The
+    # constraint on `(session, sequence)` refused a second frame that
+    # claimed a position -- so the sentence says to send it again, which
+    # works, because the next reconciliation reads the row the other frame
+    # wrote.
+    "speech.events.raced": {
+        ENGLISH: "That did not save because another part of the same session arrived first. Send it again.",
+        SWAHILI: "Hilo halikuhifadhiwa kwa sababu sehemu nyingine ya kipindi hicho hicho ilifika kwanza. Litume tena.",
+    },
+    "speech.transcript.unstorable": {
+        ENGLISH: (
+            "What was said could not be stored securely on this server, so "
+            "it was not kept."
+        ),
+        SWAHILI: (
+            "Yaliyosemwa hayakuweza kuhifadhiwa kwa usalama kwenye seva hii, "
+            "kwa hivyo hayakuhifadhiwa."
+        ),
+    },
     "auth.account.inactive": {
         ENGLISH: "This account is no longer active.",
         SWAHILI: "Akaunti hii haitumiki tena.",

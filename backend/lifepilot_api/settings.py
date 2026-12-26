@@ -114,6 +114,13 @@ INSTALLED_APPS = [
     # column that exists to make a prohibition structural: no recording row
     # can be written without an acknowledged consent notice (§8.6).
     "meetings",
+    # Shared speech engine, Phase 1. The capability two features need —
+    # global voice input and the meeting recorder — in its own app rather
+    # than inside either of them, which is `lifepilot_api/quota.py`'s rule
+    # (a read two features need moves to where both can see it) applied
+    # before the second feature exists rather than after it has been wrong
+    # for twelve stages. See `docs/SPEECH_PHASE_1_ASSESSMENT.md` §4.
+    "speech",
     "api",
 ]
 
@@ -364,6 +371,37 @@ LIFEPILOT_LIVE_RATE = os.environ.get("LIFEPILOT_LIVE_RATE", "6/min")
 #: uploads should not find they can no longer record.
 LIFEPILOT_LIVE_DAILY_LIMIT = int(os.environ.get("LIFEPILOT_LIVE_DAILY_LIMIT", "10"))
 
+# --- the shared speech engine (Phase 1) -----------------------------------
+#
+# The eighth provider seam. It arranges recognition rather than performing
+# it, so the only engine that can be named here is one that can be streamed
+# to — there is no in-process option, which is the honest difference from
+# `LIFEPILOT_TRANSCRIPTION_PROVIDER` above. A server with nothing configured
+# answers `speech.unavailable` rather than pretending.
+
+#: Which engine answers a speech session. `soniox` is the one implemented,
+#: and it needs `LIFEPILOT_SONIOX_API_KEY` above like the recorder does.
+LIFEPILOT_SPEECH_PROVIDER = (
+    os.environ.get("LIFEPILOT_SPEECH_PROVIDER", "soniox").strip().lower()
+)
+
+#: How many **voice-input** sessions one account may start in a day.
+#:
+#: Fifty, where a live meeting's allowance is ten, because §6 says not to
+#: mix the two and the costs are not alike: a dictation is bounded at two
+#: minutes by `sessions.VOICE_INPUT_CEILING_SECONDS` and a meeting runs to
+#: ninety. Fifty dictations is somebody recording every transaction they
+#: make for a day; ten would be somebody giving up by lunchtime.
+LIFEPILOT_VOICE_SESSION_DAILY_LIMIT = int(
+    os.environ.get("LIFEPILOT_VOICE_SESSION_DAILY_LIMIT", "50")
+)
+
+#: How fast an account may ask for a speech credential, as a burst ceiling
+#: separate from the daily allowance. Higher than the live meeting's six a
+#: minute because a person dictating several transactions in a row is
+#: ordinary, where starting six meetings in a minute is not.
+LIFEPILOT_SPEECH_RATE = os.environ.get("LIFEPILOT_SPEECH_RATE", "20/min")
+
 #: How many recordings one account may have transcribed in a day.
 #:
 #: Ten, where OCR's is fifty, because a transcription is minutes of
@@ -532,6 +570,10 @@ REST_FRAMEWORK = {
         "voice": LIFEPILOT_VOICE_RATE,
         "assistant": LIFEPILOT_ASSISTANT_RATE,
         "live": LIFEPILOT_LIVE_RATE,
+        # The shared speech engine's own scope, separate from "live"
+        # because §6 says a dictation and a meeting are not the same
+        # request and a shared bucket would let one starve the other.
+        "speech": LIFEPILOT_SPEECH_RATE,
     },
 }
 

@@ -114,6 +114,21 @@ class Command(BaseCommand):
                 )
             )
 
+        # Phase 1 of the shared speech engine. The same sweep for the same
+        # reason, over the sessions that are not a meeting: a dictation
+        # whose app was killed mid-sentence leaves a row that would
+        # otherwise say `connecting` for ever and spend an allowance slot
+        # nobody got any speech out of.
+        from speech import sessions as speech_sessions
+
+        closed = speech_sessions.expire_stale()
+        if closed:
+            self.stdout.write(
+                self.style.WARNING(
+                    f"Closed {closed} abandoned speech session(s)."
+                )
+            )
+
         if options["reclaim_only"]:
             return
 
