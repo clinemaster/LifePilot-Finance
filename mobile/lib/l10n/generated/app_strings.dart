@@ -12520,6 +12520,48 @@ abstract class AppStrings {
   /// In en, this message translates to:
   /// **'Which language dictation listens for. You can change it for one recording at a time.'**
   String get dictatePreferredLanguageNote;
+
+  /// No description provided for @noteSpeakTooltip.
+  ///
+  /// In en, this message translates to:
+  /// **'Speak a note'**
+  String get noteSpeakTooltip;
+
+  /// No description provided for @noteSpeakTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Say it'**
+  String get noteSpeakTitle;
+
+  /// No description provided for @noteSpeakHeardMoney.
+  ///
+  /// In en, this message translates to:
+  /// **'That sounded like money you spent or received.'**
+  String get noteSpeakHeardMoney;
+
+  /// No description provided for @noteSpeakHeardBudget.
+  ///
+  /// In en, this message translates to:
+  /// **'That sounded like a spending limit.'**
+  String get noteSpeakHeardBudget;
+
+  /// No description provided for @noteSpeakHeardGoal.
+  ///
+  /// In en, this message translates to:
+  /// **'That sounded like something you are saving for.'**
+  String get noteSpeakHeardGoal;
+
+  /// No description provided for @noteSpeakHeardQuestion.
+  ///
+  /// In en, this message translates to:
+  /// **'That sounded like a question about your records.'**
+  String get noteSpeakHeardQuestion;
+
+  /// No description provided for @noteSpeakOpen.
+  ///
+  /// In en, this message translates to:
+  /// **'Open'**
+  String get noteSpeakOpen;
 }
 
 class _AppStringsDelegate extends LocalizationsDelegate<AppStrings> {

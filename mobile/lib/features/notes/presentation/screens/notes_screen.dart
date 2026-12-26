@@ -11,6 +11,7 @@ import '../../domain/note.dart';
 import '../providers/note_reminders.dart';
 import '../providers/notes_providers.dart';
 import '../widgets/notes_widgets.dart';
+import '../../../voice/presentation/widgets/spoken_note_button.dart';
 
 /// Everything somebody has written down, most recently touched first.
 ///
@@ -50,6 +51,10 @@ class NotesScreen extends ConsumerWidget {
             tooltip: strings.notesFolders,
             onPressed: () => context.push(Routes.folders),
           ),
+          // Phase 3, §4 and §5. Beside the keyboard rather than instead
+          // of it: speaking is a way in, and the plus is still the way for
+          // somebody who would rather type.
+          const SpokenNoteButton(),
           AppIconButton(
             icon: AppIcons.add,
             tooltip: strings.noteNew,

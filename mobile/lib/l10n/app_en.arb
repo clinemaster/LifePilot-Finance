@@ -4072,5 +4072,12 @@
   "dictateMicBlocked": "LifePilot needs the microphone to hear you. Turn it on in Settings.",
   "dictateOffsiteNote": "Your voice is sent to the speech service to be turned into words.",
   "dictatePreferredLanguage": "Voice language",
-  "dictatePreferredLanguageNote": "Which language dictation listens for. You can change it for one recording at a time."
+  "dictatePreferredLanguageNote": "Which language dictation listens for. You can change it for one recording at a time.",
+  "noteSpeakTooltip": "Speak a note",
+  "noteSpeakTitle": "Say it",
+  "noteSpeakHeardMoney": "That sounded like money you spent or received.",
+  "noteSpeakHeardBudget": "That sounded like a spending limit.",
+  "noteSpeakHeardGoal": "That sounded like something you are saving for.",
+  "noteSpeakHeardQuestion": "That sounded like a question about your records.",
+  "noteSpeakOpen": "Open"
 }

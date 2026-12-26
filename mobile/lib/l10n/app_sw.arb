@@ -2163,5 +2163,12 @@
   "dictateMicBlocked": "LifePilot inahitaji kipaza sauti ili kukusikia. Iwashe kwenye Mipangilio.",
   "dictateOffsiteNote": "Sauti yako hutumwa kwa huduma ya usemi ili kugeuzwa kuwa maneno.",
   "dictatePreferredLanguage": "Lugha ya sauti",
-  "dictatePreferredLanguageNote": "Lugha ambayo unenaji husikiliza. Unaweza kuibadilisha kwa rekodi moja kwa wakati."
+  "dictatePreferredLanguageNote": "Lugha ambayo unenaji husikiliza. Unaweza kuibadilisha kwa rekodi moja kwa wakati.",
+  "noteSpeakTooltip": "Sema dokezo",
+  "noteSpeakTitle": "Sema",
+  "noteSpeakHeardMoney": "Hilo lilisikika kama fedha ulizotumia au kupokea.",
+  "noteSpeakHeardBudget": "Hilo lilisikika kama kikomo cha matumizi.",
+  "noteSpeakHeardGoal": "Hilo lilisikika kama kitu unachowekea akiba.",
+  "noteSpeakHeardQuestion": "Hilo lilisikika kama swali kuhusu kumbukumbu zako.",
+  "noteSpeakOpen": "Fungua"
 }

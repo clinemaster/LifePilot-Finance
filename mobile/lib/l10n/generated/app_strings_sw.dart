@@ -7426,4 +7426,29 @@ class AppStringsSw extends AppStrings {
   @override
   String get dictatePreferredLanguageNote =>
       'Lugha ambayo unenaji husikiliza. Unaweza kuibadilisha kwa rekodi moja kwa wakati.';
+
+  @override
+  String get noteSpeakTooltip => 'Sema dokezo';
+
+  @override
+  String get noteSpeakTitle => 'Sema';
+
+  @override
+  String get noteSpeakHeardMoney =>
+      'Hilo lilisikika kama fedha ulizotumia au kupokea.';
+
+  @override
+  String get noteSpeakHeardBudget =>
+      'Hilo lilisikika kama kikomo cha matumizi.';
+
+  @override
+  String get noteSpeakHeardGoal =>
+      'Hilo lilisikika kama kitu unachowekea akiba.';
+
+  @override
+  String get noteSpeakHeardQuestion =>
+      'Hilo lilisikika kama swali kuhusu kumbukumbu zako.';
+
+  @override
+  String get noteSpeakOpen => 'Fungua';
 }

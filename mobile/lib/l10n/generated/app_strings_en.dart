@@ -7413,4 +7413,28 @@ class AppStringsEn extends AppStrings {
   @override
   String get dictatePreferredLanguageNote =>
       'Which language dictation listens for. You can change it for one recording at a time.';
+
+  @override
+  String get noteSpeakTooltip => 'Speak a note';
+
+  @override
+  String get noteSpeakTitle => 'Say it';
+
+  @override
+  String get noteSpeakHeardMoney =>
+      'That sounded like money you spent or received.';
+
+  @override
+  String get noteSpeakHeardBudget => 'That sounded like a spending limit.';
+
+  @override
+  String get noteSpeakHeardGoal =>
+      'That sounded like something you are saving for.';
+
+  @override
+  String get noteSpeakHeardQuestion =>
+      'That sounded like a question about your records.';
+
+  @override
+  String get noteSpeakOpen => 'Open';
 }

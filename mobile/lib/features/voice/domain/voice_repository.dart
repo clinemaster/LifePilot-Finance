@@ -1,3 +1,4 @@
+import 'interpreted.dart';
 import 'spoken_plan.dart';
 import 'voice_extraction.dart';
 
@@ -36,6 +37,19 @@ abstract interface class VoiceRepository {
 
   /// The same, for a sentence about something being saved for.
   Future<SpokenGoal> extractGoal(VoiceTranscript transcript);
+
+  /// **Which** of the above a sentence is, and the reading for it.
+  ///
+  /// Phase 3, §2's Stage B. The three readers above each answer *read this
+  /// as a transaction / a budget / a goal* — the screen chose which,
+  /// because until this phase the user chose by tapping *Add expense* or
+  /// *Create goal*. This asks the sentence itself, and then the server
+  /// delegates to whichever of them belongs.
+  ///
+  /// A fourth method rather than a fourth reader: the question it answers
+  /// is a different one, and a client that only ever opens the goal screen
+  /// has no use for it.
+  Future<Interpreted> interpret(VoiceTranscript transcript);
 }
 
 /// Thrown when a transcript could not be read at all.
