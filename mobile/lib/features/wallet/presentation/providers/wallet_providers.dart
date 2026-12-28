@@ -15,7 +15,6 @@ import '../../domain/document.dart';
 import '../../domain/document_event.dart';
 import '../../domain/document_file.dart';
 import '../../domain/document_picker.dart';
-import '../../domain/document_share.dart';
 import '../../domain/wallet_repository.dart';
 
 /// Lets a build swap the camera out, the same way `SPEECH_PROVIDER` does for
@@ -238,15 +237,8 @@ final documentActivityProvider =
         // link adds to this, and a trail that needed a reopen to catch up
         // would be a trail somebody checked and believed.
         ref.watch(documentListProvider);
-        ref.watch(documentSharesProvider(documentId));
         return ref.read(walletRepositoryProvider).activity(documentId);
       },
-    );
-
-final documentSharesProvider =
-    FutureProvider.family<List<DocumentShare>, String>(
-      (ref, documentId) =>
-          ref.read(walletRepositoryProvider).shares(documentId),
     );
 
 /// Writes, plus the rebuild every write needs.
@@ -305,25 +297,6 @@ class WalletActions {
 
   Future<String> downloadUrl(String documentId, String fileId) =>
       _repository.downloadUrl(documentId, fileId);
-
-  Future<DocumentShare> share(
-    String documentId, {
-    required ShareDuration duration,
-    int? maxViews,
-  }) async {
-    final share = await _repository.share(
-      documentId,
-      duration: duration,
-      maxViews: maxViews,
-    );
-    _ref.invalidate(documentSharesProvider(documentId));
-    return share;
-  }
-
-  Future<void> revokeShare(String documentId, String shareId) async {
-    await _repository.revokeShare(documentId, shareId);
-    _ref.invalidate(documentSharesProvider(documentId));
-  }
 
   /// The list is what everything else hangs off, so invalidating it is
   /// enough: the detail, the files and the meter all watch it.

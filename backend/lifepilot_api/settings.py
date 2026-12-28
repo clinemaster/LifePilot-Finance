@@ -250,12 +250,12 @@ LIFEPILOT_JOB_RUNNER = os.environ.get("LIFEPILOT_JOB_RUNNER", "inline").strip().
 #: What one account may store, in bytes.
 #:
 #: A cost ceiling rather than a product tier: nothing here bills, and the
-#: subscription phase decides what this becomes. 100 MB is roughly forty
-#: phone photographs or a dozen scanned PDFs — or, since Stage 14 made
-#: recordings count against it, about five ninety-minute meetings. See
-#: `lifepilot_api/quota.py`.
+#: subscription phase decides what this becomes. 500 MB is roughly two
+#: hundred phone photographs or sixty scanned PDFs — or, since Stage 14 made
+#: recordings count against it, about twenty-three ninety-minute meetings.
+#: Raised from 100 MB on 2026-12-28. See `lifepilot_api/quota.py`.
 LIFEPILOT_STORAGE_QUOTA_BYTES = int(
-    os.environ.get("LIFEPILOT_STORAGE_QUOTA_BYTES", str(100 * 1024 * 1024))
+    os.environ.get("LIFEPILOT_STORAGE_QUOTA_BYTES", str(500 * 1024 * 1024))
 )
 
 #: The keys a document number is encrypted with, newest first (decision

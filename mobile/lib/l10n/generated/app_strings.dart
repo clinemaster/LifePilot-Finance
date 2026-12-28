@@ -7943,24 +7943,6 @@ abstract class AppStrings {
   /// **'There is no space left. Remove a scan to add another.'**
   String get walletStorageFull;
 
-  /// No description provided for @walletShareTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Share this document'**
-  String get walletShareTitle;
-
-  /// No description provided for @walletShareExplain.
-  ///
-  /// In en, this message translates to:
-  /// **'Anyone with the link can see this document until it expires. The number on it is never shown.'**
-  String get walletShareExplain;
-
-  /// No description provided for @walletShareFor.
-  ///
-  /// In en, this message translates to:
-  /// **'How long?'**
-  String get walletShareFor;
-
   /// No description provided for @walletShareForAnHour.
   ///
   /// In en, this message translates to:
@@ -7985,42 +7967,6 @@ abstract class AppStrings {
   /// **'A week'**
   String get walletShareForAWeek;
 
-  /// No description provided for @walletShareOnce.
-  ///
-  /// In en, this message translates to:
-  /// **'Can be opened once only'**
-  String get walletShareOnce;
-
-  /// No description provided for @walletShareCreate.
-  ///
-  /// In en, this message translates to:
-  /// **'Create link'**
-  String get walletShareCreate;
-
-  /// No description provided for @walletShareCreated.
-  ///
-  /// In en, this message translates to:
-  /// **'Link ready'**
-  String get walletShareCreated;
-
-  /// The token exists once; the server keeps only a hash.
-  ///
-  /// In en, this message translates to:
-  /// **'Copy it now. LifePilot cannot show it to you again.'**
-  String get walletShareCopyNow;
-
-  /// No description provided for @walletShareCopy.
-  ///
-  /// In en, this message translates to:
-  /// **'Copy link'**
-  String get walletShareCopy;
-
-  /// No description provided for @walletShareCopied.
-  ///
-  /// In en, this message translates to:
-  /// **'Link copied'**
-  String get walletShareCopied;
-
   /// No description provided for @walletShareActive.
   ///
   /// In en, this message translates to:
@@ -8044,42 +7990,6 @@ abstract class AppStrings {
   /// In en, this message translates to:
   /// **'Used up'**
   String get walletShareExhausted;
-
-  /// No description provided for @walletShareRevoke.
-  ///
-  /// In en, this message translates to:
-  /// **'Stop this link'**
-  String get walletShareRevoke;
-
-  /// No description provided for @walletShareRevoked2.
-  ///
-  /// In en, this message translates to:
-  /// **'Link stopped'**
-  String get walletShareRevoked2;
-
-  /// No description provided for @walletSharesTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Links you have made'**
-  String get walletSharesTitle;
-
-  /// No description provided for @walletSharesEmpty.
-  ///
-  /// In en, this message translates to:
-  /// **'No links yet'**
-  String get walletSharesEmpty;
-
-  /// No description provided for @walletShareOpenedCount.
-  ///
-  /// In en, this message translates to:
-  /// **'{count, plural, =0{Not opened yet} =1{Opened once} other{Opened {count} times}}'**
-  String walletShareOpenedCount(int count);
-
-  /// An already-formatted date and time.
-  ///
-  /// In en, this message translates to:
-  /// **'Until {when}'**
-  String walletShareExpiresAt(String when);
 
   /// Shown where a scan's size would go, when the bytes never arrived. The size on such a row is the one the client declared when it asked for the upload, not a measurement.
   ///

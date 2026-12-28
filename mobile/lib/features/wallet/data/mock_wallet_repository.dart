@@ -168,8 +168,8 @@ class MockWalletRepository implements WalletRepository {
   /// Two years, matching `expiry.MAX_REMIND_DAYS`.
   static const int maxRemindDays = 730;
 
-  /// 100 MB, matching `quota.DEFAULT_QUOTA_BYTES`.
-  static const int quotaBytes = 100 * 1024 * 1024;
+  /// 500 MB, matching `quota.DEFAULT_QUOTA_BYTES`.
+  static const int quotaBytes = 500 * 1024 * 1024;
 
   /// What one file may weigh, matching `storage.MAX_BYTES`.
   ///

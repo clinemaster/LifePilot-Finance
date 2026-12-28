@@ -889,6 +889,19 @@ computes a figure.
   once. See `docs/WALLET.md`; sharing is the most security-bearing thing in the
   product.
 
+  **The app stopped offering sharing on 2026-12-28**, at the owner's request: the
+  *Create link* button, the share sheet and the Shares section are gone from
+  `document_detail_screen.dart`, and `documentSharesProvider` and the two controller
+  methods went with them. **The server kept everything** — the table, the endpoints,
+  `wallet/shares.py` and `tests/test_api_shares.py` — because Rule 4 forbids dropping
+  a table and because the security properties are worth keeping tested whether or not
+  a screen reaches them. So a link made before that date still expires and can still
+  be revoked exactly as it did; what no longer exists is a way to make or stop one
+  from a phone. Fourteen ARB keys became dead and were removed in both languages,
+  which is the gate in `test/l10n/translations_test.dart` doing its job — the eight
+  that remain are read by `document_share.dart`, which the repository layer still
+  needs.
+
 - **The `notes` tables** — `Folder`, `Note`, `Tag`, `NoteDocument` (Phase 2
   Stage 6). What somebody writes down and where they keep it. **It is a
   notepad and deliberately not a diary**: there is no entry date, no "one

@@ -238,7 +238,7 @@ so the orphan sweep can deal with it.
 |---|---|---|
 | Per-file size and type | `docs/STORAGE.md` | At ticket time *and* as the bytes land |
 | Files per document | 10 | At ticket time |
-| Account storage | `LIFEPILOT_STORAGE_QUOTA_BYTES`, 100 MB default | At ticket time, from the declared size |
+| Account storage | `LIFEPILOT_STORAGE_QUOTA_BYTES`, 500 MB default | At ticket time, from the declared size |
 
 The quota counts **stored** bytes on documents that are not in the bin. A
 ticket is a promise, not a file, and a deleted document stops counting

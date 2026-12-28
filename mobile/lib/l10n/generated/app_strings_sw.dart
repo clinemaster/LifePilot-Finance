@@ -4813,16 +4813,6 @@ class AppStringsSw extends AppStrings {
       'Hakuna nafasi iliyobaki. Ondoa picha ili uongeze nyingine.';
 
   @override
-  String get walletShareTitle => 'Shiriki hati hii';
-
-  @override
-  String get walletShareExplain =>
-      'Mtu yeyote aliye na kiungo anaweza kuona hati hii hadi muda wake uishe. Namba iliyomo haionyeshwi kamwe.';
-
-  @override
-  String get walletShareFor => 'Kwa muda gani?';
-
-  @override
   String get walletShareForAnHour => 'Saa moja';
 
   @override
@@ -4835,25 +4825,6 @@ class AppStringsSw extends AppStrings {
   String get walletShareForAWeek => 'Wiki moja';
 
   @override
-  String get walletShareOnce => 'Inaweza kufunguliwa mara moja tu';
-
-  @override
-  String get walletShareCreate => 'Tengeneza kiungo';
-
-  @override
-  String get walletShareCreated => 'Kiungo ki tayari';
-
-  @override
-  String get walletShareCopyNow =>
-      'Nakili sasa. LifePilot haiwezi kukuonyesha tena.';
-
-  @override
-  String get walletShareCopy => 'Nakili kiungo';
-
-  @override
-  String get walletShareCopied => 'Kiungo kimenakiliwa';
-
-  @override
   String get walletShareActive => 'Inatumika';
 
   @override
@@ -4864,35 +4835,6 @@ class AppStringsSw extends AppStrings {
 
   @override
   String get walletShareExhausted => 'Imetumika yote';
-
-  @override
-  String get walletShareRevoke => 'Sitisha kiungo hiki';
-
-  @override
-  String get walletShareRevoked2 => 'Kiungo kimesitishwa';
-
-  @override
-  String get walletSharesTitle => 'Viungo ulivyotengeneza';
-
-  @override
-  String get walletSharesEmpty => 'Hakuna viungo bado';
-
-  @override
-  String walletShareOpenedCount(int count) {
-    String _temp0 = intl.Intl.pluralLogic(
-      count,
-      locale: localeName,
-      other: 'Imefunguliwa mara $count',
-      one: 'Imefunguliwa mara moja',
-      zero: 'Haijafunguliwa bado',
-    );
-    return '$_temp0';
-  }
-
-  @override
-  String walletShareExpiresAt(String when) {
-    return 'Hadi $when';
-  }
 
   @override
   String get walletScanNotUploaded => 'Haijapakiwa';

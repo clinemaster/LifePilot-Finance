@@ -4814,16 +4814,6 @@ class AppStringsEn extends AppStrings {
       'There is no space left. Remove a scan to add another.';
 
   @override
-  String get walletShareTitle => 'Share this document';
-
-  @override
-  String get walletShareExplain =>
-      'Anyone with the link can see this document until it expires. The number on it is never shown.';
-
-  @override
-  String get walletShareFor => 'How long?';
-
-  @override
   String get walletShareForAnHour => 'An hour';
 
   @override
@@ -4836,25 +4826,6 @@ class AppStringsEn extends AppStrings {
   String get walletShareForAWeek => 'A week';
 
   @override
-  String get walletShareOnce => 'Can be opened once only';
-
-  @override
-  String get walletShareCreate => 'Create link';
-
-  @override
-  String get walletShareCreated => 'Link ready';
-
-  @override
-  String get walletShareCopyNow =>
-      'Copy it now. LifePilot cannot show it to you again.';
-
-  @override
-  String get walletShareCopy => 'Copy link';
-
-  @override
-  String get walletShareCopied => 'Link copied';
-
-  @override
   String get walletShareActive => 'Active';
 
   @override
@@ -4865,35 +4836,6 @@ class AppStringsEn extends AppStrings {
 
   @override
   String get walletShareExhausted => 'Used up';
-
-  @override
-  String get walletShareRevoke => 'Stop this link';
-
-  @override
-  String get walletShareRevoked2 => 'Link stopped';
-
-  @override
-  String get walletSharesTitle => 'Links you have made';
-
-  @override
-  String get walletSharesEmpty => 'No links yet';
-
-  @override
-  String walletShareOpenedCount(int count) {
-    String _temp0 = intl.Intl.pluralLogic(
-      count,
-      locale: localeName,
-      other: 'Opened $count times',
-      one: 'Opened once',
-      zero: 'Not opened yet',
-    );
-    return '$_temp0';
-  }
-
-  @override
-  String walletShareExpiresAt(String when) {
-    return 'Until $when';
-  }
 
   @override
   String get walletScanNotUploaded => 'Not uploaded';

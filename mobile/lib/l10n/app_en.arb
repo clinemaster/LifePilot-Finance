@@ -876,14 +876,20 @@
   "categoriesRemoved": "{label} removed",
   "@categoriesRemoved": {
     "placeholders": {
-      "label": {"type": "String"}
+      "label": {
+        "type": "String"
+      }
     }
   },
   "categoriesRefiled": "{count, plural, =1{1 record moved, and {label} removed} other{{count} records moved, and {label} removed}}",
   "@categoriesRefiled": {
     "placeholders": {
-      "count": {"type": "int"},
-      "label": {"type": "String"}
+      "count": {
+        "type": "int"
+      },
+      "label": {
+        "type": "String"
+      }
     }
   },
   "categoryClothing": "Clothing",
@@ -3052,47 +3058,14 @@
   },
   "walletStorageNearlyFull": "Nearly full. Remove a scan you no longer need before adding more.",
   "walletStorageFull": "There is no space left. Remove a scan to add another.",
-  "walletShareTitle": "Share this document",
-  "walletShareExplain": "Anyone with the link can see this document until it expires. The number on it is never shown.",
-  "walletShareFor": "How long?",
   "walletShareForAnHour": "An hour",
   "walletShareForADay": "A day",
   "walletShareForThreeDays": "Three days",
   "walletShareForAWeek": "A week",
-  "walletShareOnce": "Can be opened once only",
-  "walletShareCreate": "Create link",
-  "walletShareCreated": "Link ready",
-  "walletShareCopyNow": "Copy it now. LifePilot cannot show it to you again.",
-  "@walletShareCopyNow": {
-    "description": "The token exists once; the server keeps only a hash."
-  },
-  "walletShareCopy": "Copy link",
-  "walletShareCopied": "Link copied",
   "walletShareActive": "Active",
   "walletShareExpired": "Expired",
   "walletShareRevoked": "Stopped",
   "walletShareExhausted": "Used up",
-  "walletShareRevoke": "Stop this link",
-  "walletShareRevoked2": "Link stopped",
-  "walletSharesTitle": "Links you have made",
-  "walletSharesEmpty": "No links yet",
-  "walletShareOpenedCount": "{count, plural, =0{Not opened yet} =1{Opened once} other{Opened {count} times}}",
-  "@walletShareOpenedCount": {
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
-  "walletShareExpiresAt": "Until {when}",
-  "@walletShareExpiresAt": {
-    "description": "An already-formatted date and time.",
-    "placeholders": {
-      "when": {
-        "type": "String"
-      }
-    }
-  },
   "walletScanNotUploaded": "Not uploaded",
   "@walletScanNotUploaded": {
     "description": "Shown where a scan's size would go, when the bytes never arrived. The size on such a row is the one the client declared when it asked for the upload, not a measurement."
@@ -3293,9 +3266,21 @@
   "noticeChannelRecurringGenerated": "Repeating entries recorded",
   "noticeChannelRecurringGeneratedWhy": "When a schedule records income or a bill for you",
   "noticeRecurringRecordedBody": "{count, plural, =1{1 entry was recorded for you} other{{count} entries were recorded for you}}",
-  "@noticeRecurringRecordedBody": {"placeholders": {"count": {"type": "int"}}},
+  "@noticeRecurringRecordedBody": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "noticeRecurringToConfirmBody": "{count, plural, =1{1 entry is waiting for you to confirm the money moved} other{{count} entries are waiting for you to confirm the money moved}}",
-  "@noticeRecurringToConfirmBody": {"placeholders": {"count": {"type": "int"}}},
+  "@noticeRecurringToConfirmBody": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "recurringHubWhy": "Income and bills that arrive on a schedule",
   "recurringWhy": "Each of these records itself on the day it falls due.",
   "recurringAdd": "New repeating entry",
@@ -3361,11 +3346,29 @@
   "recurringCancelled": "Cancelled",
   "recurringCancelledWhy": "This entry was cancelled. Set up a new one to start again.",
   "recurringNextOn": "Next on {date}",
-  "@recurringNextOn": {"placeholders": {"date": {"type": "String"}}},
+  "@recurringNextOn": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
   "recurringGeneratedCount": "{count, plural, =1{1 entry recorded} other{{count} entries recorded}}",
-  "@recurringGeneratedCount": {"placeholders": {"count": {"type": "int"}}},
+  "@recurringGeneratedCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "recurringWrittenCount": "{count, plural, =0{None yet} =1{1 transaction} other{{count} transactions}}",
-  "@recurringWrittenCount": {"placeholders": {"count": {"type": "int"}}},
+  "@recurringWrittenCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "eventRecurringCreated": "You set up a repeating entry",
   "eventPositionAccountCreated": "You opened an account",
   "eventPositionAccountUpdated": "You changed an account",
@@ -3813,16 +3816,37 @@
   "positionAsOfPick": "Pick a date",
   "positionAsOfNote": "Showing the position as it stood on this date. Anything recorded for a later day is not in it.",
   "positionOpenedAfter": "{count, plural, =1{One record did not exist yet on this date.} other{{count} records did not exist yet on this date.}}",
-  "@positionOpenedAfter": {"placeholders": {"count": {"type": "int"}}},
+  "@positionOpenedAfter": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "positionReconcile": "Check the books",
   "positionReconcileTitle": "Checking the books",
   "positionReconcileIntro": "Everything recorded is checked against everything posted. Nothing is changed.",
   "positionReconciled": "Everything agrees",
   "positionReconciledBody": "Every entry balances and the accounting equation holds for each currency.",
   "positionReconcileProblems": "{count, plural, =1{One thing needs looking at} other{{count} things need looking at}}",
-  "@positionReconcileProblems": {"placeholders": {"count": {"type": "int"}}},
+  "@positionReconcileProblems": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "positionReconcileChecked": "{entries} entries, {accounts} accounts",
-  "@positionReconcileChecked": {"placeholders": {"entries": {"type": "int"}, "accounts": {"type": "int"}}},
+  "@positionReconcileChecked": {
+    "placeholders": {
+      "entries": {
+        "type": "int"
+      },
+      "accounts": {
+        "type": "int"
+      }
+    }
+  },
   "positionUnbalanced": "Entries that do not balance",
   "positionOrphaned": "Lines with no account",
   "positionUnposted": "Recorded but not in the books",
@@ -3848,7 +3872,13 @@
   "positionReportEach": "Each currency on its own",
   "positionConvertedNote": "Converted at the rate recorded for this date. The original figures are shown above.",
   "positionUnconvertible": "{code} has no rate on record, so there is no combined total.",
-  "@positionUnconvertible": {"placeholders": {"code": {"type": "String"}}},
+  "@positionUnconvertible": {
+    "placeholders": {
+      "code": {
+        "type": "String"
+      }
+    }
+  },
   "positionCombined": "Everything together",
   "dashTypeIt": "Type it",
   "settingsTrustedSave": "Save clear recordings straight away",
@@ -3882,7 +3912,13 @@
   "stmtPeriodNext": "Later period",
   "stmtWholeMonths": "Whole months only — the first of one to the last of the other.",
   "stmtAsAt": "As at {date}",
-  "@stmtAsAt": {"placeholders": {"date": {"type": "String"}}},
+  "@stmtAsAt": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
   "stmtPickDate": "Choose a date",
   "stmtToday": "Today",
   "stmtIncomeHeading": "Income",
@@ -3917,22 +3953,52 @@
   "stmtSectionOtherDebts": "Other debts",
   "stmtNotesTitle": "What to know about these figures",
   "stmtNoteUnposted": "{count} recorded transactions name no account, so they are not in these figures.",
-  "@stmtNoteUnposted": {"placeholders": {"count": {"type": "int"}}},
+  "@stmtNoteUnposted": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "stmtNoteStaleValuation": "{count} assets were last valued more than eighteen months ago. Their worth today may differ.",
-  "@stmtNoteStaleValuation": {"placeholders": {"count": {"type": "int"}}},
+  "@stmtNoteStaleValuation": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "stmtNoteUnconverted": "{code} has no exchange rate on record, so it is shown on its own and is not in any combined total.",
-  "@stmtNoteUnconverted": {"placeholders": {"code": {"type": "String"}}},
+  "@stmtNoteUnconverted": {
+    "placeholders": {
+      "code": {
+        "type": "String"
+      }
+    }
+  },
   "stmtNoteOutOfBalance": "These books do not balance. The figures are shown as recorded and should be investigated rather than relied on.",
   "stmtUnreliable": "Treat this statement as provisional",
   "stmtNothingRecorded": "Nothing was recorded for this period.",
   "stmtNothingHeld": "Nothing was recorded as held or owed on this date.",
   "stmtEntries": "{count} entries",
-  "@stmtEntries": {"placeholders": {"count": {"type": "int"}}},
+  "@stmtEntries": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "stmtEntriesTitle": "Entries behind this line",
   "stmtEntriesNone": "No entries behind this line in this period.",
   "stmtOpenTransaction": "Open the transaction",
   "stmtAgainst": "against {period}",
-  "@stmtAgainst": {"placeholders": {"period": {"type": "String"}}},
+  "@stmtAgainst": {
+    "placeholders": {
+      "period": {
+        "type": "String"
+      }
+    }
+  },
   "stmtWas": "Was",
   "stmtNow": "Now",
   "stmtNoBaseline": "no comparison",
@@ -3944,7 +4010,13 @@
   "stmtSavedNoneTitle": "No copies saved yet",
   "stmtSavedNoneBody": "Save a copy of a statement and it is kept with the figures it said at the time, so a later correction cannot change it behind your back.",
   "stmtIssuedOn": "Issued {date}",
-  "@stmtIssuedOn": {"placeholders": {"date": {"type": "String"}}},
+  "@stmtIssuedOn": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
   "stmtAsIssued": "As issued",
   "stmtReadsNow": "Reads now",
   "stmtOvertaken": "This copy was issued earlier. Later corrections mean the same period now reads differently.",
@@ -4012,7 +4084,13 @@
   "speakersTitle": "Who was speaking",
   "speakersIntro": "The service tells the voices apart and numbers them. Put a name to a voice if you like — it stays on this meeting only.",
   "speakerUnnamed": "Speaker {label}",
-  "@speakerUnnamed": {"placeholders": {"label": {"type": "String"}}},
+  "@speakerUnnamed": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
   "speakerName": "Name",
   "speakerSave": "Save the name",
   "speakerClear": "Remove the name",
@@ -4037,7 +4115,11 @@
   "meetTranscribeLive": "Transcribe as it happens",
   "dictateFieldHint": "Dictate into {field}",
   "@dictateFieldHint": {
-    "placeholders": {"field": {"type": "String"}}
+    "placeholders": {
+      "field": {
+        "type": "String"
+      }
+    }
   },
   "dictateTitle": "Speak",
   "dictatePrompt": "Tap the microphone and say it in your own words. Nothing is saved until you add it.",
@@ -4062,7 +4144,11 @@
   "dictateLanguage": "Language",
   "dictateHeardAs": "Heard as {language}",
   "@dictateHeardAs": {
-    "placeholders": {"language": {"type": "String"}}
+    "placeholders": {
+      "language": {
+        "type": "String"
+      }
+    }
   },
   "dictateHeardAsWrong": "Not right? Choose the language and say it again.",
   "dictateNothingHeard": "No words came through. Try again, closer to the microphone.",
