@@ -183,6 +183,31 @@ GOOGLE_SERVER_CLIENT_ID = os.environ.get("GOOGLE_SERVER_CLIENT_ID", "")
 #: owns it.
 LIFEPILOT_OWNER_EMAIL = os.environ.get("LIFEPILOT_OWNER_EMAIL", "").strip().lower()
 
+#: Who may have an account here — the registration policy D50 left open.
+#:
+#: ``owner`` (the default) is the behaviour described above: one address,
+#: refused for everyone else. ``open`` admits **any** Google account whose
+#: address Google says is verified, each getting its own account on first
+#: sign-in.
+#:
+#: The default stays ``owner`` deliberately. Opening registration is a
+#: decision about a particular deployment — who can reach the server, and
+#: whether its operator intends to hold other people's financial records —
+#: and a default that made it for every deployment would be the thing D50
+#: declined to do. `api.authentication.permitted_to_sign_in` is the one
+#: place this is read.
+#:
+#: ``owner`` still needs `LIFEPILOT_OWNER_EMAIL`; so does ``open``, because
+#: the static token resolves to it (see `LIFEPILOT_API_TOKEN`).
+LIFEPILOT_REGISTRATION = (
+    os.environ.get("LIFEPILOT_REGISTRATION", "owner").strip().lower()
+)
+
+#: Spelled out so a typo is a refusal rather than a silently closed door.
+#: A misspelt ``opne`` must not read as "not open" and quietly keep every
+#: new person out while the operator believes registration is on.
+REGISTRATION_POLICIES = ("owner", "open")
+
 #: An optional static bearer token, for scripts and `curl` on the home
 #: server. Unset means the static path is off entirely — which is the right
 #: default, because a long-lived shared secret is strictly weaker than a

@@ -71,7 +71,8 @@ the server refuses to start or refuses every request without them.
 | Variable | Required | What it is |
 |---|---|---|
 | `LIFEPILOT_SECRET_KEY` | **yes** (unless `LIFEPILOT_DEBUG`) | Django's signing key. `python -c "import secrets; print(secrets.token_urlsafe(50))"` |
-| `LIFEPILOT_OWNER_EMAIL` | **yes** | The one Google account allowed in. Without it every request is refused — a server that has not been told whose it is must not decide that the first caller owns it. |
+| `LIFEPILOT_OWNER_EMAIL` | **yes** under the default policy | The one Google account allowed in. Without it every request is refused — a server that has not been told whose it is must not decide that the first caller owns it. Still used under `open` registration, because the static token resolves to it. |
+| `LIFEPILOT_REGISTRATION` | no | `owner` (default) or `open`. `owner` admits only `LIFEPILOT_OWNER_EMAIL`; `open` admits any Google account with a verified address, each getting its own isolated account on first sign-in. An unrecognised value refuses every sign-in rather than quietly meaning `owner`. **Leave `LIFEPILOT_API_TOKEN` unset under `open`** — it is one shared secret resolving to the owner's account. |
 | `GOOGLE_SERVER_CLIENT_ID` | for Google sign-in | The **web** OAuth client id, the same one the app is built with. It is the audience an ID token is checked against; without it the Google path refuses everything. See `GOOGLE_SIGN_IN_SETUP.md`. |
 | `LIFEPILOT_DB` | no | Where the data is: a path to a SQLite file, **or** a `postgresql://…` URL. Defaults to `data/finance.db` beside the repository. One setting for both the ledger and Django's connection, so the two cannot point at different databases. |
 | `LIFEPILOT_ALLOWED_HOSTS` | no | Comma-separated. Defaults to `127.0.0.1,localhost`. Add the home server's address. |
@@ -328,7 +329,8 @@ written out in both languages, and the tests fail if the two lists drift.
 | Symptom | Cause |
 |---|---|
 | `LIFEPILOT_SECRET_KEY must be set` | Exactly what it says. Set it, or set `LIFEPILOT_DEBUG=1` for a throwaway key. |
-| Every request 401s, including with a valid Google account | `LIFEPILOT_OWNER_EMAIL` is unset, or is a different address from the one signing in. |
+| Every request 401s, including with a valid Google account | Under the default `owner` policy, `LIFEPILOT_OWNER_EMAIL` is unset or is a different address from the one signing in. Check `LIFEPILOT_REGISTRATION` too: a misspelt value refuses everyone on purpose, and the log says so. |
+| A second person 401s while the owner gets in | `LIFEPILOT_REGISTRATION` is still `owner`. Set it to `open`. |
 | Google tokens 401 but the static token works | `GOOGLE_SERVER_CLIENT_ID` is unset or is not the **web** client id. |
 | `Invalid HTTP_HOST header` | Add the address to `LIFEPILOT_ALLOWED_HOSTS`. |
 | The app shows "Could not reach LifePilot" on the emulator | The base URL is `localhost` rather than `10.0.2.2`, or the server is bound to `127.0.0.1` rather than `0.0.0.0`. |

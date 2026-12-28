@@ -227,3 +227,86 @@ class TestHealth:
 
         assert "amina" not in str(body).lower()
         assert set(body) == {"status", "version", "google_sign_in", "owner_configured"}
+
+
+class TestOpenRegistration:
+    """`LIFEPILOT_REGISTRATION=open`: anybody Google vouches for.
+
+    The policy decides **admission only**. Each test below is one of the
+    things it must *not* relax, because open registration is the setting
+    where getting any of them wrong stops being theoretical: with the gate
+    shut, a stranger never reached the code these guard.
+    """
+
+    def test_the_default_policy_is_still_closed(self):
+        # The shipped default is what a deployment gets when it says
+        # nothing, and D50's decision was that saying nothing means
+        # single-user. Opening registration has to be deliberate.
+        from django.conf import settings
+
+        assert settings.LIFEPILOT_REGISTRATION == "owner"
+
+    @override_settings(LIFEPILOT_REGISTRATION="open")
+    def test_a_stranger_gets_their_own_account(self, ledger_path, client_with):
+        client = client_with(
+            "stranger",
+            claims={"email": "someone.else@gmail.com", "email_verified": True},
+        )
+
+        assert client.get(URL).status_code == 200
+
+    @override_settings(LIFEPILOT_REGISTRATION="open")
+    def test_an_unverified_email_is_still_refused(self, ledger_path, client_with):
+        # The one that would make open registration unsafe rather than
+        # merely permissive: an unverified address can be anybody's, so
+        # admitting it would let a stranger claim somebody else's.
+        client = client_with(
+            "unverified",
+            claims={"email": "someone.else@gmail.com", "email_verified": False},
+        )
+
+        assert client.get(URL).status_code == 401
+
+    @override_settings(LIFEPILOT_REGISTRATION="open")
+    def test_a_token_google_rejects_is_still_refused(self, ledger_path, client_with):
+        # Open registration trusts Google's verdict; it does not replace it.
+        client = client_with("forged", raises=ValueError("bad signature"))
+
+        assert client.get(URL).status_code == 401
+
+    @override_settings(LIFEPILOT_REGISTRATION="open")
+    def test_the_owner_still_gets_in(self, ledger_path, client_with):
+        # Opening the door must not close it on the person it was open for.
+        client = client_with(
+            "owner",
+            claims={"email": "amina.hassan@gmail.com", "email_verified": True},
+        )
+
+        assert client.get(URL).status_code == 200
+
+    @override_settings(LIFEPILOT_REGISTRATION="open", LIFEPILOT_OWNER_EMAIL="")
+    def test_no_configured_owner_does_not_block_open_registration(
+        self, ledger_path, client_with
+    ):
+        # `owner` mode refuses everyone without an owner, deliberately. In
+        # `open` mode there is no owner to be missing for a Google caller,
+        # so that refusal must not fire — it would be a server that cannot
+        # be used and does not say why.
+        client = client_with(
+            "stranger",
+            claims={"email": "someone.else@gmail.com", "email_verified": True},
+        )
+
+        assert client.get(URL).status_code == 200
+
+    @override_settings(LIFEPILOT_REGISTRATION="opne")
+    def test_an_unrecognised_policy_refuses_everyone(self, ledger_path, client_with):
+        # Not treated as the closed policy. A typo that silently meant
+        # `owner` would keep every new person out while looking, to the
+        # operator who set it, like a server with registration switched on.
+        client = client_with(
+            "owner",
+            claims={"email": "amina.hassan@gmail.com", "email_verified": True},
+        )
+
+        assert client.get(URL).status_code == 401

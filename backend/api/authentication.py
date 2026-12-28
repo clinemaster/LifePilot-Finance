@@ -98,11 +98,14 @@ def touch(user) -> None:
 
 
 def permitted_to_sign_in(email: str, tongue: str, *, request=None) -> None:
-    """The owner gate: one account per installation, by configuration.
+    """The registration gate: who may have an account on this server.
 
-    Raises unless [email] is the configured owner's. This is the only thing
-    between a verified Google account and a LifePilot account, and it is why
-    LifePilot is single-user in practice while being multi-user underneath.
+    Reads `settings.LIFEPILOT_REGISTRATION`, which is one of two policies:
+
+    - **`owner`** (the default): raises unless [email] is the configured
+      owner's — one account per installation, by configuration.
+    - **`open`**: admits any Google account, each getting its own account
+      on first sign-in.
 
     ## This is a decision, not an unfinished job
 
@@ -116,11 +119,32 @@ def permitted_to_sign_in(email: str, tongue: str, *, request=None) -> None:
       no longer vanishes, two accounts can hold the same rule, and
       preferences are per account.
 
-    So removing this function would work. It is kept because **registration
-    policy is a product decision** (D50, decided 2026-12-07: keep the gate),
-    and deleting it would choose "open to anyone with a Google account" by
-    default. An allow-list of more than one address is the natural next step
-    if that is ever wanted: this function is where it goes.
+    D50 (2026-12-07) kept the gate shut because **registration policy is a
+    product decision**, not because opening it would break the scoping. It
+    is now a *configured* decision rather than a compiled-in one, and the
+    default is unchanged: a deployment that says nothing stays single-user.
+
+    ## What `open` does and does not relax
+
+    It decides **admission only**. Everything the caller still has to get
+    past is in `GoogleIDTokenAuthentication` above and is unchanged:
+
+    - the token is verified (signature, audience, expiry) by Google's own
+      library, so an address cannot simply be asserted;
+    - **`email_verified` must be true** — without it, anybody could claim
+      anybody's address, which is the one failure that would make open
+      registration unsafe rather than merely permissive;
+    - a *second* Google identity presenting an address that already belongs
+      to an account is refused (`AccountConflict`), so an account cannot be
+      taken over by re-registering its address;
+    - `_usable_or_refused` still refuses a deactivated or deleting account.
+
+    And it relaxes nothing about **scoping**: ownership is a required
+    keyword argument through the engine (Rule 5) and `OwnedManager` has no
+    unscoped accessor, so two accounts admitted here still cannot read each
+    other's records. `tests/test_isolation.py` drives exactly that, and
+    since this change it drives it under the real gate in `open` mode
+    rather than only under a stood-down one.
 
     ## Why it is a named function
 
@@ -130,6 +154,27 @@ def permitted_to_sign_in(email: str, tongue: str, *, request=None) -> None:
     the scoping, which has to stay correct whether or not anybody is
     admitted to use it.
     """
+    policy = settings.LIFEPILOT_REGISTRATION
+    if policy not in settings.REGISTRATION_POLICIES:
+        # Not treated as the closed policy: a misspelt value that quietly
+        # meant `owner` would keep every new person out while looking to
+        # its operator like a server with registration switched on.
+        log.error(
+            "LIFEPILOT_REGISTRATION is %r, which is not one of %s: "
+            "refusing every sign-in",
+            policy,
+            ", ".join(settings.REGISTRATION_POLICIES),
+        )
+        raise exceptions.AuthenticationFailed(
+            refusals.written("auth.registration.unknown", tongue)
+        )
+
+    if policy == "open":
+        # Any verified Google address. Nothing is recorded here: a first
+        # sign-in is audited as `account_created` by the caller, which is
+        # the moment an account actually comes into existence.
+        return
+
     owner = settings.LIFEPILOT_OWNER_EMAIL
     if not owner:
         log.error("LIFEPILOT_OWNER_EMAIL is unset: refusing every request")

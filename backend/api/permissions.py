@@ -34,10 +34,12 @@ silent. A required argument is remembered by the interpreter.
 
 ## What is still missing, and where
 
-Nothing in this file is the owner gate. `LIFEPILOT_OWNER_EMAIL` still refuses
-every account but one, and that check lives in
-`authentication.permitted_to_sign_in`. It is one function, and deleting it is
-what opens registration — see its docstring for what has to be true first.
+Nothing in this file is the registration gate. Who may *have* an account is
+`authentication.permitted_to_sign_in`, which reads `LIFEPILOT_REGISTRATION`
+— `owner` (the default: one address) or `open` (any verified Google
+account). This file is about what a signed-in caller may *reach*, and the
+answer does not change between those two: every record is scoped to its
+owner either way.
 """
 
 from rest_framework import permissions

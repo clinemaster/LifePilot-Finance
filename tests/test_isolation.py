@@ -2834,3 +2834,127 @@ def test_speech_usage_counts_only_the_callers_own_sessions(both_have_speech_sess
         answered = client.get("/api/v1/speech/usage/")
         assert answered.status_code == 200
         assert answered.data["sessions"]["voice_input"]["started_today"] == 1
+
+
+# --- open registration ---------------------------------------------------
+#
+# Everything above drives two accounts with the gate *stood down*, which
+# proves the scoping and says nothing about who is admitted. These drive it
+# through the real `permitted_to_sign_in` under `LIFEPILOT_REGISTRATION=
+# open`, which is the arrangement a deployment with several people actually
+# runs. The difference matters: a scoping bug and an admission bug look the
+# same from a screen, and only one of them is ruled out by the fixture that
+# replaces the gate.
+
+
+@pytest.fixture
+def two_accounts_openly(ledger_path, monkeypatch):
+    """Two accounts admitted by the **real** gate, registration open."""
+    from django.test import override_settings
+    from rest_framework.test import APIClient
+
+    import api.authentication as auth
+
+    people = {
+        "amina-token": {"email": "amina.hassan@gmail.com", "sub": "uid-amina"},
+        "juma-token": {"email": "juma.said@gmail.com", "sub": "uid-juma"},
+    }
+
+    def fake_verify(token: str, audience: str) -> dict:
+        # Google's verdict is faked because this suite cannot reach Google.
+        # The gate itself is not: that is the thing under test.
+        if token not in people:
+            raise ValueError("token is not valid")
+        claims = dict(people[token])
+        claims["email_verified"] = True
+        return claims
+
+    monkeypatch.setattr(auth, "verify_google_id_token", fake_verify)
+
+    def client_for(token: str) -> APIClient:
+        client = APIClient()
+        client.credentials(HTTP_AUTHORIZATION=f"Bearer {token}")
+        return client
+
+    with override_settings(LIFEPILOT_REGISTRATION="open"):
+        yield client_for("amina-token"), client_for("juma-token")
+
+
+def test_open_registration_admits_two_separate_people(two_accounts_openly):
+    """Neither is the configured owner, and both get in on their own token."""
+    amina, juma = two_accounts_openly
+
+    for client in (amina, juma):
+        assert client.get("/api/v1/transactions/").status_code == 200
+
+
+def test_two_openly_registered_accounts_are_separate_accounts(two_accounts_openly):
+    """Admitted by policy, separated by schema — the two must both hold.
+
+    The failure this rules out is the one that would matter most: a second
+    person signing in and landing *in the first person's account*, which
+    would read as working perfectly right up until they saw a ledger that
+    was not theirs.
+    """
+    amina, juma = two_accounts_openly
+    from accounts.models import User
+
+    assert amina.get("/api/v1/transactions/").status_code == 200
+    assert juma.get("/api/v1/transactions/").status_code == 200
+
+    rows = User.objects.order_by("email").values_list("email", flat=True)
+    assert list(rows) == ["amina.hassan@gmail.com", "juma.said@gmail.com"]
+
+
+def test_openly_registered_accounts_cannot_read_each_other(two_accounts_openly):
+    """The sweep above, through the real door rather than around it."""
+    amina, juma = two_accounts_openly
+
+    for client, marker in ((amina, "Amina"), (juma, "Juma")):
+        created = client.post(
+            "/api/v1/transactions/",
+            {
+                "type": "expense",
+                "amount_minor": 12_000,
+                "currency": "TZS",
+                "category": "food",
+                "date": "2026-11-04",
+                "description": f"{marker} lunch",
+            },
+            format="json",
+        )
+        assert created.status_code == 201, created.json()
+
+    for client, mine, theirs in (
+        (amina, "Amina lunch", "Juma lunch"),
+        (juma, "Juma lunch", "Amina lunch"),
+    ):
+        body = str(client.get("/api/v1/transactions/").json())
+        assert mine in body
+        assert theirs not in body
+
+
+def test_one_account_cannot_fetch_another_s_record_by_id(two_accounts_openly):
+    """A guessed id is the obvious way round a scoped list."""
+    amina, juma = two_accounts_openly
+
+    created = amina.post(
+        "/api/v1/transactions/",
+        {
+            "type": "expense",
+            "amount_minor": 9_000,
+            "currency": "TZS",
+            "category": "food",
+            "date": "2026-11-05",
+            "description": "Amina supper",
+        },
+        format="json",
+    )
+    assert created.status_code == 201
+    hers = created.json()["id"]
+
+    assert juma.get(f"/api/v1/transactions/{hers}/").status_code == 404
+    assert juma.delete(f"/api/v1/transactions/{hers}/").status_code == 404
+    # And it is still there, which is what makes the 404 a refusal rather
+    # than a deletion that answered oddly.
+    assert amina.get(f"/api/v1/transactions/{hers}/").status_code == 200

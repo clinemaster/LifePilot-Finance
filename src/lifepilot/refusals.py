@@ -1019,6 +1019,13 @@ CATALOGUE: dict[str, dict[str, str]] = {
         ENGLISH: "This server has no account owner configured.",
         SWAHILI: "Seva hii haina mmiliki wa akaunti aliyewekwa.",
     },
+    # An unrecognised `LIFEPILOT_REGISTRATION`. Refused rather than treated
+    # as the closed policy, because a typo that silently keeps every new
+    # person out looks exactly like a working server to its operator.
+    "auth.registration.unknown": {
+        ENGLISH: "This server's registration policy is not configured correctly.",
+        SWAHILI: "Sera ya usajili ya seva hii haijawekwa sawasawa.",
+    },
     # A real account that exists and may not be used: deactivated, or
     # deletion requested and the purge not yet run. Distinct from
     # `auth.not_authorised` because the credential was right and the person

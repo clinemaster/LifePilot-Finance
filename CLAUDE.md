@@ -1998,10 +1998,38 @@ and folded the owner into the transaction fingerprint. `tests/test_isolation.py`
 it, driving two accounts and walking the engine with `inspect` so a function added later is
 covered without anybody remembering to add it.
 
-**In practice there is one account**, because `api.authentication.permitted_to_sign_in`
-admits only the configured owner. That is decision D50, taken deliberately on 2026-12-07 after
-the technical blockers were cleared: registration policy is a product question. Removing that
-one function opens registration; an allow-list of several addresses goes in the same place.
+**How many accounts there are is now configuration**, read by
+`api.authentication.permitted_to_sign_in` from `LIFEPILOT_REGISTRATION`:
+
+- **`owner`** — the default, and what D50 decided on 2026-12-07: one address, refused for
+  everyone else.
+- **`open`** — any Google account whose address Google says is verified, each getting its
+  own account on first sign-in.
+
+**The default stays `owner` deliberately.** Opening registration is a decision about a
+particular deployment — who can reach the server, and whether its operator intends to hold
+other people's financial records — and a default that made it for every deployment would be
+the thing D50 declined to do. One line of env turns it on.
+
+`open` decides **admission only**, and relaxes nothing else. The token is still verified by
+Google's library; **`email_verified` must still be true**, which is the one check that would
+make open registration unsafe rather than merely permissive, because an unverified address
+can be anybody's; a second Google identity presenting an address that already has an account
+is still refused (`AccountConflict`), so an account cannot be taken over by re-registering
+its address; and a deactivated or deleting account is still refused.
+
+It relaxes nothing about **scoping** either — ownership is a required keyword argument
+(Rule 5) and `OwnedManager` has no unscoped accessor. The thing worth knowing is that
+`tests/test_isolation.py` now proves that twice over: its long-standing sweep stands the gate
+*down* (which tests the scoping and says nothing about who is let in), and
+`two_accounts_openly` drives two people through the **real** gate under `open`. The
+difference matters, because a scoping bug and an admission bug look identical from a screen
+and only one of them is ruled out by a fixture that replaces the door.
+
+**The static token is the owner's and does not become multi-user.**
+`LIFEPILOT_API_TOKEN` resolves to `LIFEPILOT_OWNER_EMAIL` by definition — it is a secret in
+the environment, not a person — so under `open` it is still one shared credential for one
+account. Leave it unset on a deployment serving several people.
 
 **Leaving is built, and it reaches both databases** (Stage 13). `DELETE /account/` opens a
 fourteen-day window and destroys nothing; `sweep_retention` carries it out when the window
