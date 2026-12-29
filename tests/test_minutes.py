@@ -807,6 +807,12 @@ def test_the_rule_modules_still_import_no_django():
         checked.append(path.name)
 
     assert set(checked) == {
+        # Risk R16's arithmetic: word error rate, and whether the
+        # reading survived the transcription. Pure for the same reason
+        # `segments.py` is — every case is then a table instead of a paid
+        # API call — and checked here rather than allowed, which is what
+        # this assertion exists to force somebody to say out loud.
+        "accuracy.py",
         # Stage 16. Reading a duration out of an m4a header is audio
         # knowledge and needs nothing but `struct`, so it is checked
         # rather than allowed — and this assertion is what noticed it
