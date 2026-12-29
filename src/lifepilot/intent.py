@@ -172,7 +172,12 @@ _PARTNERS = frozenset(
 _ASKING_PAIRS = (("kiasi", "gani"),)
 
 #: Single words that are interrogative wherever they appear.
-_ASKING_ANYWHERE = frozenset({"ngapi", "mangapi"})
+#: `ikoje` and `vipi` are "how is it" and "how", and both land at the end
+#: of a Kiswahili question rather than the start — *"bajeti yangu ikoje"*.
+#: The opening-words rule cannot see them, and without them that sentence
+#: read as a **budget**: the one failure in the corpus where a question
+#: was about to be answered by creating a record.
+_ASKING_ANYWHERE = frozenset({"ngapi", "mangapi", "ikoje", "ikoje?", "vipi"})
 
 
 def _asks(words: list[str]) -> bool:
@@ -273,6 +278,12 @@ _GOALS = frozenset(
         "achieve",
         "kukamilisha",
         "kumaliza",
+        # *"Nahitaji kuhifadhi laki tano kwa safari"* -- I need to set
+        # aside five hundred thousand for a trip. `kuhifadhi` is the verb;
+        # `nahitaji` stays out for the same reason `want` does, because "I
+        # need to know what I spent" is a question wearing an intention.
+        "kuhifadhi",
+        "kujiwekea",
         "kufikia",
     }
 )

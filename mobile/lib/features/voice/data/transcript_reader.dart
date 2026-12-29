@@ -134,6 +134,21 @@ abstract final class TranscriptReader {
     'nililipa',
     'nilitumia',
     'nimetoa',
+    // Mirrors `voice._SPENT`, widened 2026-12-29 after a Kiswahili
+    // corpus put fifteen ordinary sentences past both readers. The two
+    // maps are kept word for word: this one plays the server in a build
+    // with no backend, and two readers disagreeing about one verb is the
+    // defect rather than a near miss (risk R108).
+    //
+    // `nimefanya` and `nimeweka` are absent here too, and for the server's
+    // reason: *nimefanya kazi* is working and *nimeweka akiba* is saving.
+    'nimechangia',
+    'nilichangia',
+    'nimetuma',
+    'nilituma',
+    'nimekata',
+    'nimekula',
+    'nilikula',
     'spent',
     'spend',
     'paid',
@@ -148,6 +163,8 @@ abstract final class TranscriptReader {
     'nimelipwa',
     'nimeuza',
     'nilipokea',
+    'nimeingiza',
+    'niliingiza',
     'received',
     'receive',
     'earned',
@@ -221,6 +238,11 @@ abstract final class TranscriptReader {
     'elfu': 1000,
     'laki': 100000,
     'milioni': 1000000,
+    // Spoken Dar: both mean a thousand. `buku` is also an informal word
+    // for a book, which is safe only because a scale needs a number in
+    // front of it to contribute anything.
+    'buku': 1000,
+    'ngiri': 1000,
     'hundred': 100,
     'thousand': 1000,
     'million': 1000000,
@@ -352,10 +374,27 @@ abstract final class TranscriptReader {
     'internet': 'internet',
     'vocha': 'internet',
     'airtime': 'internet',
+    // The data bundle everybody actually buys. `vocha` and `airtime`
+    // already point at internet and that is **correct** rather than a
+    // mis-mapping: the catalogue has no `airtime` category, so internet
+    // is the destination a picker can show.
+    'bando': 'internet',
+    // Insurance
+    'bima': 'insurance',
+    'insurance': 'insurance',
     // Housing
     'kodi': 'housing',
     'rent': 'housing',
     'nyumba': 'housing',
+    'pango': 'housing',
+    // Family. `mama` and `baba` are deliberately absent, as on the
+    // server: they address a person as well as name one, and "Mama
+    // Ntilie" is a food stall.
+    'familia': 'family',
+    'ndugu': 'family',
+    'wazazi': 'family',
+    'matanga': 'family',
+    'harusi': 'family',
     // Health
     'dawa': 'health',
     'hospitali': 'health',
@@ -372,6 +411,10 @@ abstract final class TranscriptReader {
     'nguo': 'shopping',
     'shopping': 'shopping',
     'clothes': 'shopping',
+    'viatu': 'shopping',
+    // Where the food was eaten, which is how the sentence is built.
+    'mgahawani': 'food',
+    'mgahawa': 'food',
     // Entertainment
     'burudani': 'entertainment',
     'entertainment': 'entertainment',
@@ -383,6 +426,14 @@ abstract final class TranscriptReader {
     'wages': 'salary',
     'biashara': 'business',
     'business': 'business',
+    'mauzo': 'business',
+    'faida': 'business',
+    'kamisheni': 'commission',
+    'commission': 'commission',
+    'mahindi': 'agriculture',
+    'kilimo': 'agriculture',
+    'mazao': 'agriculture',
+    'shamba': 'agriculture',
     'freelance': 'freelance',
     'kazi': 'freelance',
     'zawadi': 'gift',

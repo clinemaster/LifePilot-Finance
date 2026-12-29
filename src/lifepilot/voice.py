@@ -650,6 +650,23 @@ _SPENT = frozenset(
         "nililipa",
         "nilitumia",
         "nimetoa",
+        # Added 2026-12-29 after a 47-sentence Kiswahili corpus put
+        # fifteen ordinary sentences past the reader. Each of these was a
+        # sentence somebody would say and the reader answered `None` to —
+        # not a wrong category, no record at all.
+        #
+        # `nimefanya` and `nimeweka` are **deliberately absent**, and that
+        # is the same trade `_HOLDINGS` makes above: *nimefanya kazi* is
+        # working and *nimeweka akiba* is saving, so admitting either verb
+        # would file income and savings as spending. The object decides
+        # those, and the object is not what this set reads.
+        "nimechangia",
+        "nilichangia",
+        "nimetuma",
+        "nilituma",
+        "nimekata",
+        "nimekula",
+        "nilikula",
         "gharama",
         "spent",
         "spend",
@@ -669,6 +686,10 @@ _RECEIVED = frozenset(
         "nimeuza",
         "nilipokea",
         "nilipata",
+        # *Nimeingiza faida* — "I brought in a profit" — is how a trader
+        # says it, and read nothing before.
+        "nimeingiza",
+        "niliingiza",
         "mapato",
         "received",
         "receive",
@@ -808,6 +829,17 @@ _SCALES = {
     "elfu": 1_000,
     "laki": 100_000,
     "milioni": 1_000_000,
+    # Spoken Kiswahili in Dar, where nobody says "elfu tano" in a shop.
+    # Both mean a thousand.
+    #
+    # **`buku` carries a real risk and is admitted anyway**: it is also an
+    # informal word for a book, so *"nimenunua buku"* could be a purchase
+    # of one rather than an amount. What makes it safe enough is that a
+    # scale without a number in front of it contributes nothing — the
+    # reader needs *buku tano* to produce 5,000 — and "I bought book five"
+    # is not a sentence. `ngiri` has no such second meaning.
+    "buku": 1_000,
+    "ngiri": 1_000,
     "hundred": 100,
     "thousand": 1_000,
     "million": 1_000_000,
@@ -1104,6 +1136,10 @@ _CATEGORY_WORDS = {
     "mchele": "food",
     "ugali": "food",
     "restaurant": "food",
+    # Where the food was eaten, which is how the sentence is usually
+    # built: *"nimekula elfu tano mgahawani"*.
+    "mgahawani": "food",
+    "mgahawa": "food",
     # Transport
     "nauli": "transport",
     "usafiri": "transport",
@@ -1144,6 +1180,11 @@ _CATEGORY_WORDS = {
     "airtime": "internet",
     "bundle": "internet",
     "mawasiliano": "internet",
+    "bando": "internet",
+    # Insurance. A real category in the catalogue, and `bima` is the
+    # only word anybody uses for it.
+    "bima": "insurance",
+    "insurance": "insurance",
     # Housing
     "kodi": "housing",
     "rent": "housing",
@@ -1176,6 +1217,17 @@ _CATEGORY_WORDS = {
     "clothes": "shopping",
     "viatu": "shopping",
     "shoes": "shopping",
+    # Family. **`mama` and `baba` are deliberately not here.** They are
+    # how a person is addressed as well as who they are -- "Mama Ntilie"
+    # is a food vendor -- and the merchant reader already treats a
+    # capitalised name as a shop. The words below name the relationship
+    # rather than a person, so they cannot take a meal at a stall and file
+    # it as money sent home.
+    "familia": "family",
+    "ndugu": "family",
+    "wazazi": "family",
+    "matanga": "family",
+    "harusi": "family",
     # Entertainment
     "burudani": "entertainment",
     "entertainment": "entertainment",
@@ -1193,7 +1245,17 @@ _CATEGORY_WORDS = {
     # business took an expense somebody had recorded correctly and left
     # it with no category at all.
     "mauzo": "business",
+    # *Faida* is profit, which is business income and nothing else.
+    "faida": "business",
     "business": "business",
+    "kamisheni": "commission",
+    "commission": "commission",
+    # Farm income, an `income` category the catalogue has and the reader
+    # could not reach: *"nimeuza mahindi"* is how it is said.
+    "mahindi": "agriculture",
+    "kilimo": "agriculture",
+    "mazao": "agriculture",
+    "shamba": "agriculture",
     "freelance": "freelance",
     "kazi": "freelance",
     "ziada": "freelance",
