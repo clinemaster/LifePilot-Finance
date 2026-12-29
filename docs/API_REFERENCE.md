@@ -539,6 +539,7 @@ thresholds are in `BUDGETS.md`; this is the wire format.
 | GET, POST | `/api/v1/budgets/` |
 | GET, PATCH, DELETE | `/api/v1/budgets/{id}/` |
 | GET | `/api/v1/budgets/summary/` |
+| GET | `/api/v1/finance/counts/` |
 | GET | `/api/v1/budgets/months/` |
 
 Query parameters on the list and the summary: `month=2026-11` (or `year=`
@@ -608,6 +609,36 @@ A second budget for the same kind, category, month and currency is a
 ```json
 {"category": ["There is already a Food budget for 2026-11. Edit that one instead."]}
 ```
+
+### `GET /api/v1/finance/counts/`
+
+Two integers, for a screen that shows two integers.
+
+```json
+{"budgets": 6, "goals": 3}
+```
+
+Takes the same `month=` and `today=` as `/budgets/summary/`, and counts
+the same things that endpoint's board would: budgets that **apply to the
+month**, standing ones included, and goals still being saved toward.
+A finished goal is not counted — *finished* is derived from what the goal
+holds against its target, never stored, so this derives it too.
+
+**It is not a cheaper summary, it is a different question.** The Finance
+hub puts *"6 budgets this month"* under one row and *"3 goals"* under
+another, and read both summaries to count what came back. Measured on
+2026-12-29, a cold start and one visit to the hub fetched each of those
+summaries **twice** — once by the dashboard for its preview cards, once by
+the hub for its counts. Sequential, by two screens, so no amount of
+request-sharing on the client collapses them.
+
+Against the same ledger: the two summaries cost **8 engine queries and
+1,242 bytes**; this costs **3 and 23**. The difference is not the payload
+— it is that a board measures every budget against the month's spending,
+so its cost grows with the ledger, and counting rows does not.
+
+`tests/test_api_finance_counts.py` holds both answers equal to the boards
+they replaced, because two readers of one truth is how they drift.
 
 ### `GET /api/v1/budgets/summary/`
 

@@ -238,6 +238,11 @@ urlpatterns = [
     path("reports/years/", analytics.ReportYears.as_view(), name="report-years"),
     path("budgets/", budgets.BudgetList.as_view(), name="budgets"),
     path("budgets/summary/", budgets.BudgetSummary.as_view(), name="budget-summary"),
+    path(
+        "finance/counts/",
+        budgets.FinanceCounts.as_view(),
+        name="finance-counts",
+    ),
     path("budgets/months/", budgets.BudgetMonths.as_view(), name="budget-months"),
     path("budgets/<int:pk>/", budgets.BudgetDetail.as_view(), name="budget-detail"),
     # --- financial statements (Release 2 Phase K) ------------------------

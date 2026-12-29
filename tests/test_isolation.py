@@ -1173,6 +1173,14 @@ NOT_ACCOUNT_SCOPED = {
     "transactions/": "covered by the sweep",
     "budgets/": "covered by the sweep",
     "budgets/summary/": "covered by the sweep",
+    # Deliberately *not* in the sweep. That sweep proves one account's
+    # records do not appear in another's answer by looking for a name, and
+    # this endpoint answers with two integers -- so it would pass whatever
+    # the scoping did, which is a check that cannot fail. The count is
+    # still somebody's business (how many budgets a person keeps is a fact
+    # about them), so it has a test of its own below that compares the two
+    # accounts' numbers.
+    "finance/counts/": "counted per account, held by its own test",
     "budgets/months/": "no records",
     "savings-goals/": "covered by the sweep",
     "savings-goals/summary/": "covered by the sweep",
@@ -2834,3 +2842,46 @@ def test_speech_usage_counts_only_the_callers_own_sessions(both_have_speech_sess
         answered = client.get("/api/v1/speech/usage/")
         assert answered.status_code == 200
         assert answered.data["sessions"]["voice_input"]["started_today"] == 1
+
+
+def test_the_finance_counts_are_the_callers_own(two_accounts):
+    """Two integers are still two facts about somebody.
+
+    The read sweep cannot hold this one: it looks for the other account's
+    *name* in the answer, and this endpoint answers `{"budgets": n,
+    "goals": n}`. A scoping bug here would leak how many budgets and goals
+    another person keeps, and every assertion in that sweep would still
+    pass. So the counts are compared directly.
+    """
+    amina, juma = two_accounts
+
+    for client, budgets, goals in ((amina, 2, 1), (juma, 1, 2)):
+        for index in range(budgets):
+            made = client.post(
+                "/api/v1/budgets/",
+                {
+                    "budget_type": "category",
+                    "category": ["food", "transport"][index],
+                    "amount_minor": 100_000,
+                    "currency": "TZS",
+                    "month": "2026-11",
+                },
+                format="json",
+            )
+            assert made.status_code == 201, made.data
+        for index in range(goals):
+            made = client.post(
+                "/api/v1/savings-goals/",
+                {
+                    "name": f"Goal {index}",
+                    "target_minor": 500_000,
+                    "currency": "TZS",
+                },
+                format="json",
+            )
+            assert made.status_code == 201, made.data
+
+    url = "/api/v1/finance/counts/?month=2026-11&today=2026-11-17"
+
+    assert amina.get(url).data == {"budgets": 2, "goals": 1}
+    assert juma.get(url).data == {"budgets": 1, "goals": 2}
