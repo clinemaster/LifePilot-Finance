@@ -29,6 +29,14 @@ final financeRepositoryProvider = Provider<FinanceRepository>((ref) {
 /// writing a budget or finishing a goal moves the number underneath the
 /// row. It does **not** watch the boards: reading a board to count it is
 /// the thing this provider exists to stop.
+///
+/// **It does not run until the Finance tab is opened**, which was measured
+/// rather than assumed and is worth stating because the opposite was
+/// claimed first. `StatefulShellRoute` keeps a branch's state once it has
+/// been visited; it does not build the branch's providers before that. A
+/// timestamped run on 2026-12-29 put `finance/counts/` on the tab tap, with
+/// startup issuing six requests and none of them this one — so there is no
+/// eager-startup cost here to defer, and nothing to make lazy.
 final financeCountsProvider = FutureProvider<FinanceCounts>((ref) async {
   final month = ref.watch(budgetMonthProvider);
   ref.watch(ledgerRevisionProvider);
