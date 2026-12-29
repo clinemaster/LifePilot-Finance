@@ -1,5 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../../core/providers/revision.dart';
+
 import '../../../../core/api/api_client.dart';
 import '../../../../core/storage/key_value_store.dart';
 import '../../../../core/time/clock.dart';
@@ -116,7 +118,13 @@ class SavingsActions {
   /// One invalidation, at the board: everything else watches it, so the
   /// card, the detail screen, the history and the dashboard all refresh
   /// from a single write.
-  void _invalidate() => _ref.invalidate(savingsBoardProvider);
+  void _invalidate() {
+    _ref.invalidate(savingsBoardProvider);
+    // "and the dashboard" in the docstring above: a contribution recorded
+    // in Goals shows in the dashboard's savings preview because of this
+    // line, now that the dashboard no longer watches this board directly.
+    _ref.read(ledgerRevisionProvider.notifier).bump();
+  }
 }
 
 final savingsActionsProvider = Provider<SavingsActions>(SavingsActions.new);

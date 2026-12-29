@@ -1,5 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../../core/providers/revision.dart';
+
 import '../../../../core/l10n/locale_providers.dart';
 import '../../../../core/time/clock.dart';
 import '../../../budgets/presentation/providers/budget_providers.dart';
@@ -106,19 +108,17 @@ final dashboardProvider = FutureProvider<DashboardData>((ref) async {
   final period = ref.watch(selectedPeriodProvider);
   final mode = ref.watch(mockDataModeProvider);
 
-  // Depends on the transaction list so recording something from the
-  // dashboard's own quick action refreshes the figures behind it. Without
-  // this the user adds an expense, lands back on the dashboard, and finds
-  // the totals unchanged.
-  ref.watch(transactionListProvider);
-
-  // And on budgets, so setting or changing one moves the card that
-  // reports it.
-  ref.watch(budgetBoardProvider);
-
-  // And on savings, so a contribution recorded in Goals is reflected by
-  // the preview the moment the user comes back.
-  ref.watch(savingsBoardProvider);
+  // Re-reads after a write, and only then. This used to watch the
+  // transaction list, the budget board and the savings board directly,
+  // for the reasons their own names give: an expense recorded from the
+  // dashboard's quick action must move the totals behind it, a budget
+  // must move the card reporting it, and a contribution recorded in Goals
+  // must show in the preview. All three promises are kept — the revision
+  // is bumped by exactly those writes — but watching three `AsyncValue`s
+  // also re-ran this provider on their *loading* transitions, which is
+  // how one refresh became four fetches of this endpoint. See
+  // `core/providers/revision.dart`.
+  ref.watch(ledgerRevisionProvider);
 
   final repository = ref.read(dashboardRepositoryProvider);
 
