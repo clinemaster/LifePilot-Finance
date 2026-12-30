@@ -155,6 +155,11 @@ abstract final class Routes {
   static const String settingsPreferences = '/settings/preferences';
   static const String settingsNotifications = '/settings/notifications';
 
+  /// What LifePilot does with somebody's voice, and the model behind
+  /// meeting transcription. Its own screen because a 69 MB download is a
+  /// decision somebody makes rather than a setting they flip.
+  static const String settingsSpeech = '/settings/speech';
+
   /// Everything the app has told you. Pushed over whatever you were
   /// doing, because reading a notice is an interruption you chose.
   static const String notifications = '/notifications';

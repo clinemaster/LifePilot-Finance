@@ -7162,10 +7162,6 @@ class AppStringsSw extends AppStrings {
       'Huduma ya unakili haikukubali kipindi hiki. Jaribu kukianzisha tena.';
 
   @override
-  String get liveNoNetwork =>
-      'Hakuna muunganisho na huduma ya unakili. Angalia mtandao na ujaribu tena.';
-
-  @override
   String get liveDropped =>
       'Muunganisho ulisimama katikati. Kilichosikika hadi wakati huo kimehifadhiwa.';
 
@@ -7320,6 +7316,102 @@ class AppStringsSw extends AppStrings {
 
   @override
   String get dictateLinkOpen => 'Maneno yanafika';
+
+  @override
+  String get speechTitle => 'Utambuzi wa sauti';
+
+  @override
+  String get speechSubtitle =>
+      'Jinsi LifePilot inavyogeuza unachosema kuwa maandishi';
+
+  @override
+  String get speechOnDeviceHeading => 'Ndani ya simu hii, si mahali pengine';
+
+  @override
+  String get speechOnDeviceBody =>
+      'LifePilot hutambua sauti ndani ya simu yako. Sauti yako haipelekwi kwenye huduma yoyote ya sauti, na utambuzi hufanya kazi bila mtandao.';
+
+  @override
+  String speechMegabytes(int count) {
+    return '$count MB';
+  }
+
+  @override
+  String get speechModelHeading => 'Unukuzi wa mikutano';
+
+  @override
+  String get speechModelOffered =>
+      'Unukuzi wa moja kwa moja wa mikutano unahitaji modeli ya lugha ndani ya simu hii. Kiingereza pekee kwa sasa.';
+
+  @override
+  String speechModelSize(String size) {
+    return '$size kupakua, mara moja';
+  }
+
+  @override
+  String get speechModelDownload => 'Pakua modeli ya Kiingereza';
+
+  @override
+  String get speechModelReady => 'Modeli ya Kiingereza imesakinishwa.';
+
+  @override
+  String get speechModelRemove => 'Ondoa modeli';
+
+  @override
+  String speechModelDownloading(String done, String total) {
+    return 'Inapakua $done kati ya $total';
+  }
+
+  @override
+  String get speechModelInstalling => 'Inasakinisha…';
+
+  @override
+  String get speechModelCancel => 'Simamisha upakuaji';
+
+  @override
+  String get speechModelCancelled => 'Imesimamishwa. Hakuna kilichohifadhiwa.';
+
+  @override
+  String get speechModelFailedRoom =>
+      'Hakuna nafasi ya kutosha katika simu hii kwa modeli.';
+
+  @override
+  String get speechModelFailedNetwork =>
+      'Upakuaji haukukamilika. Angalia mtandao kisha ujaribu tena.';
+
+  @override
+  String get speechModelFailedRefused =>
+      'Modeli haikuweza kupatikana kwa sasa. Jaribu tena baadaye.';
+
+  @override
+  String get speechModelFailedTruncated =>
+      'Upakuaji ulifika bila kukamilika na umetupwa. Jaribu tena.';
+
+  @override
+  String get speechModelFailedWrite =>
+      'Modeli haikuweza kuhifadhiwa katika simu hii.';
+
+  @override
+  String get speechModelRetry => 'Jaribu tena';
+
+  @override
+  String get speechSwahiliHeading => 'Kiswahili';
+
+  @override
+  String get speechSwahiliBody =>
+      'Kuandika kwa sauti hufanya kazi kwa Kiswahili kwa kutumia kitambuzi cha simu yako. Unukuzi wa moja kwa moja wa mikutano bado haufanyi kazi — mkutano wa Kiswahili hurekodiwa na kunukuliwa baada ya kuhifadhiwa.';
+
+  @override
+  String get dictateNoLocalRecogniser =>
+      'Simu hii haiwezi kutambua sauti ndani ya kifaa. LifePilot haitasikiliza badala ya kupeleka sauti yako kwenye seva.';
+
+  @override
+  String get dictateTooOldForLocal =>
+      'Kutambua sauti ndani ya kifaa kunahitaji Android 12 au mpya zaidi. LifePilot haitasikiliza badala ya kupeleka sauti yako kwenye seva.';
+
+  @override
+  String get dictateLanguageNotInstalled =>
+      'Simu hii haina kifurushi cha lugha uliyochagua kwa matumizi bila mtandao. Sakinisha kimoja katika mipangilio ya simu, au chagua lugha nyingine.';
 
   @override
   String get dictateLinkLost => 'Muunganisho umekatika';

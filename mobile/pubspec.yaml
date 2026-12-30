@@ -103,6 +103,7 @@ dependencies:
   # test can produce. `document_file_screen.dart` said in a comment that
   # it was waiting for exactly this plugin.
   url_launcher: ^6.3.3
+  sherpa_onnx: ^2.0.4
 
 dev_dependencies:
   flutter_test:

@@ -12065,12 +12065,6 @@ abstract class AppStrings {
   /// **'The transcription service would not accept this session. Try starting it again.'**
   String get liveKeyRefused;
 
-  /// No description provided for @liveNoNetwork.
-  ///
-  /// In en, this message translates to:
-  /// **'There is no connection to the transcription service. Check the network and try again.'**
-  String get liveNoNetwork;
-
   /// No description provided for @liveDropped.
   ///
   /// In en, this message translates to:
@@ -12352,6 +12346,162 @@ abstract class AppStrings {
   /// In en, this message translates to:
   /// **'Words are coming through'**
   String get dictateLinkOpen;
+
+  /// No description provided for @speechTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Speech recognition'**
+  String get speechTitle;
+
+  /// No description provided for @speechSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'How LifePilot turns what you say into text'**
+  String get speechSubtitle;
+
+  /// No description provided for @speechOnDeviceHeading.
+  ///
+  /// In en, this message translates to:
+  /// **'On this phone, and nowhere else'**
+  String get speechOnDeviceHeading;
+
+  /// No description provided for @speechOnDeviceBody.
+  ///
+  /// In en, this message translates to:
+  /// **'LifePilot recognises speech on your phone. Your voice is never sent to a speech service, and recognition keeps working with no connection.'**
+  String get speechOnDeviceBody;
+
+  /// No description provided for @speechMegabytes.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} MB'**
+  String speechMegabytes(int count);
+
+  /// No description provided for @speechModelHeading.
+  ///
+  /// In en, this message translates to:
+  /// **'Meeting transcription'**
+  String get speechModelHeading;
+
+  /// No description provided for @speechModelOffered.
+  ///
+  /// In en, this message translates to:
+  /// **'Live meeting transcription needs a language model on this phone. English only for now.'**
+  String get speechModelOffered;
+
+  /// No description provided for @speechModelSize.
+  ///
+  /// In en, this message translates to:
+  /// **'{size} to download, once'**
+  String speechModelSize(String size);
+
+  /// No description provided for @speechModelDownload.
+  ///
+  /// In en, this message translates to:
+  /// **'Download English model'**
+  String get speechModelDownload;
+
+  /// No description provided for @speechModelReady.
+  ///
+  /// In en, this message translates to:
+  /// **'The English model is installed.'**
+  String get speechModelReady;
+
+  /// No description provided for @speechModelRemove.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove the model'**
+  String get speechModelRemove;
+
+  /// No description provided for @speechModelDownloading.
+  ///
+  /// In en, this message translates to:
+  /// **'Downloading {done} of {total}'**
+  String speechModelDownloading(String done, String total);
+
+  /// No description provided for @speechModelInstalling.
+  ///
+  /// In en, this message translates to:
+  /// **'Installing…'**
+  String get speechModelInstalling;
+
+  /// No description provided for @speechModelCancel.
+  ///
+  /// In en, this message translates to:
+  /// **'Stop the download'**
+  String get speechModelCancel;
+
+  /// No description provided for @speechModelCancelled.
+  ///
+  /// In en, this message translates to:
+  /// **'Stopped. Nothing was kept.'**
+  String get speechModelCancelled;
+
+  /// No description provided for @speechModelFailedRoom.
+  ///
+  /// In en, this message translates to:
+  /// **'There is not enough room on this phone for the model.'**
+  String get speechModelFailedRoom;
+
+  /// No description provided for @speechModelFailedNetwork.
+  ///
+  /// In en, this message translates to:
+  /// **'The download could not finish. Check the connection and try again.'**
+  String get speechModelFailedNetwork;
+
+  /// No description provided for @speechModelFailedRefused.
+  ///
+  /// In en, this message translates to:
+  /// **'The model could not be fetched just now. Try again later.'**
+  String get speechModelFailedRefused;
+
+  /// No description provided for @speechModelFailedTruncated.
+  ///
+  /// In en, this message translates to:
+  /// **'The download arrived incomplete and was discarded. Try again.'**
+  String get speechModelFailedTruncated;
+
+  /// No description provided for @speechModelFailedWrite.
+  ///
+  /// In en, this message translates to:
+  /// **'The model could not be saved to this phone.'**
+  String get speechModelFailedWrite;
+
+  /// No description provided for @speechModelRetry.
+  ///
+  /// In en, this message translates to:
+  /// **'Try again'**
+  String get speechModelRetry;
+
+  /// No description provided for @speechSwahiliHeading.
+  ///
+  /// In en, this message translates to:
+  /// **'Kiswahili'**
+  String get speechSwahiliHeading;
+
+  /// No description provided for @speechSwahiliBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Dictation works in Kiswahili using your phone\'s own recogniser. Live meeting transcription does not yet — a Kiswahili meeting is recorded and transcribed after it is saved.'**
+  String get speechSwahiliBody;
+
+  /// No description provided for @dictateNoLocalRecogniser.
+  ///
+  /// In en, this message translates to:
+  /// **'This phone cannot recognise speech on the device. LifePilot will not listen rather than send your voice to a server.'**
+  String get dictateNoLocalRecogniser;
+
+  /// No description provided for @dictateTooOldForLocal.
+  ///
+  /// In en, this message translates to:
+  /// **'Speech recognition on the device needs Android 12 or later. LifePilot will not listen rather than send your voice to a server.'**
+  String get dictateTooOldForLocal;
+
+  /// No description provided for @dictateLanguageNotInstalled.
+  ///
+  /// In en, this message translates to:
+  /// **'This phone has no offline language pack for the language you chose. Install one in the system settings, or pick another language.'**
+  String get dictateLanguageNotInstalled;
 
   /// No description provided for @dictateLinkLost.
   ///

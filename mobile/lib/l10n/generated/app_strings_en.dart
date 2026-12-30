@@ -7151,10 +7151,6 @@ class AppStringsEn extends AppStrings {
       'The transcription service would not accept this session. Try starting it again.';
 
   @override
-  String get liveNoNetwork =>
-      'There is no connection to the transcription service. Check the network and try again.';
-
-  @override
   String get liveDropped =>
       'The connection stopped part way. What was heard up to then has been kept.';
 
@@ -7306,6 +7302,101 @@ class AppStringsEn extends AppStrings {
 
   @override
   String get dictateLinkOpen => 'Words are coming through';
+
+  @override
+  String get speechTitle => 'Speech recognition';
+
+  @override
+  String get speechSubtitle => 'How LifePilot turns what you say into text';
+
+  @override
+  String get speechOnDeviceHeading => 'On this phone, and nowhere else';
+
+  @override
+  String get speechOnDeviceBody =>
+      'LifePilot recognises speech on your phone. Your voice is never sent to a speech service, and recognition keeps working with no connection.';
+
+  @override
+  String speechMegabytes(int count) {
+    return '$count MB';
+  }
+
+  @override
+  String get speechModelHeading => 'Meeting transcription';
+
+  @override
+  String get speechModelOffered =>
+      'Live meeting transcription needs a language model on this phone. English only for now.';
+
+  @override
+  String speechModelSize(String size) {
+    return '$size to download, once';
+  }
+
+  @override
+  String get speechModelDownload => 'Download English model';
+
+  @override
+  String get speechModelReady => 'The English model is installed.';
+
+  @override
+  String get speechModelRemove => 'Remove the model';
+
+  @override
+  String speechModelDownloading(String done, String total) {
+    return 'Downloading $done of $total';
+  }
+
+  @override
+  String get speechModelInstalling => 'Installing…';
+
+  @override
+  String get speechModelCancel => 'Stop the download';
+
+  @override
+  String get speechModelCancelled => 'Stopped. Nothing was kept.';
+
+  @override
+  String get speechModelFailedRoom =>
+      'There is not enough room on this phone for the model.';
+
+  @override
+  String get speechModelFailedNetwork =>
+      'The download could not finish. Check the connection and try again.';
+
+  @override
+  String get speechModelFailedRefused =>
+      'The model could not be fetched just now. Try again later.';
+
+  @override
+  String get speechModelFailedTruncated =>
+      'The download arrived incomplete and was discarded. Try again.';
+
+  @override
+  String get speechModelFailedWrite =>
+      'The model could not be saved to this phone.';
+
+  @override
+  String get speechModelRetry => 'Try again';
+
+  @override
+  String get speechSwahiliHeading => 'Kiswahili';
+
+  @override
+  String get speechSwahiliBody =>
+      'Dictation works in Kiswahili using your phone\'s own recogniser. Live meeting transcription does not yet — a Kiswahili meeting is recorded and transcribed after it is saved.';
+
+  @override
+  String get dictateNoLocalRecogniser =>
+      'This phone cannot recognise speech on the device. LifePilot will not listen rather than send your voice to a server.';
+
+  @override
+  String get dictateTooOldForLocal =>
+      'Speech recognition on the device needs Android 12 or later. LifePilot will not listen rather than send your voice to a server.';
+
+  @override
+  String get dictateLanguageNotInstalled =>
+      'This phone has no offline language pack for the language you chose. Install one in the system settings, or pick another language.';
 
   @override
   String get dictateLinkLost => 'The connection dropped';

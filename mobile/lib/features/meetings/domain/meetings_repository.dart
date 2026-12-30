@@ -1,5 +1,7 @@
 import 'dart:typed_data';
 
+import '../../../core/speech/domain/live_transcript.dart';
+
 import 'language_hint.dart';
 import 'minutes.dart';
 import 'live.dart';
@@ -17,19 +19,9 @@ import 'transcript.dart';
 /// list against `src/lifepilot/refusals.py` so a renamed code cannot go
 /// unnoticed on this side.
 abstract final class MeetingCode {
-  /// Release 2 Phase N. Live transcription is not configured on this
-  /// server. A **configuration** answer rather than a failed request, and
-  /// the screen says what the owner can still do instead.
-  static const String liveUnavailable = 'meetings.live.unavailable';
 
-  /// Today's allowance of live sessions is spent.
-  static const String liveLimit = 'meetings.live.limit';
 
-  /// The session is already finished, or already failed.
-  static const String liveClosed = 'meetings.live.closed';
 
-  /// The stream produced no words. A real outcome, not an error.
-  static const String liveNothing = 'meetings.live.nothing';
 
   /// That voice is not in this transcript.
   static const String speakerUnknown = 'meetings.speaker.unknown';
@@ -61,6 +53,24 @@ abstract final class MeetingCode {
   static const String transcriptionLimit = 'meetings.transcription.limit';
   static const String minutesLimit = 'meetings.minutes.limit';
 
+  /// This meeting already has a transcript.
+  ///
+  /// Not a failure of the recording, and the one a client that retried
+  /// after a timeout will meet — so the recorder treats it as *stored*
+  /// rather than as something to report.
+  static const String transcriptExists = 'meetings.transcript.exists';
+
+  /// Nothing was recognised, so there is nothing to keep. The recording
+  /// stands.
+  static const String transcriptNothing = 'meetings.transcript.nothing';
+
+  // The live-session codes lived here — unavailable, limit, closed,
+  // nothing, unknown. All five went with the endpoints that raised them
+  // when recognition moved on-device: there is no session to be refused,
+  // closed or out of allowance. `tests/test_api_recordings.py` holds this
+  // list equal to `refusals.py`, which is what caught them still being
+  // declared after the server had dropped them.
+
   /// Whether a client should keep asking after seeing [code].
   static bool meansWaiting(String code) =>
       code == transcriptionPending || code == minutesPending;
@@ -68,6 +78,14 @@ abstract final class MeetingCode {
   /// Whether asking again could ever produce a different answer.
   static bool meansNever(String code) =>
       code == nothingSpoken || code == nothingToDraft;
+
+  /// Whether the transcript is already where the caller wanted it.
+  ///
+  /// `exists` is a success from the caller's point of view: a retry after
+  /// a timeout meets it, and reporting a failure over a stored transcript
+  /// would be the app arguing with the server about something that went
+  /// right.
+  static bool meansAlreadyStored(String code) => code == transcriptExists;
 
   /// Whether the answer is *you have had enough for today*.
   static bool meansOutOfAllowance(String code) =>
@@ -198,44 +216,27 @@ abstract class MeetingsRepository {
     int? durationMs,
   });
 
-  // --- live transcription, §5 -------------------------------------------
+  // --- the transcript, §5 ------------------------------------------------
 
-  /// Ask for a key and the details needed to stream with it.
+  /// Store a transcript the **device** produced.
   ///
-  /// The answer carries a **credential**, once. See `LiveStream`.
+  /// The only way a transcript reaches the server from a live meeting
+  /// since recognition moved on-device. It replaced a provider session —
+  /// mint a key, open a socket, hand back the provider's own tokens —
+  /// and the shape changed with it: these are settled sentences this app
+  /// recognised itself, not a vendor's wire format the server takes
+  /// apart again.
   ///
-  /// Throws [MeetingsUnavailable] with `MeetingCode.liveUnavailable` where
-  /// the server cannot offer it at all — which is a configuration answer,
-  /// not a failure of the request, and the screen says the owner can
-  /// still record and transcribe afterwards.
-  Future<(LiveSession, LiveStream)> startLive(String recordingId);
-
-  /// Every live session this meeting has had, newest first.
-  Future<List<LiveSession>> liveSessions(String recordingId);
-
-  /// Tell the server the stream is running, or that it failed.
+  /// Times are **milliseconds**, which is the unit every other boundary
+  /// in this product uses.
   ///
-  /// A client may say `streaming` or `failed` and **not** `finished` —
-  /// that is what [finaliseLive] means, and a client that could set it
-  /// directly could mark a session finished with no transcript behind it.
-  Future<LiveSession> markLive(
-    String sessionId, {
-    required LiveSessionState state,
-    String? failureCode,
-  });
-
-  /// Hand back the settled tokens and have them stored as the transcript.
-  ///
-  /// [tokens] are the provider's own, untouched, so the server reads them
-  /// with the same parser it uses for an uploaded recording.
-  ///
-  /// Throws [MeetingsUnavailable] with `MeetingCode.liveNothing` where the
-  /// tokens hold no words — which is a real outcome and not an error: a
-  /// microphone in a bag streams perfectly and says nothing.
-  Future<Recording> finaliseLive(
-    String sessionId, {
-    required List<Map<String, Object?>> tokens,
-    int claimedAudioMs,
+  /// Throws [MeetingsUnavailable] with `MeetingCode.transcriptExists`
+  /// where one is already stored — which a client that retried after a
+  /// timeout will meet, and which is not a failure of the recording.
+  Future<Recording> storeDeviceTranscript(
+    String recordingId, {
+    required List<TranscriptLine> lines,
+    required String language,
   });
 
   // --- speakers, §7 -------------------------------------------------------

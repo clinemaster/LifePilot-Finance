@@ -1,3 +1,4 @@
+import '../../../core/speech/domain/live_transcript.dart';
 import 'dart:typed_data';
 
 import '../../../core/api/api_client.dart';
@@ -314,81 +315,26 @@ class ApiMeetingsRepository implements MeetingsRepository {
   }
 
   @override
-  Future<(LiveSession, LiveStream)> startLive(String recordingId) async {
-    final body = await _refusing(
-      () => client.post('$_recordings$recordingId/live/', const {}),
-    );
-
-    final session = body['session'];
-    final stream = body['stream'];
-    if (session is! Map || stream is! Map) {
-      // A 201 that names no session is worse than a refusal: the caller
-      // would carry an empty id into the finalise.
-      throw const MeetingsUnavailable('');
-    }
-
-    return (
-      _liveSessionFrom(session.cast<String, Object?>()),
-      _liveStreamFrom(stream.cast<String, Object?>()),
-    );
-  }
-
-  @override
-  Future<List<LiveSession>> liveSessions(String recordingId) async {
-    final body = await _refusing(
-      () => client.get('$_recordings$recordingId/live/'),
-    );
-
-    return [for (final row in _rows(body['results'])) _liveSessionFrom(row)];
-  }
-
-  @override
-  Future<LiveSession> markLive(
-    String sessionId, {
-    required LiveSessionState state,
-    String? failureCode,
-  }) async {
-    final body = await _refusing(
-      () => client.patch('/live/$sessionId/', {
-        'state': state.wire,
-        'failure_code': ?failureCode,
-      }),
-    );
-
-    return _liveSessionFrom(body);
-  }
-
-  @override
-  Future<Recording> finaliseLive(
-    String sessionId, {
-    required List<Map<String, Object?>> tokens,
-    int claimedAudioMs = 0,
+  Future<Recording> storeDeviceTranscript(
+    String recordingId, {
+    required List<TranscriptLine> lines,
+    required String language,
   }) async {
     await _refusing(
-      () => client.post('/live/$sessionId/finalise/', {
-        // Untouched. The server's parser is the authority on where a
-        // sentence breaks — see `HeardSoFar.settled`.
-        'tokens': tokens,
-        'claimed_audio_ms': claimedAudioMs,
+      () => client.post('/recordings/$recordingId/transcript/', {
+        'language': language,
+        // The server applies the product's ceilings to these — sorting,
+        // splitting and cutting — so what is sent is what was heard
+        // rather than what will be kept. `segments.from_device`'s own
+        // rule: the client is not trusted about how many segments a
+        // meeting may have.
+        'segments': [for (final line in lines) line.wire],
       }),
     );
 
-    // The finalise answers with the session and a transcript summary, not
-    // the recording — so the recording is re-read, because every screen
-    // after this shows one and a summary is not one.
-    return recording(await _recordingIdOf(sessionId));
+    return recording(recordingId);
   }
 
-  /// Which meeting a session belongs to.
-  ///
-  /// One request, and only on the finalise path. The alternative was for
-  /// the caller to hold the recording id alongside the session id for the
-  /// length of a meeting, which is two identifiers for one thing — the
-  /// mistake `segment_payload` avoids by addressing a segment by index.
-  Future<String> _recordingIdOf(String sessionId) async {
-    final body = await _refusing(() => client.get('/live/$sessionId/'));
-    return '${body['recording_id'] ?? ''}';
-  }
 
   @override
   Future<List<SpeakerVoice>> speakers(String recordingId) async {
@@ -446,29 +392,7 @@ class ApiMeetingsRepository implements MeetingsRepository {
     );
   }
 
-  LiveSession _liveSessionFrom(Map<String, Object?> row) => LiveSession(
-    id: '${row['id'] ?? ''}',
-    recordingId: '${row['recording_id'] ?? ''}',
-    state: LiveSessionState.fromName(row['state'] as String?),
-    expiresAt: _time(row['expires_at']) ?? DateTime.now(),
-    provider: '${row['provider'] ?? ''}',
-    clientReferenceId: '${row['client_reference_id'] ?? ''}',
-    requestedAt: _time(row['requested_at']),
-    startedAt: _time(row['started_at']),
-    finishedAt: _time(row['finished_at']),
-    claimedAudioMs: _int(row['claimed_audio_ms']),
-    segmentCount: _int(row['segment_count']),
-    failureCode: row['failure_code'] == null
-        ? null
-        : '${row['failure_code']}',
-  );
 
-  /// Delegated to the model since Phase 2, because a dictation's
-  /// `POST /speech/sessions/{id}/start/` answers with the same shape — so
-  /// the credential rules, including the one with a date on it, are read
-  /// in one place rather than two. See `LiveStream.fromPayload`.
-  LiveStream _liveStreamFrom(Map<String, Object?> row) =>
-      LiveStream.fromPayload(row);
 
   // --- minutes ------------------------------------------------------------
 

@@ -1504,6 +1504,14 @@ CATALOGUE: dict[str, dict[str, str]] = {
         ENGLISH: "That transcript is not in your account.",
         SWAHILI: "Nakala hiyo haipo katika akaunti yako.",
     },
+    "meetings.transcript.exists": {
+        ENGLISH: "This meeting already has a transcript.",
+        SWAHILI: "Mkutano huu tayari una nakala.",
+    },
+    "meetings.transcript.nothing": {
+        ENGLISH: "No words were recognised, so there is nothing to keep.",
+        SWAHILI: "Hakuna maneno yaliyotambuliwa, hivyo hakuna cha kuhifadhi.",
+    },
     "meetings.transcript.segment.unknown": {
         ENGLISH: "That part of the transcript does not exist.",
         SWAHILI: "Sehemu hiyo ya nakala haipo.",
@@ -1628,38 +1636,6 @@ CATALOGUE: dict[str, dict[str, str]] = {
     # that is true of *this server* rather than of their meeting -- they
     # are about to record other people and the question is whether to
     # press record at all.
-    "meetings.live.unavailable": {
-        ENGLISH: (
-            "Live transcription is not set up on this server. You can still "
-            "record the meeting and transcribe it afterwards."
-        ),
-        SWAHILI: (
-            "Unakili wa moja kwa moja haujawekwa kwenye seva hii. Bado unaweza "
-            "kurekodi mkutano na kuunakili baadaye."
-        ),
-    },
-    "meetings.live.limit": {
-        ENGLISH: (
-            "You have started {count} live transcriptions today, which is the "
-            "limit. Record the meeting and transcribe it afterwards."
-        ),
-        SWAHILI: (
-            "Umeanzisha unakili wa moja kwa moja {count} leo, ambayo ni kikomo. "
-            "Rekodi mkutano na uunakili baadaye."
-        ),
-    },
-    "meetings.live.unknown": {
-        ENGLISH: "That live session is not in your account.",
-        SWAHILI: "Kipindi hicho cha moja kwa moja hakipo katika akaunti yako.",
-    },
-    "meetings.live.closed": {
-        ENGLISH: "That live session has already finished.",
-        SWAHILI: "Kipindi hicho cha moja kwa moja kimeshamalizika.",
-    },
-    "meetings.live.nothing": {
-        ENGLISH: "No words came through from that live session.",
-        SWAHILI: "Hakuna maneno yaliyofika kutoka kipindi hicho cha moja kwa moja.",
-    },
     # Naming a voice, which is the owner stating something they knew --
     # never this product working out who somebody is. See
     # `meetings/models.py`, `SpeakerAlias`.

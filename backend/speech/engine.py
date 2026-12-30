@@ -24,24 +24,23 @@ on the Protocol is how a caller asks whether the same provider can do both,
 so a future phase can route a post-recording transcription without this
 module growing a file path.
 
-## Why the global voice input must not see a Soniox class
+## Why no view may name an engine
 
-§4 says so, and the reason is the one every seam in this project exists for:
-the day a second engine is evaluated, the work must be writing one class and
-adding one line to a map — not finding every screen and endpoint that named
-the first one. `api/speech_views.py` never imports `providers.py`; it asks
-`engine.provider()`.
+§4 says so, and the reason is the one every seam in this project exists
+for: the day an engine is evaluated, the work must be writing one class
+and adding one line to a map — not finding every screen and endpoint that
+named the last one. `api/speech_views.py` asks `engine.provider()` and
+nothing else.
 
-## One provider ships, and it is the one that was already assessed
+That rule paid for itself here. The one provider this seam ever had was
+removed wholesale when recognition moved on-device, and no view changed.
 
-`soniox` is the only engine in this product that has been through the
-assessment R5 and R13 are about, and it arrived in Release 2 Phase M for the
-meeting recorder. There is no `local` option here, which is the honest
-difference from the transcription seam: a whisper CLI can transcribe a file
-on this machine, and nothing in-process can hand a phone a socket to stream
-into. A server with no provider configured answers
-`speech.unavailable` — *record it and transcribe it afterwards* — rather
-than pretending.
+## Nothing is implemented, and that is the state it ships in
+
+The phone recognises speech itself, so there is no work for a server-side
+engine to do and none is configured. A deployment that has not been told
+otherwise answers `speech.unavailable`, which is honest rather than a
+fallback. The seam stays for the shape — see `configured_name`.
 """
 
 from __future__ import annotations
@@ -130,6 +129,18 @@ class SpeechProvider(Protocol):
         ...
 
     def reference(self) -> str:
+        """An id for one connection, which the engine echoes back.
+
+        Used to tie a row to a connection without the row holding a
+        credential. Listed here because `sessions.start` calls it — it
+        was missing from this Protocol for a phase, and the only thing
+        that noticed was a stub implementation failing with an
+        `AttributeError`. A Protocol that omits a member the code calls
+        cannot be implemented from its own documentation.
+        """
+        ...
+
+    def reference(self) -> str:
         """An opaque id tying a session row to the engine's usage log."""
         ...
 
@@ -139,7 +150,7 @@ class SpeechProvider(Protocol):
         **The one place a provider's wire format is understood.** Everything
         above this line in the stack — `sessions.record`, the views, the
         reconciliation — speaks in `Heard`, which is why §4's *do not couple
-        the global voice-input interface to Soniox-specific classes* is a
+        the global voice-input interface to a provider's classes* is a
         property of the code rather than a promise: the payload stops here.
 
         Must treat everything in the payload as untrusted. A live frame
@@ -153,11 +164,35 @@ class SpeechProvider(Protocol):
 #: Populated at the bottom of `providers.py`, which is imported here rather
 #: than the other way round so that a provider can import the Protocol
 #: without a cycle.
+#: How long a minted credential stays usable before it is ever connected.
+#:
+#: Ten minutes: long enough to be handed a key, read a consent notice and
+#: press record; short enough that a key captured from a log or a crash
+#: report is useless by the time anybody reads it.
+#:
+#: **On the seam rather than on a provider**, which is where it moved when
+#: the one provider was removed. It was never a vendor's number — it is
+#: this product's answer to *how long may a credential live* — and a
+#: constant that leaves with an implementation is a decision nobody
+#: notices losing.
+KEY_LIFETIME_SECONDS = 10 * 60
+
 PROVIDERS: dict[str, type] = {}
 
 
 def configured_name() -> str:
-    return str(getattr(settings, "LIFEPILOT_SPEECH_PROVIDER", "soniox") or "soniox")
+    """Which engine to arrange recognition with.
+
+    **Empty by default since recognition moved on-device.** The one
+    provider this seam ever had sent a microphone to a third party, and
+    the device does the work now — so a server that has not been told
+    otherwise offers nothing rather than reaching for a vendor.
+
+    The seam itself is kept. It is the shape every other provider seam in
+    this project has, and the day somebody needs server-mediated
+    recognition again, the place to put it is here.
+    """
+    return str(getattr(settings, "LIFEPILOT_SPEECH_PROVIDER", "") or "")
 
 
 def provider() -> SpeechProvider:
@@ -170,9 +205,12 @@ def provider() -> SpeechProvider:
     - a name that is implemented and has nothing to work with, which is a
       deployment one environment variable away from working.
     """
-    from . import providers  # noqa: F401  (registers the map)
-
     wanted = configured_name()
+    if not wanted:
+        # Nothing configured, which is the default. Not an error in the
+        # log: it is the ordinary state of every deployment now.
+        raise SpeechUnavailable("no speech provider is configured")
+
     built = PROVIDERS.get(wanted)
     if built is None:
         log.error(

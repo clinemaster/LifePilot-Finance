@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lifepilot_finance/app.dart';
 import 'package:lifepilot_finance/core/config/auth_config.dart';
@@ -84,6 +85,10 @@ class SettingsHarness {
     // Stage 31: for the screens whose words are the app's rather than the
     // server's, which is every screen that reads an audit event.
     Locale? locale,
+    // Pinning a controller to one state, for a screen with states a
+    // working mock never reaches — a download that ran out of room, say.
+    // Applied **last**, so a test's own override wins over the harness's.
+    List<Override> extra = const [],
   }) async {
     tester.view
       ..physicalSize = size
@@ -149,6 +154,7 @@ class SettingsHarness {
             delay: Duration.zero,
           ),
         ),
+        ...extra,
       ],
     );
     addTearDown(container.dispose);

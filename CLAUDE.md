@@ -1021,14 +1021,15 @@ computes a figure.
     because Fernet is randomised and the same sentence sealed twice is two
     different byte strings.
 
-  **There are two session tables for now, and that is named rather than hidden.**
-  The recorder keeps `meetings.LiveSession` because its payload's state
-  vocabulary is a shipped contract the Flutter app reads; converging them is an
-  app change and is Phase 2's first item. What keeps the overlap small is that
-  the duplication is **of the row, not of the logic** — both paths mint through
-  `meetings.soniox`, parse through `segments.from_soniox` and resolve language
-  through `meetings.languages`. See `docs/SPEECH_ENGINE.md` and
-  `docs/SPEECH_PHASE_1_ASSESSMENT.md`.
+  **There were two session tables, and the duplication resolved itself.**
+  The recorder kept `meetings.LiveSession` because its payload's state
+  vocabulary was a shipped contract the Flutter app read. Recognition then
+  moved on-device: nothing mints a live session any more, the endpoints
+  that did are gone, and the table is history Rule 4 keeps rather than a
+  second copy of anything. `speech.SpeechSession` is the one that is still
+  written — by a seam with **no provider configured**, which answers
+  `speech.unavailable` until something needs arranging server-side again.
+  See `docs/SPEECH_ENGINE.md`.
 
 ### Who a transaction was paid to, and how
 
@@ -1480,19 +1481,14 @@ beside its edits, speaker **names**, and four columns on the recording.
 
 Five things are load-bearing:
 
-- **`soniox` is the first provider in any seam here that sends a file
-  offsite**, and the default is still `local`. `transcribe.py` said for
-  fifty stages that a cloud provider was *deliberately absent rather than
-  present and broken*; the gate that pinned `set(PROVIDERS) == {"local"}`
-  was **rewritten rather than deleted**, and now pins what it was really
-  protecting — every name in the map answers with something that can
-  actually transcribe, nothing is a stub, and the one that sends audio
-  away says so. R5 and R13 are narrowed and not closed.
-- **The audio does not stay on somebody else's disk.** Their files are
-  kept thirty days and must be deleted by the caller, so `listen` removes
-  the upload *and* the transcription in a `finally` whatever happened. A
-  failed deletion is logged loudly and swallowed: a transcript that was
-  produced is worth more than a tidy remote account.
+- **The cloud provider this phase added has been removed.** It was the
+  first in any seam here that sent a file offsite; recognition moved
+  on-device afterwards, and a server-side engine that ships audio away
+  had nothing left to do. `set(transcribe.PROVIDERS) == {"local"}` once
+  more — and the gate is stronger than it was before Phase M: it now
+  pins that **no** provider in the map sends audio anywhere, so adding
+  one is a deliberate act. R5 and R13 are closed by removal rather than
+  by argument.
 - **Live transcription does not come through this server.** The backend is
   WSGI, a relay would need ASGI plus a channel layer plus a second
   process, so the app streams **directly** to the provider under a key
@@ -1527,21 +1523,20 @@ that is unchanged: nothing is inferred, and an alias is scoped to **one
 recording**, because the provider numbers voices per session and carrying a
 name across would be exactly the matching this product refuses to do.
 
-**Every name in `soniox.py` came from the documentation on 2026-12-21**,
-which is §5's *do not invent API parameters* honoured rather than claimed.
-The one with a date on it: their WebSocket `api_key` start field is refused
-from **15 January 2027**, so the key must travel in the `Authorization`
-header or the protocols list — `start_payload` tells the client which,
-rather than leaving the app to break in February.
+**The provider module and `meetings/live.py` are gone**, along with
+`POST /recordings/{id}/live/`, `GET`/`PATCH /live/{id}/` and
+`POST /live/{id}/finalise/`. What replaced them is one endpoint —
+`POST /recordings/{id}/transcript/` — which takes settled sentences the
+device recognised. `LiveSession` rows written before the change are
+untouched, because Rule 4 forbids dropping a table.
 
-Two defects worth keeping. **`live.start` was `@transaction.atomic` and its
-own docstring promised the opposite** — it writes a `failed` session so the
-owner can see where their allowance went, and an atomic block rolls that
-back on the way out through the raise. And **a keyless server answered 500
-to a finalise**, because the view caught `FieldCryptUnavailable` where
-`transcribe._store` raises `JobFailed` carrying a refusal code; the fix
-then read `str(exception)`, which is the rendered English sentence, where
-`.code` was wanted.
+One defect from this phase is worth keeping even though its code is gone,
+because the shape recurs: **a keyless server answered 500 to a finalise**,
+because the view caught `FieldCryptUnavailable` where `transcribe._store`
+raises `JobFailed` carrying a refusal code; the fix then read
+`str(exception)`, which is the rendered English sentence, where `.code`
+was wanted. `RecordingTranscript` catches `JobFailed` and reads `.code`
+for exactly that reason.
 
 ### The recorder in the app, and the seam that streams a meeting
 
@@ -2749,20 +2744,23 @@ all followed. Read the code before trusting them:
   here — in the reader **and** again in the seam, which is deliberate
   duplication and is why breaking the reader's half needed its own test.
 
-  **One cloud provider is implemented, and it arrived in Release 2 Phase M.**
-  `soniox` in `backend/meetings/transcribe.py` is the first in any of these seams
-  that sends a file offsite, and the sentence above read *"no cloud or model
-  provider is implemented in any of the six"* until that phase. What did **not**
-  change is the reason that absence existed: a transcription provider hears a
-  room, a drafting provider is handed the **whole transcript**, and which engine
-  may read either — and what its terms allow — is R5, R13 and R49, which are
-  questions about a contract that no code can answer.
+  **No cloud provider is implemented in any seam, and that is true again
+  rather than still.** One arrived in Release 2 Phase M — `soniox` in
+  `backend/meetings/transcribe.py`, the first here that sent a file offsite —
+  and was removed when recognition moved on-device. The reason the absence
+  existed never changed: a transcription provider hears a room, a drafting
+  provider is handed the **whole transcript**, and which engine may read
+  either — and what its terms allow — is R5, R13 and R49, questions about a
+  contract that no code can answer. What changed is that the work now happens
+  on the phone, so there is nothing to send.
 
-  Two things keep it honest. `sends_file_offsite` is on the Protocol, is `True`
-  for exactly one provider, and reaches the client. And **the default is still
-  `local`**: turning a cloud provider on is a decision about where a room full of
-  people's voices may go, and a default that made it for every deployment would be
-  the thing R5 is about. Nothing is implemented in the other six.
+  Two things keep it honest. `sends_file_offsite` stays on the Protocol and
+  reaches the client, and `tests/test_api_recordings.py` asserts it is
+  **false for every name in the map** — a stronger gate than the one that
+  pinned a single vendor, and what makes adding such a provider a deliberate
+  act. And the eighth seam, `backend/speech/engine.py`, has **no provider at
+  all**: `LIFEPILOT_SPEECH_PROVIDER` defaults to empty and a server answers
+  `speech.unavailable`.
 
   **A provider's budget is proportional to its input** (Stage 45, risk R88).
   `transcribe.TIMEOUT_SECONDS` was a constant twenty minutes under a comment

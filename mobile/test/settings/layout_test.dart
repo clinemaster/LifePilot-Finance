@@ -42,6 +42,7 @@ void main() {
     'the hub': Routes.settings,
     'the profile': Routes.settingsProfile,
     'preferences': Routes.settingsPreferences,
+    'speech recognition': Routes.settingsSpeech,
     'security and privacy': Routes.settingsPrivacy,
     'recent activity': Routes.settingsActivity,
     'the subscription': Routes.settingsSubscription,

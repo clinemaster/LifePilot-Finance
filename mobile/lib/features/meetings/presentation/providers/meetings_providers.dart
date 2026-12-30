@@ -14,9 +14,6 @@ import '../../data/fake_audio_player.dart';
 import '../../data/fake_audio_recorder.dart';
 import '../../data/mock_meetings_repository.dart';
 import '../../domain/audio_player.dart';
-import '../../data/device_transcription_stream.dart';
-import '../../data/fake_transcription_stream.dart';
-import '../../domain/transcription_stream.dart';
 import '../../domain/audio_recorder.dart';
 import '../../domain/audio_vault.dart';
 import '../../domain/language_hint.dart';
@@ -51,20 +48,6 @@ const String kAudioRecorder = String.fromEnvironment('AUDIO_RECORDER');
 /// recorder is the thing Module C is *for* and a reviewer needs to see it
 /// work; playback needs audio that exists.
 const String kAudioPlayer = String.fromEnvironment('AUDIO_PLAYER');
-
-/// Which live transcription socket to use.
-///
-/// Release 2 Phase N. `fake` replays a canned bilingual meeting and needs
-/// no network; the absence of the define selects the real socket, which
-/// is why `test/core/device_seams.dart` has to override it — a widget
-/// test must never open one.
-///
-/// Also fake **whenever there is no backend**, like the player: without
-/// an API there is nothing to mint a key, so a real socket would have
-/// nothing to connect with.
-const String kTranscriptionStream = String.fromEnvironment(
-  'TRANSCRIPTION_STREAM',
-);
 
 /// Which awkward state a mock build is playing.
 class MockMeetingsScenarioController extends Notifier<MockMeetingsScenario> {
@@ -140,43 +123,6 @@ final audioVaultProvider = Provider<AudioVault>((ref) {
   return DeviceAudioVault(keys: ref.watch(credentialStoreProvider));
 });
 
-/// Builds a live transcription socket.
-///
-/// A **factory**, not an instance, and that is a correction rather than a
-/// preference. The first version was `Provider.autoDispose` handing out
-/// one stream, and `LiveTranscriptionController` took it with
-/// `ref.read` — which creates no dependency, so the provider had **no
-/// listeners** and Riverpod disposed it on the next microtask, running
-/// `ref.onDispose(stream.close)` and closing the socket the controller
-/// had just opened.
-///
-/// The screen still reached `listening`, because every await had
-/// succeeded; the words simply never arrived. Found by running the app on
-/// an emulator, not by a test — see `docs/RELEASE_2_PHASE_N.md`.
-///
-/// So the lifetime has **one owner** now. The controller opens a stream
-/// per session and closes it in `_abandon`, in `close`, and in its own
-/// `onDispose`; this provider only knows how to build one. A factory also
-/// gives a **fresh** stream per meeting, which the old shape could not:
-/// a closed socket cannot be reopened, so the second live meeting in a
-/// session would have failed even if the first had worked.
-final transcriptionStreamProvider = Provider<TranscriptionStream Function()>((
-  ref,
-) {
-  // Read once, outside the closure: the scenario chosen in Review
-  // controls applies to the session being started, and a closure that
-  // re-read it would pick up a change made mid-meeting.
-  final scenario = switch (ref.watch(mockMeetingsScenarioProvider)) {
-    MockMeetingsScenario.liveUnavailable => LiveScenario.refuses,
-    _ => LiveScenario.speaks,
-  };
-
-  return () =>
-      kTranscriptionStream == 'fake' ||
-          !ApiConfig.fromEnvironment.isConfigured
-      ? FakeTranscriptionStream(scenario: scenario)
-      : DeviceTranscriptionStream();
-});
 
 /// The player.
 ///

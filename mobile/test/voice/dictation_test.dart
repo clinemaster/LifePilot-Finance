@@ -1,6 +1,4 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:lifepilot_finance/features/meetings/domain/transcript.dart';
-import 'package:lifepilot_finance/features/meetings/domain/transcription_stream.dart';
 import 'package:lifepilot_finance/features/voice/domain/dictation.dart';
 import 'package:lifepilot_finance/features/voice/domain/speech_session.dart';
 import 'package:lifepilot_finance/features/voice/domain/voice_language.dart';
@@ -8,21 +6,11 @@ import 'package:lifepilot_finance/features/voice/domain/voice_language.dart';
 /// Dictation's rules, with no microphone, no socket and no widget.
 ///
 /// Phase 2, §11's *transcript reconciliation tests*. Everything here is a
-/// table of cases over pure functions — `joinDictation`, `DictationHeard`,
-/// and the two getters a screen renders from — because these are the rules a
+/// table of cases over pure functions — `joinDictation` and the two getters
+/// a screen renders from — because these are the rules a
 /// regression would be quietest in: a field that gains a duplicated sentence
 /// or loses what somebody typed still looks like a field.
 void main() {
-  TranscriptSegment segment(String text, {int start = 0, int end = 500}) {
-    return TranscriptSegment(
-      index: 0,
-      startMs: start,
-      endMs: end,
-      durationMs: end - start,
-      text: text,
-    );
-  }
-
   group('joining dictated text onto a field', () {
     test('appends to what is already there, with a space', () {
       expect(
@@ -67,39 +55,11 @@ void main() {
     });
   });
 
-  group('reading a frame', () {
-    test('settled and provisional stay apart', () {
-      final read = DictationHeard.from(
-        HeardSoFar(
-          settled: [segment('Habari')],
-          provisional: [segment('yak', start: 500, end: 800)],
-        ),
-      );
-
-      expect(read.settled, 'Habari');
-      expect(read.provisional, 'yak');
-    });
-
-    test('lines become one sentence, with single spaces', () {
-      // A meeting is read as lines; a field is read as a paragraph. The
-      // join is what puts a space between two subword tokens the provider
-      // sent apart.
-      final read = DictationHeard.from(
-        HeardSoFar(
-          settled: [segment('Habari'), segment(' yako ', start: 500, end: 900)],
-        ),
-      );
-
-      expect(read.settled, 'Habari yako');
-    });
-
-    test('an empty frame reads as nothing rather than failing', () {
-      final read = DictationHeard.from(const HeardSoFar());
-
-      expect(read.settled, isEmpty);
-      expect(read.provisional, isEmpty);
-    });
-  });
+  // The group that read a provider's frame lived here. It is gone with
+  // the socket: a frame was a vendor's wire shape, and the merge rule it
+  // tested — settled apart from provisional, no word twice — is held by
+  // `test/core/speech/live_transcript_test.dart` against the engine's own
+  // events instead.
 
   group('what would go into the field', () {
     test('provisional words are never in it', () {

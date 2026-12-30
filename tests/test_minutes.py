@@ -780,20 +780,15 @@ def test_the_rule_modules_still_import_no_django():
         # setting for the keys. Listing it here says that out loud rather
         # than letting it pass a check it only passes on a technicality.
         "encrypted.py",
-        # Release 2 Phase M. Three, and each is here for a reason worth
-        # reading rather than because it was convenient:
+        # Release 2 Phase M listed three here. Two went with the vendor
+        # when recognition moved on-device: `soniox.py` was a provider,
+        # which is `transcribe.py`'s own category, and `live.py` wrote
+        # the session rows that minted its keys.
         #
-        # `soniox.py` reads a Django setting for its credentials and is a
-        # provider, which is `transcribe.py`'s own category.
-        # `live.py` writes rows and reads settings.
-        # `revisions.py` writes rows in a transaction.
-        #
-        # None of them holds a *rule* — the rules this phase added are in
-        # `status.py` and in `segments.from_soniox`, both of which are
-        # checked below. That is the division D67 is about, and these
-        # three are on the custody side of it.
-        "soniox.py",
-        "live.py",
+        # `revisions.py` stays: it writes rows in a transaction, holds no
+        # *rule*, and is on the custody side of D67's division. The rules
+        # are in `status.py` and `segments.from_device`, both checked
+        # below.
         "revisions.py",
     }
 

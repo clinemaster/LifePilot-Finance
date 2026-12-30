@@ -1,10 +1,13 @@
 import 'package:flutter_riverpod/misc.dart';
 import 'package:lifepilot_finance/core/platform/link_opener.dart';
+import 'package:lifepilot_finance/core/speech/data/fake_live_recognizer.dart';
+import 'package:lifepilot_finance/core/speech/data/fake_model_downloader.dart';
+import 'package:lifepilot_finance/core/speech/domain/model_download.dart';
+import 'package:lifepilot_finance/core/speech/domain/live_recognition.dart';
+import 'package:lifepilot_finance/core/speech/presentation/live_recognition_providers.dart';
 import 'package:lifepilot_finance/features/meetings/data/fake_audio_player.dart';
 import 'package:lifepilot_finance/features/meetings/data/fake_audio_recorder.dart';
 import 'package:lifepilot_finance/features/meetings/data/fake_audio_vault.dart';
-import 'package:lifepilot_finance/features/meetings/data/fake_transcription_stream.dart';
-import 'package:lifepilot_finance/features/meetings/domain/transcription_stream.dart';
 import 'package:lifepilot_finance/features/meetings/domain/audio_player.dart';
 import 'package:lifepilot_finance/features/meetings/domain/audio_recorder.dart';
 import 'package:lifepilot_finance/features/meetings/domain/audio_vault.dart';
@@ -23,13 +26,16 @@ import '../api/recording_notifier.dart';
 /// Every device seam, as a fake. Pass these to any container that boots
 /// the real app.
 ///
-/// Phase 2 Stage 40, risk **R83**. **Eight** seams since Release 2 Phase
-/// P, and the sharpest edge is still the seventh: a live transcription
-/// socket left unfaked does not merely reach a device, it opens a
-/// connection to a **paid** third-party service and streams a microphone
-/// to it. The eighth is the quietest — a vault left unfaked answers
-/// *could not keep it* rather than failing, and a test then measures the
-/// fallback instead of the thing it meant to.
+/// Phase 2 Stage 40, risk **R83**. **Nine** seams, and the list changed
+/// shape when recognition moved on-device: the live transcription socket
+/// — for a long time the sharpest edge here, because left unfaked it
+/// opened a connection to a **paid** third-party service and streamed a
+/// microphone into it — is gone entirely. Nothing in this app opens a
+/// socket for speech any more.
+///
+/// Two took its place and both are cheaper to get wrong quietly: a
+/// recogniser left unfaked opens the microphone, and a model downloader
+/// left unfaked pulls **69 MB** over somebody's connection.
 ///
 /// ## The hole this closes
 ///
@@ -73,23 +79,14 @@ List<Override> deviceSeams({
   AudioRecorder? recorder,
   AudioPlayer? player,
   LinkOpener? opener,
-  TranscriptionStream? stream,
   AudioVault? vault,
+  LiveRecognizer? recognizer,
+  ModelDownloader? downloader,
 }) => [
   speechServiceProvider.overrideWithValue(speech ?? FakeSpeechService()),
   documentPickerProvider.overrideWithValue(picker ?? FakeDocumentPicker()),
   deviceNotifierProvider.overrideWithValue(notifier ?? RecordingNotifier()),
   audioRecorderProvider.overrideWithValue(recorder ?? FakeAudioRecorder()),
-  // Release 2 Phase N. `speaks` by default, so a harness that opens the
-  // live screen sees a bilingual meeting rather than silence — the other
-  // scenarios are reached by passing one.
-  // A factory, like the provider it replaces. A harness that passes a
-  // particular fake gets **that one** back every time, which is what a
-  // test asserting on it needs; one that passes nothing gets a fresh fake
-  // per session, which is what the app does.
-  transcriptionStreamProvider.overrideWithValue(
-    () => stream ?? FakeTranscriptionStream(),
-  ),
   audioPlayerProvider.overrideWithValue(player ?? FakeAudioPlayer()),
   linkOpenerProvider.overrideWithValue(opener ?? FakeLinkOpener()),
   // Release 2 Phase P. The eighth, and the least obviously a device: the
@@ -100,4 +97,16 @@ List<Override> deviceSeams({
   // upload-from-memory fallback in every test that was meant to exercise
   // the queue.
   audioVaultProvider.overrideWithValue(vault ?? FakeAudioVault()),
+  // The on-device recogniser. A factory, like the stream above, because
+  // a recogniser closes its own event stream on dispose and a shared
+  // instance would be usable exactly once. Left unfaked it opens the
+  // microphone, which is the one thing a widget test must never do.
+  liveRecognizerProvider.overrideWithValue(
+    () => recognizer ?? FakeLiveRecognizer(),
+  ),
+  // The model fetcher. The costliest seam to leave unfaked: 69 MB over
+  // somebody's connection, per test that boots the app.
+  modelDownloaderProvider.overrideWithValue(
+    downloader ?? FakeModelDownloader(),
+  ),
 ];

@@ -298,7 +298,8 @@ transcribe it is not a reason to lose it.
 
 > **This section's title read *"the cloud provider that is not there"*
 > from Stage 9 until Release 2 Phase M**, and was right for fifty stages.
-> `soniox` is in the map now. What has not changed is the reason the
+> A cloud provider was in the map for one release and has been removed;
+> the map is `{"local"}` again. What has not changed is the reason the
 > absence existed — see *Which engine may hear a meeting* below, and
 > `docs/RELEASE_2_PHASE_M.md` §4.
 
@@ -1102,27 +1103,26 @@ part a person reading about meetings needs to know.
 
 ### Which engine may hear a meeting
 
-`soniox` is the **first provider in any of this project's seven seams that
-sends a file offsite**. Everything above about `local` still holds, and
-the default is still `local`: turning a cloud provider on is a decision
-about where a room full of people's voices may go, and a default that made
-it for every deployment would be the thing R5 exists to stop.
+**Nothing but this server, and only when a meeting is uploaded.**
 
-`sends_file_offsite` has been on the Protocol since Stage 9 for exactly
-this day, and it reaches the client — `transcript.sends_file_offsite` on
-the payload — because *was this meeting sent somewhere* is a question the
-owner is entitled to answer without looking a provider name up in a table.
+A meeting recorded in the app is recognised **on the phone** and the
+transcript is posted to `POST /recordings/{id}/transcript/`. No audio
+leaves the device for recognition, and `Transcript.provider` records
+`on-device` so a reader can tell which path produced a transcript.
 
-**The audio does not stay there.** Their files are kept thirty days and
-must be deleted by the caller, so `listen` removes the upload and the
-transcription in a `finally` whatever happened. A failed deletion is
-logged loudly and swallowed: a transcript that was produced is worth more
-than a tidy remote account.
+An uploaded file is still transcribed here, by `local` — a
+`whisper`-compatible CLI, in-process. Release 2 Phase M added a cloud
+provider that sent files offsite; it was removed when recognition moved
+on-device, because a server-side engine that ships audio to a vendor had
+nothing left to do.
 
-**Kiswahili is in their language table, which is not the same as good.**
-R16 is narrowed and open. A vendor's table is a claim about coverage; what
-the feature's value rests on is accuracy on Tanzanian meeting audio, and
-nobody has measured that.
+`sends_file_offsite` stays on the Protocol and still reaches the client as
+`transcript.sends_file_offsite`, because *was this meeting sent somewhere*
+is a question the owner is entitled to answer without looking a provider
+name up in a table. It is **false for every provider in the map**, and a
+test asserts that across the whole map rather than naming one — which is
+what makes adding such a provider a deliberate act rather than a quiet
+one.
 
 ### Live transcription, and why the audio does not come through here
 

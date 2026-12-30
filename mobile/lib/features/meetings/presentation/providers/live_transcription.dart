@@ -6,13 +6,15 @@ import '../../../../core/l10n/locale_providers.dart';
 import '../../../../core/l10n/strings.dart';
 import '../../../../core/platform/diagnostics.dart';
 import '../../../../core/time/clock.dart';
+import '../../../../core/speech/domain/live_recognition.dart';
+import '../../../../core/speech/domain/voice_language.dart';
+import '../../../../core/speech/domain/live_transcript.dart';
+import '../../../../core/speech/presentation/live_recognition_providers.dart';
 import '../../domain/audio_recorder.dart';
 import '../../domain/language_hint.dart';
-import '../../domain/live.dart';
 import '../../domain/meetings_repository.dart';
 import '../../domain/recording.dart';
 import '../../domain/transcript.dart';
-import '../../domain/transcription_stream.dart';
 import 'meeting_uploads.dart';
 import 'meetings_providers.dart';
 
@@ -94,6 +96,7 @@ class LiveProgress {
     this.audioKept = true,
     this.mayRetry = false,
     this.amplitude,
+    this.liveTextUnavailable = false,
   });
 
   final LivePhase phase;
@@ -140,6 +143,16 @@ class LiveProgress {
   /// transcript is unaffected.
   final bool audioKept;
 
+  /// Whether the words will arrive **after** the meeting rather than
+  /// during it.
+  ///
+  /// True when no model is installed, when the engine has none for the
+  /// language, or when recognition stopped part way. The recording is
+  /// unaffected in all three — the microphone belongs to the recorder —
+  /// so this is a sentence about the transcript and never about the
+  /// meeting being lost.
+  final bool liveTextUnavailable;
+
   /// Whether starting again is worth a tap.
   final bool mayRetry;
 
@@ -168,6 +181,7 @@ class LiveProgress {
     String? error,
     bool clearError = false,
     bool? audioKept,
+    bool? liveTextUnavailable,
     bool? mayRetry,
     double? amplitude,
     bool clearAmplitude = false,
@@ -183,6 +197,7 @@ class LiveProgress {
     recordingId: recordingId ?? this.recordingId,
     error: clearError ? null : (error ?? this.error),
     audioKept: audioKept ?? this.audioKept,
+    liveTextUnavailable: liveTextUnavailable ?? this.liveTextUnavailable,
     mayRetry: mayRetry ?? this.mayRetry,
     amplitude: clearAmplitude ? null : (amplitude ?? this.amplitude),
   );
@@ -224,26 +239,31 @@ class LiveTranscriptionController extends Notifier<LiveProgress> {
   /// How often the indicator's level is sampled.
   static const Duration levelTick = Duration(milliseconds: 500);
 
-  StreamSubscription<HeardSoFar>? _listening;
+  StreamSubscription<RecognitionEvent>? _listening;
   StreamSubscription<void>? _sending;
-  TranscriptionStream? _stream;
-  LiveSession? _session;
+  LiveRecognizer? _recognizer;
 
-  /// The settled tokens, as the provider sent them. What the finalise is
-  /// given — see `HeardSoFar.settled` on why not the display lines.
-  List<Map<String, Object?>> _tokens = const [];
+  /// What has been heard, merged. The one place the no-duplicates rule
+  /// lives — see `LiveTranscript`.
+  LiveTranscript _recognised = LiveTranscript.empty;
 
-  var _finished = false;
+  /// Wall clock from the first word, for stamping each settled line.
+  ///
+  /// The engines report no per-line timings — Android none at all, the
+  /// embedded one per token — so this is the honest substitute and
+  /// `TranscriptLine` says so where somebody would otherwise assume the
+  /// engine produced them.
+  final Stopwatch _since = Stopwatch();
 
   @override
   LiveProgress build() {
     ref.onDispose(() {
-      // A socket and a microphone must not outlive the screen that owns
-      // them. `close` is safe when nothing is open.
+      // A recogniser and a microphone must not outlive the screen that
+      // owns them. Each of these is safe when nothing is running.
       _level?.cancel();
       _listening?.cancel();
       _sending?.cancel();
-      _stream?.close();
+      _recognizer?.dispose();
     });
     return const LiveProgress();
   }
@@ -303,49 +323,55 @@ class LiveTranscriptionController extends Notifier<LiveProgress> {
 
       state = state.copyWith(recordingId: meeting.id);
 
-      final (session, how) = await repository.startLive(meeting.id);
-      _session = session;
-
-      // Built here, owned here, closed here. See the provider on why it
-      // is a factory.
-      final stream = ref.read(transcriptionStreamProvider)();
-      _stream = stream;
-
-      await stream.open(
-        url: how.websocketUrl,
-        apiKey: how.apiKey,
-        config: how.config,
-        authHeader: how.authHeader,
-        protocols: how.protocols,
-      );
-
-      _listening = stream.heard.listen(
-        _onHeard,
-        onError: _onStreamError,
-        cancelOnError: false,
-      );
-
-      // The microphone **last**, once there is somewhere for the audio to
-      // go. Opening it first would be recording with nowhere to send it.
+      // **The microphone is ours, and recognition is a consumer of it.**
+      //
+      // That is the whole shape of the on-device path and the reason §7
+      // holds without being handled anywhere: `recorder.stop()` returns
+      // the captured audio from the plugin's own copy, which knows
+      // nothing about recognition. A recogniser that fails, or is never
+      // started because no model is installed, cannot cost somebody
+      // their recording.
       final chunks = await recorder.startStreaming();
-      _sending = chunks.listen(
-        // **Pause withholds the audio rather than pausing the
-        // subscription.** Release 2 Phase P, §5. Pausing a
-        // `StreamSubscription` *buffers* what arrives meanwhile, so
-        // resuming would send the paused minutes in a burst — the
-        // provider would transcribe exactly what the owner asked it not
-        // to hear, and bill for it. Dropping the chunks is what pause
-        // means.
-        (chunk) {
-          if (!state.isPaused) stream.send(chunk);
-        },
-        onError: (Object error) => _onStreamError(error),
+
+      final recognizer = ref.read(liveRecognizerProvider)();
+      final capability = await recognizer.probe(
+        language: _spokenLanguage(state.hint),
       );
 
-      await repository.markLive(
-        session.id,
-        state: LiveSessionState.streaming,
+      if (capability.isUsable && recognizer.needsAudio) {
+        _recognizer = recognizer;
+        _recognised = LiveTranscript.empty;
+
+        _listening = recognizer.events.listen(
+          _onRecognised,
+          onError: _onRecogniserError,
+          cancelOnError: false,
+        );
+
+        await recognizer.start(
+          language: _spokenLanguage(state.hint),
+          audio: chunks,
+        );
+      } else {
+        // No model, or a language this engine has none for. The meeting
+        // still records; the words arrive after it is uploaded. Saying
+        // so is §6's *document unsupported languages honestly* — the
+        // alternative is a transcript pane that never fills and nothing
+        // explaining why.
+        await recognizer.dispose();
+        state = state.copyWith(liveTextUnavailable: true);
+      }
+
+      // Keeping a copy for the upload is what it always was. The
+      // recogniser reads the same stream; nothing is tee'd by hand.
+      _sending = chunks.listen(
+        (_) {},
+        onError: (Object error) => _onRecogniserError(error),
       );
+
+      _since
+        ..reset()
+        ..start();
 
       state = state.copyWith(
         phase: LivePhase.listening,
@@ -356,17 +382,8 @@ class LiveTranscriptionController extends Notifier<LiveProgress> {
       await _abandon(reason: refused.code);
       state = state.copyWith(
         phase: LivePhase.failed,
-        error: refused.code == MeetingCode.liveUnavailable
-            ? strings.liveUnavailable
-            : refused.message,
-        mayRetry: refused.code != MeetingCode.liveUnavailable,
-      );
-    } on StreamFailed catch (failure) {
-      await _abandon(reason: failure.blocker.name);
-      state = state.copyWith(
-        phase: LivePhase.failed,
-        error: _wordFor(failure, strings),
-        mayRetry: failure.mayBeRetried,
+        error: refused.message,
+        mayRetry: true,
       );
     } on RecordFailed catch (failure) {
       await _abandon(reason: failure.blocker.name);
@@ -388,19 +405,76 @@ class LiveTranscriptionController extends Notifier<LiveProgress> {
 
   // --- while it runs ------------------------------------------------------
 
-  void _onHeard(HeardSoFar heard) {
-    _tokens = heard.settledTokens;
-    if (heard.isFinished) _finished = true;
+  /// Which language to ask the engine for.
+  ///
+  /// `mixed` and `unknown` both become [VoiceLanguage.automatic]: the
+  /// engine is told to use the device's own default rather than being
+  /// told a language nobody chose. Nothing here infers one from the
+  /// words — §6 forbids translating, and guessing the language is the
+  /// first step towards it.
+  VoiceLanguage _spokenLanguage(LanguageHint hint) => switch (hint) {
+    LanguageHint.english => VoiceLanguage.english,
+    LanguageHint.swahili => VoiceLanguage.swahili,
+    LanguageHint.mixed || LanguageHint.unknown => VoiceLanguage.automatic,
+  };
+
+  /// The merged transcript as the segments every meeting screen draws.
+  ///
+  /// The index is assigned here and again by the server when the lines
+  /// are stored. That is not a second source of truth: this one is for
+  /// drawing, the server's is what citations address — and
+  /// `segments.normalise` reindexes from zero precisely so the two
+  /// cannot be confused.
+  static List<TranscriptSegment> _asSegments(List<TranscriptLine> lines) => [
+    for (var i = 0; i < lines.length; i++)
+      TranscriptSegment(
+        index: i,
+        startMs: lines[i].startMs,
+        endMs: lines[i].endMs,
+        text: lines[i].text,
+        speakerLabel: '',
+      ),
+  ];
+
+  void _onRecognised(RecognitionEvent event) {
+    _recognised = _recognised.absorb(
+      event,
+      atMs: _since.elapsedMilliseconds,
+    );
 
     state = state.copyWith(
-      // A frame came back, which is the only evidence this app has that
-      // the words are getting through. Set on every frame rather than
-      // once: it is one assignment, and a `link` that could only move
-      // forwards would need a reason to.
+      // An event is the only evidence this app has that the engine is
+      // hearing anything.
       link: LiveLink.open,
-      settled: heard.settled,
-      provisional: heard.provisional,
-      elapsedMs: heard.totalAudioMs,
+      settled: _asSegments(_recognised.lines),
+      provisional: [
+        if (_recognised.partial.isNotEmpty)
+          TranscriptSegment(
+            index: _recognised.lines.length,
+            startMs: _recognised.lines.isEmpty
+                ? 0
+                : _recognised.lines.last.endMs,
+            endMs: _since.elapsedMilliseconds,
+            text: _recognised.partial,
+            speakerLabel: '',
+          ),
+      ],
+      elapsedMs: _since.elapsedMilliseconds,
+    );
+  }
+
+  /// Recognition stopped. **The recording has not.**
+  ///
+  /// The distinction §7 turns on: the microphone belongs to the
+  /// recorder, so a failed engine costs the words and never the audio.
+  /// What was already settled stays on screen, and the meeting carries
+  /// on being recorded.
+  void _onRecogniserError(Object error) {
+    noteFailure('live recognition stopped ', error);
+
+    state = state.copyWith(
+      link: LiveLink.lost,
+      liveTextUnavailable: true,
     );
   }
 
@@ -439,22 +513,6 @@ class LiveTranscriptionController extends Notifier<LiveProgress> {
     });
   }
 
-  void _onStreamError(Object error) {
-    final strings = ref.read(appStringsProvider);
-    final failure = error is StreamFailed
-        ? error
-        : const StreamFailed(StreamBlocker.unknown);
-
-    // **What was heard is kept.** A stream cut after twenty minutes has
-    // twenty minutes of somebody's meeting in it, and throwing that away
-    // because the connection dropped would be the worst of both.
-    state = state.copyWith(
-      phase: LivePhase.failed,
-      link: LiveLink.lost,
-      error: _wordFor(failure, strings),
-      mayRetry: false,
-    );
-  }
 
   // --- stopping -----------------------------------------------------------
 
@@ -469,46 +527,55 @@ class LiveTranscriptionController extends Notifier<LiveProgress> {
     final repository = ref.read(meetingsRepositoryProvider);
     final recorder = ref.read(audioRecorderProvider);
     final strings = ref.read(appStringsProvider);
-    final session = _session;
     final id = state.recordingId;
 
     state = state.copyWith(phase: LivePhase.saving, clearError: true);
 
     CapturedAudio? captured;
     try {
-      await _stream?.finish();
-      // A short wait for the provider's last frame. Bounded, because a
-      // provider that never answers must not hold a meeting open: what is
-      // already settled is what gets stored.
-      await _settle();
+      await _recognizer?.stop();
+      // Whatever was still provisional becomes settled: the session that
+      // would have finished it is over, and nothing else ever will.
+      _recognised = _recognised.endSession(atMs: _since.elapsedMilliseconds);
+      _since.stop();
 
       await _sending?.cancel();
       _sending = null;
+      await _listening?.cancel();
+      _listening = null;
+
       captured = await recorder.stop();
     } on Object catch (error) {
       noteFailure('A live meeting could not be stopped cleanly ', error);
     }
 
-    if (session == null || id == null) {
+    if (id == null) {
       state = state.copyWith(phase: LivePhase.failed, mayRetry: false);
       return;
     }
 
-    try {
-      await repository.finaliseLive(
-        session.id,
-        tokens: _tokens,
-        claimedAudioMs: state.elapsedMs,
-      );
-    } on MeetingsUnavailable catch (refused) {
-      state = state.copyWith(
-        phase: LivePhase.failed,
-        error: refused.code == MeetingCode.liveNothing
-            ? strings.liveNothingHeard
-            : refused.message,
-        mayRetry: false,
-      );
-      return;
+    // **The transcript, then the audio**, which is the order it has
+    // always been: the words exist only on this device until one of the
+    // two lands, and they are the smaller and likelier of the two to
+    // succeed.
+    if (_recognised.lines.isNotEmpty) {
+      try {
+        await repository.storeDeviceTranscript(
+          id,
+          lines: _recognised.lines,
+          language: _spokenLanguage(state.hint).subtag,
+        );
+      } on MeetingsUnavailable catch (refused) {
+        // `exists` is a success: a retry after a timeout meets it, and
+        // reporting a failure over a stored transcript would be the app
+        // arguing with the server about something that went right.
+        if (!MeetingCode.meansAlreadyStored(refused.code)) {
+          // Everything else leaves the words on screen and the audio
+          // still to upload. The meeting is not lost.
+          noteFailure('a meeting transcript could not be stored ', refused.code);
+          state = state.copyWith(liveTextUnavailable: true);
+        }
+      }
     }
 
     // The transcript is safe from here. The audio is a second, optional
@@ -562,9 +629,7 @@ class LiveTranscriptionController extends Notifier<LiveProgress> {
       durationMs: captured?.durationMs ?? state.elapsedMs,
     );
 
-    _stream = null;
-    _session = null;
-    _tokens = const [];
+    _recognizer = null;
 
     state = state.copyWith(
       phase: LivePhase.done,
@@ -591,15 +656,6 @@ class LiveTranscriptionController extends Notifier<LiveProgress> {
 
   /// Wait for the provider to say it has finished, or give up waiting.
   ///
-  /// Two seconds. Long enough for a last frame on a working connection,
-  /// short enough that somebody who has pressed Stop is not watching a
-  /// spinner while a dead socket is hoped for.
-  Future<void> _settle() async {
-    final deadline = DateTime.now().add(const Duration(seconds: 2));
-    while (!_finished && DateTime.now().isBefore(deadline)) {
-      await Future<void>.delayed(const Duration(milliseconds: 100));
-    }
-  }
 
   /// Close everything, and tell the server why where there is a session.
   Future<void> _abandon({required String reason}) async {
@@ -616,33 +672,15 @@ class LiveTranscriptionController extends Notifier<LiveProgress> {
       // nothing a reader could act on.
     }
 
-    await _stream?.close();
-    _stream = null;
+    await _recognizer?.dispose();
+    _recognizer = null;
 
-    final session = _session;
-    _session = null;
-    if (session == null) return;
-
-    try {
-      await ref.read(meetingsRepositoryProvider).markLive(
-        session.id,
-        state: LiveSessionState.failed,
-        failureCode: reason,
-      );
-    } on Object {
-      // The server's sweep closes a session nobody closed. Failing to
-      // report is not worth a sentence to the owner.
-    }
+    // Nothing to tell the server. There is no session row to close any
+    // more: recognition happens here, so a meeting that never got going
+    // leaves nothing behind but the recording row it registered.
+    noteFailure('a live meeting was abandoned ', reason);
   }
 
-  String _wordFor(StreamFailed failure, AppStrings strings) =>
-      switch (failure.blocker) {
-        StreamBlocker.refused => strings.liveKeyRefused,
-        StreamBlocker.unreachable => strings.liveNoNetwork,
-        StreamBlocker.dropped => strings.liveDropped,
-        StreamBlocker.providerError => strings.liveKeyRefused,
-        StreamBlocker.unknown => strings.meetSaveFailed,
-      };
 }
 
 final liveTranscriptionProvider =

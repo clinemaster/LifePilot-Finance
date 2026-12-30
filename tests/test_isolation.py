@@ -1078,23 +1078,16 @@ DETAIL_ENDPOINTS = {
     "recordings/<int:pk>/export/",
     "minutes/<int:pk>/",
     "minutes/<int:pk>/approve/",
-    # Release 2 Phase M. Each of these is driven as two accounts at the
-    # end of this file, and two of them are the ones that matter most.
+    # Release 2 Phase M listed the live endpoints here. They went with
+    # the provider they minted keys for; `recordings/<id>/transcript/`
+    # replaced them and carries the risk that matters now.
     #
-    # `recordings/<id>/live/` is the only endpoint in this product that
-    # answers with a **provider credential**, so a failure of scope here
-    # would let one account mint a key against another account's meeting
-    # -- and then stream audio under it.
-    #
-    # `live/<id>/finalise/` writes a transcript, so a failure of scope
-    # there would let one account put words into another account's
-    # meeting. That is the `minutes/<id>/approve/` risk above with the
-    # same shape: a leak the victim finds by reading their own records.
-    "recordings/<int:pk>/live/",
+    # It **writes a transcript**, so a failure of scope would let one
+    # account put words into another account's meeting. That is the
+    # `minutes/<id>/approve/` risk above with the same shape: a leak the
+    # victim finds by reading their own records.
     "recordings/<int:pk>/speakers/",
     "recordings/<int:pk>/speakers/<str:label>/",
-    "live/<int:pk>/",
-    "live/<int:pk>/finalise/",
     "transcripts/<int:transcript_id>/segments/<int:index>/revisions/",
     # Phase 1 of the shared speech engine. Driven as two accounts at the
     # end of this file, and two of the four are the ones that matter.
@@ -2491,137 +2484,6 @@ def test_another_accounts_category_cannot_be_deleted_or_refiled(two_accounts):
     theirs = juma.get("/api/v1/transactions/").json()["results"]
     assert [row["category"] for row in theirs] == ["custom:shule"]
 
-
-# --- Release 2 Phase M, over HTTP ----------------------------------------
-#
-# Six endpoints, and the classification above promises each is driven as
-# two accounts. The credential one is first because it is the one with
-# something worse than a leak behind it.
-
-
-def test_a_live_key_cannot_be_minted_against_another_account(
-    both_have_recordings, settings_override
-):
-    """The only endpoint in this product that answers with a credential.
-
-    A failure of scope here is not *somebody read my meeting*: it is
-    somebody minting a provider key against a recording that is not
-    theirs, and then streaming under it. The 404 is the whole of the
-    defence, and it has to be a 404 rather than a 403 for Phase 1B step
-    5's reason -- a stranger learns nothing from the difference.
-    """
-    amina, juma, held = both_have_recordings
-    mine = held["Amina"]["recording"]
-
-    # Configured, so the refusal that comes back is about **ownership**
-    # and not about the server being unable to do it at all. A test that
-    # passes because the feature is switched off proves nothing.
-    with settings_override(LIFEPILOT_SONIOX_API_KEY="test-key-not-used"):
-        theirs = juma.post(f"/api/v1/recordings/{mine}/live/", {}, format="json")
-
-    assert theirs.status_code == 404
-    assert "Amina" not in theirs.content.decode()
-
-    # And nothing was written against Amina's recording.
-    from meetings.models import LiveSession
-
-    assert LiveSession.across_accounts.filter(recording_id=mine).count() == 0
-
-
-def test_live_sessions_cannot_be_listed_across_accounts(both_have_recordings):
-    amina, juma, held = both_have_recordings
-    mine = held["Amina"]["recording"]
-
-    assert amina.get(f"/api/v1/recordings/{mine}/live/").status_code == 200
-    assert juma.get(f"/api/v1/recordings/{mine}/live/").status_code == 404
-
-
-def test_a_live_session_cannot_be_read_or_changed_across_accounts(
-    both_have_recordings,
-):
-    """`live/<id>/` names a row by an id a client holds.
-
-    The session carries its own owner column, unlike a transcript, so this
-    is checking the manager rather than a join -- and it is checked
-    anyway, because *which* mechanism scopes a row is exactly the sort of
-    thing that changes under somebody later.
-    """
-    from datetime import timedelta
-
-    from django.utils import timezone
-
-    from meetings.models import LiveSession, LiveState, Recording
-
-    amina, juma, held = both_have_recordings
-
-    recording = Recording.across_accounts.get(pk=held["Amina"]["recording"])
-    session = LiveSession.objects.create_for(
-        recording.owner,
-        recording=recording,
-        provider="soniox",
-        client_reference_id="lp-test",
-        state=LiveState.REQUESTED,
-        expires_at=timezone.now() + timedelta(minutes=10),
-    )
-
-    assert amina.get(f"/api/v1/live/{session.pk}/").status_code == 200
-    assert juma.get(f"/api/v1/live/{session.pk}/").status_code == 404
-
-    refused = juma.patch(
-        f"/api/v1/live/{session.pk}/", {"state": "streaming"}, format="json"
-    )
-    assert refused.status_code == 404
-
-    # Still untouched.
-    session.refresh_from_db()
-    assert session.state == LiveState.REQUESTED
-
-
-def test_a_live_session_cannot_be_finalised_across_accounts(both_have_recordings):
-    """Writing words into somebody else's meeting.
-
-    The same shape of risk as approving another account's minutes: the
-    victim finds out by reading their own transcript.
-    """
-    from django.utils import timezone
-    from datetime import timedelta
-
-    from meetings.models import LiveSession, LiveState, Recording, Transcript
-
-    amina, juma, held = both_have_recordings
-    recording = Recording.across_accounts.get(pk=held["Amina"]["recording"])
-    session = LiveSession.objects.create_for(
-        recording.owner,
-        recording=recording,
-        provider="soniox",
-        client_reference_id="lp-test",
-        state=LiveState.STREAMING,
-        expires_at=timezone.now() + timedelta(minutes=10),
-    )
-
-    refused = juma.post(
-        f"/api/v1/live/{session.pk}/finalise/",
-        {
-            "tokens": [
-                {
-                    "text": "Juma put this in somebody else's meeting.",
-                    "start_ms": 0,
-                    "end_ms": 1000,
-                    "is_final": True,
-                }
-            ]
-        },
-        format="json",
-    )
-    assert refused.status_code == 404
-
-    # Amina's transcript is the one the fixture wrote, unchanged.
-    standing = Transcript.objects.get(recording=recording)
-    assert standing.pk == held["Amina"]["transcript"]
-    said = amina.get(f"/api/v1/recordings/{recording.pk}/transcript/")
-    assert "Juma" not in said.content.decode()
-
-
 def test_speakers_cannot_be_read_or_named_across_accounts(both_have_recordings):
     """Naming a voice in a meeting that is not yours.
 
@@ -2696,21 +2558,30 @@ def test_a_segments_history_cannot_be_read_across_accounts(both_have_recordings)
 
 
 @pytest.fixture
-def both_have_speech_sessions(two_accounts, settings_override):
+# The two live-session isolation tests lived here. They drove
+# `recordings/{id}/live/` and `live/{id}/`, which went with the provider
+# they minted keys for. The rules they held — whose session, who may read
+# it — are the same rules the speech-session tests below hold, over the
+# table that is still written.
+
+
+def both_have_speech_sessions(two_accounts, settings_override, speech_engine):
     """One voice session each, created over HTTP.
 
-    The engine is **configured but never called**: a session is created
-    here and no credential is minted, so nothing reaches a provider. §12's
-    rule, and the base URL points at a host that does not resolve so that
-    a mistake fails rather than bills.
+    The engine is the stub in `tests/speech_provider.py`, registered for
+    the length of the test: nothing ships a provider since recognition
+    moved on-device, and these tests are about the **session rules** —
+    whose row it is, who may mint against it, who may write words into
+    it — which are worth keeping whatever engine is behind them.
+
+    It is **configured and barely called**: a session is created here and
+    no credential is minted, so nothing reaches anything.
     """
     from lifepilot_api import fieldcrypt
 
     amina, juma = two_accounts
     held = {}
     with settings_override(
-        LIFEPILOT_SONIOX_API_KEY="test-key",
-        LIFEPILOT_SONIOX_BASE_URL="https://fake.invalid",
         LIFEPILOT_FIELD_KEYS=f"k1:{fieldcrypt.generate_key()}",
     ):
         yield _speech_sessions_for(amina, juma, held)
@@ -2728,7 +2599,7 @@ def _speech_sessions_for(amina, juma, held):
     return amina, juma, held
 
 
-def test_a_speech_session_is_not_in_somebody_elses_list(both_have_speech_sessions):
+def test_a_speech_session_is_not_in_somebody_elses_list(both_have_speech_sessions, speech_engine):
     amina, juma, held = both_have_speech_sessions
 
     mine = amina.get("/api/v1/speech/sessions/")
@@ -2741,6 +2612,7 @@ def test_a_speech_session_is_not_in_somebody_elses_list(both_have_speech_session
 
 def test_a_speech_session_cannot_be_read_or_changed_across_accounts(
     both_have_speech_sessions,
+    speech_engine,
 ):
     amina, juma, held = both_have_speech_sessions
     mine = held["Amina"]
@@ -2761,6 +2633,7 @@ def test_a_speech_session_cannot_be_read_or_changed_across_accounts(
 
 def test_a_speech_credential_cannot_be_minted_against_somebody_elses_session(
     both_have_speech_sessions,
+    speech_engine,
 ):
     """The one that matters most: minting a key against another account.
 
@@ -2786,6 +2659,7 @@ def test_a_speech_credential_cannot_be_minted_against_somebody_elses_session(
 
 def test_words_cannot_be_written_into_somebody_elses_session(
     both_have_speech_sessions,
+    speech_engine,
 ):
     """Putting one account's words into another account's transcript."""
     amina, juma, held = both_have_speech_sessions
@@ -2814,6 +2688,7 @@ def test_words_cannot_be_written_into_somebody_elses_session(
 
 def test_a_speech_session_cannot_be_finished_across_accounts(
     both_have_speech_sessions,
+    speech_engine,
 ):
     amina, juma, held = both_have_speech_sessions
     mine = held["Amina"]
@@ -2829,7 +2704,7 @@ def test_a_speech_session_cannot_be_finished_across_accounts(
     )
 
 
-def test_speech_usage_counts_only_the_callers_own_sessions(both_have_speech_sessions):
+def test_speech_usage_counts_only_the_callers_own_sessions(both_have_speech_sessions, speech_engine):
     """`speech/usage/` is classified as *the caller*, so this is that claim.
 
     An allowance that counted across accounts would be two defects at once:

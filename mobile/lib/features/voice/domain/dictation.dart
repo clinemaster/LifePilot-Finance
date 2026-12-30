@@ -1,4 +1,3 @@
-import '../../meetings/domain/transcription_stream.dart';
 import 'voice_language.dart';
 
 /// Dictating into a field, as a state a screen can draw.
@@ -232,40 +231,6 @@ class DictationState {
   }
 }
 
-/// What a frame of the engine's output means for the text on screen.
-///
-/// Pure, and separate from the controller for the reason
-/// `transcription_stream.dart`'s `heardFrom` is separate from the socket:
-/// every awkward thing a provider can emit — a revised tail, an empty
-/// frame, a settled word arriving twice — is then testable without a
-/// microphone or a socket anywhere near it.
-///
-/// ## Lines become a sentence, deliberately
-///
-/// `HeardSoFar` carries segments, because a meeting is read as lines with
-/// speakers and timestamps. A field is not: what goes into a note is a
-/// paragraph, so the segments are joined with a space. The grouping is
-/// still worth having — it is what puts a space between *"habari"* and
-/// *"yako"* when the provider sent them as separate subword tokens.
-class DictationHeard {
-  const DictationHeard({required this.settled, required this.provisional});
-
-  /// Read one frame, given what has already settled.
-  factory DictationHeard.from(HeardSoFar heard) {
-    return DictationHeard(
-      settled: _joined(heard.settled.map((one) => one.text)),
-      provisional: _joined(heard.provisional.map((one) => one.text)),
-    );
-  }
-
-  final String settled;
-  final String provisional;
-
-  static String _joined(Iterable<String> parts) {
-    final kept = parts.map((one) => one.trim()).where((one) => one.isNotEmpty);
-    return kept.join(' ');
-  }
-}
 
 /// [text] joined onto [existing] the way [mode] asks.
 ///

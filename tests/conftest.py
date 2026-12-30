@@ -7,6 +7,8 @@ from pathlib import Path
 
 import pytest
 
+from tests.speech_provider import speech_engine  # noqa: F401
+
 from lifepilot import db
 
 BACKEND = Path(__file__).resolve().parent.parent / "backend"

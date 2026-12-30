@@ -104,6 +104,7 @@ void main() {
     'preferences': Routes.settingsPreferences,
     'notification settings': Routes.settingsNotifications,
     'the notification inbox': Routes.notifications,
+    'speech recognition': Routes.settingsSpeech,
     'security and privacy': Routes.settingsPrivacy,
     'the account activity': Routes.settingsActivity,
     'the subscription': Routes.settingsSubscription,
