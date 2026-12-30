@@ -27,6 +27,7 @@ class AppCard extends StatelessWidget {
     this.borderColor,
     this.showShadow = true,
     this.semanticLabel,
+    this.borderRadius,
   });
 
   final Widget child;
@@ -35,6 +36,17 @@ class AppCard extends StatelessWidget {
   final Color? background;
   final Color? borderColor;
   final bool showShadow;
+
+  /// The corner, for a card that wants a different one.
+  ///
+  /// Null is [AppRadius.cardAll], which is what every card had before
+  /// this existed and what nearly all of them still want. The dashboard's
+  /// two summary cards pass [AppRadius.cardFeatureAll].
+  ///
+  /// Taken as a parameter rather than branched on a `variant`, because
+  /// the only thing that differs is the shape — a variant would invite a
+  /// second difference later and become a second card.
+  final BorderRadius? borderRadius;
 
   /// Groups the card's contents under one spoken label, instead of a screen
   /// reader walking every fragment separately. Worth setting on summary cards
@@ -45,11 +57,13 @@ class AppCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final finance = context.finance;
 
+    final corner = borderRadius ?? AppRadius.cardAll;
+
     Widget content = Container(
       padding: padding ?? const EdgeInsets.all(AppSpacing.cardPadding),
       decoration: BoxDecoration(
         color: background ?? context.colors.surface,
-        borderRadius: AppRadius.cardAll,
+        borderRadius: corner,
         border: Border.all(color: borderColor ?? finance.border),
         boxShadow: showShadow ? finance.cardShadow : null,
       ),
@@ -59,11 +73,11 @@ class AppCard extends StatelessWidget {
     if (onTap != null) {
       content = Material(
         color: Colors.transparent,
-        borderRadius: AppRadius.cardAll,
+        borderRadius: corner,
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: onTap,
-          borderRadius: AppRadius.cardAll,
+          borderRadius: corner,
           child: content,
         ),
       );
