@@ -10,6 +10,7 @@ import '../../../../core/l10n/category_labels.dart';
 import '../../../../core/l10n/date_labels.dart';
 import '../../../../core/l10n/strings.dart';
 import '../../../../core/router/routes.dart';
+import '../../../../core/speech/domain/voice_language.dart';
 import '../../../../core/time/clock.dart';
 import '../../../settings/presentation/providers/settings_providers.dart';
 import '../../../transactions/domain/payment_method.dart';
@@ -64,6 +65,13 @@ class VoiceEntryScreen extends StatelessWidget {
         examples: (language) => VoiceExamples(sentences: language.examples),
         review: (session) =>
             _Review(session: session, initialType: initialType),
+        // Two chips rather than three, at the owner's request on
+        // 2026-12-31. **This does not stop anybody speaking Kiswahili
+        // here**: `automatic` accepts it and shows Kiswahili examples,
+        // and `VoiceLanguage.swahili` is untouched — the budget screen,
+        // the goal screen, the notepad's dictation and the meeting
+        // recorder all still name it. What went is the chip.
+        languages: const [VoiceLanguage.automatic, VoiceLanguage.english],
       ),
     );
   }
