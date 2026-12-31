@@ -132,15 +132,24 @@ class _MicButtonState extends State<MicButton>
 }
 
 /// Kiswahili, English, or let us work it out.
+///
+/// [offered] is which of the three to show, and it exists because the
+/// transaction screen asks for fewer. A list rather than a boolean per
+/// language: the question is *what does this screen offer*, and a
+/// screen that offered none would be a picker with nothing in it, which
+/// the scaffold avoids by not rendering one.
 class LanguagePicker extends StatelessWidget {
   const LanguagePicker({
     required this.value,
     required this.onChanged,
+    this.offered = VoiceLanguage.values,
     super.key,
   });
 
   final VoiceLanguage value;
   final ValueChanged<VoiceLanguage> onChanged;
+
+  final List<VoiceLanguage> offered;
 
   @override
   Widget build(BuildContext context) {
@@ -153,7 +162,7 @@ class LanguagePicker extends StatelessWidget {
           runSpacing: AppSpacing.sm,
           alignment: WrapAlignment.center,
           children: [
-            for (final language in VoiceLanguage.values)
+            for (final language in offered)
               _LanguageChip(
                 language: language,
                 isSelected: language == value,

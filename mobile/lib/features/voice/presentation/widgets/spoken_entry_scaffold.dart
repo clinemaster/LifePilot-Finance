@@ -54,6 +54,7 @@ class SpokenEntryKind {
     required this.manualLabel,
     required this.examples,
     required this.review,
+    this.languages = VoiceLanguage.values,
   });
 
   /// Watches the current attempt. Called from `build`, as `watch` must be.
@@ -89,6 +90,16 @@ class SpokenEntryKind {
 
   /// The one stage that knows what it is looking at.
   final Widget Function(VoiceSession) review;
+
+  /// Which languages this screen's picker offers.
+  ///
+  /// All three by default. The transaction screen offers two, at the
+  /// owner's request on 2026-12-31 — **Kiswahili is still spoken there**,
+  /// because *Automatic* accepts it and keeps its example sentences; what
+  /// went is the chip that names it. The enum is untouched, so the
+  /// recorder, the notepad's dictation and the budget and goal screens
+  /// still offer all three.
+  final List<VoiceLanguage> languages;
 }
 
 /// Leaves a spoken-entry screen.
@@ -287,6 +298,7 @@ class SpokenIdle extends ConsumerWidget {
         LanguagePicker(
           value: session.language,
           onChanged: controller.setLanguage,
+          offered: kind.languages,
         ),
         const SizedBox(height: AppSpacing.xl),
 

@@ -22,22 +22,62 @@ void main() {
       expect(find.text('Tap to start'), findsOneWidget);
     });
 
-    testWidgets('shows what to say, in both languages', (tester) async {
+    testWidgets('shows what to say, and two languages to say it in', (
+      tester,
+    ) async {
       await VoiceHarness.pump(tester);
 
       expect(find.text('Try saying'), findsOneWidget);
+      expect(find.text('Automatic'), findsOneWidget);
+      expect(find.text('English'), findsOneWidget);
+
+      // The owner asked for this chip to go from the transaction screen
+      // on 2026-12-31. **Kiswahili is still spoken here**: Automatic
+      // accepts it and leads with a Kiswahili example, which the next
+      // test holds. What went is the chip that names it.
+      expect(find.text('Kiswahili'), findsNothing);
+    });
+
+    testWidgets('and Automatic still leads with a Kiswahili example', (
+      tester,
+    ) async {
+      // The half that matters. Dropping the chip would be a real loss if
+      // it also stopped somebody speaking Kiswahili, so this is what says
+      // it did not.
+      await VoiceHarness.pump(tester);
+
+      expect(
+        find.text('“Nimetumia shilingi elfu kumi kwa chakula.”'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('while the budget screen still offers all three', (
+      tester,
+    ) async {
+      // The narrowing is one screen's, not the feature's. `languages` is
+      // a field on `SpokenEntryKind` and only the transaction screen
+      // passes anything but the default.
+      await VoiceHarness.pump(tester, route: Routes.addVoiceBudget);
+
+      expect(find.text('Automatic'), findsOneWidget);
       expect(find.text('Kiswahili'), findsOneWidget);
       expect(find.text('English'), findsOneWidget);
-      expect(find.text('Automatic'), findsOneWidget);
     });
 
     testWidgets('the examples follow the language chosen', (tester) async {
-      await VoiceHarness.pump(tester);
+      // On the budget screen, which still offers Kiswahili — the rule
+      // being tested is the picker's, and the transaction screen no
+      // longer has a chip to tap.
+      await VoiceHarness.pump(tester, route: Routes.addVoiceBudget);
 
       await tester.tap(find.text('Kiswahili'));
       await tester.pumpAndSettle();
+      // The budget screen's own sentences, not the transaction
+      // screen's: `examples` is a field on the kind, so each screen
+      // teaches the shape of the record it is about.
       expect(
-        find.text('“Nimetumia shilingi elfu kumi kwa chakula.”'),
+        find.text('“Bajeti ya chakula laki tatu kwa mwezi.”'),
         findsOneWidget,
       );
       expect(
@@ -48,7 +88,7 @@ void main() {
       await tester.tap(find.text('English'));
       await tester.pumpAndSettle();
       expect(
-        find.text('“I spent ten thousand shillings on food.”'),
+        find.text('“My monthly food budget is 300,000.”'),
         findsOneWidget,
       );
     });
@@ -92,7 +132,10 @@ void main() {
     testWidgets('says it in Kiswahili when that is the language', (
       tester,
     ) async {
-      await VoiceHarness.pump(tester);
+      // Budget rather than transaction, for the reason above: this is
+      // about what the recogniser is asked for, not about which screen
+      // asks.
+      await VoiceHarness.pump(tester, route: Routes.addVoiceBudget);
       await tester.tap(find.text('Kiswahili'));
       await tester.pumpAndSettle();
 
