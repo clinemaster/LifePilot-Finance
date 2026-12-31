@@ -197,6 +197,26 @@ dispatched. Done on 2026-12-31 against `feat/on-device-speech` (run 52934703844)
 third `workflow_dispatch` in this repository's history, and the first against anything
 that was not a release branch.
 
+**Dispatching against `main` cancels `main`'s own push run**, and nothing said so until
+it happened. `ci.yml`'s concurrency group is `${{ github.workflow }}-${{ github.ref }}`
+with `cancel-in-progress: true`, which that file explains as costing "one run per branch
+rather than one per commit" — true of pushes, and silent about the other events sharing a
+ref. A `workflow_dispatch` against `main` has the same `github.ref` as a push to `main`,
+so the newer one kills the older. Measured on 2026-12-31: merging PR #3 started push run
+52953272167 on `bb7011f` at 11:05:44 UTC, a dispatch at 11:11:10 started 52954043147 on
+the same commit, and the push run ended **cancelled** -- five and a half minutes in, with
+four jobs still running.
+
+Nothing was lost that time, because a dispatch run is a strict **superset** of a push run
+— the same four jobs plus `pytest (PostgreSQL, everything)`. The shape to be careful of
+is the one where it is not: a dispatch that is refused, mistyped or aimed at the wrong ref
+*after* cancelling a push run leaves no run at all, and a cancelled run is not a red one.
+So dispatch against `main` deliberately, and check afterwards that the run you meant
+exists.
+
+This does not arise on a feature branch, where `on.push` is filtered out and there is no
+push run to cancel.
+
 **Between the two engines, every test executes.** SQLite reports *4204 passed, 23
 skipped* (measured on 2026-12-31, on `feat/on-device-speech` at `e696055`), and on
 PostgreSQL those 23 are the ones that unskip — so nothing in this suite is skipped
