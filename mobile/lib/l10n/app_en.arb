@@ -615,8 +615,8 @@
   "@dashNetCaption": {
     "description": "Keeps the headline honest: the app knows what was recorded, not what is in a bank account."
   },
-  "dashMoneyIn": "Money in",
-  "dashMoneyOut": "Money out",
+  "dashMoneyIn": "Income",
+  "dashMoneyOut": "Expenses",
   "dashSummaryPeriod": "Summary period",
   "@dashSummaryPeriod": {
     "description": "Screen-reader label for the period chips."

@@ -1120,10 +1120,10 @@ class AppStringsEn extends AppStrings {
   String get dashNetCaption => 'Income minus expenses · not an account balance';
 
   @override
-  String get dashMoneyIn => 'Money in';
+  String get dashMoneyIn => 'Income';
 
   @override
-  String get dashMoneyOut => 'Money out';
+  String get dashMoneyOut => 'Expenses';
 
   @override
   String get dashSummaryPeriod => 'Summary period';

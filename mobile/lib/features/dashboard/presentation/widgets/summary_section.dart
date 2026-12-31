@@ -36,6 +36,14 @@ import '../../domain/dashboard_period.dart';
 /// of its own for about an hour; it repeated these two labels verbatim,
 /// and `dashboard_screen_test.dart` failed on finding "Money in" twice.
 /// Keep them adjacent: separating them would leave the arcs unexplained.
+///
+/// **The same collision came back when the cards were renamed.** These
+/// now read *Income* and *Expenses*, and the trend chart's legend below
+/// says *Income* too — a different key (`dashSeriesIncome`) that happens
+/// to say the same word. Three tests caught it by failing on
+/// `findsOneWidget`, which is them working, and they are scoped with
+/// `find.descendant` rather than relaxed to `findsWidgets`: a bare
+/// `find.text('Income')` matches both and proves neither.
 class SummarySection extends ConsumerWidget {
   const SummarySection({required this.data, required this.period, super.key});
 
