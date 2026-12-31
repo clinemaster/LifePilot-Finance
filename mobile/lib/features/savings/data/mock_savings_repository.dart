@@ -1,3 +1,4 @@
+import '../../../core/mock/mock_delay.dart';
 import '../../../core/money/money.dart';
 import '../domain/goal_movement.dart';
 
@@ -39,7 +40,7 @@ class MockSavingsRepository implements SavingsRepository {
     List<SavingsGoal>? seedGoals,
     List<GoalMovement>? seedMovements,
     SavingsStore? store,
-    Duration delay = const Duration(milliseconds: 250),
+    Duration delay = MockDelay.read,
     bool Function() readsFail = readsWork,
   }) {
     // Goals and movements are decided together, in one pass.

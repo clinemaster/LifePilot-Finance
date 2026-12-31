@@ -31,17 +31,18 @@
 abstract final class MockDelay {
   const MockDelay._();
 
-  /// Fetching something the user has already asked to see.
+  /// Fetching something the user has already asked to see — and writing
+  /// it back, because a mock has **one** `delay` covering both.
   ///
   /// Under the ~100ms at which a response stops feeling connected to the
   /// tap that caused it, and over a frame, so the loading state exists.
-  static const Duration read = Duration(milliseconds: 45);
-
-  /// A write the user is watching: saving, deleting, uploading.
   ///
-  /// Longer than [read] on purpose. A save that returns instantly reads
-  /// as though it did not happen, and the confirmation is the point.
-  static const Duration write = Duration(milliseconds: 120);
+  /// There is deliberately no separate `write`. One was written and
+  /// removed the same day: no mock distinguishes the two, so nothing
+  /// could reference it, and a declaration nothing reads is the shape
+  /// this repository treats as worse than a missing one — it looks
+  /// decided, so the next person adds a second answer beside it.
+  static const Duration read = Duration(milliseconds: 45);
 
   /// Something that is genuinely work — a model answering, a sentence
   /// being read. Here the waiting *is* the honest representation, so this
