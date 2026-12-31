@@ -4,7 +4,9 @@ import 'package:lifepilot_finance/core/router/routes.dart';
 import 'package:lifepilot_finance/features/wallet/data/fake_document_picker.dart';
 import 'package:lifepilot_finance/features/wallet/data/mock_wallet_repository.dart';
 import 'package:lifepilot_finance/features/wallet/domain/document.dart';
+import 'package:lifepilot_finance/features/wallet/data/fake_pdf_renderer.dart';
 import 'package:lifepilot_finance/features/wallet/domain/document_file.dart';
+import 'package:lifepilot_finance/features/wallet/domain/pdf_renderer.dart';
 import 'package:lifepilot_finance/features/wallet/domain/expiry.dart';
 import 'package:lifepilot_finance/features/wallet/presentation/providers/upload_queue.dart';
 import 'package:lifepilot_finance/features/wallet/presentation/widgets/wallet_widgets.dart';
@@ -408,12 +410,12 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('and a PDF keeps the sentence about opening it elsewhere', (
+    testWidgets('and a PDF is drawn rather than sent elsewhere', (
       tester,
     ) async {
-      // The app carries no renderer. That absence is older than this
-      // phase and the viewer repeats it rather than drawing a broken
-      // image over it.
+      // It was not, for two phases: the app carried no renderer, so this
+      // screen showed an apology and a link out. `PdfRenderer` is a seam
+      // now, and what a widget test rasterises is still nothing.
       await WalletHarness.pump(
         tester,
         route: Routes.documentScans('1'),
@@ -427,8 +429,32 @@ void main() {
       );
       await tester.pumpAndSettle();
 
+      expect(find.byType(Image), findsOneWidget);
+      expect(find.text(en.walletPreviewUnavailable), findsNothing);
+    });
+
+    testWidgets('and a device with no PDF stack still gets the way out', (
+      tester,
+    ) async {
+      // The sentence is the **fallback** now rather than the answer, and
+      // this is the state it exists for: a platform that cannot draw a PDF
+      // at all, where a retry would read the same answer for ever.
+      await WalletHarness.pump(
+        tester,
+        route: Routes.documentScans('1'),
+        pdf: FakePdfRenderer(blocker: PdfBlocker.unsupported),
+        seed: [
+          document(
+            id: '1',
+            kind: 'nida',
+            files: [scan(id: 'f1', contentType: 'application/pdf')],
+          ),
+        ],
+      );
+      await tester.pumpAndSettle();
+
       expect(find.text(en.walletPreviewUnavailable), findsOneWidget);
-      expect(find.byType(Image), findsNothing);
+      expect(find.text(en.walletOpenFile), findsOneWidget);
     });
   });
 

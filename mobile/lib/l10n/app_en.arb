@@ -1687,6 +1687,8 @@
   "themeSystem": "Match system",
   "themeLight": "Light",
   "themeDark": "Dark",
+  "themeSwitchToDark": "Switch to the dark theme",
+  "themeSwitchToLight": "Switch to the light theme",
   "settingsAlertsRow": "Alerts and reminders",
   "settingsSecurityPrivacy": "Security & privacy",
   "settingsSecurity": "Security",
@@ -3202,6 +3204,19 @@
       }
     }
   },
+  "walletPdfPage": "Page {at} of {count}",
+  "@walletPdfPage": {
+    "placeholders": {
+      "at": {
+        "type": "int"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "walletPdfPreviousPage": "Previous page",
+  "walletPdfNextPage": "Next page",
   "walletFrontMissing": "The front has not been added yet.",
   "walletBackMissing": "The back has not been added yet.",
   "walletBothSidesMissing": "Neither side has been added yet.",

@@ -786,3 +786,117 @@ The side is **persisted with the queued record** (`QueuedUpload.side`), and
 that matters because the bytes deliberately are not (D123): a queue that came
 back from a killed process having forgotten it was going to be the back is a
 queue that asks for the wrong photograph.
+
+## §19 Every image the wallet takes, and the PDFs it draws
+
+Release 2 Phase S. One content type added to the storage seam, a ninth device
+seam in the app, no migration and no endpoint.
+
+### The list of what a person may choose is the list of what the upload carries
+
+They were two lists, and they disagreed. `DeviceDocumentPicker` offered
+`.webp` from the file browser — under a comment explaining that the list exists
+*"so the browser itself greys out the files the server would refuse"* — while
+`PickedDocument.sniff` carried an explicit comment declining to recognise one,
+and `storage.MAX_BYTES` had no entry for the type. Choosing a WebP therefore
+got as far as the sniff, came back empty, and was refused as
+`PickBlocker.unreadable`: **could not be read**, about an image the browser had
+just presented as acceptable.
+
+Either half would have fixed it. Accepting the type is the half that does not
+take a format away from somebody who has one, so `image/webp` is now in
+`SIGNATURES`, in `MAX_BYTES` at a photograph's ten megabytes, in
+`inspect_file.IMAGES` so its dimensions are measured before anything decodes
+it, in `PickedDocument.accepted`, and in the mock's `maxFileBytes`.
+
+`tests/test_wallet_formats.py` holds those four copies equal — the fifth, the
+mock's, was already held by `tests/test_api_documents.py`, which is why the
+demo build's ceilings never drifted while the half deciding whether a file
+could be chosen at all did.
+
+### RIFF is a container, not a format
+
+A WebP picture and a WAV recording open with the same four bytes. So a
+signature cannot be matched on the header: `RIFF_FORMS` reads the **form type**
+at offset 8, which is the shape `HEIC_BRANDS` and `AUDIO_BRANDS` already had
+for ISO-BMFF — the same container problem, one row down the table. AVI is also
+RIFF, and both halves still refuse it.
+
+Nothing about this moves the authority. `check_contents` refuses a WebP
+declared as a PNG exactly as it did before; what the app's copy of the sniff
+buys is a refusal at the moment of **choosing** rather than at the end of an
+upload.
+
+### A PDF is drawn here now
+
+For two phases it was not: `scan_viewer_screen.dart` showed
+*the scan opens outside LifePilot* and a link, because the app had no
+renderer. It has one, behind `PdfRenderer` — `DevicePdfRenderer` over `pdfx`,
+which renders through `android.graphics.pdf.PdfRenderer` and PDFKit. The
+platform's own stack, so no native library is fetched at build time; and only
+its rendering API, because a screen here is built from the design system.
+
+**The seam hands back bytes**, which is §18's *bytes, never a URL* applied one
+layer further in: a page is encoded image bytes whoever produced it, so
+`Image.memory` stays the only widget and the PDF branch is laid out by the code
+the photograph branch is.
+
+**Nothing is rendered on open.** A ninety-page scan rasterised up front is
+ninety bitmaps nobody asked for, so the widget showing a page is what renders
+it. That laziness is most of the handling a large PDF gets; the rest is
+`DevicePdfRenderer.maxWidth`, because the thing that has to be bounded is the
+**bitmap asked for** rather than the file. Renders are serialised too —
+`PdfPage.close`'s own documentation says Android will not render two at once.
+
+**The pager is vertical.** The scans are paged horizontally by the screen
+above, and two pagers on one axis are two claims on the same drag. It carries
+buttons as well as the swipe, because a swipe is the quick way and a screen
+reader cannot make one reliably.
+
+### The apology is the fallback rather than the answer
+
+`walletPreviewUnavailable` and its *Open* button are still reached, and the
+rule for which failures reach them is backend Stage 18's on this side of the
+wire — *try again* is offered only where it would do something. A platform
+with no PDF stack and bytes that will not parse both read the same answer next
+time, so those get the link out. A render that **failed** gets a retry,
+because the next attempt may ask for fewer pixels. A read that failed before
+any renderer saw the bytes is not a PDF failure at all and is not worded as
+one.
+
+### The fake is for the clock, not only for the channel
+
+This is the sharpest of the device seams, and the reason is not that a widget
+test has no platform. **A rasterizer's future never completes under
+`FakeAsync`.** A screen waiting on one never leaves its loading state, and the
+layout and accessibility sweeps open *every* destination and wait for each to
+settle — so one such screen hangs the gates that review every screen, with
+`pumpAndSettle timed out` pointing at the test. Phase R measured that; §18's
+*the placeholder is composed, not rasterised* carries the account.
+
+So `FakePdfRenderer` composes its pages in pure Dart, through
+`ScanPlaceholder.forPdfPage`.
+
+### And a mock build keeps the real renderer
+
+The way it keeps the real camera, for the same reason: drawing somebody's
+document is the thing being reviewed. So `MockWalletRepository.scanBytes`
+hands over a **genuine** PDF for a PDF — `PdfPlaceholder`, written byte by
+byte: a catalogue, a page tree, a Helvetica font, a content stream of drawing
+operators per page, and a cross-reference table of real byte offsets. It says
+*Page 2 of 3* on the page, which is what makes a pager that is not moving
+visible as one that is not moving.
+
+Bytes that merely claimed to be a PDF would put every seeded PDF in a demo
+build into an error state, and a reviewer cannot tell that from a broken
+feature.
+
+### `ref.onDispose` comes before the await
+
+`pdfDocumentProvider` registers its close callback **first**, before the bytes
+are fetched and before the document is opened. The obvious order — open, then
+register — has two faults in the window somebody navigates away in while a
+page is loading: `onDispose` against an already-disposed ref **throws**, so the
+provider fails with a `StateError` about Riverpod rather than anything about a
+document, and the open still lands, leaving a platform handle nothing holds a
+reference to.

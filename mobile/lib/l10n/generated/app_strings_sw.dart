@@ -2918,6 +2918,12 @@ class AppStringsSw extends AppStrings {
   String get themeDark => 'Giza';
 
   @override
+  String get themeSwitchToDark => 'Badilisha hadi mandhari ya giza';
+
+  @override
+  String get themeSwitchToLight => 'Badilisha hadi mandhari ya mwanga';
+
+  @override
   String get settingsAlertsRow => 'Taarifa na vikumbusho';
 
   @override
@@ -4984,6 +4990,17 @@ class AppStringsSw extends AppStrings {
   String walletScanCounter(int at, int count) {
     return '$at kati ya $count';
   }
+
+  @override
+  String walletPdfPage(int at, int count) {
+    return 'Ukurasa $at kati ya $count';
+  }
+
+  @override
+  String get walletPdfPreviousPage => 'Ukurasa uliotangulia';
+
+  @override
+  String get walletPdfNextPage => 'Ukurasa unaofuata';
 
   @override
   String get walletFrontMissing => 'Upande wa mbele haujaongezwa bado.';

@@ -18,7 +18,9 @@ import 'package:lifepilot_finance/features/voice/data/fake_speech_service.dart';
 import 'package:lifepilot_finance/features/voice/domain/speech_service.dart';
 import 'package:lifepilot_finance/features/voice/presentation/providers/voice_providers.dart';
 import 'package:lifepilot_finance/features/wallet/data/fake_document_picker.dart';
+import 'package:lifepilot_finance/features/wallet/data/fake_pdf_renderer.dart';
 import 'package:lifepilot_finance/features/wallet/domain/document_picker.dart';
+import 'package:lifepilot_finance/features/wallet/domain/pdf_renderer.dart';
 import 'package:lifepilot_finance/features/wallet/presentation/providers/wallet_providers.dart';
 
 import '../api/recording_notifier.dart';
@@ -26,7 +28,7 @@ import '../api/recording_notifier.dart';
 /// Every device seam, as a fake. Pass these to any container that boots
 /// the real app.
 ///
-/// Phase 2 Stage 40, risk **R83**. **Nine** seams, and the list changed
+/// Phase 2 Stage 40, risk **R83**. **Ten** seams, and the list changed
 /// shape when recognition moved on-device: the live transcription socket
 /// — for a long time the sharpest edge here, because left unfaked it
 /// opened a connection to a **paid** third-party service and streamed a
@@ -82,6 +84,7 @@ List<Override> deviceSeams({
   AudioVault? vault,
   LiveRecognizer? recognizer,
   ModelDownloader? downloader,
+  PdfRenderer? pdf,
 }) => [
   speechServiceProvider.overrideWithValue(speech ?? FakeSpeechService()),
   documentPickerProvider.overrideWithValue(picker ?? FakeDocumentPicker()),
@@ -109,4 +112,12 @@ List<Override> deviceSeams({
   modelDownloaderProvider.overrideWithValue(
     downloader ?? FakeModelDownloader(),
   ),
+  // The PDF renderer, and the seam whose absence is hardest to see. Left
+  // unfaked a widget test asks `android.graphics.pdf.PdfRenderer` to draw a
+  // page — but the failure is not the channel: it is that **a rasterizer's
+  // future never completes under a test's clock**, so the viewer never
+  // leaves its loading state and every sweep that opens every screen hangs
+  // on `pumpAndSettle`, pointing at the test. `FakePdfRenderer` composes
+  // its pages in pure Dart for exactly that reason.
+  pdfRendererProvider.overrideWithValue(pdf ?? FakePdfRenderer()),
 ];

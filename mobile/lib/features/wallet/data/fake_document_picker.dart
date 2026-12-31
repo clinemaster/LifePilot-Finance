@@ -49,12 +49,19 @@ class FakeDocumentPicker implements DocumentPicker {
     return PickedDocument(bytes: bytes, contentType: contentType, name: name);
   }
 
-  /// The smallest thing that is genuinely a JPEG.
+  /// The smallest thing a sniffer reads as a JPEG.
   ///
-  /// A header, a quantisation table, a one-pixel frame and the end marker.
-  /// It exists so the sniff in [PickedDocument] sees the real magic bytes
-  /// and so the byte count on screen is a plausible one. Nothing renders
-  /// it; the preview in a mock build draws a placeholder.
+  /// SOI, an APP0/JFIF segment, and the end marker — **a header, with no
+  /// frame in it.** It exists so the sniff in [PickedDocument] sees the real
+  /// magic bytes and so the byte count on screen is a plausible one. Nothing
+  /// renders it, and nothing can: `test/wallet/formats_test.dart` measured
+  /// that, against a docstring here which used to claim a quantisation table
+  /// and a one-pixel frame it does not contain.
+  ///
+  /// That is right for what this is for. A mock build's preview comes from
+  /// `ScanPlaceholder`, which composes a PNG that genuinely draws, and a fake
+  /// whose bytes also rendered would be a second placeholder to keep
+  /// working.
   static Uint8List aSmallJpeg() => Uint8List.fromList(const [
     // SOI
     0xFF, 0xD8,

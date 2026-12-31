@@ -4988,6 +4988,18 @@ abstract class AppStrings {
   /// **'Dark'**
   String get themeDark;
 
+  /// No description provided for @themeSwitchToDark.
+  ///
+  /// In en, this message translates to:
+  /// **'Switch to the dark theme'**
+  String get themeSwitchToDark;
+
+  /// No description provided for @themeSwitchToLight.
+  ///
+  /// In en, this message translates to:
+  /// **'Switch to the light theme'**
+  String get themeSwitchToLight;
+
   /// No description provided for @settingsAlertsRow.
   ///
   /// In en, this message translates to:
@@ -8260,6 +8272,24 @@ abstract class AppStrings {
   /// In en, this message translates to:
   /// **'{at} of {count}'**
   String walletScanCounter(int at, int count);
+
+  /// No description provided for @walletPdfPage.
+  ///
+  /// In en, this message translates to:
+  /// **'Page {at} of {count}'**
+  String walletPdfPage(int at, int count);
+
+  /// No description provided for @walletPdfPreviousPage.
+  ///
+  /// In en, this message translates to:
+  /// **'Previous page'**
+  String get walletPdfPreviousPage;
+
+  /// No description provided for @walletPdfNextPage.
+  ///
+  /// In en, this message translates to:
+  /// **'Next page'**
+  String get walletPdfNextPage;
 
   /// No description provided for @walletFrontMissing.
   ///

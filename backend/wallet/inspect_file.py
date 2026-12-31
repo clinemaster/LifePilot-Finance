@@ -39,7 +39,7 @@ from lifepilot_api.storage import StorageRefused
 log = logging.getLogger(__name__)
 
 #: Content types this module can say anything about.
-IMAGES = ("image/jpeg", "image/png", "image/heic")
+IMAGES = ("image/jpeg", "image/png", "image/heic", "image/webp")
 PDF = "application/pdf"
 
 

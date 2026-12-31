@@ -9,12 +9,15 @@ import '../../../../core/time/clock.dart';
 import '../../data/api_wallet_repository.dart';
 import '../../data/wallet_store.dart';
 import '../../data/device_document_picker.dart';
+import '../../data/device_pdf_renderer.dart';
 import '../../data/fake_document_picker.dart';
+import '../../data/fake_pdf_renderer.dart';
 import '../../data/mock_wallet_repository.dart';
 import '../../domain/document.dart';
 import '../../domain/document_event.dart';
 import '../../domain/document_file.dart';
 import '../../domain/document_picker.dart';
+import '../../domain/pdf_renderer.dart';
 import '../../domain/wallet_repository.dart';
 
 /// Lets a build swap the camera out, the same way `SPEECH_PROVIDER` does for
@@ -29,6 +32,20 @@ import '../../domain/wallet_repository.dart';
 /// The fake is for tests and for a desktop build where there is no camera to
 /// open.
 const String kDocumentPicker = String.fromEnvironment('DOCUMENT_PICKER');
+
+/// Lets a build swap the PDF renderer out, the same way `DOCUMENT_PICKER`
+/// does for the camera.
+///
+/// ```
+/// flutter run --dart-define=PDF_RENDERER=fake
+/// ```
+///
+/// A mock build uses the **real** renderer, for the reason it uses the real
+/// camera: drawing somebody's document is the thing being reviewed. That is
+/// also why `MockWalletRepository.scanBytes` hands back a genuine PDF
+/// (`PdfPlaceholder`) rather than bytes that merely claim to be one — a fake
+/// document behind a real renderer is an error state on every demo PDF.
+const String kPdfRenderer = String.fromEnvironment('PDF_RENDERER');
 
 /// Which awkward state a mock build is playing.
 class MockWalletScenarioController extends Notifier<MockWalletScenario> {
@@ -77,6 +94,11 @@ final documentPickerProvider = Provider<DocumentPicker>(
   (ref) => kDocumentPicker == 'fake'
       ? FakeDocumentPicker()
       : DeviceDocumentPicker(),
+);
+
+/// What turns a stored PDF into something a screen can draw.
+final pdfRendererProvider = Provider<PdfRenderer>(
+  (ref) => kPdfRenderer == 'fake' ? FakePdfRenderer() : DevicePdfRenderer(),
 );
 
 /// The kinds this server accepts, already named in the reader's language.
@@ -222,6 +244,54 @@ final scanBytesProvider = FutureProvider.autoDispose
           .read(walletRepositoryProvider)
           .scanBytes(file.documentId, file.fileId),
     );
+
+/// One stored PDF, open and ready to be asked for a page.
+///
+/// `autoDispose` for two reasons at once. The first is `scanBytesProvider`'s,
+/// which it is built on: a scan of somebody's passport does not stay in
+/// memory after the screen showing it has closed (D123 on the reading side).
+/// The second belongs to this provider alone — an open document is a
+/// **platform handle**, and `ref.onDispose` is the only thing that gives it
+/// back. A family that never disposed would leak one per document somebody
+/// looked at.
+///
+/// It deliberately does not render anything. A ninety-page scan rasterised
+/// on open is ninety bitmaps nobody asked for, so a page is rendered by the
+/// widget showing it and the pages either side of it are not rendered at all.
+final pdfDocumentProvider = FutureProvider.autoDispose
+    .family<RenderedPdf, FileRef>((ref, file) async {
+      // **Registered before either await, and that is the whole of it.**
+      //
+      // The obvious version calls `ref.onDispose(document.close)` after the
+      // open — there is nothing to close until then — and it has two faults
+      // in the window somebody navigates away in while a page is loading.
+      // `onDispose` on a ref that has already been disposed **throws**, so
+      // the provider would fail with a `StateError` about Riverpod rather
+      // than anything about a document; and the open would still land,
+      // leaving a platform handle nothing holds a reference to.
+      //
+      // So the callback goes in first and closes whatever it finds, and the
+      // open hands its result to whichever of the two got there first.
+      var disposed = false;
+      RenderedPdf? opened;
+
+      ref.onDispose(() {
+        disposed = true;
+        opened?.close();
+      });
+
+      final bytes = await ref.watch(scanBytesProvider(file).future);
+      final document = await ref.watch(pdfRendererProvider).open(bytes);
+
+      if (disposed) {
+        // Nobody is waiting for this any more. Give it straight back.
+        await document.close();
+      } else {
+        opened = document;
+      }
+
+      return document;
+    });
 
 /// What was read out of one scan, or null while there is nothing to show.
 final ocrTextProvider = FutureProvider.family<OcrText?, FileRef>((ref, file) {

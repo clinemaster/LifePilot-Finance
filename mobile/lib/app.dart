@@ -19,8 +19,10 @@ import 'core/platform/forget.dart';
 ///
 /// [ThemeMode.system] is the default because a finance app is opened in
 /// every lighting condition and the device already knows which the user
-/// prefers. Settings will expose an override in a later phase; the
-/// controller exists now so that screen has something to write to.
+/// prefers. Two things write to it: Profile & settings, which offers all
+/// three modes by name, and the dashboard's header, which offers the one
+/// tap that covers almost every reason somebody reaches for this — see
+/// [toggle], whose argument is the part worth reading.
 class ThemeModeController extends Notifier<ThemeMode> {
   static const String _key = 'settings.themeMode';
 
@@ -38,8 +40,20 @@ class ThemeModeController extends Notifier<ThemeMode> {
     ref.read(keyValueStoreProvider).setString(_key, mode.name);
   }
 
-  void toggle() =>
-      set(state == ThemeMode.dark ? ThemeMode.light : ThemeMode.dark);
+  /// Away from the brightness on screen, whatever mode produced it.
+  ///
+  /// **The brightness is a parameter rather than something read off
+  /// [state]**, and that is the whole of this method. [ThemeMode.system] is
+  /// the default, so the common case is a phone that is *already dark*
+  /// sitting in a mode that is neither: a toggle reasoning from its own
+  /// state would answer `dark` there and change nothing visible, which reads
+  /// as a button that does not work. Only the widget being painted knows
+  /// which theme won, so it is the thing that says.
+  ///
+  /// Tapping leaves `system` behind for good, which is the honest cost of a
+  /// one-tap switch and is why *Match system* stays in Profile & settings.
+  void toggle(Brightness showing) =>
+      set(showing == Brightness.dark ? ThemeMode.light : ThemeMode.dark);
 }
 
 final themeModeProvider = NotifierProvider<ThemeModeController, ThemeMode>(

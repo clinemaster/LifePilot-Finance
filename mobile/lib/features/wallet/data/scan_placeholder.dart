@@ -97,6 +97,52 @@ abstract final class ScanPlaceholder {
     return _png(pixels);
   }
 
+  /// One page of a PDF, for the fake renderer.
+  ///
+  /// A4's proportions rather than a card's, so the viewer's fit and its page
+  /// indicator are reviewed against the shape a rendered page actually
+  /// arrives in — the same argument [width] and [height] carry for a card.
+  ///
+  /// The page number is drawn as that many marks down the margin rather
+  /// than as digits, because composing glyphs by hand is a font renderer
+  /// (the reason there are no words on a card either). It is enough for what
+  /// a test and a reviewer need from it: **page two does not look like page
+  /// one**, so a pager that is not moving is visible as one that is not
+  /// moving.
+  static Uint8List forPdfPage(int page, int of) {
+    const across = 300;
+    const down = 424;
+
+    final pixels = _Canvas(across, down)..fill(_card);
+
+    // A heading band, then print. No portrait block after the first page,
+    // which is the difference somebody paging through can see at a glance.
+    pixels.rect(24, 24, across - 48, 26, _block);
+
+    if (page <= 1) {
+      pixels.rect(24, 70, 80, 100, _block);
+      for (var line = 0; line < 5; line++) {
+        pixels.rect(118, 74 + line * 20, across - 142, 6, _print);
+      }
+    } else {
+      for (var line = 0; line < 12; line++) {
+        pixels.rect(24, 74 + line * 20, across - 48, 6, _print);
+      }
+    }
+
+    // Which page this is, counted down the right margin. Capped so a
+    // fifty-page document does not run off the sheet.
+    for (var mark = 0; mark < page.clamp(1, 12); mark++) {
+      pixels.rect(across - 18, down - 40 - mark * 12, 10, 6, _ground);
+    }
+
+    // And how many there are, as a bar along the foot whose length is the
+    // fraction of the document this page is.
+    pixels.rect(24, down - 22, ((across - 48) * page / of).round(), 4, _ground);
+
+    return _png(pixels);
+  }
+
   // --- the file format ----------------------------------------------------
 
   static Uint8List _png(_Canvas canvas) {

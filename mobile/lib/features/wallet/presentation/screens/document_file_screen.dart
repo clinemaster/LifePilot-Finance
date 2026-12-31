@@ -251,14 +251,13 @@ class _Preview extends StatelessWidget {
                   color: finance.textTertiary,
                 ),
                 const SizedBox(height: AppSpacing.sm),
-                // Release 2 Phase R. A photograph now opens **here**, so
-                // this box is the way in rather than an apology; a PDF is
-                // the one case where the old sentence is still true, and
-                // the viewer repeats it with the link out.
+                // Release 2 Phase R made this box the way in rather than
+                // an apology for a photograph, and left a PDF saying the
+                // old sentence because nothing could draw one. Something
+                // can now, so both say the same thing; the viewer still
+                // carries that sentence for the device that cannot.
                 Text(
-                  file.isPdf
-                      ? strings.walletPreviewUnavailable
-                      : strings.walletShowScan,
+                  strings.walletShowScan,
                   textAlign: TextAlign.center,
                   style: AppTypography.caption.copyWith(
                     color: finance.textTertiary,

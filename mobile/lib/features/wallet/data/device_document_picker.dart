@@ -82,6 +82,13 @@ class DeviceDocumentPicker implements DocumentPicker {
         // Named rather than `FileType.any`, so the browser itself greys out
         // the files the server would refuse. The sniff below is still what
         // decides — an extension is only a hint to the file browser.
+        //
+        // Every spelling here maps to a type in [PickedDocument.accepted],
+        // and that is the property worth keeping: `webp` was offered here
+        // while nothing could name it, so choosing one got as far as the
+        // sniff and came back as *could not be read* — an image the browser
+        // had just presented as acceptable. Add an extension only with the
+        // type behind it.
         allowedExtensions: const ['pdf', 'jpg', 'jpeg', 'png', 'heic', 'webp'],
       );
     } on PlatformException catch (error) {

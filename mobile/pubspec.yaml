@@ -80,6 +80,22 @@ dependencies:
   # with what it was handed.
   image_picker: ^1.2.4
   file_picker: ^13.6.0
+  # Showing a PDF that is already in the wallet. The feature could store
+  # one, measure it, read its text and hand out a link to it, and the one
+  # thing it could not do was draw it: a scanned passport opened in a
+  # browser, through a signed URL with five minutes on it.
+  #
+  # `pdfx` rather than a pdfium build, because it renders through the
+  # platform's **own** PDF stack — `android.graphics.pdf.PdfRenderer` and
+  # PDFKit — so nothing is downloaded at build time and no native asset
+  # experiment is involved. Only its rendering API is used; its widgets are
+  # not, because a screen in this app is built from the design system.
+  #
+  # Behind `PdfRenderer`, so a widget test rasterises nothing — the same
+  # shape the camera and the microphone already use, and the reason
+  # `FakePdfRenderer` composes its pages in pure Dart (a rasterizer's future
+  # never completes under a test's clock; see `ScanPlaceholder`).
+  pdfx: ^2.11.1
   record: ^7.2.0
   # Hearing a meeting back (Phase 2 Stage 19, risk R55). A recording could
   # be transcribed, corrected word by word and approved without anybody

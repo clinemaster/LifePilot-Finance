@@ -852,6 +852,8 @@
   "themeSystem": "Fuata mfumo",
   "themeLight": "Mwanga",
   "themeDark": "Giza",
+  "themeSwitchToDark": "Badilisha hadi mandhari ya giza",
+  "themeSwitchToLight": "Badilisha hadi mandhari ya mwanga",
   "settingsAlertsRow": "Taarifa na vikumbusho",
   "settingsSecurityPrivacy": "Usalama na faragha",
   "settingsSecurity": "Usalama",
@@ -1404,6 +1406,19 @@
       }
     }
   },
+  "walletPdfPage": "Ukurasa {at} kati ya {count}",
+  "@walletPdfPage": {
+    "placeholders": {
+      "at": {
+        "type": "int"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "walletPdfPreviousPage": "Ukurasa uliotangulia",
+  "walletPdfNextPage": "Ukurasa unaofuata",
   "walletFrontMissing": "Upande wa mbele haujaongezwa bado.",
   "walletBackMissing": "Upande wa nyuma haujaongezwa bado.",
   "walletBothSidesMissing": "Hakuna upande ulioongezwa bado.",

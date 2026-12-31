@@ -77,7 +77,7 @@ in `LocalFileStorage._path`, which is the only place a key becomes a path.
 
 | Type | Ceiling | Why |
 |---|---|---|
-| `image/jpeg`, `image/png`, `image/heic` | 10 MB | A photograph from a phone |
+| `image/jpeg`, `image/png`, `image/webp`, `image/heic` | 10 MB | A photograph from a phone |
 | `application/pdf` | 25 MB | A scanned multi-page document is legitimately larger |
 | `audio/mp4` (m4a), `audio/wav` | 150 MB, **and 90 minutes** | A meeting recording. Added in Phase 2 Stage 1, decision D72 |
 
@@ -91,6 +91,14 @@ absent until somebody arrives with a file this refuses.
 **m4a and HEIC are the same container.** Both are ISO-BMFF — four size bytes, then `ftyp`,
 then a brand — so the sniffer tells a photograph from an hour of somebody's meeting by the
 brand and nothing else. A test drives exactly that case.
+
+**And so are WebP and WAV**, which is the same problem a second time: `RIFF`, four size
+bytes, then a form type. `RIFF_FORMS` reads the form at offset 8 — so a signature of
+`RIFF` alone is evidence of nothing, exactly as `ftyp` is, and AVI, also RIFF, is refused
+by not being in that map. WebP was admitted in Release 2 Phase S, and the reason was a
+defect rather than a request: the app's file browser had been offering `.webp` while
+nothing in the product could name one, so choosing an image it had just presented as
+acceptable was refused as *could not be read*.
 
 ### Time and shape, as well as size
 

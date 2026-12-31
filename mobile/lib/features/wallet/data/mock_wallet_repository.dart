@@ -6,6 +6,7 @@ import '../../../core/api/api_client.dart';
 import '../../../core/platform/forget.dart';
 import '../../../core/review/broken_reads.dart';
 import '../../../core/l10n/strings.dart';
+import 'pdf_placeholder.dart';
 import 'scan_placeholder.dart';
 import 'wallet_store.dart';
 import '../domain/document.dart';
@@ -180,6 +181,7 @@ class MockWalletRepository implements WalletRepository {
     'image/jpeg': 10 * 1024 * 1024,
     'image/png': 10 * 1024 * 1024,
     'image/heic': 10 * 1024 * 1024,
+    'image/webp': 10 * 1024 * 1024,
     'application/pdf': 25 * 1024 * 1024,
   };
 
@@ -368,6 +370,12 @@ class MockWalletRepository implements WalletRepository {
     if (!file.isStored) {
       throw const ApiRejected('Those bytes have not arrived yet.');
     }
+
+    // A PDF has to arrive as a PDF. A mock build keeps the **real**
+    // renderer, the way it keeps the real camera, so bytes that merely
+    // claimed to be one would put every demo PDF into an error state — and a
+    // reviewer cannot tell that from a broken feature.
+    if (file.isPdf) return PdfPlaceholder.pages(file.pageCount ?? 1);
 
     return ScanPlaceholder.forSide(file.side);
   }

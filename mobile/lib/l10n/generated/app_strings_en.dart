@@ -2922,6 +2922,12 @@ class AppStringsEn extends AppStrings {
   String get themeDark => 'Dark';
 
   @override
+  String get themeSwitchToDark => 'Switch to the dark theme';
+
+  @override
+  String get themeSwitchToLight => 'Switch to the light theme';
+
+  @override
   String get settingsAlertsRow => 'Alerts and reminders';
 
   @override
@@ -4985,6 +4991,17 @@ class AppStringsEn extends AppStrings {
   String walletScanCounter(int at, int count) {
     return '$at of $count';
   }
+
+  @override
+  String walletPdfPage(int at, int count) {
+    return 'Page $at of $count';
+  }
+
+  @override
+  String get walletPdfPreviousPage => 'Previous page';
+
+  @override
+  String get walletPdfNextPage => 'Next page';
 
   @override
   String get walletFrontMissing => 'The front has not been added yet.';

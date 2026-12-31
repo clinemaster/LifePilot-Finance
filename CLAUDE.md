@@ -1803,6 +1803,105 @@ horizontal drag. All three passed with the defect restored on purpose, so the
 test that ships asserts the flag instead. Phase N's lesson in a new shape: a
 test that cannot dispatch the suspect gesture cannot find a fault in it.
 
+### Every image this product accepts, and the PDFs it can now draw
+
+Release 2 Phase S. No migration and no endpoint: one content type added to
+the storage seam, and a ninth device seam in the app.
+
+**WebP is accepted, and the defect that forced it is the one worth
+remembering.** The app's file browser offered `.webp` — it was in
+`DeviceDocumentPicker`'s `allowedExtensions`, under a comment saying the list
+exists *"so the browser itself greys out the files the server would refuse"* —
+while `PickedDocument.sniff` had an explicit comment declining to recognise
+one and `storage.MAX_BYTES` had no entry for it. So choosing a WebP got as far
+as the sniff, came back empty, and was refused as **`PickBlocker.unreadable`**:
+*could not be read*, about an image the browser had just presented as
+acceptable. A list of what a person may choose and a list of what the upload
+will carry are the same list, and nothing held them equal.
+
+`tests/test_wallet_formats.py` is that gate now, and it reads **four** copies:
+`storage.MAX_BYTES`, `PickedDocument.accepted`, the offered extensions, and
+`inspect_file.IMAGES`. The mock's `maxFileBytes` was already held to the first
+by `tests/test_api_documents.py`, which is why the *demo* build's ceilings
+never drifted and the half deciding whether a file can be chosen at all did.
+
+Two things about the type itself are load-bearing:
+
+- **`RIFF` is a container, not a format.** A WebP picture and a WAV recording
+  open with the same four bytes, so `SIGNATURES` cannot be matched on the
+  header — `RIFF_FORMS` reads the form type at offset 8, which is the same
+  shape `HEIC_BRANDS` and `AUDIO_BRANDS` already had for ISO-BMFF. AVI is also
+  RIFF and is still refused, by both halves.
+- **The sniff stays the convenience and never the authority.** `check_contents`
+  refuses a WebP declared as a PNG exactly as before; what the app's copy buys
+  is a refusal at the moment of choosing rather than at the end of an upload.
+
+**A PDF is drawn in the app**, which it was not for two phases: the viewer
+showed *the scan opens outside LifePilot* and a link to a browser, because
+there was no renderer. `PdfRenderer` is the **ninth device seam**
+(`DevicePdfRenderer` over `pdfx`, which renders through
+`android.graphics.pdf.PdfRenderer` and PDFKit — the platform's own stack, so
+nothing is fetched at build time). Five things:
+
+- **The seam hands back bytes**, like `scanBytes` and for the same reason: one
+  code path, so `Image.memory` stays the only widget and the PDF branch is laid
+  out by the code the photograph branch is. `pdfx`'s own viewer widget is not
+  used — a screen here is built from the design system.
+- **The fake exists for the test clock, not only for the channel.** This is the
+  sharpest of the seams: *a rasterizer's future never completes under
+  `FakeAsync`*, so a screen waiting on one never leaves its loading state and
+  hangs every sweep that opens every screen with `pumpAndSettle timed out` —
+  Phase R measured that, and `ScanPlaceholder` carries the account. So
+  `FakePdfRenderer` composes its pages in **pure Dart**.
+- **A mock build keeps the real renderer**, the way it keeps the real camera,
+  so `MockWalletRepository.scanBytes` hands over a **genuine** PDF
+  (`PdfPlaceholder`, written byte by byte — objects, a content stream, and a
+  cross-reference table of real byte offsets). Bytes that merely claimed to be
+  a PDF would put every demo PDF into an error state, and a reviewer cannot
+  tell that from a broken feature.
+- **Nothing is rendered on open.** A page is rasterised by the widget showing
+  it, which is most of the handling a large PDF gets; the rest is
+  `DevicePdfRenderer.maxWidth`, because what has to be bounded is the bitmap
+  asked for rather than the file. Renders are also **serialised** — `PdfPage`'s
+  own documentation says Android will not render two at once.
+- **The pager is vertical.** The scans are paged horizontally by the screen
+  above, and two pagers on one axis are two claims on the same drag.
+
+**The apology is the fallback rather than the answer.** `walletPreviewUnavailable`
+and its *Open* button are still reached, for a platform with no PDF stack and
+for bytes that will not parse — the two failures where a retry reads the same
+answer, which is backend Stage 18's rule on this side of the wire. A render
+that *failed* gets a retry, because the next attempt may ask for fewer pixels.
+
+**The one place `ref.onDispose` has to come first.** `pdfDocumentProvider`
+registers its close callback **before** either await. The obvious order —
+open, then register — has two faults in the window somebody navigates away in
+while a page is loading: `onDispose` on an already-disposed ref **throws**, so
+the provider fails with a `StateError` about Riverpod rather than anything
+about a document, and the open still lands, leaving a platform handle nothing
+holds.
+
+### A theme is switched from the header, not configured in settings
+
+`DashboardHeader` carries a one-tap light/dark switch beside the notification
+bell. Profile & settings still offers all three modes by name and is still
+where one is *chosen*; this is for the reason somebody actually reaches for
+it, which is the room they are sitting in having changed.
+
+**`ThemeModeController.toggle` takes the brightness as an argument**, and that
+is the whole of the method. `ThemeMode.system` is the default, so the common
+case is a phone that is **already dark** in a mode that is neither — and a
+toggle reasoning from its own `state` answers `dark` there, changes nothing
+visible, and reads as a button that does not work. Only the widget being
+painted knows which theme won, so it is the thing that says. The icon and the
+tooltip are read off the same brightness, so all three cannot disagree.
+
+**The icon names the destination, not the present**: a sun shown in the light
+theme is a button most people read as *turn the lights up*, where a moon there
+is an offer. Hence two tokens, `AppIcons.themeToDark` and `themeToLight`.
+Tapping leaves `system` behind for good, which is the honest cost of a one-tap
+switch and is why *Match system* stays in settings.
+
 ### Which part of LifePilot a spoken sentence is about
 
 Phase 3 of the shared speech engine, §2's Stage B. Three engine modules, no
@@ -2161,7 +2260,8 @@ memory and never in `KeyValueStore`, for D123's reason.
 Anything the device owns rather than the server — the microphone, the camera, the
 notification tray, the filesystem — sits behind an **interface with a device
 implementation and a fake** (`SpeechService`, `DocumentPicker`, `DeviceNotifier`,
-`AudioRecorder`, `AudioPlayer`, `LinkOpener`, `TranscriptionStream`, `AudioVault`), chosen
+`AudioRecorder`, `AudioPlayer`, `LinkOpener`, `TranscriptionStream`, `AudioVault`,
+`PdfRenderer`), chosen
 by a `--dart-define` or by a test override. That is what makes the states worth testing
 reachable: a permission refused, a pick cancelled, a send that fails, an alarm scheduled
 for a moment that has not come, a recording that captured nothing.
