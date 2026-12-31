@@ -68,18 +68,28 @@ There is no linter or formatter configured. `pytest` is the gate, and since Phas
 step 7 `.github/workflows/ci.yml` enforces it: the suite on SQLite, the dialect-dependent
 tests on PostgreSQL, `flutter analyze` + `flutter test`, and a job that installs
 `pip install -e .` and drives the CLI to prove the core install still needs nothing. The
-*whole* suite on PostgreSQL takes **19-29 minutes** (every test touching Django's tables
+*whole* suite on PostgreSQL takes **19-51 minutes** (every test touching Django's tables
 migrates a fresh schema), so it is gated on `schedule || workflow_dispatch` rather than
 run per push. That figure was "~36 minutes" until it was first observed, on run 17: a
-guess, replaced by a measurement. Three observations now: **22** on run 17, **18.7** on
-the first scheduled run, **28.9** on the second.
+guess, replaced by a measurement. Four observations now, all on `ubuntu-latest`: **22**
+on run 17, **18.7** on the first scheduled run, **28.9** on the second, and **50.6** on
+the dispatch of 2026-12-31 (run 52934703844, `e696055`).
 
 The spread is the point, and it is why this is not quoted as a single number. The
-**19-22** written here this morning was obsolete by that evening — two samples that
-happened to sit close together, read as a range they did not earn. A runner's speed is
-not a property of this suite, so do not treat any of these as a budget; if something
-needs to know whether the suite is getting slower, it needs more than three points and a
-note of which runner each came from.
+**19-22** written here one morning was obsolete by that evening — two samples that
+happened to sit close together, read as a range they did not earn. The **19-29** that
+replaced it lasted a fortnight and was then beaten by **75%** in a single reading.
+
+So the range is now nearly 3x end to end, and the fourth point is the one that settles
+what this paragraph has been circling. **A runner's speed is not a property of this
+suite**, and four readings on one label — the same `ubuntu-latest` every time — cannot be
+told apart from four different machines, because that label is a pool and not a machine.
+The suite grew about 2% between the third reading and the fourth (4123 tests to 4204),
+which is nowhere near enough to explain 28.9 to 50.6.
+
+Do not treat any of these as a budget, and allow an hour for anything that waits on this
+job. If something needs to know whether the suite is getting *slower*, this is still the
+wrong instrument: four points drawn from a pool answer a question about the pool.
 
 **The cron was inert for the whole of Phase 1B and Phase 2, and nobody knew**, because
 this line said *"it runs nightly and on demand"* and only the second half was ever true.
@@ -159,8 +169,8 @@ curl -s "https://api.github.com/repos/clinemaster/LifePilot-Finance/actions/runs
 and dispatch it in the meantime — `gh workflow run ci.yml --ref main`, which needs a
 token, where every status *read* above needs none because the repository is public.
 
-**Between the two engines, every test executes.** SQLite reports *4123 passed, 23
-skipped* (measured on 2026-12-26, after Phase 1 of the shared speech engine), and on
+**Between the two engines, every test executes.** SQLite reports *4204 passed, 23
+skipped* (measured on 2026-12-31, on `feat/on-device-speech` at `e696055`), and on
 PostgreSQL those 23 are the ones that unskip — so nothing in this suite is skipped
 everywhere. Worth knowing because a test skipped on both engines reads as covered and is
 not.
@@ -176,11 +186,14 @@ whole suite, which is the expensive thing the nightly is for.
 it read *3209 passed, 22 skipped* until Phase K added 130 tests and a second
 dialect-dependent one, *3664* until Phase L added the catalogues, *3708* once §5
 and §10 landed, *3836* after Phase M's recorder work, *3886* after Phase P's, *4035*
-once Phases Q and R were merged, and *4123* after the speech engine's 88.
+once Phases Q and R were merged, *4123* after the speech engine's 88, and *4204* on
+2026-12-31. That last step is **not** attributed to one phase, deliberately: it spans the
+rest of the speech work and Phase S's wallet formats together, and nobody measured in
+between, so splitting 81 between them would be arithmetic presented as a reading.
 Re-measure rather than trusting it; what does not go stale is the property, which is that
 the skip count on SQLite equals the number of tests PostgreSQL unskips — none of Phase M,
-P, Q, R or the speech engine added a dialect-dependent test, which is why the 23 has not
-moved since Phase K.
+P, Q, R, the speech engine or Phase S added a dialect-dependent test, which is why the 23
+has not moved since Phase K.
 
 The PostgreSQL **total** is deliberately not quoted here any more. It was, as *"3139
 passed, 0 skipped"*, and that stopped being true the moment the suite grew — which is
