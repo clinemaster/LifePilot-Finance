@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lifepilot_finance/features/reports/presentation/widgets/report_widgets.dart';
 import 'package:lifepilot_finance/core/router/routes.dart';
 import 'package:lifepilot_finance/features/reports/domain/report_period.dart';
 import 'package:lifepilot_finance/features/reports/presentation/providers/report_providers.dart';
@@ -25,8 +26,17 @@ void main() {
       await ReportsHarness.pump(tester);
 
       expect(find.text('Net movement'), findsOneWidget);
-      expect(find.text('Money in'), findsOneWidget);
-      expect(find.text('Money out'), findsOneWidget);
+      // Scoped for the same reason as the dashboard's: the trend chart
+      // below carries a legend reading "Income".
+      final card = find.byType(ReportSummaryCard);
+      expect(
+        find.descendant(of: card, matching: find.text('Income')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: card, matching: find.text('Expenses')),
+        findsOneWidget,
+      );
     });
 
     testWidgets('never presents the net as a balance', (tester) async {

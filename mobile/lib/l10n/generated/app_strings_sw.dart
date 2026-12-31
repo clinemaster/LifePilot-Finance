@@ -1115,10 +1115,10 @@ class AppStringsSw extends AppStrings {
   String get dashNetCaption => 'Mapato kuondoa matumizi · si salio la akaunti';
 
   @override
-  String get dashMoneyIn => 'Pesa iliyoingia';
+  String get dashMoneyIn => 'Mapato';
 
   @override
-  String get dashMoneyOut => 'Pesa iliyotoka';
+  String get dashMoneyOut => 'Matumizi';
 
   @override
   String get dashSummaryPeriod => 'Kipindi cha muhtasari';

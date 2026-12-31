@@ -123,8 +123,10 @@ void main() {
 
       expect(find.textContaining('Habari ya asubuhi'), findsOneWidget);
       expect(find.text('Huu ni muhtasari wa fedha zako.'), findsOneWidget);
-      expect(find.text('Pesa iliyoingia'), findsOneWidget);
-      expect(find.text('Pesa iliyotoka'), findsOneWidget);
+      // "Mapato" and "Matumizi" are now both the card labels and the
+      // chart legend's, so these count rather than demanding one.
+      expect(find.text('Mapato'), findsWidgets);
+      expect(find.text('Matumizi'), findsWidgets);
       // The shilling is still a shilling. Never converted, never
       // relabelled.
       expect(find.textContaining('TSh'), findsWidgets);

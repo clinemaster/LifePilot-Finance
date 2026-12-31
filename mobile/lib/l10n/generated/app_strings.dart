@@ -1949,13 +1949,13 @@ abstract class AppStrings {
   /// No description provided for @dashMoneyIn.
   ///
   /// In en, this message translates to:
-  /// **'Money in'**
+  /// **'Income'**
   String get dashMoneyIn;
 
   /// No description provided for @dashMoneyOut.
   ///
   /// In en, this message translates to:
-  /// **'Money out'**
+  /// **'Expenses'**
   String get dashMoneyOut;
 
   /// Screen-reader label for the period chips.

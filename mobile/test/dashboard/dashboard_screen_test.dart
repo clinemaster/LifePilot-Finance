@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lifepilot_finance/features/dashboard/presentation/widgets/summary_section.dart';
 import 'package:lifepilot_finance/l10n/generated/app_strings.dart';
 import 'package:lifepilot_finance/core/design_system/design_system.dart';
 import 'package:lifepilot_finance/features/dashboard/data/mock_dashboard_repository.dart';
@@ -79,8 +80,18 @@ void main() {
     testWidgets('shows money in, money out and the net', (tester) async {
       final harness = await DashboardHarness.pump(tester);
 
-      expect(find.text('Money in'), findsOneWidget);
-      expect(find.text('Money out'), findsOneWidget);
+      // Scoped to the summary, because the trend chart's legend says
+      // "Income" too since the cards were renamed from "Money in" — a
+      // bare `find.text` would match both and prove neither.
+      final summary = find.byType(SummarySection);
+      expect(
+        find.descendant(of: summary, matching: find.text('Income')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: summary, matching: find.text('Expenses')),
+        findsOneWidget,
+      );
       expect(find.text('Net this month'), findsOneWidget);
 
       // Asserted against the data rather than against magic strings: the
@@ -159,7 +170,13 @@ void main() {
       await DashboardHarness.pump(tester);
 
       expect(find.text('Income and spending'), findsOneWidget);
-      expect(find.text('Income'), findsOneWidget);
+      // Scoped to the legend: the summary card above also says "Income"
+      // since the cards were renamed from "Money in".
+      final legend = find.byType(ChartLegendItem);
+      expect(
+        find.descendant(of: legend, matching: find.text('Income')),
+        findsOneWidget,
+      );
       expect(find.text('Spending'), findsOneWidget);
     });
 
@@ -397,7 +414,7 @@ void main() {
       // or a net of TSh 0, both of which state something untrue.
       await DashboardHarness.pump(tester, data: MockDataMode.empty);
 
-      expect(find.text('Money in'), findsNothing);
+      expect(find.text('Income'), findsNothing);
       expect(find.text('Net this month'), findsNothing);
       expect(find.text('Monthly budget'), findsNothing);
       expect(find.byType(TransactionTile), findsNothing);
