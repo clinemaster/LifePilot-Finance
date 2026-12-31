@@ -71,25 +71,37 @@ tests on PostgreSQL, `flutter analyze` + `flutter test`, and a job that installs
 *whole* suite on PostgreSQL takes **19-51 minutes** (every test touching Django's tables
 migrates a fresh schema), so it is gated on `schedule || workflow_dispatch` rather than
 run per push. That figure was "~36 minutes" until it was first observed, on run 17: a
-guess, replaced by a measurement. Four observations now, all on `ubuntu-latest`: **22**
-on run 17, **18.7** on the first scheduled run, **28.9** on the second, and **50.6** on
-the dispatch of 2026-12-31 (run 52934703844, `e696055`).
+guess, replaced by a measurement. Five observations now, all on `ubuntu-latest`: **22**
+on run 17, **18.7** on the first scheduled run, **28.9** on the second, **50.6** on the
+first dispatch of 2026-12-31 (run 52934703844, `e696055`) and **36.4** on the second
+(run 52954043147, `bb7011f`).
 
 The spread is the point, and it is why this is not quoted as a single number. The
 **19-22** written here one morning was obsolete by that evening — two samples that
 happened to sit close together, read as a range they did not earn. The **19-29** that
 replaced it lasted a fortnight and was then beaten by **75%** in a single reading.
 
-So the range is now nearly 3x end to end, and the fourth point is the one that settles
-what this paragraph has been circling. **A runner's speed is not a property of this
-suite**, and four readings on one label — the same `ubuntu-latest` every time — cannot be
-told apart from four different machines, because that label is a pool and not a machine.
-The suite grew about 2% between the third reading and the fourth (4123 tests to 4204),
-which is nowhere near enough to explain 28.9 to 50.6.
+So the range is now nearly 3x end to end, and the last two points are what settle what
+this paragraph has been circling. **A runner's speed is not a property of this suite**,
+and five readings on one label — the same `ubuntu-latest` every time — cannot be told
+apart from five different machines, because that label is a pool and not a machine. The
+suite grew about 2% between the third reading and the fourth (4123 tests to 4204), which
+is nowhere near enough to explain 28.9 to 50.6.
+
+**The fifth is what rules out the remaining story.** If the jump to 50.6 had been the
+suite getting slower, the next run would have been slower still; it came back at 36.4 on
+a *larger* suite, two hours later, on the same label. A figure that moves 50.6 → 36.4
+with the work only growing is measuring the machine, not the code.
 
 Do not treat any of these as a budget, and allow an hour for anything that waits on this
 job. If something needs to know whether the suite is getting *slower*, this is still the
-wrong instrument: four points drawn from a pool answer a question about the pool.
+wrong instrument: five points drawn from a pool answer a question about the pool, and the
+answer is that the pool is uneven.
+
+A sixth was in flight when this was written — dispatched against `56533a1` as run
+52993756809, past 25 minutes and unfinished. It is deliberately **not** recorded here:
+an elapsed time is not a duration, and this paragraph exists because somebody once wrote
+down a number they had not finished measuring.
 
 **The cron was inert for the whole of Phase 1B and Phase 2, and nobody knew**, because
 this line said *"it runs nightly and on demand"* and only the second half was ever true.
