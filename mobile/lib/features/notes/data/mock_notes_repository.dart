@@ -1,3 +1,4 @@
+import '../../../core/mock/mock_delay.dart';
 import '../../../core/audit/trail_event.dart';
 import 'dart:math';
 
@@ -63,7 +64,7 @@ class MockNotesRepository implements NotesRepository {
     required this.now,
     required this.strings,
     this.scenario = MockNotesScenario.normal,
-    this.delay = const Duration(milliseconds: 250),
+    this.delay = MockDelay.read,
     List<HeldFolder>? folders,
     List<HeldNote>? notes,
     this.readsFail = readsWork,

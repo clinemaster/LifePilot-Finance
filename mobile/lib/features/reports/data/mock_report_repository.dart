@@ -1,3 +1,4 @@
+import '../../../core/mock/mock_delay.dart';
 import '../../../core/money/money.dart';
 import '../../../core/l10n/category_labels.dart';
 
@@ -37,7 +38,7 @@ class MockReportRepository implements ReportRepository {
   MockReportRepository({
     required this.transactions,
     required this.now,
-    this.delay = const Duration(milliseconds: 300),
+    this.delay = MockDelay.read,
     DateLabels? labels,
     this.readsFail = readsWork,
   }) : labels = labels ?? DateLabels.fallback;

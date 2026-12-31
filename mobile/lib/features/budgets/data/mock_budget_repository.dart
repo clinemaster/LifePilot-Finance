@@ -1,3 +1,4 @@
+import '../../../core/mock/mock_delay.dart';
 import '../../../core/money/money.dart';
 import '../../reports/domain/report_data.dart';
 
@@ -40,7 +41,7 @@ class MockBudgetRepository implements BudgetRepository {
     this.thresholds = BudgetThresholds.standard,
     List<Budget>? seed,
     this.store,
-    this.delay = const Duration(milliseconds: 250),
+    this.delay = MockDelay.read,
     this.readsFail = readsWork,
   }) : _budgets = _initial(now: now, seed: seed, store: store);
 

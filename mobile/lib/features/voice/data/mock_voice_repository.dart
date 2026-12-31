@@ -1,3 +1,4 @@
+import '../../../core/mock/mock_delay.dart';
 import '../domain/interpreted.dart';
 import '../domain/spoken_plan.dart';
 import '../domain/voice_extraction.dart';
@@ -27,7 +28,7 @@ import 'transcript_reader.dart';
 class MockVoiceRepository implements VoiceRepository {
   MockVoiceRepository({
     required this.now,
-    this.delay = const Duration(milliseconds: 700),
+    this.delay = MockDelay.think,
   });
 
   final DateTime Function() now;

@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import '../../../core/mock/mock_delay.dart';
 import '../domain/auth_repository.dart';
 import '../domain/auth_result.dart';
 import '../domain/auth_user.dart';
@@ -48,7 +49,7 @@ enum MockAuthScenario {
 class MockAuthRepository implements AuthRepository {
   MockAuthRepository({
     this.scenario = MockAuthScenario.success,
-    this.delay = const Duration(milliseconds: 1200),
+    this.delay = MockDelay.signIn,
   });
 
   /// The outcome of the next [signInWithGoogle] call.

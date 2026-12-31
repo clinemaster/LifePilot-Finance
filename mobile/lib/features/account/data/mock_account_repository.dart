@@ -1,3 +1,4 @@
+import '../../../core/mock/mock_delay.dart';
 import '../../../core/l10n/strings.dart';
 import '../domain/activity.dart';
 import '../domain/data_rights.dart';
@@ -37,7 +38,7 @@ class MockAccountRepository implements AccountRepository {
   MockAccountRepository({
     required this.now,
     required this.strings,
-    this.delay = const Duration(milliseconds: 220),
+    this.delay = MockDelay.read,
     this.scenario = MockAccountScenario.normal,
     this.graceDays = graceWindowDays,
     this.readsFail = readsWork,

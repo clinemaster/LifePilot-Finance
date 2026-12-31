@@ -224,33 +224,34 @@ class _LifePilotAppState extends ConsumerState<LifePilotApp>
   }
 
   @override
-  Widget build(BuildContext context) {
-    return AnnotatedRegion<SystemUiOverlayStyle>(
-      // The status bar sits directly above the app's own surface, so it
-      // is painted from the app's palette rather than Android's. Without
-      // this a grey band runs across the top of a near-white screen —
-      // visible on every screen, and the first thing anyone sees.
-      value: _overlayFor(ref.watch(themeModeProvider), context),
-      child: _app(context),
-    );
-  }
+  Widget build(BuildContext context) => _app(context);
 
   /// Light icons on a dark app, dark icons on a light one.
-  SystemUiOverlayStyle _overlayFor(ThemeMode mode, BuildContext context) {
-    final isDark = switch (mode) {
-      ThemeMode.dark => true,
-      ThemeMode.light => false,
-      ThemeMode.system =>
-        MediaQuery.platformBrightnessOf(context) == Brightness.dark,
-    };
+  ///
+  /// **Read off the theme being painted, not off the mode.** It used to
+  /// take [ThemeMode] and sit *outside* `MaterialApp`, which put it
+  /// outside the `AnimatedTheme` too — so switching themes crossfaded the
+  /// app over 200ms while the status bar and the navigation bar flipped
+  /// on the first frame. The two bars are at the very top and the very
+  /// bottom of the screen, which is the worst place for something to
+  /// jump: it reads as the whole switch being abrupt even though most of
+  /// the pixels were easing.
+  ///
+  /// From inside the builder `Theme.of` is the **animated** theme, so the
+  /// navigation bar tweens with everything else. The icon brightness is a
+  /// boolean and cannot tween; it flips when the background it sits on
+  /// has passed halfway, which is the latest it can flip and still be
+  /// legible.
+  static SystemUiOverlayStyle _overlayFor(ThemeData theme) {
+    final isDark = theme.brightness == Brightness.dark;
 
     return SystemUiOverlayStyle(
       statusBarColor: Colors.transparent,
       statusBarIconBrightness: isDark ? Brightness.light : Brightness.dark,
       statusBarBrightness: isDark ? Brightness.dark : Brightness.light,
-      systemNavigationBarColor: isDark
-          ? AppColors.darkBackground
-          : AppColors.background,
+      // The app's own surface rather than Android's, so no grey band runs
+      // across the foot of a near-white screen. Lerped by the animation.
+      systemNavigationBarColor: theme.scaffoldBackgroundColor,
       systemNavigationBarIconBrightness: isDark
           ? Brightness.light
           : Brightness.dark,
@@ -268,11 +269,21 @@ class _LifePilotAppState extends ConsumerState<LifePilotApp>
       // every amount: `MoneyText` asks the tree rather than taking a
       // parameter, so a card added later is covered without its author
       // doing anything. See `ObscureAmounts`.
-      builder: (context, child) =>
-          ObscureAmounts(hidden: amountsHidden, child: child!),
+      builder: (context, child) => AnnotatedRegion<SystemUiOverlayStyle>(
+        // Inside, so it rides the theme animation. See `_overlayFor`.
+        value: _overlayFor(Theme.of(context)),
+        child: ObscureAmounts(hidden: amountsHidden, child: child!),
+      ),
       theme: AppTheme.light(accent: accent),
       darkTheme: AppTheme.dark(accent: accent),
       themeMode: ref.watch(themeModeProvider),
+      // The design system's own curve and a duration long enough to see
+      // it. `MaterialApp` defaults to 200ms of **`Curves.linear`**, which
+      // is the one easing a crossfade should never have: it starts and
+      // stops abruptly at both ends, so a theme switch reads as a cut
+      // rather than a sweep.
+      themeAnimationDuration: AppMotion.slow,
+      themeAnimationCurve: AppMotion.curve,
 
       // Null until the user has chosen, so a phone set to Kiswahili
       // opens in Kiswahili instead of greeting a Tanzanian user in

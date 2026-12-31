@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math';
 import 'dart:typed_data';
 
+import '../../../core/mock/mock_delay.dart';
 import '../../../core/api/api_client.dart';
 import '../../../core/platform/forget.dart';
 import '../../../core/review/broken_reads.dart';
@@ -95,7 +96,7 @@ class MockWalletRepository implements WalletRepository {
     required this.now,
     required this.strings,
     this.scenario = MockWalletScenario.normal,
-    this.delay = const Duration(milliseconds: 250),
+    this.delay = MockDelay.read,
     this.readingTime = const Duration(milliseconds: 1500),
     List<HeldDocument>? seed,
     this.readsFail = readsWork,

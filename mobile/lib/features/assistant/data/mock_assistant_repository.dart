@@ -1,3 +1,4 @@
+import '../../../core/mock/mock_delay.dart';
 import '../../../core/money/money.dart';
 import '../../../core/l10n/category_labels.dart';
 import '../../../core/l10n/date_labels.dart';
@@ -60,7 +61,7 @@ class MockAssistantRepository implements AssistantRepository {
     required this.reports,
     required this.budgets,
     required this.savings,
-    this.delay = const Duration(milliseconds: 700),
+    this.delay = MockDelay.think,
     this.dailyLimit = 20,
     this.shouldFail = false,
     AppStrings? strings,
