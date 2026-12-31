@@ -94,6 +94,35 @@ on:
 
 # A second push to the same branch cancels the first: the only run anybody
 # reads is the one for the newest commit.
+#
+# ## The group is a ref, not an event, and that is wider than it looks
+#
+# The sentence above describes pushes because pushes were all this had ever
+# had to think about. `github.ref` is shared by every event on a branch, so
+# the group collects them all: a `workflow_dispatch` against `main` has the
+# same ref as a push to `main`, and `cancel-in-progress` therefore has the
+# dispatch **kill the push run**.
+#
+# Measured on 2026-12-31 rather than reasoned about. Merging PR #3 started
+# run 52953272167 on `bb7011f` at 11:05:44 UTC; a dispatch at 11:11:10
+# started 52954043147 on the same commit, and the first ended `cancelled`
+# five and a half minutes in with four jobs still running.
+#
+# Nothing was lost that time, because a dispatch run is a strict superset of
+# a push run -- the same four jobs plus `pytest (PostgreSQL, everything)`,
+# which is the whole reason anybody dispatches. The shape to be careful of
+# is the one where it is not: a dispatch refused, mistyped or aimed at the
+# wrong ref *after* cancelling a push leaves no run at all, and **a
+# cancelled run is not a red one**, so nothing announces it.
+#
+# It cannot arise on a feature branch, where `on.push` is filtered out above
+# and there is no push run to cancel.
+#
+# Narrowing the group to include `github.event_name` would stop it, and is
+# deliberately **not** done: two runs of this workflow on one commit is two
+# PostgreSQL services and twice the minutes, to protect a push run that the
+# dispatch replaces with more. `CLAUDE.md` carries the same note for whoever
+# is dispatching rather than editing this file.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
