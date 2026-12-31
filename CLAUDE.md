@@ -123,51 +123,79 @@ documents that runs "can be delayed" and "may be dropped" under load, and `0 2 *
 on the most contended minute there is. So the cron became **`17 2 * * *`**, which costs a
 nightly job nothing.
 
-**A scheduled run has now been seen — one, and it is worth reading carefully.**
+**It fires every night, and it has done since.** Fifteen scheduled runs as of
+2026-12-31, one per night from 2026-12-17, **no gaps and every one green** — including
+`pytest (PostgreSQL, everything)`, the full suite against a freshly migrated schema,
+which `RELEASE_1_PHASE_2_CLOSE_OUT.md` lists among the things nobody had watched run. It
+had not, until the first of these.
 
-```
-scheduled runs ever: 2
-id=50011577813  sha=faf6596  success  created=2026-12-17T08:35:21Z
-id=50256873237  sha=a51c90f  success  created=2026-12-18T08:26:57Z
-```
-
-Every job in both passed, and the one that matters passed too: **`pytest (PostgreSQL,
-everything)`** — the full suite against a freshly migrated schema, which
-`RELEASE_1_PHASE_2_CLOSE_OUT.md` lists among the things nobody had watched run. It had
-not, until the first of these. 18.7 minutes on the first, **28.9** on the second.
-
-The second one matters for a reason beyond the count: it ran on `a51c90f`, the tip of
-`main`, so it is the first scheduled run to have covered the Release 2 UI work. Before
+The second of them also matters for a reason beyond the count: it ran on `a51c90f`, the
+tip of `main`, making it the first scheduled run to cover the Release 2 UI work. Before
 it, four merges had landed whose push runs all passed while skipping that job by design —
-which is the gap the gating creates and the nightly is the only thing that closes.
+the gap the gating creates, and the nightly is the only thing that closes it.
 
-**What this does not establish is why.** The cron asks for 02:17 UTC and the runs were
-created at **08:35** and **08:26** — six hours eighteen and six hours nine minutes late.
-Two samples, strikingly consistent, which makes lateness look like a property of this
-repository's scheduling rather than a one-off. That is not what "moved off
-the stampede" predicts; a contended minute delays a job by minutes, not by a third of a
-day. The honest reading is that scheduled runs on this repository are being queued very
-late rather than dropped, and that the 02:00 slot which produced nothing on 2026-12-15
-may have been the same lateness observed at 05:15 — three hours in, and too early to
-conclude anything. Two things follow:
+**It is also hours late, every night, and that is now measured rather than inferred.**
+The cron asks for 02:17 UTC. How long after it the run was actually created:
 
-- **Check for the run before concluding it did not happen**, and check late in the day,
-  not three hours after the slot. The 05:15 reading that declared the 02:00 slot dead is
-  the mistake this paragraph now exists to prevent, and it was made here.
-- **Do not credit the minute change.** It may have helped, it may be unrelated, and one
-  firing cannot separate the two. If somebody wants the answer, the experiment is to move
-  it back to `0 2 * * *` for a few nights and watch — which nobody has a reason to do.
+```
+2026-12-17  08:35   378 min        2026-12-25  09:10   414 min
+2026-12-18  08:26   370 min        2026-12-26  08:47   390 min
+2026-12-19  08:04   347 min        2026-12-27  08:58   401 min
+2026-12-20  08:21   365 min        2026-12-28  09:56   460 min
+2026-12-21  09:07   411 min        2026-12-29  09:43   447 min
+2026-12-22  09:07   411 min        2026-12-30  09:31   434 min
+2026-12-23  08:53   396 min        2026-12-31  02:26    10 min
+2026-12-24  08:58   402 min
+```
 
-So: the nightly works, it is hours late, and its timeliness is **not** something to rely
-on. Anything that needs the full PostgreSQL suite at a known moment should dispatch it.
-Check with:
+Fourteen consecutive nights between **347 and 460 minutes** — a median of 401, call it
+six and three quarter hours — and then one at **ten**.
+
+This paragraph used to reason from the first two of those and said so: *"two samples,
+strikingly consistent, which makes lateness look like a property of this repository's
+scheduling rather than a one-off."* Fourteen say it was right. A contended minute costs
+minutes, not a third of a day, so whatever is happening is queueing rather than
+contention, and the 02:00 slot that produced nothing on 2026-12-15 was almost certainly
+the same lateness, read at 05:15 — three hours in, before the window it actually lands
+in.
+
+**The fifteenth is one sample and is written down as one.** Ten minutes is not a small
+improvement on 401, it is a different regime, and a single reading cannot tell a change
+at GitHub's end from a quiet night. It is here to be checked against, not to be acted
+on. If it holds for a week the paragraph above needs rewriting; until then the operative
+figure is still *hours*.
+
+Three things follow:
+
+- **Check for the run before concluding it did not happen**, and check late in the day
+  rather than three hours after the slot. The 05:15 reading that declared the 02:00 slot
+  dead is the mistake this paragraph exists to prevent, and it was made here.
+- **The minute change cannot be credited with the lateness, and that is now settled.**
+  Fourteen nights under `17 2 * * *` ran between 5.8 and 7.7 hours late, so moving off
+  the stampede did not fix lateness — it was never the cause. Whether it helped the cron
+  *fire at all* remains unanswerable, because it landed alongside the workflow reaching
+  the default branch and nothing separates the two.
+- **Fifteen green nights is not a reason to stop dispatching.** The nightly proves the
+  suite still passes; it cannot tell you about a commit pushed this morning, and it is
+  late by an amount nobody can predict to within six hours.
+
+So: the nightly works, it is hours late, and its timeliness is **not** something to
+rely on. Anything that needs the full PostgreSQL suite at a known moment should dispatch
+it. Check with:
 
 ```bash
 curl -s "https://api.github.com/repos/clinemaster/LifePilot-Finance/actions/runs?event=schedule"
 ```
 
-and dispatch it in the meantime — `gh workflow run ci.yml --ref main`, which needs a
+and dispatch it in the meantime — `gh workflow run ci.yml --ref <branch>`, which needs a
 token, where every status *read* above needs none because the repository is public.
+
+**The ref may be any branch, not only `main`**, which matters because `on.push` is
+filtered to `main` alone: a push to a feature branch runs nothing, and a `pull_request`
+run skips the full PostgreSQL job by design. So a branch gets that job only by being
+dispatched. Done on 2026-12-31 against `feat/on-device-speech` (run 52934703844) — the
+third `workflow_dispatch` in this repository's history, and the first against anything
+that was not a release branch.
 
 **Between the two engines, every test executes.** SQLite reports *4204 passed, 23
 skipped* (measured on 2026-12-31, on `feat/on-device-speech` at `e696055`), and on
