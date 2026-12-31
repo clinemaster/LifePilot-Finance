@@ -1,3 +1,4 @@
+import '../../../core/mock/mock_delay.dart';
 import '../../../core/speech/domain/live_transcript.dart';
 import 'dart:typed_data';
 
@@ -172,7 +173,7 @@ class MockMeetingsRepository implements MeetingsRepository {
   MockMeetingsRepository({
     required this.now,
     required this.strings,
-    this.delay = const Duration(milliseconds: 220),
+    this.delay = MockDelay.read,
     this.scenario = MockMeetingsScenario.normal,
     List<HeldRecording>? recordings,
     this.readsFail = readsWork,

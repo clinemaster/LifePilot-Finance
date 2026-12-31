@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lifepilot_finance/app.dart';
@@ -112,6 +113,70 @@ void main() {
       expect(tester.takeException(), isNull);
       expect(find.byIcon(AppIcons.themeToDark), findsOneWidget);
     });
+  });
+
+  group('the system bars follow the theme being painted', () {
+    /// The app's own overlay, not a `Scaffold`'s.
+    ///
+    /// Several widgets annotate the region; the one under test is the one
+    /// `LifePilotApp` puts in `MaterialApp.builder`, and it is the only one
+    /// that sets a navigation bar colour.
+    SystemUiOverlayStyle appOverlay(WidgetTester tester) {
+      final annotated = tester
+          .widgetList<AnnotatedRegion<SystemUiOverlayStyle>>(
+            find.byType(AnnotatedRegion<SystemUiOverlayStyle>),
+          )
+          .where((region) => region.value.systemNavigationBarColor != null);
+
+      expect(annotated, isNotEmpty, reason: 'the app annotates no region');
+      return annotated.first.value;
+    }
+
+    /// What the app is actually painting with.
+    ThemeData painted(WidgetTester tester) =>
+        Theme.of(tester.element(find.byType(Scaffold).first));
+
+    for (final (mode, device, wantDark) in <(ThemeMode, Brightness, bool)>[
+      (ThemeMode.light, Brightness.light, false),
+      (ThemeMode.light, Brightness.dark, false),
+      (ThemeMode.dark, Brightness.light, true),
+      (ThemeMode.dark, Brightness.dark, true),
+      // The two that only `system` can produce, and the reason this group
+      // exists: the overlay used to resolve the device brightness itself,
+      // in a second copy of the rule `MaterialApp` already applies.
+      (ThemeMode.system, Brightness.light, false),
+      (ThemeMode.system, Brightness.dark, true),
+    ]) {
+      testWidgets('$mode on a ${device.name} device', (tester) async {
+        deviceIs(tester, device);
+        final harness = await DashboardHarness.pump(tester);
+        harness.container.read(themeModeProvider.notifier).set(mode);
+        await tester.pumpAndSettle();
+
+        final theme = painted(tester);
+        expect(
+          theme.brightness,
+          wantDark ? Brightness.dark : Brightness.light,
+          reason: 'the painted theme is not the one $mode asks for',
+        );
+
+        final overlay = appOverlay(tester);
+
+        // The bars are painted from the **theme**, which is what makes them
+        // tween with it rather than flipping on the first frame.
+        expect(overlay.systemNavigationBarColor, theme.scaffoldBackgroundColor);
+
+        // And legible on it: light icons on a dark app, dark on a light one.
+        expect(
+          overlay.statusBarIconBrightness,
+          wantDark ? Brightness.light : Brightness.dark,
+        );
+        expect(
+          overlay.systemNavigationBarIconBrightness,
+          wantDark ? Brightness.light : Brightness.dark,
+        );
+      });
+    }
   });
 
   group('the controller underneath', () {

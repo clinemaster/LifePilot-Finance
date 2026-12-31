@@ -1,3 +1,4 @@
+import '../../../core/mock/mock_delay.dart';
 import '../../../core/l10n/strings.dart';
 import '../../../core/review/broken_reads.dart';
 import '../domain/app_notification.dart';
@@ -65,7 +66,7 @@ class MockNotificationRepository implements NotificationRepository {
     required this.now,
     required this.strings,
     this.scenario = MockNotificationScenario.normal,
-    this.delay = const Duration(milliseconds: 200),
+    this.delay = MockDelay.read,
     List<AppNotification>? notices,
     this.readsFail = readsWork,
   }) : _notices = [...notices ?? seededNotices(now())];

@@ -1,3 +1,4 @@
+import '../../../core/mock/mock_delay.dart';
 import '../../budgets/domain/budget_repository.dart';
 import '../../reports/domain/report_period.dart';
 
@@ -52,7 +53,7 @@ class MockDashboardRepository implements DashboardRepository {
     required this.savings,
     required this.now,
     this.mode = MockDataMode.populated,
-    this.delay = const Duration(milliseconds: 250),
+    this.delay = MockDelay.read,
     DateLabels? labels,
     this.readsFail = readsWork,
   }) : labels = labels ?? DateLabels.fallback;

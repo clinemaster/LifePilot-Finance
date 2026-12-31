@@ -1,3 +1,4 @@
+import '../../../core/mock/mock_delay.dart';
 import '../../../core/money/money.dart';
 import '../../../core/l10n/date_labels.dart';
 
@@ -36,7 +37,7 @@ class MockTransactionRepository implements TransactionRepository {
     required this.now,
     List<Transaction>? seed,
     this.store,
-    this.delay = const Duration(milliseconds: 250),
+    this.delay = MockDelay.read,
     DateLabels? labels,
     this.readsFail = readsWork,
     this.ledger,

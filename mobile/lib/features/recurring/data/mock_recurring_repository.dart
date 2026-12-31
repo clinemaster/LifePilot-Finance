@@ -1,3 +1,4 @@
+import '../../../core/mock/mock_delay.dart';
 import '../../../core/money/money.dart';
 import '../../../core/review/broken_reads.dart';
 import '../../transactions/domain/transaction.dart';
@@ -64,7 +65,7 @@ class MockRecurringRepository implements RecurringRepository {
     required this.now,
     this.scenario = RecurringScenario.seeded,
     List<RecurringSchedule>? seed,
-    this.delay = const Duration(milliseconds: 250),
+    this.delay = MockDelay.read,
     this.readsFail = readsWork,
   }) : _schedules = [...(seed ?? _initial(now: now, scenario: scenario))];
 

@@ -1,3 +1,4 @@
+import '../../../core/mock/mock_delay.dart';
 import '../../../core/api/api_client.dart';
 import '../../../core/money/money.dart';
 import '../../../core/review/broken_reads.dart';
@@ -60,7 +61,7 @@ import '../domain/position_repository.dart';
 class MockPositionRepository implements PositionRepository, PositionPostings {
   MockPositionRepository({
     required this.now,
-    this.delay = const Duration(milliseconds: 250),
+    this.delay = MockDelay.read,
     List<HeldRecord>? seed,
     this.readsFail = readsWork,
     // Copied, never held: a test passes `const []` to review the empty

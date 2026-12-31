@@ -1,3 +1,4 @@
+import '../../../core/mock/mock_delay.dart';
 import '../../../core/api/api_client.dart';
 import '../../../core/money/money.dart';
 import '../../../core/review/broken_reads.dart';
@@ -44,7 +45,7 @@ import '../domain/statements_repository.dart';
 class MockStatementsRepository implements StatementsRepository {
   MockStatementsRepository({
     required this.now,
-    this.delay = const Duration(milliseconds: 250),
+    this.delay = MockDelay.read,
     List<MockPosting>? seed,
     this.readsFail = readsWork,
     // Copied, never held: a test passes `const []` to review the empty
