@@ -96,23 +96,14 @@ class Command(BaseCommand):
                 )
             )
 
-        # Release 2 Phase M. A live transcription session is not a job --
-        # the work happens on a device and reaches no worker -- so it has
-        # its own closing sweep here rather than a `Kind` of its own.
+        # The live-meeting session sweep lived here. `meetings/live.py`
+        # went with the provider it arranged, so there is no longer a
+        # `LiveSession` anything writes -- the device recognises a meeting
+        # itself and posts the transcript. The rows that exist are history
+        # and need no closing.
         #
-        # Beside the two above because it is the same kind of tidy-up: a
-        # row left saying `streaming` because an app was killed
-        # mid-meeting is the ordinary case, and one left saying it for
-        # ever would make both the history and the daily allowance wrong.
-        from meetings import live as live_sessions
-
-        abandoned = live_sessions.expire_stale()
-        if abandoned:
-            self.stdout.write(
-                self.style.WARNING(
-                    f"Closed {abandoned} abandoned live transcription session(s)."
-                )
-            )
+        # The speech-session sweep below stays: those rows are still
+        # written, by the seam that has no provider configured.
 
         # Phase 1 of the shared speech engine. The same sweep for the same
         # reason, over the sessions that are not a meeting: a dictation

@@ -20,7 +20,6 @@ import '../../domain/queued_upload.dart';
 import '../providers/upload_queue.dart';
 import '../providers/wallet_providers.dart';
 import '../widgets/capture_sheet.dart';
-import '../widgets/share_sheet.dart';
 import '../widgets/wallet_widgets.dart';
 
 /// One document: what it is, when it runs out, its scans, and its links.
@@ -201,11 +200,12 @@ class _Detail extends ConsumerWidget {
         const SizedBox(height: AppSpacing.md),
         _Files(document: document),
 
-        const SizedBox(height: AppSpacing.sectionGap),
-        SectionHeader(title: strings.walletSharesTitle, padding: EdgeInsets.zero),
-        const SizedBox(height: AppSpacing.md),
-        _Shares(document: document),
-
+        // Sharing was removed from the app on 2026-12-28 at the owner's
+        // request: a document in this wallet is for its owner to look at,
+        // and handing one to somebody else is not a thing this product
+        // offers any more. The server still has the endpoints and the
+        // table — Rule 4 forbids dropping one — so an existing link keeps
+        // behaving exactly as it did until it expires or is revoked.
         const SizedBox(height: AppSpacing.sectionGap),
         SectionHeader(
           title: strings.walletActivityTitle,
@@ -738,45 +738,3 @@ class _Event extends StatelessWidget {
 }
 
 /// The links made for this document, and the button that makes another.
-class _Shares extends ConsumerWidget {
-  const _Shares({required this.document});
-
-  final Document document;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final finance = context.finance;
-    final strings = context.strings;
-    final shares = ref.watch(documentSharesProvider(document.id));
-
-    return AppCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (shares case AsyncData(:final value)) ...[
-            if (value.isEmpty)
-              Padding(
-                padding: const EdgeInsets.only(bottom: AppSpacing.md),
-                child: Text(
-                  strings.walletSharesEmpty,
-                  style: AppTypography.bodySmall.copyWith(
-                    color: finance.textSecondary,
-                  ),
-                ),
-              )
-            else
-              for (final share in value)
-                ShareRow(document: document, share: share),
-          ],
-
-          const SizedBox(height: AppSpacing.sm),
-          AppButton.outlined(
-            label: strings.walletShareCreate,
-            icon: AppIcons.share,
-            onPressed: () => ShareSheet.show(context, document: document),
-          ),
-        ],
-      ),
-    );
-  }
-}

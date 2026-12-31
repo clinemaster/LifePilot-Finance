@@ -1622,6 +1622,29 @@ def months_to_reach(*, remaining: int, monthly: int) -> int | None:
     return -(-remaining // monthly)
 
 
+def finance_counts(conn, *, year: int, month: int, owner_id: int) -> dict:
+    """How many budgets this month, and how many goals are still running.
+
+    The two integers the Finance hub puts under its rows, and nothing
+    else. It read them out of `budget_summary` and `savings_summary`
+    before — two boards built, measured and sorted, 1.2 KB across the
+    wire, to render *"6 budgets this month"* and *"3 goals"*. Measured on
+    2026-12-29: the hub asked for both a second time moments after the
+    dashboard had already fetched them for its preview cards, because the
+    two screens want different things from the same URL.
+
+    Counting is not a cheaper way of summarising; it is a different
+    question, which is why it gets its own reader rather than a flag on
+    the summary ones.
+    """
+    return {
+        "budgets": db.count_budgets_for_month(
+            conn, year=year, month=month, owner_id=owner_id
+        ),
+        "goals": db.count_active_goals(conn, owner_id=owner_id),
+    }
+
+
 def savings_summary(conn, *, currency: str | None = None, owner_id: int) -> dict:
     """The board, plus the counts a dashboard card needs."""
     board = savings_board(conn, currency=currency, owner_id=owner_id)

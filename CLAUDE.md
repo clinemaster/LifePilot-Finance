@@ -68,18 +68,28 @@ There is no linter or formatter configured. `pytest` is the gate, and since Phas
 step 7 `.github/workflows/ci.yml` enforces it: the suite on SQLite, the dialect-dependent
 tests on PostgreSQL, `flutter analyze` + `flutter test`, and a job that installs
 `pip install -e .` and drives the CLI to prove the core install still needs nothing. The
-*whole* suite on PostgreSQL takes **19-29 minutes** (every test touching Django's tables
+*whole* suite on PostgreSQL takes **19-51 minutes** (every test touching Django's tables
 migrates a fresh schema), so it is gated on `schedule || workflow_dispatch` rather than
 run per push. That figure was "~36 minutes" until it was first observed, on run 17: a
-guess, replaced by a measurement. Three observations now: **22** on run 17, **18.7** on
-the first scheduled run, **28.9** on the second.
+guess, replaced by a measurement. Four observations now, all on `ubuntu-latest`: **22**
+on run 17, **18.7** on the first scheduled run, **28.9** on the second, and **50.6** on
+the dispatch of 2026-12-31 (run 52934703844, `e696055`).
 
 The spread is the point, and it is why this is not quoted as a single number. The
-**19-22** written here this morning was obsolete by that evening — two samples that
-happened to sit close together, read as a range they did not earn. A runner's speed is
-not a property of this suite, so do not treat any of these as a budget; if something
-needs to know whether the suite is getting slower, it needs more than three points and a
-note of which runner each came from.
+**19-22** written here one morning was obsolete by that evening — two samples that
+happened to sit close together, read as a range they did not earn. The **19-29** that
+replaced it lasted a fortnight and was then beaten by **75%** in a single reading.
+
+So the range is now nearly 3x end to end, and the fourth point is the one that settles
+what this paragraph has been circling. **A runner's speed is not a property of this
+suite**, and four readings on one label — the same `ubuntu-latest` every time — cannot be
+told apart from four different machines, because that label is a pool and not a machine.
+The suite grew about 2% between the third reading and the fourth (4123 tests to 4204),
+which is nowhere near enough to explain 28.9 to 50.6.
+
+Do not treat any of these as a budget, and allow an hour for anything that waits on this
+job. If something needs to know whether the suite is getting *slower*, this is still the
+wrong instrument: four points drawn from a pool answer a question about the pool.
 
 **The cron was inert for the whole of Phase 1B and Phase 2, and nobody knew**, because
 this line said *"it runs nightly and on demand"* and only the second half was ever true.
@@ -113,54 +123,82 @@ documents that runs "can be delayed" and "may be dropped" under load, and `0 2 *
 on the most contended minute there is. So the cron became **`17 2 * * *`**, which costs a
 nightly job nothing.
 
-**A scheduled run has now been seen — one, and it is worth reading carefully.**
+**It fires every night, and it has done since.** Fifteen scheduled runs as of
+2026-12-31, one per night from 2026-12-17, **no gaps and every one green** — including
+`pytest (PostgreSQL, everything)`, the full suite against a freshly migrated schema,
+which `RELEASE_1_PHASE_2_CLOSE_OUT.md` lists among the things nobody had watched run. It
+had not, until the first of these.
 
-```
-scheduled runs ever: 2
-id=50011577813  sha=faf6596  success  created=2026-12-17T08:35:21Z
-id=50256873237  sha=a51c90f  success  created=2026-12-18T08:26:57Z
-```
-
-Every job in both passed, and the one that matters passed too: **`pytest (PostgreSQL,
-everything)`** — the full suite against a freshly migrated schema, which
-`RELEASE_1_PHASE_2_CLOSE_OUT.md` lists among the things nobody had watched run. It had
-not, until the first of these. 18.7 minutes on the first, **28.9** on the second.
-
-The second one matters for a reason beyond the count: it ran on `a51c90f`, the tip of
-`main`, so it is the first scheduled run to have covered the Release 2 UI work. Before
+The second of them also matters for a reason beyond the count: it ran on `a51c90f`, the
+tip of `main`, making it the first scheduled run to cover the Release 2 UI work. Before
 it, four merges had landed whose push runs all passed while skipping that job by design —
-which is the gap the gating creates and the nightly is the only thing that closes.
+the gap the gating creates, and the nightly is the only thing that closes it.
 
-**What this does not establish is why.** The cron asks for 02:17 UTC and the runs were
-created at **08:35** and **08:26** — six hours eighteen and six hours nine minutes late.
-Two samples, strikingly consistent, which makes lateness look like a property of this
-repository's scheduling rather than a one-off. That is not what "moved off
-the stampede" predicts; a contended minute delays a job by minutes, not by a third of a
-day. The honest reading is that scheduled runs on this repository are being queued very
-late rather than dropped, and that the 02:00 slot which produced nothing on 2026-12-15
-may have been the same lateness observed at 05:15 — three hours in, and too early to
-conclude anything. Two things follow:
+**It is also hours late, every night, and that is now measured rather than inferred.**
+The cron asks for 02:17 UTC. How long after it the run was actually created:
 
-- **Check for the run before concluding it did not happen**, and check late in the day,
-  not three hours after the slot. The 05:15 reading that declared the 02:00 slot dead is
-  the mistake this paragraph now exists to prevent, and it was made here.
-- **Do not credit the minute change.** It may have helped, it may be unrelated, and one
-  firing cannot separate the two. If somebody wants the answer, the experiment is to move
-  it back to `0 2 * * *` for a few nights and watch — which nobody has a reason to do.
+```
+2026-12-17  08:35   378 min        2026-12-25  09:10   414 min
+2026-12-18  08:26   370 min        2026-12-26  08:47   390 min
+2026-12-19  08:04   347 min        2026-12-27  08:58   401 min
+2026-12-20  08:21   365 min        2026-12-28  09:56   460 min
+2026-12-21  09:07   411 min        2026-12-29  09:43   447 min
+2026-12-22  09:07   411 min        2026-12-30  09:31   434 min
+2026-12-23  08:53   396 min        2026-12-31  02:26    10 min
+2026-12-24  08:58   402 min
+```
 
-So: the nightly works, it is hours late, and its timeliness is **not** something to rely
-on. Anything that needs the full PostgreSQL suite at a known moment should dispatch it.
-Check with:
+Fourteen consecutive nights between **347 and 460 minutes** — a median of 401, call it
+six and three quarter hours — and then one at **ten**.
+
+This paragraph used to reason from the first two of those and said so: *"two samples,
+strikingly consistent, which makes lateness look like a property of this repository's
+scheduling rather than a one-off."* Fourteen say it was right. A contended minute costs
+minutes, not a third of a day, so whatever is happening is queueing rather than
+contention, and the 02:00 slot that produced nothing on 2026-12-15 was almost certainly
+the same lateness, read at 05:15 — three hours in, before the window it actually lands
+in.
+
+**The fifteenth is one sample and is written down as one.** Ten minutes is not a small
+improvement on 401, it is a different regime, and a single reading cannot tell a change
+at GitHub's end from a quiet night. It is here to be checked against, not to be acted
+on. If it holds for a week the paragraph above needs rewriting; until then the operative
+figure is still *hours*.
+
+Three things follow:
+
+- **Check for the run before concluding it did not happen**, and check late in the day
+  rather than three hours after the slot. The 05:15 reading that declared the 02:00 slot
+  dead is the mistake this paragraph exists to prevent, and it was made here.
+- **The minute change cannot be credited with the lateness, and that is now settled.**
+  Fourteen nights under `17 2 * * *` ran between 5.8 and 7.7 hours late, so moving off
+  the stampede did not fix lateness — it was never the cause. Whether it helped the cron
+  *fire at all* remains unanswerable, because it landed alongside the workflow reaching
+  the default branch and nothing separates the two.
+- **Fifteen green nights is not a reason to stop dispatching.** The nightly proves the
+  suite still passes; it cannot tell you about a commit pushed this morning, and it is
+  late by an amount nobody can predict to within six hours.
+
+So: the nightly works, it is hours late, and its timeliness is **not** something to
+rely on. Anything that needs the full PostgreSQL suite at a known moment should dispatch
+it. Check with:
 
 ```bash
 curl -s "https://api.github.com/repos/clinemaster/LifePilot-Finance/actions/runs?event=schedule"
 ```
 
-and dispatch it in the meantime — `gh workflow run ci.yml --ref main`, which needs a
+and dispatch it in the meantime — `gh workflow run ci.yml --ref <branch>`, which needs a
 token, where every status *read* above needs none because the repository is public.
 
-**Between the two engines, every test executes.** SQLite reports *4123 passed, 23
-skipped* (measured on 2026-12-26, after Phase 1 of the shared speech engine), and on
+**The ref may be any branch, not only `main`**, which matters because `on.push` is
+filtered to `main` alone: a push to a feature branch runs nothing, and a `pull_request`
+run skips the full PostgreSQL job by design. So a branch gets that job only by being
+dispatched. Done on 2026-12-31 against `feat/on-device-speech` (run 52934703844) — the
+third `workflow_dispatch` in this repository's history, and the first against anything
+that was not a release branch.
+
+**Between the two engines, every test executes.** SQLite reports *4204 passed, 23
+skipped* (measured on 2026-12-31, on `feat/on-device-speech` at `e696055`), and on
 PostgreSQL those 23 are the ones that unskip — so nothing in this suite is skipped
 everywhere. Worth knowing because a test skipped on both engines reads as covered and is
 not.
@@ -176,11 +214,14 @@ whole suite, which is the expensive thing the nightly is for.
 it read *3209 passed, 22 skipped* until Phase K added 130 tests and a second
 dialect-dependent one, *3664* until Phase L added the catalogues, *3708* once §5
 and §10 landed, *3836* after Phase M's recorder work, *3886* after Phase P's, *4035*
-once Phases Q and R were merged, and *4123* after the speech engine's 88.
+once Phases Q and R were merged, *4123* after the speech engine's 88, and *4204* on
+2026-12-31. That last step is **not** attributed to one phase, deliberately: it spans the
+rest of the speech work and Phase S's wallet formats together, and nobody measured in
+between, so splitting 81 between them would be arithmetic presented as a reading.
 Re-measure rather than trusting it; what does not go stale is the property, which is that
 the skip count on SQLite equals the number of tests PostgreSQL unskips — none of Phase M,
-P, Q, R or the speech engine added a dialect-dependent test, which is why the 23 has not
-moved since Phase K.
+P, Q, R, the speech engine or Phase S added a dialect-dependent test, which is why the 23
+has not moved since Phase K.
 
 The PostgreSQL **total** is deliberately not quoted here any more. It was, as *"3139
 passed, 0 skipped"*, and that stopped being true the moment the suite grew — which is
@@ -889,6 +930,19 @@ computes a figure.
   once. See `docs/WALLET.md`; sharing is the most security-bearing thing in the
   product.
 
+  **The app stopped offering sharing on 2026-12-28**, at the owner's request: the
+  *Create link* button, the share sheet and the Shares section are gone from
+  `document_detail_screen.dart`, and `documentSharesProvider` and the two controller
+  methods went with them. **The server kept everything** — the table, the endpoints,
+  `wallet/shares.py` and `tests/test_api_shares.py` — because Rule 4 forbids dropping
+  a table and because the security properties are worth keeping tested whether or not
+  a screen reaches them. So a link made before that date still expires and can still
+  be revoked exactly as it did; what no longer exists is a way to make or stop one
+  from a phone. Fourteen ARB keys became dead and were removed in both languages,
+  which is the gate in `test/l10n/translations_test.dart` doing its job — the eight
+  that remain are read by `document_share.dart`, which the repository layer still
+  needs.
+
 - **The `notes` tables** — `Folder`, `Note`, `Tag`, `NoteDocument` (Phase 2
   Stage 6). What somebody writes down and where they keep it. **It is a
   notepad and deliberately not a diary**: there is no entry date, no "one
@@ -1008,14 +1062,15 @@ computes a figure.
     because Fernet is randomised and the same sentence sealed twice is two
     different byte strings.
 
-  **There are two session tables for now, and that is named rather than hidden.**
-  The recorder keeps `meetings.LiveSession` because its payload's state
-  vocabulary is a shipped contract the Flutter app reads; converging them is an
-  app change and is Phase 2's first item. What keeps the overlap small is that
-  the duplication is **of the row, not of the logic** — both paths mint through
-  `meetings.soniox`, parse through `segments.from_soniox` and resolve language
-  through `meetings.languages`. See `docs/SPEECH_ENGINE.md` and
-  `docs/SPEECH_PHASE_1_ASSESSMENT.md`.
+  **There were two session tables, and the duplication resolved itself.**
+  The recorder kept `meetings.LiveSession` because its payload's state
+  vocabulary was a shipped contract the Flutter app read. Recognition then
+  moved on-device: nothing mints a live session any more, the endpoints
+  that did are gone, and the table is history Rule 4 keeps rather than a
+  second copy of anything. `speech.SpeechSession` is the one that is still
+  written — by a seam with **no provider configured**, which answers
+  `speech.unavailable` until something needs arranging server-side again.
+  See `docs/SPEECH_ENGINE.md`.
 
 ### Who a transaction was paid to, and how
 
@@ -1467,19 +1522,14 @@ beside its edits, speaker **names**, and four columns on the recording.
 
 Five things are load-bearing:
 
-- **`soniox` is the first provider in any seam here that sends a file
-  offsite**, and the default is still `local`. `transcribe.py` said for
-  fifty stages that a cloud provider was *deliberately absent rather than
-  present and broken*; the gate that pinned `set(PROVIDERS) == {"local"}`
-  was **rewritten rather than deleted**, and now pins what it was really
-  protecting — every name in the map answers with something that can
-  actually transcribe, nothing is a stub, and the one that sends audio
-  away says so. R5 and R13 are narrowed and not closed.
-- **The audio does not stay on somebody else's disk.** Their files are
-  kept thirty days and must be deleted by the caller, so `listen` removes
-  the upload *and* the transcription in a `finally` whatever happened. A
-  failed deletion is logged loudly and swallowed: a transcript that was
-  produced is worth more than a tidy remote account.
+- **The cloud provider this phase added has been removed.** It was the
+  first in any seam here that sent a file offsite; recognition moved
+  on-device afterwards, and a server-side engine that ships audio away
+  had nothing left to do. `set(transcribe.PROVIDERS) == {"local"}` once
+  more — and the gate is stronger than it was before Phase M: it now
+  pins that **no** provider in the map sends audio anywhere, so adding
+  one is a deliberate act. R5 and R13 are closed by removal rather than
+  by argument.
 - **Live transcription does not come through this server.** The backend is
   WSGI, a relay would need ASGI plus a channel layer plus a second
   process, so the app streams **directly** to the provider under a key
@@ -1514,21 +1564,20 @@ that is unchanged: nothing is inferred, and an alias is scoped to **one
 recording**, because the provider numbers voices per session and carrying a
 name across would be exactly the matching this product refuses to do.
 
-**Every name in `soniox.py` came from the documentation on 2026-12-21**,
-which is §5's *do not invent API parameters* honoured rather than claimed.
-The one with a date on it: their WebSocket `api_key` start field is refused
-from **15 January 2027**, so the key must travel in the `Authorization`
-header or the protocols list — `start_payload` tells the client which,
-rather than leaving the app to break in February.
+**The provider module and `meetings/live.py` are gone**, along with
+`POST /recordings/{id}/live/`, `GET`/`PATCH /live/{id}/` and
+`POST /live/{id}/finalise/`. What replaced them is one endpoint —
+`POST /recordings/{id}/transcript/` — which takes settled sentences the
+device recognised. `LiveSession` rows written before the change are
+untouched, because Rule 4 forbids dropping a table.
 
-Two defects worth keeping. **`live.start` was `@transaction.atomic` and its
-own docstring promised the opposite** — it writes a `failed` session so the
-owner can see where their allowance went, and an atomic block rolls that
-back on the way out through the raise. And **a keyless server answered 500
-to a finalise**, because the view caught `FieldCryptUnavailable` where
-`transcribe._store` raises `JobFailed` carrying a refusal code; the fix
-then read `str(exception)`, which is the rendered English sentence, where
-`.code` was wanted.
+One defect from this phase is worth keeping even though its code is gone,
+because the shape recurs: **a keyless server answered 500 to a finalise**,
+because the view caught `FieldCryptUnavailable` where `transcribe._store`
+raises `JobFailed` carrying a refusal code; the fix then read
+`str(exception)`, which is the rendered English sentence, where `.code`
+was wanted. `RecordingTranscript` catches `JobFailed` and reads `.code`
+for exactly that reason.
 
 ### The recorder in the app, and the seam that streams a meeting
 
@@ -1794,6 +1843,105 @@ fake clock; resolving it with `runAsync` still loses the arena to a fast
 horizontal drag. All three passed with the defect restored on purpose, so the
 test that ships asserts the flag instead. Phase N's lesson in a new shape: a
 test that cannot dispatch the suspect gesture cannot find a fault in it.
+
+### Every image this product accepts, and the PDFs it can now draw
+
+Release 2 Phase S. No migration and no endpoint: one content type added to
+the storage seam, and a ninth device seam in the app.
+
+**WebP is accepted, and the defect that forced it is the one worth
+remembering.** The app's file browser offered `.webp` — it was in
+`DeviceDocumentPicker`'s `allowedExtensions`, under a comment saying the list
+exists *"so the browser itself greys out the files the server would refuse"* —
+while `PickedDocument.sniff` had an explicit comment declining to recognise
+one and `storage.MAX_BYTES` had no entry for it. So choosing a WebP got as far
+as the sniff, came back empty, and was refused as **`PickBlocker.unreadable`**:
+*could not be read*, about an image the browser had just presented as
+acceptable. A list of what a person may choose and a list of what the upload
+will carry are the same list, and nothing held them equal.
+
+`tests/test_wallet_formats.py` is that gate now, and it reads **four** copies:
+`storage.MAX_BYTES`, `PickedDocument.accepted`, the offered extensions, and
+`inspect_file.IMAGES`. The mock's `maxFileBytes` was already held to the first
+by `tests/test_api_documents.py`, which is why the *demo* build's ceilings
+never drifted and the half deciding whether a file can be chosen at all did.
+
+Two things about the type itself are load-bearing:
+
+- **`RIFF` is a container, not a format.** A WebP picture and a WAV recording
+  open with the same four bytes, so `SIGNATURES` cannot be matched on the
+  header — `RIFF_FORMS` reads the form type at offset 8, which is the same
+  shape `HEIC_BRANDS` and `AUDIO_BRANDS` already had for ISO-BMFF. AVI is also
+  RIFF and is still refused, by both halves.
+- **The sniff stays the convenience and never the authority.** `check_contents`
+  refuses a WebP declared as a PNG exactly as before; what the app's copy buys
+  is a refusal at the moment of choosing rather than at the end of an upload.
+
+**A PDF is drawn in the app**, which it was not for two phases: the viewer
+showed *the scan opens outside LifePilot* and a link to a browser, because
+there was no renderer. `PdfRenderer` is the **ninth device seam**
+(`DevicePdfRenderer` over `pdfx`, which renders through
+`android.graphics.pdf.PdfRenderer` and PDFKit — the platform's own stack, so
+nothing is fetched at build time). Five things:
+
+- **The seam hands back bytes**, like `scanBytes` and for the same reason: one
+  code path, so `Image.memory` stays the only widget and the PDF branch is laid
+  out by the code the photograph branch is. `pdfx`'s own viewer widget is not
+  used — a screen here is built from the design system.
+- **The fake exists for the test clock, not only for the channel.** This is the
+  sharpest of the seams: *a rasterizer's future never completes under
+  `FakeAsync`*, so a screen waiting on one never leaves its loading state and
+  hangs every sweep that opens every screen with `pumpAndSettle timed out` —
+  Phase R measured that, and `ScanPlaceholder` carries the account. So
+  `FakePdfRenderer` composes its pages in **pure Dart**.
+- **A mock build keeps the real renderer**, the way it keeps the real camera,
+  so `MockWalletRepository.scanBytes` hands over a **genuine** PDF
+  (`PdfPlaceholder`, written byte by byte — objects, a content stream, and a
+  cross-reference table of real byte offsets). Bytes that merely claimed to be
+  a PDF would put every demo PDF into an error state, and a reviewer cannot
+  tell that from a broken feature.
+- **Nothing is rendered on open.** A page is rasterised by the widget showing
+  it, which is most of the handling a large PDF gets; the rest is
+  `DevicePdfRenderer.maxWidth`, because what has to be bounded is the bitmap
+  asked for rather than the file. Renders are also **serialised** — `PdfPage`'s
+  own documentation says Android will not render two at once.
+- **The pager is vertical.** The scans are paged horizontally by the screen
+  above, and two pagers on one axis are two claims on the same drag.
+
+**The apology is the fallback rather than the answer.** `walletPreviewUnavailable`
+and its *Open* button are still reached, for a platform with no PDF stack and
+for bytes that will not parse — the two failures where a retry reads the same
+answer, which is backend Stage 18's rule on this side of the wire. A render
+that *failed* gets a retry, because the next attempt may ask for fewer pixels.
+
+**The one place `ref.onDispose` has to come first.** `pdfDocumentProvider`
+registers its close callback **before** either await. The obvious order —
+open, then register — has two faults in the window somebody navigates away in
+while a page is loading: `onDispose` on an already-disposed ref **throws**, so
+the provider fails with a `StateError` about Riverpod rather than anything
+about a document, and the open still lands, leaving a platform handle nothing
+holds.
+
+### A theme is switched from the header, not configured in settings
+
+`DashboardHeader` carries a one-tap light/dark switch beside the notification
+bell. Profile & settings still offers all three modes by name and is still
+where one is *chosen*; this is for the reason somebody actually reaches for
+it, which is the room they are sitting in having changed.
+
+**`ThemeModeController.toggle` takes the brightness as an argument**, and that
+is the whole of the method. `ThemeMode.system` is the default, so the common
+case is a phone that is **already dark** in a mode that is neither — and a
+toggle reasoning from its own `state` answers `dark` there, changes nothing
+visible, and reads as a button that does not work. Only the widget being
+painted knows which theme won, so it is the thing that says. The icon and the
+tooltip are read off the same brightness, so all three cannot disagree.
+
+**The icon names the destination, not the present**: a sun shown in the light
+theme is a button most people read as *turn the lights up*, where a moon there
+is an offer. Hence two tokens, `AppIcons.themeToDark` and `themeToLight`.
+Tapping leaves `system` behind for good, which is the honest cost of a one-tap
+switch and is why *Match system* stays in settings.
 
 ### Which part of LifePilot a spoken sentence is about
 
@@ -2153,7 +2301,8 @@ memory and never in `KeyValueStore`, for D123's reason.
 Anything the device owns rather than the server — the microphone, the camera, the
 notification tray, the filesystem — sits behind an **interface with a device
 implementation and a fake** (`SpeechService`, `DocumentPicker`, `DeviceNotifier`,
-`AudioRecorder`, `AudioPlayer`, `LinkOpener`, `TranscriptionStream`, `AudioVault`), chosen
+`AudioRecorder`, `AudioPlayer`, `LinkOpener`, `TranscriptionStream`, `AudioVault`,
+`PdfRenderer`), chosen
 by a `--dart-define` or by a test override. That is what makes the states worth testing
 reachable: a permission refused, a pick cancelled, a send that fails, an alarm scheduled
 for a moment that has not come, a recording that captured nothing.
@@ -2736,20 +2885,23 @@ all followed. Read the code before trusting them:
   here — in the reader **and** again in the seam, which is deliberate
   duplication and is why breaking the reader's half needed its own test.
 
-  **One cloud provider is implemented, and it arrived in Release 2 Phase M.**
-  `soniox` in `backend/meetings/transcribe.py` is the first in any of these seams
-  that sends a file offsite, and the sentence above read *"no cloud or model
-  provider is implemented in any of the six"* until that phase. What did **not**
-  change is the reason that absence existed: a transcription provider hears a
-  room, a drafting provider is handed the **whole transcript**, and which engine
-  may read either — and what its terms allow — is R5, R13 and R49, which are
-  questions about a contract that no code can answer.
+  **No cloud provider is implemented in any seam, and that is true again
+  rather than still.** One arrived in Release 2 Phase M — `soniox` in
+  `backend/meetings/transcribe.py`, the first here that sent a file offsite —
+  and was removed when recognition moved on-device. The reason the absence
+  existed never changed: a transcription provider hears a room, a drafting
+  provider is handed the **whole transcript**, and which engine may read
+  either — and what its terms allow — is R5, R13 and R49, questions about a
+  contract that no code can answer. What changed is that the work now happens
+  on the phone, so there is nothing to send.
 
-  Two things keep it honest. `sends_file_offsite` is on the Protocol, is `True`
-  for exactly one provider, and reaches the client. And **the default is still
-  `local`**: turning a cloud provider on is a decision about where a room full of
-  people's voices may go, and a default that made it for every deployment would be
-  the thing R5 is about. Nothing is implemented in the other six.
+  Two things keep it honest. `sends_file_offsite` stays on the Protocol and
+  reaches the client, and `tests/test_api_recordings.py` asserts it is
+  **false for every name in the map** — a stronger gate than the one that
+  pinned a single vendor, and what makes adding such a provider a deliberate
+  act. And the eighth seam, `backend/speech/engine.py`, has **no provider at
+  all**: `LIFEPILOT_SPEECH_PROVIDER` defaults to empty and a server answers
+  `speech.unavailable`.
 
   **A provider's budget is proportional to its input** (Stage 45, risk R88).
   `transcribe.TIMEOUT_SECONDS` was a constant twenty minutes under a comment

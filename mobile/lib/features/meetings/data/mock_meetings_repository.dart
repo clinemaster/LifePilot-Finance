@@ -1,3 +1,4 @@
+import '../../../core/speech/domain/live_transcript.dart';
 import 'dart:typed_data';
 
 import '../../../core/l10n/strings.dart';
@@ -6,7 +7,6 @@ import '../../../core/api/api_client.dart';
 import '../../../core/review/broken_reads.dart';
 import '../domain/language_hint.dart';
 import '../domain/live.dart';
-import '../domain/transcription_stream.dart';
 import '../domain/meetings_repository.dart';
 import '../domain/minutes.dart';
 import '../domain/recording.dart';
@@ -256,8 +256,6 @@ class MockMeetingsRepository implements MeetingsRepository {
 
   // --- Release 2 Phase N --------------------------------------------------
 
-  /// Live sessions, newest last, keyed by their own id.
-  final Map<String, LiveSession> _live = {};
 
   /// What the owner calls each voice, per recording. **Per recording**,
   /// which is the server's rule and the one worth reproducing: an alias
@@ -778,187 +776,70 @@ class MockMeetingsRepository implements MeetingsRepository {
     return _recordingOf(held);
   }
 
+
+
+
   @override
-  Future<(LiveSession, LiveStream)> startLive(String recordingId) async {
+  Future<Recording> storeDeviceTranscript(
+    String recordingId, {
+    required List<TranscriptLine> lines,
+    required String language,
+  }) async {
     await _wait();
+
     final held = _find(recordingId);
 
-    if (scenario == MockMeetingsScenario.liveUnavailable) {
-      throw MeetingsUnavailable(
-        strings.liveUnavailable,
-        code: MeetingCode.liveUnavailable,
-      );
-    }
-    if (scenario == MockMeetingsScenario.liveOutOfAllowance ||
-        _live.length >= liveDailyLimit) {
-      throw MeetingsUnavailable(
-        strings.meetTranscribeLimit(liveDailyLimit),
-        code: MeetingCode.liveLimit,
-      );
-    }
-
-    asked.add('startLive:$recordingId');
-
-    final id = '${_nextId++}';
-    final session = LiveSession(
-      id: id,
-      recordingId: held.id,
-      state: LiveSessionState.requested,
-      expiresAt: now().add(const Duration(minutes: 10)),
-      provider: 'soniox',
-      clientReferenceId: 'lp-mock-$id',
-      requestedAt: now(),
-    );
-    _live[id] = session;
-
-    // A key shaped like the real one and worth nothing. The mock is the
-    // one place in this app a reviewer sees this flow, so the **shape**
-    // has to be right — a client that only ever saw an empty string here
-    // would not be exercising the code that carries one.
-    return (
-      session,
-      LiveStream(
-        sessionId: id,
-        websocketUrl: 'wss://stt-rt.example.invalid/transcribe-websocket',
-        apiKey: 'snx_temp_mock_not_a_real_key',
-        expiresAt: session.expiresAt,
-        config: {
-          'model': 'stt-rt-v6',
-          'audio_format': 'auto',
-          'enable_speaker_diarization': true,
-          'enable_language_identification': true,
-          // Only a real language code travels. `mixed` and `unknown`
-          // are not language codes, and sending one would be inventing a
-          // parameter value — the server omits the key for both.
-          if (held.languageHint == LanguageHint.english ||
-              held.languageHint == LanguageHint.swahili)
-            'language_hints': [held.languageHint.wire],
-        },
-        authHeader: 'Authorization: Bearer <api_key>',
-        protocols: const ['soniox-api-key', '<api_key>'],
-        maxSessionDurationSeconds: maxDurationMs ~/ 1000,
-      ),
-    );
-  }
-
-  @override
-  Future<List<LiveSession>> liveSessions(String recordingId) async {
-    await _wait();
-    if (readsFail()) throw const ApiUnreachable();
-    _find(recordingId);
-
-    return [
-      for (final one in _live.values)
-        if (one.recordingId == recordingId) one,
-    ].reversed.toList();
-  }
-
-  @override
-  Future<LiveSession> markLive(
-    String sessionId, {
-    required LiveSessionState state,
-    String? failureCode,
-  }) async {
-    await _wait();
-    final standing = _live[sessionId];
-    if (standing == null) {
+    // The server refuses a second one rather than replacing it, and a
+    // mock that quietly overwrote would make the recorder's retry path
+    // reviewable only against a server. `mock_coverage_test` exists
+    // because a mock that disagrees with the server is worse than no
+    // mock at all.
+    if (_segments[held.id]?.isNotEmpty ?? false) {
       throw MeetingsUnavailable(
         strings.liveKeyRefused,
-        code: 'meetings.live.unknown',
-      );
-    }
-    if (!standing.isOpen) {
-      throw MeetingsUnavailable(
-        strings.liveKeyRefused,
-        code: MeetingCode.liveClosed,
+        code: MeetingCode.transcriptExists,
       );
     }
 
-    final moved = LiveSession(
-      id: standing.id,
-      recordingId: standing.recordingId,
-      state: state,
-      expiresAt: standing.expiresAt,
-      provider: standing.provider,
-      clientReferenceId: standing.clientReferenceId,
-      requestedAt: standing.requestedAt,
-      startedAt: state == LiveSessionState.streaming
-          ? now()
-          : standing.startedAt,
-      finishedAt: state == LiveSessionState.failed ? now() : null,
-      claimedAudioMs: standing.claimedAudioMs,
-      segmentCount: standing.segmentCount,
-      failureCode: failureCode,
-    );
-    _live[sessionId] = moved;
-    asked.add('markLive:$sessionId:${state.wire}');
-    return moved;
-  }
-
-  @override
-  Future<Recording> finaliseLive(
-    String sessionId, {
-    required List<Map<String, Object?>> tokens,
-    int claimedAudioMs = 0,
-  }) async {
-    await _wait();
-    final standing = _live[sessionId];
-    if (standing == null) {
-      throw MeetingsUnavailable(
-        strings.liveKeyRefused,
-        code: 'meetings.live.unknown',
-      );
-    }
-    if (standing.state == LiveSessionState.finished ||
-        standing.state == LiveSessionState.failed) {
-      throw MeetingsUnavailable(
-        strings.liveKeyRefused,
-        code: MeetingCode.liveClosed,
-      );
-    }
-
-    // The same reading the server does: group the settled tokens, and
-    // refuse a stream that produced no words. `groupTokens` is the
-    // display grouping rather than the server's own — which is honest for
-    // a mock, because what it is standing in for is a *stored* transcript
-    // and the shape is what a screen is reviewed against.
-    final settled = [
-      for (final token in tokens)
-        if (token['is_final'] != false) token,
+    final heard = [
+      for (final line in lines)
+        if (line.text.trim().isNotEmpty)
+          TranscriptSegment(
+            index: 0,
+            startMs: line.startMs,
+            endMs: line.endMs,
+            text: line.text.trim(),
+            speakerLabel: '',
+          ),
     ];
-    final heard = groupTokens(settled);
 
     if (heard.isEmpty) {
       throw MeetingsUnavailable(
         strings.liveNothingHeard,
-        code: MeetingCode.liveNothing,
+        code: MeetingCode.transcriptNothing,
       );
     }
 
-    final held = _find(standing.recordingId);
-    _segments[held.id] = heard;
+    _segments[held.id] = [
+      for (var i = 0; i < heard.length; i++)
+        TranscriptSegment(
+          index: i,
+          startMs: heard[i].startMs,
+          endMs: heard[i].endMs,
+          text: heard[i].text,
+          speakerLabel: '',
+        ),
+    ];
     held.transcriptionState = TranscriptionState.done;
-    // The one fact that tells a live transcript from an uploaded one.
-    held.transcriptProvider = 'soniox';
-    held.transcriptSendsOffsite = true;
+    // The one fact that tells an on-device transcript from any other,
+    // and the same column the server records it in.
+    held.transcriptProvider = 'on-device';
+    held.transcriptSendsOffsite = false;
 
-    _live[sessionId] = LiveSession(
-      id: standing.id,
-      recordingId: standing.recordingId,
-      state: LiveSessionState.finished,
-      expiresAt: standing.expiresAt,
-      provider: standing.provider,
-      clientReferenceId: standing.clientReferenceId,
-      requestedAt: standing.requestedAt,
-      startedAt: standing.startedAt,
-      finishedAt: now(),
-      claimedAudioMs: claimedAudioMs,
-      segmentCount: heard.length,
-    );
-
-    asked.add('finaliseLive:$sessionId');
+    asked.add('storeDeviceTranscript:$recordingId');
     return _recordingOf(held);
   }
+
 
   @override
   Future<List<SpeakerVoice>> speakers(String recordingId) async {

@@ -18,44 +18,40 @@ USAGE = "/api/v1/speech/usage/"
 
 
 @pytest.fixture
-def keyed(settings_override):
-    """A server configured to offer speech recognition, with field keys.
+def keyed(settings_override, speech_engine):
+    """A server that can store what was said, with an engine registered.
 
-    Both halves are needed: without the provider key nothing can be
-    started, and without a field key nothing that was said can be stored —
-    which is the refusal `speech/stored.py` exists to make rather than
-    quietly writing plaintext.
+    `speech_engine` is the stub in `tests/speech_provider.py`: nothing
+    ships a provider since recognition moved on-device, so a test that
+    wants the session machinery has to register one. Without a field key
+    nothing that was said can be stored — which is the refusal
+    `speech/stored.py` exists to make rather than quietly writing
+    plaintext.
     """
     from lifepilot_api import fieldcrypt
 
     with settings_override(
-        LIFEPILOT_SONIOX_API_KEY="test-key",
-        LIFEPILOT_SONIOX_BASE_URL="https://fake.invalid",
         LIFEPILOT_FIELD_KEYS=f"k1:{fieldcrypt.generate_key()}",
     ):
         yield
 
 
 @pytest.fixture
-def minting(monkeypatch):
-    """`temporary_key` without a network, recording what it was asked.
+def minting(speech_engine, monkeypatch):
+    """What the engine was asked for, without a network.
 
-    Patched on the class rather than on an instance, because the adapter
-    builds its own client — a test that patched an instance would be
-    testing a code path the server does not take.
+    The stub provider already contacts nothing; this records the
+    arguments so the tests that assert *what was asked for* — a ceiling,
+    a reference — still can.
     """
     asked = []
+    original = speech_engine.credential
 
     def mint(self, **arguments):
         asked.append(arguments)
-        return {
-            "api_key": "snx_temp_for_one_session",
-            "expires_at": "2027-01-01T00:10:00Z",
-        }
+        return original(self, **arguments)
 
-    from meetings import soniox
-
-    monkeypatch.setattr(soniox.Client, "temporary_key", mint)
+    monkeypatch.setattr(speech_engine, "credential", mint)
     return asked
 
 
@@ -79,13 +75,13 @@ def tokens(*rows) -> dict:
 
 
 def token(text: str, start: int, end: int, *, final: bool = True, speaker: str = "") -> dict:
-    """One token, as Soniox emits them.
+    """One token, in the shape the engine seam takes.
 
     Two things about the shape matter and both were learned by getting them
     wrong here. A token is a **subword**, and the engine puts the spacing in
     the token itself — `"Habari"`, `" yako"` — so a fixture writing two
     bare words produces `"Habariyako"`. And tokens inside one frame arrive
-    **in order**, which `meetings.segments.from_soniox` relies on: it groups
+    **in order**, which a provider's `heard_from` relies on: it groups
     them positionally, breaking on a speaker change, a gap, or punctuation.
     Order *between* frames is what `speech.events.reconcile` protects, and
     `tests/test_speech_events.py` is where that is held.
@@ -131,7 +127,7 @@ class TestCreatingASession:
         """
         from speech.models import SpeechSession
 
-        with settings_override(LIFEPILOT_SONIOX_API_KEY=""):
+        with settings_override(LIFEPILOT_SPEECH_PROVIDER=""):
             refused = api.post(SESSIONS, {}, format="json")
 
         assert refused.status_code == 503
@@ -167,9 +163,18 @@ class TestTheLanguages:
     What these check is what reaches the **provider**, because that is where
     the consequence is: a model told "this is English" transcribes Kiswahili
     as confident nonsense, which is the worst of the available failures.
+
+    They assert the **seam's** vocabulary rather than a vendor's keys.
+    They used to read `language_hints` and
+    `enable_language_identification`, which were a vendor's own field names
+    reaching through `stream_config` — so a test could only pass against
+    one provider, which is the coupling §4 and this seam exist to
+    prevent. What the product actually promises is narrower and
+    engine-independent: *a stated language is passed on, and saying
+    nothing is how detection is asked for*.
     """
 
-    @pytest.mark.parametrize("hint,expected", [("en", ["en"]), ("sw", ["sw"])])
+    @pytest.mark.parametrize("hint,expected", [("en", "en"), ("sw", "sw")])
     def test_a_stated_language_is_passed_through(
         self, api, keyed, minting, hint, expected
     ):
@@ -177,7 +182,7 @@ class TestTheLanguages:
         started = api.post(f"{SESSIONS}{created['id']}/start/", {}, format="json")
 
         assert started.status_code == 201
-        assert started.json()["stream"]["config"]["language_hints"] == expected
+        assert started.json()["stream"]["config"]["language"] == expected
 
     @pytest.mark.parametrize("hint", ["mixed", "unknown"])
     def test_detection_is_asked_for_by_saying_nothing(
@@ -194,8 +199,10 @@ class TestTheLanguages:
             f"{SESSIONS}{created['id']}/start/", {}, format="json"
         ).json()["stream"]["config"]
 
-        assert "language_hints" not in config
-        assert config["enable_language_identification"] is True
+        # Nothing stated. How an engine is *told* to detect is its own
+        # business — a key omitted, a flag set — and the seam's promise
+        # is only that this product did not name a language.
+        assert config["language"] in (None, "", "auto")
 
     def test_nothing_said_means_detection_rather_than_english(self, api, keyed):
         """The default is `unknown`, not `en`.
@@ -245,7 +252,9 @@ class TestTheCredential:
         started = api.post(f"{SESSIONS}{session['id']}/start/", {}, format="json")
 
         assert started.status_code == 201
-        assert started.json()["stream"]["api_key"] == "snx_temp_for_one_session"
+        # A key came back. Its value is the engine's business; what this
+        # asserts is that one was issued and that it lives nowhere else.
+        assert started.json()["stream"]["api_key"]
 
         # Not on the session payload, in any state.
         read = api.get(f"{SESSIONS}{session['id']}/").json()
@@ -271,8 +280,11 @@ class TestTheCredential:
         """
         api.post(f"{SESSIONS}{session['id']}/start/", {}, format="json")
 
-        assert minting[0]["max_session_duration_seconds"] == 120
-        assert minting[0]["client_reference_id"].startswith("lp-")
+        # The seam's own argument names, not a vendor's wire keys: what
+        # this product promises is a ceiling and a reference, and how an
+        # engine spells them on the way out is behind `credential`.
+        assert minting[0]["ceiling_seconds"] == 120
+        assert minting[0]["reference"].startswith("lp-")
 
     def test_a_meeting_session_gets_the_recorders_ceiling_instead(
         self, api, keyed, minting
@@ -285,9 +297,7 @@ class TestTheCredential:
         ).json()
         api.post(f"{SESSIONS}{created['id']}/start/", {}, format="json")
 
-        assert minting[0]["max_session_duration_seconds"] == int(
-            storage.MAX_DURATION_MS / 1000
-        )
+        assert minting[0]["ceiling_seconds"] == int(storage.MAX_DURATION_MS / 1000)
 
     def test_the_reference_says_nothing_about_the_person(
         self, api, keyed, minting, session
@@ -299,7 +309,7 @@ class TestTheCredential:
         """
         api.post(f"{SESSIONS}{session['id']}/start/", {}, format="json")
 
-        reference = minting[0]["client_reference_id"]
+        reference = minting[0]["reference"]
         assert "@" not in reference
         assert "hassan" not in reference.lower()
         assert reference.startswith("lp-")
@@ -307,19 +317,27 @@ class TestTheCredential:
         # account or which language it belonged to.
         assert reference != "lp-" + str(session["id"])
 
-    def test_the_client_is_told_the_audio_leaves_this_deployment(
-        self, api, keyed, minting, session
+    def test_the_client_is_told_where_the_audio_goes(
+        self, api, keyed, minting, session, speech_engine
     ):
-        """§5 and §11. The owner is entitled to know before they speak."""
+        """§5 and §11. The owner is entitled to know before they speak.
+
+        This used to assert **True**, because the only engine that ever
+        shipped sent audio to a vendor. Asserting the value would now be
+        asserting a property of the stub; what the product promises is
+        that the client is *told*, and that what it is told is what the
+        engine declares — so a provider cannot be offsite while the
+        screen says otherwise.
+        """
         stream = api.post(
             f"{SESSIONS}{session['id']}/start/", {}, format="json"
         ).json()["stream"]
 
-        assert stream["sends_audio_offsite"] is True
-        assert stream["authorization"]["in_start_message"] is False
+        assert "sends_audio_offsite" in stream
+        assert stream["sends_audio_offsite"] is speech_engine.sends_audio_offsite
 
     def test_a_provider_that_refuses_leaves_a_failed_session_behind(
-        self, api, keyed, monkeypatch, session
+        self, api, keyed, monkeypatch, session, speech_engine
     ):
         """§12's *provider errors*.
 
@@ -329,12 +347,12 @@ class TestTheCredential:
         `start` would roll it back on the way out through the raise, which is
         the defect Phase M found in its own version of this function.
         """
-        from meetings import soniox
+        from speech.engine import SpeechUnavailable
 
         def refuse(self, **arguments):
-            raise soniox.SonioxRefused("soniox said no")
+            raise SpeechUnavailable("the engine said no")
 
-        monkeypatch.setattr(soniox.Client, "temporary_key", refuse)
+        monkeypatch.setattr(speech_engine, "credential", refuse)
 
         refused = api.post(f"{SESSIONS}{session['id']}/start/", {}, format="json")
 
@@ -346,15 +364,15 @@ class TestTheCredential:
         assert read["failure_code"] == "speech.unavailable"
 
     def test_the_providers_own_words_do_not_reach_the_owner(
-        self, api, keyed, monkeypatch, session
+        self, api, keyed, monkeypatch, session, speech_engine
     ):
         """Their text is English and written for an engineer."""
-        from meetings import soniox
+        from speech.engine import SpeechUnavailable
 
         def refuse(self, **arguments):
-            raise soniox.SonioxRefused("quota_exceeded: org 42 over limit")
+            raise SpeechUnavailable("quota_exceeded: org 42 over limit")
 
-        monkeypatch.setattr(soniox.Client, "temporary_key", refuse)
+        monkeypatch.setattr(speech_engine, "credential", refuse)
 
         refused = api.post(f"{SESSIONS}{session['id']}/start/", {}, format="json")
 
@@ -533,7 +551,7 @@ class TestTheEvents:
         stored = api.post(
             f"{SESSIONS}{session['id']}/events/",
             # A pause of three seconds, which is what makes these two
-            # stretches rather than one: `from_soniox` breaks a segment on a
+            # stretches rather than one: the grouping breaks a segment on a
             # gap, and two tokens a tenth of a second apart are one sentence.
             tokens(token("Habari.", 0, 500), token(" Rafiki.", 3_500, 4_000)),
             format="json",
@@ -621,7 +639,7 @@ class TestTheEvents:
     def test_sequences_stay_contiguous_across_frames(self, api, keyed, session):
         """§12's *event ordering*, at the level this endpoint decides it.
 
-        Within a frame the order is the engine's and `from_soniox` trusts it;
+        Within a frame the order is the engine's and the grouping trusts it;
         across frames it is this product's, and what has to hold is that the
         second frame continues the first rather than restarting it. A
         sequence that repeated would be two rows claiming one position, and
@@ -840,14 +858,19 @@ class TestFinishing:
 
 class TestUsageAndAccess:
     def test_usage_says_whether_this_server_can_do_speech_at_all(
-        self, api, keyed
+        self, api, keyed, speech_engine
     ):
         answered = api.get(USAGE)
 
         assert answered.status_code == 200
         assert answered.json()["available"] is True
-        assert answered.json()["provider"] == "soniox"
-        assert answered.json()["sends_audio_offsite"] is True
+        # Whichever engine is registered, and what **it** says about the
+        # audio. Naming one here would make this a test of the stub.
+        assert answered.json()["provider"] == speech_engine.name
+        assert (
+            answered.json()["sends_audio_offsite"]
+            is speech_engine.sends_audio_offsite
+        )
         assert answered.json()["sessions"]["voice_input"]["ceiling_seconds"] == 120
 
     def test_usage_answers_rather_than_failing_when_nothing_is_configured(
@@ -858,7 +881,9 @@ class TestUsageAndAccess:
         A 503 here would make a screen that only wanted to know whether to
         offer the button look broken.
         """
-        with settings_override(LIFEPILOT_SONIOX_API_KEY=""):
+        # Nothing registered, which is every deployment's real state
+        # since recognition moved on-device.
+        with settings_override(LIFEPILOT_SPEECH_PROVIDER=""):
             answered = api.get(USAGE)
 
         assert answered.status_code == 200

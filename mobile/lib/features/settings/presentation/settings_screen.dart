@@ -195,6 +195,20 @@ class SettingsScreen extends ConsumerWidget {
                       : strings.noticeAllOff,
                   onTap: () => context.push(Routes.settingsNotifications),
                 ),
+                SettingsRow(
+                  // Here rather than under Security & privacy, though it
+                  // is partly a privacy screen: what somebody comes
+                  // looking for is *why does dictation not work*, and
+                  // that is a feature question.
+                  title: strings.speechTitle,
+                  subtitle: strings.speechSubtitle,
+                  // `voice` is the microphone and belongs to the
+                  // dictation-language row further down. This screen is
+                  // about the **words that come out**, which is what the
+                  // transcript icon says.
+                  icon: AppIcons.transcript,
+                  onTap: () => context.push(Routes.settingsSpeech),
+                ),
               ],
             ),
             const SizedBox(height: AppSpacing.sectionGap),

@@ -79,6 +79,8 @@ from django.db.models import Q
 from meetings import consent, languages, limits, overview, revisions
 from meetings import minutes as minutes_rules
 from meetings import search as meeting_search
+from meetings import transcribe
+from jobs.registry import JobFailed
 from meetings import segments
 from meetings import status as meeting_status
 from meetings.models import (
@@ -1635,8 +1637,30 @@ class RecordingTranscribe(APIView):
         )
 
 
+class DeviceTranscriptWrite(Refusing):
+    """What a device may send as a transcript.
+
+    Deliberately thin. The shape is checked here so a malformed body is a
+    400 in the reader's language; **what is in it** is checked by
+    `segments.from_device`, which applies the product's own ceilings. A
+    serializer that tried to validate segment text would be a second copy
+    of rules that already exist in a framework-free module.
+    """
+
+    language = serializers.CharField(required=False, allow_blank=True, max_length=8)
+    segments = serializers.ListField(
+        child=serializers.DictField(),
+        allow_empty=True,
+        # A ceiling on the *list* rather than on what survives it. A
+        # client sending a million rows should be refused before anything
+        # walks them, and `limits` decides how many are kept after.
+        max_length=limits.MAX_SEGMENTS * 4,
+    )
+    claimed_audio_ms = serializers.IntegerField(required=False, min_value=0)
+
+
 class RecordingTranscript(APIView):
-    """`GET /api/v1/recordings/{id}/transcript/`.
+    """`GET` and `POST /api/v1/recordings/{id}/transcript/`.
 
     The segments, paged. **409 while it is still running**, with
     `Retry-After`, because *"wait"* and *"there is nothing to wait for"* are
@@ -1759,6 +1783,54 @@ class RecordingTranscript(APIView):
             request, "meetings.transcription.nothing", http.HTTP_404_NOT_FOUND
         )
 
+
+    def post(self, request, pk: int):
+        recording = _found(request, pk)
+        if recording is None:
+            return detail(
+                request, "meetings.recording.unknown", http.HTTP_404_NOT_FOUND
+            )
+
+        if Transcript.objects.filter(recording=recording).exists():
+            return refusal(request, "segments", "meetings.transcript.exists")
+
+        sent = _read(DeviceTranscriptWrite, request)
+
+        heard = segments.from_device(
+            {
+                "language": sent.get("language") or "",
+                "segments": sent.get("segments") or [],
+            }
+        )
+
+        if not heard.segments:
+            # Not a failure — a microphone in a bag records perfectly and
+            # says nothing. The recording stands; there is just no
+            # transcript behind it.
+            return refusal(request, "segments", "meetings.transcript.nothing")
+
+        try:
+            transcript = transcribe._store(
+                recording, heard, provider_name="on-device"
+            )
+        except JobFailed as unstorable:
+            # `_store` raises a **coded** refusal — a server with
+            # no field key cannot keep a transcript — and reading `.code`
+            # rather than `str(...)` is what keeps the sentence in the
+            # reader's language instead of an English message landing
+            # where a code belongs.
+            code = unstorable.code or "meetings.transcript.unstorable"
+            log.warning("a device transcript could not be stored: %s", code)
+            return detail(
+                request, code, http.HTTP_503_SERVICE_UNAVAILABLE, **unstorable.params
+            )
+
+        _audit(Event.TRANSCRIPTION_REQUESTED, request, recording.pk)
+
+        return Response(
+            {"transcript": transcript_summary(transcript)},
+            status=http.HTTP_201_CREATED,
+        )
 
 class TranscriptSegmentDetail(APIView):
     """`PATCH /api/v1/transcripts/{id}/segments/{index}/`.

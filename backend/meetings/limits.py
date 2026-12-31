@@ -111,7 +111,8 @@ MAX_SPEAKER_NAME = 120
 
 #: How many voices one meeting may be told apart into.
 #:
-#: Soniox documents fifteen per transcription session and says accuracy
+#: The engine this figure came from documented fifteen per session and
+#: said accuracy
 #: falls as voices get similar, so this is the provider's own number
 #: rather than one chosen here. A sixteenth is not refused — the label
 #: is simply never produced — and the alias table stops at this many.

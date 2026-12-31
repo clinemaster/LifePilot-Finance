@@ -174,6 +174,11 @@ class FinanceSummaryCard extends StatelessWidget {
 
     return AppCard(
       onTap: onTap,
+      // The dashboard's money-in / money-out pair. Curvier and tighter
+      // than a list card because the two sit side by side under the
+      // balance ring and read as one group with it.
+      borderRadius: AppRadius.cardFeatureAll,
+      padding: const EdgeInsets.all(AppSpacing.sm),
       semanticLabel:
           '$label: ${amount.semanticLabel}'
           '${caption == null ? '' : '. $caption'}',

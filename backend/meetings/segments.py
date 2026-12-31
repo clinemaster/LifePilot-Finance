@@ -391,180 +391,82 @@ def from_whisper(payload: object) -> Transcribed:
     return normalise(raw, language=language, has_speaker_labels=labelled)
 
 
-def from_soniox(payload: object, *, finals_only: bool = True) -> Transcribed:
-    """Soniox's tokens, grouped into segments.
 
-    Release 2 Phase M. The shape both of that provider's APIs answer in —
-    the async `GET /v1/transcriptions/{id}/transcript` and every real-time
-    response frame — which is why one parser serves both:
+def from_device(payload: object) -> Transcribed:
+    """A transcript the **device** produced, as segments.
+
+    Phase 3 of the on-device speech work. Recognition happens on the
+    phone now, so the words arrive already settled rather than as a
+    provider's token stream — and this is the parser for that shape.
 
     ```json
-    {"tokens": [
-      {"text": "Habari", "start_ms": 600, "end_ms": 760,
-       "confidence": 0.97, "is_final": true, "speaker": "1",
-       "language": "sw"}
-    ]}
+    {
+      "language": "en",
+      "segments": [
+        {"text": "Habari za asubuhi", "start_ms": 0, "end_ms": 1240}
+      ]
+    }
     ```
 
-    ## A token is not a segment, and that is the whole of this function
+    ## Why times are milliseconds here and seconds in `from_whisper`
 
-    Soniox emits **subwords** — `"fan"`, `"tastic"`, `" you"` — where
-    whisper emits sentences. Every other part of this product addresses a
-    *segment*: `TranscriptSegment.index` is what the API patches, and
-    Stage 10's minutes cite one as evidence. A citation into a subword
-    points at nothing, so the tokens have to be grouped before anything
-    else in this product can use them.
+    Because the client is ours. A whisper document is somebody else's
+    format and its floats have to be converted; this one is a contract
+    between two halves of this product, so it uses the unit every other
+    boundary here uses. Rule 2's argument about money, applied to time:
+    one unit, integer, everywhere, so nothing has to remember which side
+    of a wire it is on.
 
-    Grouping breaks on the first of three things, in this order:
+    ## What it refuses to take on trust
 
-    1. **The speaker changes.** Not negotiable — a segment holding two
-       voices is a segment no speaker label is true of.
-    2. **A gap in the audio** longer than `_GAP_MS`. Somebody stopping for
-       a second and a half is the end of a sentence far more often than it
-       is a pause inside one, and it is the only boundary available in a
-       stream with no punctuation guarantee.
-    3. **Sentence-ending punctuation**, where the token carries it. This
-       is last because it is the least reliable: Soniox punctuates well in
-       English and a transcript in Kiswahili may arrive with very little.
+    Everything. A client-supplied transcript is **untrusted input** in a
+    way a provider's answer is not — it arrives over an authenticated
+    request, but nothing stops a client sending a thousand segments of
+    nonsense, overlapping times, or a megabyte of text. So it goes
+    through the same [normalise] every other parser does, which sorts,
+    splits what is too long, cuts at `limits`, and indexes from zero.
+    The ceilings are the product's, not the client's.
 
-    `normalise` still has the final word on ordering, splitting and the
-    ceilings, so a provider that emitted one enormous token is handled by
-    the code that already handles that.
-
-    ## Non-final tokens are dropped by default
-
-    `is_final: false` means *this may still change* — the token is a guess
-    that later audio can revise. Keeping one would write a provisional
-    word into a stored transcript as though it were settled, and the whole
-    point of the flag is that it is not. The live path passes
-    `finals_only=False` for the on-screen draft, which is the one place a
-    word that might change is still worth showing.
+    A speaker label is read where one is sent, and nothing invents one:
+    the on-device engine does no diarization, so in practice these are
+    empty and `has_speaker_labels` comes out false. That is the honest
+    answer rather than a column of *Speaker 1*.
     """
-    if isinstance(payload, dict):
-        rows = payload.get("tokens")
-    elif isinstance(payload, list):
-        rows = payload
-    else:
+    if not isinstance(payload, dict):
         return Transcribed()
 
-    if not isinstance(rows, list):
-        return Transcribed()
+    language = str(payload.get("language") or "").strip().lower()
+    rows = payload.get("segments")
 
-    tokens = [token for token in rows if isinstance(token, dict)]
-    if finals_only:
-        # `is_final` **absent** counts as final: the async transcript does
-        # not carry the flag at all, because everything in it has settled
-        # by the time it is fetched. Reading a missing flag as provisional
-        # would drop every word of every uploaded recording.
-        tokens = [one for one in tokens if one.get("is_final", True)]
+    if not isinstance(rows, list) or not rows:
+        return Transcribed(language=language)
 
-    if not tokens:
-        return Transcribed(language=_language_of(rows))
-
-    grouped: list[tuple[int, int, str, str]] = []
+    raw = []
     labelled = False
-
-    text: list[str] = []
-    label = ""
-    start = 0
-    end = 0
-    open_group = False
-
-    def close() -> None:
-        joined = "".join(text).strip()
-        if joined:
-            grouped.append((start, end, joined, label))
-
-    for one in tokens:
-        piece = one.get("text")
-        if not isinstance(piece, str) or not piece:
+    for row in rows:
+        if not isinstance(row, dict):
             continue
-
-        speaker = _label(one.get("speaker") or "")
-        if speaker:
+        label = _label(row.get("speaker_label") or row.get("speaker") or "")
+        if label:
             labelled = True
+        raw.append(
+            (
+                _milliseconds(row.get("start_ms")),
+                _milliseconds(row.get("end_ms")),
+                row.get("text"),
+                label,
+            )
+        )
 
-        began = _milliseconds(one.get("start_ms"))
-        finished = _milliseconds(one.get("end_ms"))
-
-        if open_group and (
-            speaker != label or began - end > _GAP_MS
-        ):
-            close()
-            open_group = False
-
-        if not open_group:
-            text = []
-            label = speaker
-            start = began
-            end = finished
-            open_group = True
-
-        text.append(piece)
-        # The furthest point reached, not the last token's end: tokens are
-        # ordered by `normalise` and not necessarily by the provider, and a
-        # segment that ended before it started is a duration of nonsense.
-        end = max(end, finished)
-
-        if piece.rstrip().endswith((".", "?", "!", "。", "؟")):
-            close()
-            open_group = False
-
-    if open_group:
-        close()
-
-    return normalise(
-        grouped,
-        language=_language_of(tokens),
-        has_speaker_labels=labelled,
-        confidence=_mean_confidence(tokens),
-    )
+    return normalise(raw, language=language, has_speaker_labels=labelled)
 
 
-#: How long a silence has to be before it ends a segment.
-#:
-#: A second and a half. Short enough that a speaker's turn does not become
-#: one paragraph, long enough that the pause between two words in the same
-#: clause does not split it. Measured in nothing — it is a judgement, and
-#: it is a constant so that `tests/test_soniox_tokens.py` can state it.
-_GAP_MS = 1_500
-
-
-def _language_of(tokens: object) -> str:
-    """The language the tokens agree on, or blank where they disagree.
-
-    Soniox reports a language **per token** when language identification
-    is on, and a meeting held in two languages genuinely has no single
-    answer. Blank is the honest value there: `Recording.language_hint`
-    already carries `mixed`, and a transcript claiming `sw` for a
-    conversation that was half English would be a worse answer than none.
-    """
-    if not isinstance(tokens, list):
-        return ""
-    found = {
-        str(one.get("language")).strip().lower()
-        for one in tokens
-        if isinstance(one, dict) and one.get("language")
-    }
-    return found.pop() if len(found) == 1 else ""
-
-
-def _mean_confidence(tokens: list) -> float | None:
-    """The average of whatever confidences the tokens carry.
-
-    None where none of them says, which is different from zero. Stored as
-    provenance and never acted on — `Transcript.confidence` already says
-    why: a confidence is a property of a model's guess, not of the meeting.
-    """
-    scores = []
-    for one in tokens:
-        value = one.get("confidence")
-        if isinstance(value, (int, float)) and not isinstance(value, bool):
-            scores.append(float(value))
-    return sum(scores) / len(scores) if scores else None
-
-
-# --- the small shared pieces ----------------------------------------------
+# `_GAP_MS`, `_language_of` and `_mean_confidence` lived here. All three
+# read a provider's token stream — a per-token language, a per-token
+# confidence, a gap between two tokens — and nothing produces one any
+# more: the device sends settled sentences. Removed rather than kept
+# against a future provider, because a helper nothing calls is a helper
+# nobody maintains, and `normalise` is what a new parser would reach for.
 
 
 def _one_line(text: object) -> str:

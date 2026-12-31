@@ -250,12 +250,12 @@ LIFEPILOT_JOB_RUNNER = os.environ.get("LIFEPILOT_JOB_RUNNER", "inline").strip().
 #: What one account may store, in bytes.
 #:
 #: A cost ceiling rather than a product tier: nothing here bills, and the
-#: subscription phase decides what this becomes. 100 MB is roughly forty
-#: phone photographs or a dozen scanned PDFs — or, since Stage 14 made
-#: recordings count against it, about five ninety-minute meetings. See
-#: `lifepilot_api/quota.py`.
+#: subscription phase decides what this becomes. 500 MB is roughly two
+#: hundred phone photographs or sixty scanned PDFs — or, since Stage 14 made
+#: recordings count against it, about twenty-three ninety-minute meetings.
+#: Raised from 100 MB on 2026-12-28. See `lifepilot_api/quota.py`.
 LIFEPILOT_STORAGE_QUOTA_BYTES = int(
-    os.environ.get("LIFEPILOT_STORAGE_QUOTA_BYTES", str(100 * 1024 * 1024))
+    os.environ.get("LIFEPILOT_STORAGE_QUOTA_BYTES", str(500 * 1024 * 1024))
 )
 
 #: The keys a document number is encrypted with, newest first (decision
@@ -306,10 +306,6 @@ LIFEPILOT_OCR_DAILY_LIMIT = int(
 #: the way a PDF's text layer is one for OCR. A server without it says
 #: `meetings.transcription.unavailable` rather than pretending.
 #:
-#: `soniox` is the second, added in Release 2 Phase M, and it is the
-#: **first provider in any seam in this project that sends a file
-#: offsite**. It needs `LIFEPILOT_SONIOX_API_KEY` below and answers
-#: `meetings.transcription.unavailable` without one, which is the same
 #: answer `local` gives with no binary — a provider that cannot work says
 #: so rather than pretending.
 #:
@@ -323,37 +319,6 @@ LIFEPILOT_TRANSCRIPTION_PROVIDER = os.environ.get(
     "LIFEPILOT_TRANSCRIPTION_PROVIDER", "local"
 ).strip().lower()
 
-# --- Soniox (Release 2 Phase M) -------------------------------------------
-#
-# Every one of these is read through `meetings/soniox.py`'s accessors
-# rather than imported, so a test can override one and a deployment that
-# changes one needs no code change.
-
-#: The secret. **No default, and never a guessed one** — the reason
-#: `LIFEPILOT_SECRET_KEY` has none and `LIFEPILOT_CELERY_BROKER` has none:
-#: a placeholder makes a misconfigured server look healthy right up until
-#: somebody's first meeting.
-#:
-#: This value never leaves the server. The app is given a **temporary**
-#: key minted per session (`meetings/live.py`), which is §5's *never
-#: expose secret API credentials in Flutter* and is what Soniox's own
-#: documentation tells integrators to do.
-LIFEPILOT_SONIOX_API_KEY = os.environ.get("LIFEPILOT_SONIOX_API_KEY", "")
-
-#: Where the service is. Overridable because their projects are
-#: region-scoped, and because every test in this suite points it at a fake
-#: — no automated test may make a paid request (§9).
-LIFEPILOT_SONIOX_BASE_URL = os.environ.get("LIFEPILOT_SONIOX_BASE_URL", "")
-
-#: The real-time socket the **client** connects to. This server never
-#: opens it; it is handed to the app with a temporary key.
-LIFEPILOT_SONIOX_REALTIME_URL = os.environ.get("LIFEPILOT_SONIOX_REALTIME_URL", "")
-
-#: The two models, settable because their v5 pair retires on 2027-02-01
-#: and a deployment should be able to move without waiting for a release.
-#: Blank means the current default in `meetings/soniox.py`.
-LIFEPILOT_SONIOX_ASYNC_MODEL = os.environ.get("LIFEPILOT_SONIOX_ASYNC_MODEL", "")
-LIFEPILOT_SONIOX_REALTIME_MODEL = os.environ.get("LIFEPILOT_SONIOX_REALTIME_MODEL", "")
 
 #: How fast an account may ask for a live key, as a burst ceiling
 #: separate from the daily allowance below. Six a minute is more than any
@@ -379,10 +344,14 @@ LIFEPILOT_LIVE_DAILY_LIMIT = int(os.environ.get("LIFEPILOT_LIVE_DAILY_LIMIT", "1
 # `LIFEPILOT_TRANSCRIPTION_PROVIDER` above. A server with nothing configured
 # answers `speech.unavailable` rather than pretending.
 
-#: Which engine answers a speech session. `soniox` is the one implemented,
-#: and it needs `LIFEPILOT_SONIOX_API_KEY` above like the recorder does.
+#: Which engine arranges a speech session.
+#:
+#: **Blank by default, and nothing is implemented.** Recognition happens on
+#: the device; this seam is kept for the day something needs to be arranged
+#: server-side again. A server with nothing configured answers
+#: `speech.unavailable`, which is honest rather than a fallback.
 LIFEPILOT_SPEECH_PROVIDER = (
-    os.environ.get("LIFEPILOT_SPEECH_PROVIDER", "soniox").strip().lower()
+    os.environ.get("LIFEPILOT_SPEECH_PROVIDER", "").strip().lower()
 )
 
 #: How many **voice-input** sessions one account may start in a day.

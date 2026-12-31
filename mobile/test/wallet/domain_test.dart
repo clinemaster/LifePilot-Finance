@@ -183,16 +183,55 @@ void main() {
       );
     });
 
-    test('names nothing for a type the server would refuse', () {
-      // A real webp. Recognising it would be easy and wrong: the store
-      // does not accept the type, and this method's promise is that what
-      // it can name is a type the upload will be allowed to carry.
-      final webp = <int>[
+    test('reads a RIFF file by its form type and not by its header', () {
+      // `RIFF` is a container, not a format: a WebP picture and a WAV
+      // recording open with the same four bytes. The form type at offset 8
+      // is the evidence, and reading the header alone would have named an
+      // hour of somebody's meeting as a photograph.
+      List<int> riff(String form) => <int>[
         0x52, 0x49, 0x46, 0x46, // RIFF
         0x1A, 0x00, 0x00, 0x00, // size
-        0x57, 0x45, 0x42, 0x50, // WEBP
+        ...form.codeUnits,
       ];
-      expect(PickedDocument.sniff(webp), '');
+
+      expect(PickedDocument.sniff(riff('WEBP')), 'image/webp');
+
+      // The same container, two form types this upload cannot carry. AVI is
+      // the one that matters: it is a real format, and a sniffer matching on
+      // `RIFF` would have called it a picture.
+      expect(PickedDocument.sniff(riff('AVI ')), '');
+      expect(PickedDocument.sniff(riff('WAVE')), '');
+    });
+
+    test('a truncated RIFF names nothing rather than throwing', () {
+      // Six bytes that begin like a WebP. Reading offset 8 past the end of
+      // the list would be a `RangeError` where *not recognised* is the
+      // answer — the short-PNG test's rule, for the branch that reads a
+      // form type.
+      expect(
+        PickedDocument.sniff(const [0x52, 0x49, 0x46, 0x46, 0x1A, 0x00]),
+        '',
+      );
+    });
+
+    test('every type it can name is one the upload will carry', () {
+      // The promise this method makes, and the defect it was broken by: the
+      // file browser offered `.webp` while nothing could name one, so
+      // choosing an image the browser had just greyed *in* was refused as
+      // *could not be read*. The server's half is held by
+      // `tests/test_wallet_formats.py`.
+      expect(
+        PickedDocument.accepted,
+        containsAll(<String>['image/jpeg', 'image/png', 'image/webp',
+          'image/heic', 'application/pdf']),
+      );
+
+      for (final bytes in <List<int>>[
+        FakeDocumentPicker.aSmallJpeg(),
+        FakeDocumentPicker.aPdf(),
+      ]) {
+        expect(PickedDocument.accepted, contains(PickedDocument.sniff(bytes)));
+      }
     });
 
     test('recognises an iPhone photo by its brand', () {

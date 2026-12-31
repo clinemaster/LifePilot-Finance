@@ -6,6 +6,28 @@
 > meeting recorder's own live transcription, which predates this and is
 > **not** replaced by it — see §10 below.
 
+> ## Status: no provider ships, and the app does not use this
+>
+> Recognition moved **on-device** after this was written. The phone
+> recognises speech itself — `core/speech/` in the Flutter app — so:
+>
+> - `LIFEPILOT_SPEECH_PROVIDER` defaults to **empty**, `PROVIDERS` is
+>   empty, and a server answers `speech.unavailable`.
+> - The one provider this seam had sent audio to a vendor and was
+>   removed, along with `meetings/live.py` and the live endpoints.
+> - Notepad dictation and the meeting recorder both run locally now.
+>   Neither calls this.
+>
+> **The tables, the lifecycle and the HTTP surface are kept**, and the
+> rules below still describe them accurately: a row per request, a daily
+> allowance, finalised events that are never rewritten, text sealed at
+> rest. `tests/speech_provider.py` registers a stub so those rules stay
+> tested — writing it found two members missing from the Protocol and a
+> constant stranded in the provider file.
+>
+> What follows is the design record. Read it for **why the seam is shaped
+> as it is**, not as a description of something a deployment runs today.
+
 A reusable speech recognition capability: a session, the events it
 produced, a provider-independent interface, and six routes carrying nine
 operations. Two
@@ -21,8 +43,7 @@ backend/speech/
   models.py     SpeechSession, TranscriptEvent, three closed vocabularies
   sessions.py   the lifecycle: start, report, record, complete, expire
   events.py     reconciliation — no Django, no provider, tested as a table
-  engine.py     the Protocol, the PROVIDERS map, provider()
-  providers.py  Soniox, over the client `meetings/soniox.py` already holds
+  engine.py     the Protocol, the PROVIDERS map (empty), provider()
   stored.py     the one place an event's text is sealed and opened
 backend/api/speech_views.py   the HTTP surface
 ```
@@ -314,26 +335,29 @@ The default is `unknown` and not `en`, so the common Kiswahili case is not
 the one that needs configuring. **Nothing is translated**: what is stored is
 what was said, in the language it was said in.
 
-**Kiswahili being supported is not Kiswahili being good.** Soniox lists
-`sw`; nobody here has measured its accuracy on Tanzanian meeting audio.
-Risk R16 is narrowed, not closed.
+**Kiswahili being supported is not Kiswahili being good**, and that
+sentence survived the move on-device almost word for word. It used to be
+about a vendor listing `sw` with nobody having measured it. It is now
+about the phone: Android's on-device recogniser lists Kiswahili on some
+builds and not others, `LanguageSupport` reports **installed / absent /
+unknown** rather than a boolean, and nobody here has measured accuracy on
+Tanzanian speech. Live meeting transcription has no Kiswahili model at
+all — the only published one is 650 MB and was judged too large to ship
+untested. Risk R16 is narrowed, not closed.
 
 ## 8. Configuration
 
 | Variable | Default | What it does |
 |---|---|---|
-| `LIFEPILOT_SPEECH_PROVIDER` | `soniox` | Which engine. The only one implemented. |
-| `LIFEPILOT_SONIOX_API_KEY` | — | The server's own key. **No default**; without it every session is refused. |
-| `LIFEPILOT_SONIOX_REALTIME_URL` | `wss://stt-rt.soniox.com/transcribe-websocket` | Overridable for a test or a region. |
-| `LIFEPILOT_SONIOX_REALTIME_MODEL` | `stt-rt-v6` | Named because `v5` retires 2027-02-01. |
+| `LIFEPILOT_SPEECH_PROVIDER` | *(empty)* | Which engine arranges a session. **Nothing is implemented**; a server with nothing set answers `speech.unavailable`. |
 | `LIFEPILOT_VOICE_SESSION_DAILY_LIMIT` | `50` | Dictations per account per day. |
 | `LIFEPILOT_LIVE_DAILY_LIMIT` | `10` | Meeting sessions per account per day. |
 | `LIFEPILOT_SPEECH_RATE` | `20/min` | The burst ceiling, as its own throttle scope. |
 | `LIFEPILOT_FIELD_KEYS` | — | Required to store what was said. |
 | `LIFEPILOT_RETAIN_SPEECH_DAYS` | `7` | How long a finished session is kept. |
 
-The key is read through `soniox.configured_key()` on every call rather than
-captured at import, so a deployment that sets it needs no restart.
+A provider is resolved on every call rather than captured at import, so a
+deployment that configures one needs no restart.
 
 ## 9. Privacy, retention and what is logged
 
@@ -380,11 +404,13 @@ captured at import, so a deployment that sets it needs no restart.
   same grouper, resolve language through the same module, and count against
   the same per-account allowance.
 
-**Phase 2's first item is therefore the convergence**: move the recorder
-onto `SpeechSession`, move the Soniox client into `speech/` with it (which
-inverts the one import that points the wrong way), and retire
-`LiveSession` as a read-only historical table — Rule 4 does not drop a
-table.
+**The convergence happened by subtraction.** This proposed moving the
+recorder onto `SpeechSession` and the provider client into `speech/`.
+What actually resolved it was recognition moving on-device: the provider
+is gone, `meetings/live.py` is gone, nothing mints a live session, and
+`LiveSession` is exactly the read-only historical table this anticipated
+— Rule 4 does not drop a table. The recorder posts its transcript to
+`POST /recordings/{id}/transcript/` instead.
 
 ## 11. Testing
 

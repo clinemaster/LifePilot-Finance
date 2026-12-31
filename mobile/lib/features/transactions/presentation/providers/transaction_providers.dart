@@ -1,3 +1,4 @@
+import '../../../../core/providers/revision.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/l10n/locale_providers.dart';
@@ -272,6 +273,10 @@ class TransactionActions {
     // made any more.
     _ref.read(transactionLoadMoreProvider.notifier).finished();
     _ref.invalidate(transactionListProvider);
+    // A transaction moves budgets, the dashboard's figures and the
+    // reports. They used to learn that by watching this list and re-running
+    // on its every transition; they now learn it here, on the write itself.
+    _ref.read(ledgerRevisionProvider.notifier).bump();
   }
 }
 

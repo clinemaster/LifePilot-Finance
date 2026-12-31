@@ -2350,6 +2350,61 @@ def delete_budget(conn: Connection, category: str, *, owner_id: int) -> bool:
     return cur.rowcount > 0
 
 
+def count_budgets_for_month(
+    conn: Connection, *, year: int, month: int, owner_id: int
+) -> int:
+    """How many budgets apply to one month, without measuring any of them.
+
+    The Finance hub shows *"6 budgets this month"* and nothing else about
+    them. It used to get that by reading `budgets/summary/`, which builds
+    the whole board — every budget measured against the month's spending,
+    sorted by how much attention it needs — to render one integer. The
+    board is the right answer to a different question.
+
+    This counts rows: the month's own plans plus the standing ones, which
+    is what "applies to this month" means (a standing budget has
+    `month IS NULL` and applies to every month). No transaction is read,
+    so the cost does not grow with the size of the ledger.
+    """
+    stamp = f"{int(year):04d}-{int(month):02d}"
+    row = conn.execute(
+        """SELECT COUNT(*) AS n FROM budget_plans
+            WHERE user_id = ? AND is_active = 1
+              AND (month = ? OR month IS NULL)""",
+        (_owner(owner_id), stamp),
+    ).fetchone()
+    return int(row["n"])
+
+
+def count_active_goals(conn: Connection, *, owner_id: int) -> int:
+    """How many goals are still being saved toward.
+
+    *Active* is derived rather than stored — a goal is finished when what
+    it holds reaches its target, and what it holds is contributions less
+    withdrawals (`savings.py`). So this cannot be a `COUNT(*)` over one
+    table, but it is still one grouped pass rather than the full board,
+    which measures every goal, sorts them and formats their progress.
+
+    A goal with no movements contributes nothing and is active, which is
+    why the join is a LEFT one and the sum is coalesced.
+    """
+    row = conn.execute(
+        """SELECT COUNT(*) AS n FROM (
+                SELECT g.id
+                  FROM savings_goals g
+                  LEFT JOIN goal_movements m ON m.goal_id = g.id
+                 WHERE g.user_id = ?
+                 GROUP BY g.id, g.target_minor
+                HAVING COALESCE(SUM(
+                           CASE WHEN m.kind = 'withdrawal'
+                                THEN -m.amount_minor ELSE m.amount_minor END
+                       ), 0) < g.target_minor
+           )""",
+        (_owner(owner_id),),
+    ).fetchone()
+    return int(row["n"])
+
+
 # --- budget plans (the app's richer view of the same table) ---------------
 
 

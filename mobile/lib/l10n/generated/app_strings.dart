@@ -4988,6 +4988,18 @@ abstract class AppStrings {
   /// **'Dark'**
   String get themeDark;
 
+  /// No description provided for @themeSwitchToDark.
+  ///
+  /// In en, this message translates to:
+  /// **'Switch to the dark theme'**
+  String get themeSwitchToDark;
+
+  /// No description provided for @themeSwitchToLight.
+  ///
+  /// In en, this message translates to:
+  /// **'Switch to the light theme'**
+  String get themeSwitchToLight;
+
   /// No description provided for @settingsAlertsRow.
   ///
   /// In en, this message translates to:
@@ -7943,24 +7955,6 @@ abstract class AppStrings {
   /// **'There is no space left. Remove a scan to add another.'**
   String get walletStorageFull;
 
-  /// No description provided for @walletShareTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Share this document'**
-  String get walletShareTitle;
-
-  /// No description provided for @walletShareExplain.
-  ///
-  /// In en, this message translates to:
-  /// **'Anyone with the link can see this document until it expires. The number on it is never shown.'**
-  String get walletShareExplain;
-
-  /// No description provided for @walletShareFor.
-  ///
-  /// In en, this message translates to:
-  /// **'How long?'**
-  String get walletShareFor;
-
   /// No description provided for @walletShareForAnHour.
   ///
   /// In en, this message translates to:
@@ -7985,42 +7979,6 @@ abstract class AppStrings {
   /// **'A week'**
   String get walletShareForAWeek;
 
-  /// No description provided for @walletShareOnce.
-  ///
-  /// In en, this message translates to:
-  /// **'Can be opened once only'**
-  String get walletShareOnce;
-
-  /// No description provided for @walletShareCreate.
-  ///
-  /// In en, this message translates to:
-  /// **'Create link'**
-  String get walletShareCreate;
-
-  /// No description provided for @walletShareCreated.
-  ///
-  /// In en, this message translates to:
-  /// **'Link ready'**
-  String get walletShareCreated;
-
-  /// The token exists once; the server keeps only a hash.
-  ///
-  /// In en, this message translates to:
-  /// **'Copy it now. LifePilot cannot show it to you again.'**
-  String get walletShareCopyNow;
-
-  /// No description provided for @walletShareCopy.
-  ///
-  /// In en, this message translates to:
-  /// **'Copy link'**
-  String get walletShareCopy;
-
-  /// No description provided for @walletShareCopied.
-  ///
-  /// In en, this message translates to:
-  /// **'Link copied'**
-  String get walletShareCopied;
-
   /// No description provided for @walletShareActive.
   ///
   /// In en, this message translates to:
@@ -8044,42 +8002,6 @@ abstract class AppStrings {
   /// In en, this message translates to:
   /// **'Used up'**
   String get walletShareExhausted;
-
-  /// No description provided for @walletShareRevoke.
-  ///
-  /// In en, this message translates to:
-  /// **'Stop this link'**
-  String get walletShareRevoke;
-
-  /// No description provided for @walletShareRevoked2.
-  ///
-  /// In en, this message translates to:
-  /// **'Link stopped'**
-  String get walletShareRevoked2;
-
-  /// No description provided for @walletSharesTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Links you have made'**
-  String get walletSharesTitle;
-
-  /// No description provided for @walletSharesEmpty.
-  ///
-  /// In en, this message translates to:
-  /// **'No links yet'**
-  String get walletSharesEmpty;
-
-  /// No description provided for @walletShareOpenedCount.
-  ///
-  /// In en, this message translates to:
-  /// **'{count, plural, =0{Not opened yet} =1{Opened once} other{Opened {count} times}}'**
-  String walletShareOpenedCount(int count);
-
-  /// An already-formatted date and time.
-  ///
-  /// In en, this message translates to:
-  /// **'Until {when}'**
-  String walletShareExpiresAt(String when);
 
   /// Shown where a scan's size would go, when the bytes never arrived. The size on such a row is the one the client declared when it asked for the upload, not a measurement.
   ///
@@ -8350,6 +8272,24 @@ abstract class AppStrings {
   /// In en, this message translates to:
   /// **'{at} of {count}'**
   String walletScanCounter(int at, int count);
+
+  /// No description provided for @walletPdfPage.
+  ///
+  /// In en, this message translates to:
+  /// **'Page {at} of {count}'**
+  String walletPdfPage(int at, int count);
+
+  /// No description provided for @walletPdfPreviousPage.
+  ///
+  /// In en, this message translates to:
+  /// **'Previous page'**
+  String get walletPdfPreviousPage;
+
+  /// No description provided for @walletPdfNextPage.
+  ///
+  /// In en, this message translates to:
+  /// **'Next page'**
+  String get walletPdfNextPage;
 
   /// No description provided for @walletFrontMissing.
   ///
@@ -12155,12 +12095,6 @@ abstract class AppStrings {
   /// **'The transcription service would not accept this session. Try starting it again.'**
   String get liveKeyRefused;
 
-  /// No description provided for @liveNoNetwork.
-  ///
-  /// In en, this message translates to:
-  /// **'There is no connection to the transcription service. Check the network and try again.'**
-  String get liveNoNetwork;
-
   /// No description provided for @liveDropped.
   ///
   /// In en, this message translates to:
@@ -12442,6 +12376,162 @@ abstract class AppStrings {
   /// In en, this message translates to:
   /// **'Words are coming through'**
   String get dictateLinkOpen;
+
+  /// No description provided for @speechTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Speech recognition'**
+  String get speechTitle;
+
+  /// No description provided for @speechSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'How LifePilot turns what you say into text'**
+  String get speechSubtitle;
+
+  /// No description provided for @speechOnDeviceHeading.
+  ///
+  /// In en, this message translates to:
+  /// **'On this phone, and nowhere else'**
+  String get speechOnDeviceHeading;
+
+  /// No description provided for @speechOnDeviceBody.
+  ///
+  /// In en, this message translates to:
+  /// **'LifePilot recognises speech on your phone. Your voice is never sent to a speech service, and recognition keeps working with no connection.'**
+  String get speechOnDeviceBody;
+
+  /// No description provided for @speechMegabytes.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} MB'**
+  String speechMegabytes(int count);
+
+  /// No description provided for @speechModelHeading.
+  ///
+  /// In en, this message translates to:
+  /// **'Meeting transcription'**
+  String get speechModelHeading;
+
+  /// No description provided for @speechModelOffered.
+  ///
+  /// In en, this message translates to:
+  /// **'Live meeting transcription needs a language model on this phone. English only for now.'**
+  String get speechModelOffered;
+
+  /// No description provided for @speechModelSize.
+  ///
+  /// In en, this message translates to:
+  /// **'{size} to download, once'**
+  String speechModelSize(String size);
+
+  /// No description provided for @speechModelDownload.
+  ///
+  /// In en, this message translates to:
+  /// **'Download English model'**
+  String get speechModelDownload;
+
+  /// No description provided for @speechModelReady.
+  ///
+  /// In en, this message translates to:
+  /// **'The English model is installed.'**
+  String get speechModelReady;
+
+  /// No description provided for @speechModelRemove.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove the model'**
+  String get speechModelRemove;
+
+  /// No description provided for @speechModelDownloading.
+  ///
+  /// In en, this message translates to:
+  /// **'Downloading {done} of {total}'**
+  String speechModelDownloading(String done, String total);
+
+  /// No description provided for @speechModelInstalling.
+  ///
+  /// In en, this message translates to:
+  /// **'Installing…'**
+  String get speechModelInstalling;
+
+  /// No description provided for @speechModelCancel.
+  ///
+  /// In en, this message translates to:
+  /// **'Stop the download'**
+  String get speechModelCancel;
+
+  /// No description provided for @speechModelCancelled.
+  ///
+  /// In en, this message translates to:
+  /// **'Stopped. Nothing was kept.'**
+  String get speechModelCancelled;
+
+  /// No description provided for @speechModelFailedRoom.
+  ///
+  /// In en, this message translates to:
+  /// **'There is not enough room on this phone for the model.'**
+  String get speechModelFailedRoom;
+
+  /// No description provided for @speechModelFailedNetwork.
+  ///
+  /// In en, this message translates to:
+  /// **'The download could not finish. Check the connection and try again.'**
+  String get speechModelFailedNetwork;
+
+  /// No description provided for @speechModelFailedRefused.
+  ///
+  /// In en, this message translates to:
+  /// **'The model could not be fetched just now. Try again later.'**
+  String get speechModelFailedRefused;
+
+  /// No description provided for @speechModelFailedTruncated.
+  ///
+  /// In en, this message translates to:
+  /// **'The download arrived incomplete and was discarded. Try again.'**
+  String get speechModelFailedTruncated;
+
+  /// No description provided for @speechModelFailedWrite.
+  ///
+  /// In en, this message translates to:
+  /// **'The model could not be saved to this phone.'**
+  String get speechModelFailedWrite;
+
+  /// No description provided for @speechModelRetry.
+  ///
+  /// In en, this message translates to:
+  /// **'Try again'**
+  String get speechModelRetry;
+
+  /// No description provided for @speechSwahiliHeading.
+  ///
+  /// In en, this message translates to:
+  /// **'Kiswahili'**
+  String get speechSwahiliHeading;
+
+  /// No description provided for @speechSwahiliBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Dictation works in Kiswahili using your phone\'s own recogniser. Live meeting transcription does not yet — a Kiswahili meeting is recorded and transcribed after it is saved.'**
+  String get speechSwahiliBody;
+
+  /// No description provided for @dictateNoLocalRecogniser.
+  ///
+  /// In en, this message translates to:
+  /// **'This phone cannot recognise speech on the device. LifePilot will not listen rather than send your voice to a server.'**
+  String get dictateNoLocalRecogniser;
+
+  /// No description provided for @dictateTooOldForLocal.
+  ///
+  /// In en, this message translates to:
+  /// **'Speech recognition on the device needs Android 12 or later. LifePilot will not listen rather than send your voice to a server.'**
+  String get dictateTooOldForLocal;
+
+  /// No description provided for @dictateLanguageNotInstalled.
+  ///
+  /// In en, this message translates to:
+  /// **'This phone has no offline language pack for the language you chose. Install one in the system settings, or pick another language.'**
+  String get dictateLanguageNotInstalled;
 
   /// No description provided for @dictateLinkLost.
   ///

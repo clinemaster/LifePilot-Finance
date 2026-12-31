@@ -21,6 +21,7 @@ import 'package:lifepilot_finance/features/savings/presentation/providers/saving
 import 'package:lifepilot_finance/features/transactions/data/mock_transaction_repository.dart';
 import 'package:lifepilot_finance/features/transactions/presentation/providers/transaction_providers.dart';
 import 'package:lifepilot_finance/features/wallet/data/fake_document_picker.dart';
+import 'package:lifepilot_finance/features/wallet/data/fake_pdf_renderer.dart';
 import 'package:lifepilot_finance/features/wallet/data/mock_wallet_repository.dart';
 import 'package:lifepilot_finance/features/wallet/domain/document_file.dart';
 import 'package:lifepilot_finance/features/wallet/presentation/providers/wallet_providers.dart';
@@ -46,6 +47,7 @@ class WalletHarness {
     this.container,
     this.wallet,
     this.picker,
+    this.pdf,
     this.store,
     this.bootException,
   );
@@ -57,6 +59,13 @@ class WalletHarness {
   final MockWalletRepository wallet;
 
   final FakeDocumentPicker picker;
+
+  /// The PDF stack, which is never the platform's. A widget test that
+  /// rasterised a page would not merely reach a device: the future would
+  /// never complete under its clock, so the viewer would sit in its loading
+  /// state and `pumpAndSettle` would time out. See [FakePdfRenderer].
+  final FakePdfRenderer pdf;
+
   final InMemoryKeyValueStore store;
 
   /// Whatever the app threw while booting, before this harness navigated.
@@ -85,6 +94,7 @@ class WalletHarness {
     MockWalletScenario scenario = MockWalletScenario.normal,
     bool brokenReads = false,
     FakeDocumentPicker? picker,
+    FakePdfRenderer? pdf,
     Duration readingTime = const Duration(milliseconds: 50),
     Size size = phone,
     Locale? locale,
@@ -124,6 +134,7 @@ class WalletHarness {
     );
 
     final documentPicker = picker ?? FakeDocumentPicker();
+    final pdfRenderer = pdf ?? FakePdfRenderer();
     final store = InMemoryKeyValueStore();
 
     final container = ProviderContainer(
@@ -157,7 +168,7 @@ class WalletHarness {
           ),
         ),
         walletRepositoryProvider.overrideWithValue(wallet),
-        ...deviceSeams(picker: documentPicker),
+        ...deviceSeams(picker: documentPicker, pdf: pdfRenderer),
       ],
     );
     addTearDown(container.dispose);
@@ -183,6 +194,7 @@ class WalletHarness {
       container,
       wallet,
       documentPicker,
+      pdfRenderer,
       store,
       booting,
     );

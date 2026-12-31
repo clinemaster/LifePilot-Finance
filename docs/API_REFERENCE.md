@@ -539,6 +539,7 @@ thresholds are in `BUDGETS.md`; this is the wire format.
 | GET, POST | `/api/v1/budgets/` |
 | GET, PATCH, DELETE | `/api/v1/budgets/{id}/` |
 | GET | `/api/v1/budgets/summary/` |
+| GET | `/api/v1/finance/counts/` |
 | GET | `/api/v1/budgets/months/` |
 
 Query parameters on the list and the summary: `month=2026-11` (or `year=`
@@ -608,6 +609,36 @@ A second budget for the same kind, category, month and currency is a
 ```json
 {"category": ["There is already a Food budget for 2026-11. Edit that one instead."]}
 ```
+
+### `GET /api/v1/finance/counts/`
+
+Two integers, for a screen that shows two integers.
+
+```json
+{"budgets": 6, "goals": 3}
+```
+
+Takes the same `month=` and `today=` as `/budgets/summary/`, and counts
+the same things that endpoint's board would: budgets that **apply to the
+month**, standing ones included, and goals still being saved toward.
+A finished goal is not counted — *finished* is derived from what the goal
+holds against its target, never stored, so this derives it too.
+
+**It is not a cheaper summary, it is a different question.** The Finance
+hub puts *"6 budgets this month"* under one row and *"3 goals"* under
+another, and read both summaries to count what came back. Measured on
+2026-12-29, a cold start and one visit to the hub fetched each of those
+summaries **twice** — once by the dashboard for its preview cards, once by
+the hub for its counts. Sequential, by two screens, so no amount of
+request-sharing on the client collapses them.
+
+Against the same ledger: the two summaries cost **8 engine queries and
+1,242 bytes**; this costs **3 and 23**. The difference is not the payload
+— it is that a board measures every budget against the month's spending,
+so its cost grows with the ledger, and counting rows does not.
+
+`tests/test_api_finance_counts.py` holds both answers equal to the boards
+they replaced, because two readers of one truth is how they drift.
 
 ### `GET /api/v1/budgets/summary/`
 
@@ -3695,129 +3726,54 @@ zero — the original, which is the thing this endpoint exists for.
 
 ---
 
-### `POST /api/v1/recordings/{id}/live/`
+### `POST /api/v1/recordings/{id}/transcript/`
 
-Release 2 Phase M, §5. Mints a **short-lived key** and answers with it
-once. The audio then goes from the device straight to the provider; it
-does not pass through this server.
+Stores a transcript **the device produced**.
 
-```json
-{
-  "session": {
-    "id": 7, "recording_id": 12, "state": "requested",
-    "provider": "soniox", "client_reference_id": "lp-9f2c…",
-    "expires_at": "2026-12-21T10:14:00",
-    "requested_at": "2026-12-21T10:04:00",
-    "started_at": null, "finished_at": null,
-    "claimed_audio_ms": 0, "segment_count": 0,
-    "failure_code": null, "is_open": true
-  },
-  "stream": {
-    "session_id": 7,
-    "websocket_url": "wss://stt-rt.soniox.com/transcribe-websocket",
-    "api_key": "snx_temp_…",
-    "expires_at": "2026-12-21T10:14:00",
-    "authorization": {
-      "header": "Authorization: Bearer <api_key>",
-      "protocols": ["soniox-api-key", "<api_key>"],
-      "in_start_message": false
-    },
-    "config": {
-      "model": "stt-rt-v6", "audio_format": "auto",
-      "enable_speaker_diarization": true,
-      "enable_language_identification": true,
-      "language_hints": ["sw"]
-    },
-    "max_session_duration_seconds": 5400
-  }
-}
-```
-
-**`stream.api_key` is the only credential this API ever returns, and it is
-returned exactly once.** It is temporary, single-use and session-capped,
-and **nothing writes it down** — `LiveSession` has no column for it. The
-server's own key never leaves the server, which is what makes this safe to
-give a phone.
-
-`authorization` says *how* to send it, because the provider deprecates the
-`api_key` field of the start message on **15 January 2027** and a client
-that sends it there is refused from that date. Use the header or the
-protocols list, never both, and never the start message.
-
-`config` is built by the server rather than by the app: what this product
-asks a transcription engine for is a decision about the product. Send it
-as the first message on the socket, unchanged.
-
-A server with no `LIFEPILOT_SONIOX_API_KEY` answers **503**
-(`meetings.live.unavailable`), and the sentence says the owner can still
-record and transcribe afterwards — which is true, and is what somebody
-needs to hear before a meeting starts. The eleventh session in a day is a
-400 (`meetings.live.limit`); the burst ceiling is `LIFEPILOT_LIVE_RATE`.
-
-Audited as `live_transcription_started`. It is its own event rather than a
-second `transcription_requested`, because this is the moment audio leaves
-the account and there is no job, no stored file and no provider call to
-infer it from.
-
----
-
-### `GET /api/v1/recordings/{id}/live/`
-
-Every live session this recording has had, newest first — §5's *track
-transcription requests and their statuses*. Same `session` shape as above
-and **never a key**.
-
-`claimed_audio_ms` is named for what it is. The audio never passed through
-this server, so that figure is what the client said; the provider's own
-usage log, keyed on `client_reference_id`, is what a bill is checked
-against.
-
----
-
-### `GET` / `PATCH /api/v1/live/{id}/`
-
-`PATCH` takes `state`, and only `streaming` or `failed`:
+Recognition happens on the phone, so the words arrive as settled
+sentences rather than as a provider's token stream. Times are
+**milliseconds**, like every other time in this contract.
 
 ```json
-{"state": "streaming"}
+{"language": "en",
+ "segments": [{"text": "Good morning, let us begin",
+               "start_ms": 0, "end_ms": 2000}]}
 ```
 
-A client may **not** set `finished` — that is what `finalise` below means,
-and a client that could set it directly could mark a session finished with
-no transcript behind it. A session that has already finished is a 400
-(`meetings.live.closed`).
+Answers `201` with a transcript summary. `Transcript.provider` is set to
+`on-device`, which is how the product can say honestly where a transcript
+came from.
+
+Refusals, all `400` and field-keyed on `segments`:
+
+- `meetings.transcript.exists` — this meeting already has one. A client
+  that retried after a timeout meets this, and it is **not** a failure of
+  the recording: the transcript it wanted is stored.
+- `meetings.transcript.nothing` — nothing was recognised. A microphone in
+  a bag records perfectly and says nothing; the recording stands.
+
+A server with no field key answers `503`
+(`meetings.transcript.unstorable`) and stores nothing rather than keeping
+plaintext.
+
+The client is not trusted about shape: segments are sorted by time,
+over-long ones are split, the list is cut at the product's own ceiling and
+indexes are assigned from zero. What is sent is what was heard; what is
+kept is what the product allows.
+
+#### What replaced the live-session endpoints
+
+`POST /recordings/{id}/live/`, `GET`/`PATCH /live/{id}/` and
+`POST /live/{id}/finalise/` **no longer exist**. They minted a key for a
+third-party provider and took that provider's own tokens back. With
+recognition on the device there is no key to mint and no vendor format to
+parse, and keeping them would have meant the app fabricating a wire shape
+so the server could take it apart again.
+
+`LiveSession` rows written before the change are untouched.
 
 ---
 
-### `POST /api/v1/live/{id}/finalise/`
-
-Stores what the client streamed as the recording's transcript.
-
-```json
-{"tokens": [{"text": "Habari", "start_ms": 600, "end_ms": 760,
-             "is_final": true, "speaker": "1"}],
- "claimed_audio_ms": 61000}
-```
-
-`tokens` is the provider's own token list, passed through untouched.
-Anything `is_final: false` is **dropped** — a provisional guess must not be
-stored as settled — and the same normaliser, ceilings and splits apply as
-to an uploaded transcript. One transcript per recording, so finalising
-replaces whatever stood.
-
-Tokens that hold no words are a 400 (`meetings.live.nothing`): a microphone
-in a bag streams perfectly and says nothing, which is a real outcome rather
-than a failure.
-
-**An expired key can still be finalised**, deliberately — the stream ran
-and the words are on the device, and refusing them because a clock passed
-would throw away a meeting somebody recorded. Finalising twice is refused.
-
-This is the one transcript in the product the server did not fetch itself,
-which is inherent in a direct stream; see `docs/MEETINGS.md` for what that
-does and does not guarantee.
-
----
 
 ### `GET /api/v1/recordings/{id}/speakers/`
 
@@ -4231,7 +4187,7 @@ Past the daily allowance is a 400 (`speech.session.limit`).
 {
   "id": 7, "session_type": "voice_input",
   "state": "created", "transcription_state": "pending",
-  "provider": "soniox",
+  "provider": "<engine>",
   "language_hint": "sw", "detected_language": null,
   "client_reference_id": "lp-9f2c…",
   "expires_at": null,
@@ -4267,14 +4223,14 @@ Mints a credential and answers with it **once**.
 {
   "session": { "...": "state is now connecting" },
   "stream": {
-    "session_id": 7, "provider": "soniox",
+    "session_id": 7, "provider": "<engine>",
     "sends_audio_offsite": true,
-    "websocket_url": "wss://stt-rt.soniox.com/transcribe-websocket",
+    "websocket_url": "wss://<engine-host>/transcribe",
     "api_key": "snx_temp_…",
     "expires_at": "2026-12-26T10:14:00",
     "authorization": {
       "header": "Authorization: Bearer <api_key>",
-      "protocols": ["soniox-api-key", "<api_key>"],
+      "protocols": ["<scheme>", "<api_key>"],
       "in_start_message": false
     },
     "config": {
@@ -4436,7 +4392,7 @@ from an empty string.
 What a screen asks *before* opening a microphone.
 
 ```json
-{"available": true, "provider": "soniox",
+{"available": true, "provider": "<engine>",
  "sends_audio_offsite": true, "detects_language": true,
  "languages": ["en", "sw", "mixed", "unknown"],
  "sessions": {

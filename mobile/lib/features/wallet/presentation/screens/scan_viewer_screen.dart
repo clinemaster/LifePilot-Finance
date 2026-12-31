@@ -7,6 +7,7 @@ import '../../../../core/l10n/strings.dart';
 import '../../../../core/platform/open_link.dart';
 import '../../domain/document.dart';
 import '../../domain/document_file.dart';
+import '../../domain/pdf_renderer.dart';
 import '../providers/wallet_providers.dart';
 import '../widgets/wallet_widgets.dart';
 
@@ -38,12 +39,20 @@ import '../widgets/wallet_widgets.dart';
 /// it, so either would be a page that can only fail. They are visible on
 /// the detail screen, which is where waiting belongs.
 ///
-/// ## What this screen does not do
+/// ## A PDF is drawn here too
 ///
-/// It does not render a PDF. The app carries no renderer — the same absence
-/// `document_file_screen.dart` has always described, now narrowed to the one
-/// case where it still bites — so a PDF page keeps the old sentence and the
-/// link out to something that can open it.
+/// It was not, for two phases: the app carried no renderer, so a PDF showed
+/// an apology and a link out to something that could open it. It renders
+/// through [PdfRenderer] now — a seam, so a widget test rasterises nothing
+/// — and the apology is kept as the **fallback** for the two failures a
+/// retry cannot help with: a platform with no PDF stack, and bytes that
+/// will not parse.
+///
+/// The photograph branch is untouched. Both end up handing `Image.memory`
+/// some bytes, and they differ in exactly one thing: a PDF has pages, so it
+/// carries a pager of its own. A **vertical** one, deliberately — the scans
+/// are paged horizontally by this screen, and two pagers on one axis would
+/// be two claims on the same drag.
 class ScanViewerScreen extends ConsumerStatefulWidget {
   const ScanViewerScreen({
     required this.documentId,
@@ -224,7 +233,7 @@ class _ScanState extends ConsumerState<_Scan> {
     final documentId = widget.documentId;
     final file = widget.file;
 
-    if (file.isPdf) return _NotAnImage(documentId: documentId, file: file);
+    if (file.isPdf) return _PdfScan(documentId: documentId, file: file);
 
     final bytes = ref.watch(scanBytesProvider(FileRef(documentId, file.id)));
 
@@ -269,7 +278,301 @@ class _ScanState extends ConsumerState<_Scan> {
   }
 }
 
-/// A PDF, which this app has no renderer for.
+/// A PDF, a page at a time.
+///
+/// The document is opened by `pdfDocumentProvider`, which is `autoDispose`,
+/// so the platform handle goes back when this screen closes. **Nothing is
+/// rasterised on open**: a ninety-page scan rendered up front is ninety
+/// bitmaps nobody asked for, so [_PdfPage] renders the page being looked at
+/// and the pages either side of it are not rendered at all. That laziness is
+/// most of this feature's handling of a large PDF; the rest is the ceiling
+/// `DevicePdfRenderer` puts on how many pixels it will ask for.
+class _PdfScan extends ConsumerStatefulWidget {
+  const _PdfScan({required this.documentId, required this.file});
+
+  final String documentId;
+  final DocumentFile file;
+
+  @override
+  ConsumerState<_PdfScan> createState() => _PdfScanState();
+}
+
+class _PdfScanState extends ConsumerState<_PdfScan> {
+  /// Made once in the field initialiser and never replaced, which is the
+  /// lesson `_ScanViewerScreenState` paid for: a `PageView` handed a
+  /// different controller after its first frame keeps a scroll position the
+  /// new controller does not own, and then stops scrolling with no error.
+  final PageController _pages = PageController();
+
+  int _at = 0;
+
+  @override
+  void dispose() {
+    _pages.dispose();
+    super.dispose();
+  }
+
+  void _goTo(int page) {
+    if (_pages.hasClients) {
+      _pages.animateToPage(
+        page,
+        duration: AppMotion.normal,
+        curve: AppMotion.curve,
+      );
+    }
+  }
+
+  /// Whether trying again would read the same answer.
+  ///
+  /// Backend Stage 18's rule on this side of the wire: *try again* is
+  /// offered only where it would do something. Bytes that will not parse and
+  /// a platform with no PDF stack both answer identically next time, so
+  /// those get the link out instead of a button that cannot help.
+  static bool _isFinal(Object error) =>
+      error is PdfRenderFailed &&
+      (error.blocker == PdfBlocker.unsupported ||
+          error.blocker == PdfBlocker.unreadable);
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = context.strings;
+    final of = FileRef(widget.documentId, widget.file.id);
+    final document = ref.watch(pdfDocumentProvider(of));
+
+    return switch (document) {
+      AsyncData(:final value) => Column(
+        children: [
+          Expanded(
+            child: PageView.builder(
+              controller: _pages,
+              // See the screen's docstring: the scans page horizontally, so
+              // the pages inside one cannot.
+              scrollDirection: Axis.vertical,
+              itemCount: value.pageCount,
+              onPageChanged: (at) => setState(() => _at = at),
+              itemBuilder: (context, at) =>
+                  _PdfPage(document: value, index: at),
+            ),
+          ),
+          // One page needs no pager, and one page is the common case in a
+          // wallet.
+          if (value.pageCount > 1)
+            _PdfPager(at: _at, count: value.pageCount, onGoTo: _goTo),
+        ],
+      ),
+      AsyncError(:final error) when _isFinal(error) => _NotAnImage(
+        documentId: widget.documentId,
+        file: widget.file,
+      ),
+      AsyncError(:final error) => ErrorState(
+        message: apiMessage(strings, error),
+        onRetry: () => ref.invalidate(pdfDocumentProvider(of)),
+      ),
+      _ => const LoadingState(),
+    };
+  }
+}
+
+/// One rendered page.
+///
+/// Stateful, and the render is started in [didChangeDependencies] rather
+/// than in `build`: the width asked for is the screen's in **device**
+/// pixels, so it depends on the media query, and starting the work from a
+/// build would start it again on every rebuild — where a pager's `setState`
+/// rebuilds every page the view is holding.
+class _PdfPage extends StatefulWidget {
+  const _PdfPage({required this.document, required this.index});
+
+  final RenderedPdf document;
+  final int index;
+
+  @override
+  State<_PdfPage> createState() => _PdfPageState();
+}
+
+class _PdfPageState extends State<_PdfPage> {
+  final TransformationController _view = TransformationController();
+
+  Future<RenderedPage>? _page;
+  bool _zoomed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _view.addListener(_readScale);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // Once. A device's pixel ratio does not change under somebody reading a
+    // document, and re-rendering every page on a rotation would cost more
+    // than the sharpness it bought.
+    _page ??= widget.document.page(
+      widget.index,
+      width:
+          (MediaQuery.sizeOf(context).width *
+                  MediaQuery.devicePixelRatioOf(context))
+              .round(),
+    );
+  }
+
+  @override
+  void didUpdateWidget(_PdfPage old) {
+    super.didUpdateWidget(old);
+    // A retry replaces the document, and `PageView` keeps this `State` for
+    // the position rather than making a new one — so a page held from the
+    // previous document would survive it. Harmless once the bytes have
+    // arrived and an error once they have not, because the handle behind it
+    // is closed.
+    if (!identical(old.document, widget.document)) {
+      _page = null;
+      didChangeDependencies();
+    }
+  }
+
+  @override
+  void dispose() {
+    _view
+      ..removeListener(_readScale)
+      ..dispose();
+    super.dispose();
+  }
+
+  /// `_ScanState._readScale`'s twin, and a copy rather than something
+  /// shared: the flag means *the drag belongs to the image now*, and the two
+  /// take it from pagers running on different axes.
+  void _readScale() {
+    final zoomed = _view.value.getMaxScaleOnAxis() > 1.01;
+    if (zoomed != _zoomed) setState(() => _zoomed = zoomed);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = context.strings;
+
+    return FutureBuilder<RenderedPage>(
+      future: _page,
+      builder: (context, snapshot) {
+        if (snapshot.hasError) {
+          // One page of ninety that would not draw. The rest of the document
+          // is still readable, which is why this is said about the page
+          // rather than about the viewer.
+          return _CannotDraw(message: strings.walletScanUnreadable);
+        }
+
+        final page = snapshot.data;
+        if (page == null) return const LoadingState();
+
+        return InteractiveViewer(
+          transformationController: _view,
+          panEnabled: _zoomed,
+          // The small print on a scanned certificate is what somebody came
+          // here to read, which is the photograph branch's reasoning too.
+          maxScale: 6,
+          child: Center(
+            // The page's own proportions, as reported by whatever rendered
+            // it. A document stretched to the shape of a phone is a document
+            // nobody can read.
+            child: AspectRatio(
+              aspectRatio: page.aspectRatio,
+              child: Image.memory(
+                page.bytes,
+                fit: BoxFit.contain,
+                errorBuilder: (context, error, stack) =>
+                    _CannotDraw(message: strings.walletScanUnreadable),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// A page that would not draw, said in the space the page would have taken.
+class _CannotDraw extends StatelessWidget {
+  const _CannotDraw({required this.message});
+
+  final String message;
+
+  @override
+  Widget build(BuildContext context) => Center(
+    child: Padding(
+      padding: const EdgeInsets.all(AppSpacing.screenH),
+      child: Text(
+        message,
+        textAlign: TextAlign.center,
+        style: AppTypography.bodySmall.copyWith(
+          color: context.finance.textSecondary,
+        ),
+      ),
+    ),
+  );
+}
+
+/// Which page, and the two ways to the next one.
+///
+/// The buttons are not decoration. A swipe is the quick way and a screen
+/// reader cannot make one reliably, so the same navigation exists as two
+/// targets `AppIconButton` already sizes to [AppSpacing.minTouchTarget].
+class _PdfPager extends StatelessWidget {
+  const _PdfPager({
+    required this.at,
+    required this.count,
+    required this.onGoTo,
+  });
+
+  final int at;
+  final int count;
+  final void Function(int page) onGoTo;
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = context.strings;
+    final finance = context.finance;
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.screenH),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          AppIconButton(
+            icon: AppIcons.chevronUp,
+            tooltip: strings.walletPdfPreviousPage,
+            onPressed: at <= 0 ? null : () => onGoTo(at - 1),
+          ),
+          // `Flexible`, because a label and two buttons do not share 320
+          // pixels at 2.0x text — the shape of the nine overflows Stage 32
+          // found, and the reason this is not a bare `Text`.
+          Flexible(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xs),
+              child: Text(
+                strings.walletPdfPage(at + 1, count),
+                textAlign: TextAlign.center,
+                style: AppTypography.caption.copyWith(
+                  color: finance.textSecondary,
+                ),
+              ),
+            ),
+          ),
+          AppIconButton(
+            icon: AppIcons.chevronDown,
+            tooltip: strings.walletPdfNextPage,
+            onPressed: at >= count - 1 ? null : () => onGoTo(at + 1),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// A PDF this device cannot draw, and the way out to something that can.
+///
+/// The fallback rather than the answer, since the renderer arrived: reached
+/// for a platform with no PDF stack and for bytes that will not parse, both
+/// of which answer the same next time and so are offered no retry.
 class _NotAnImage extends ConsumerWidget {
   const _NotAnImage({required this.documentId, required this.file});
 

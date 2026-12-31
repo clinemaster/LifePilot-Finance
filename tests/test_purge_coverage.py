@@ -241,7 +241,7 @@ def everything(api, tmp_path, settings_override, owner_email):
         LiveSession.objects.create_for(
             owner,
             recording=recording,
-            provider="soniox",
+            provider="stub",
             client_reference_id="lp-purge-test",
             state=LiveState.FINISHED,
             expires_at=timezone.now(),
@@ -276,7 +276,7 @@ def everything(api, tmp_path, settings_override, owner_email):
             session_type=SessionType.VOICE_INPUT,
             state=SessionState.COMPLETED,
             transcription_state=TranscriptionState.SETTLED,
-            provider="soniox",
+            provider="stub",
             client_reference_id="lp-purge-speech",
             language_hint="sw",
             expires_at=timezone.now(),

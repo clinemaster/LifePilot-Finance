@@ -87,7 +87,8 @@ class TestWhatSettlesStays:
         """The one that matters most.
 
         A provider that sends different words for audio it has already
-        settled is contradicting its own promise — Soniox's documentation
+        settled is contradicting its own promise — the engine this was
+        shaped against documented
         says a final token "will never change in future responses". The
         stored version wins, because *preserved* has to mean preserved
         against the provider too or it means nothing.

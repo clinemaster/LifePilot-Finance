@@ -44,6 +44,17 @@ abstract final class AppIcons {
   /// have unread items" even when the badge is absent.
   static const IconData notifications = Icons.notifications_none_rounded;
 
+  /// Switching the theme, from the dashboard's own header.
+  ///
+  /// **Two icons, and each one names what the tap will do** rather than what
+  /// is on screen now. A sun shown in the light theme is a statement about
+  /// the present that reads to most people as a button that turns the lights
+  /// up; a moon shown there is an offer. `DashboardHeader` picks between
+  /// them from the brightness actually being rendered, which is also what
+  /// it toggles against — see `ThemeModeController.toggle`.
+  static const IconData themeToDark = Icons.dark_mode_rounded;
+  static const IconData themeToLight = Icons.light_mode_rounded;
+
   /// Speaking an amount instead of typing it. Shares the money group's
   /// logic: the icon names the input method, not the device.
   static const IconData voice = Icons.mic_rounded;

@@ -407,4 +407,91 @@ void main() {
       }
     });
   });
+
+  group('a read that is already open', () {
+    // Measured on 2026-12-28: opening the app and moving between Home and
+    // Finance issued `budgets/summary/` six times and `dashboard/summary/`
+    // four, identical URLs each time. These hold the half of that fix which
+    // lives in the client -- simultaneous consumers sharing one request.
+
+    test('is shared rather than sent twice', () async {
+      final backend = StubServer();
+      backend.answers({'ok': true});
+      final client = backend.apiClient();
+
+      // Not awaited in turn: this is two widgets asking in the same frame.
+      final both = await Future.wait([
+        client.get('/budgets/summary/', query: {'month': '2026-12'}),
+        client.get('/budgets/summary/', query: {'month': '2026-12'}),
+      ]);
+
+      expect(backend.requests, hasLength(1));
+      expect(both.first, equals(both.last));
+    });
+
+    test('is not shared with a different URL', () async {
+      final backend = StubServer();
+      backend.answers({'ok': true});
+      final client = backend.apiClient();
+
+      await Future.wait([
+        client.get('/budgets/summary/', query: {'month': '2026-12'}),
+        client.get('/budgets/summary/', query: {'month': '2026-11'}),
+      ]);
+
+      // Two months are two questions. Collapsing them would answer one
+      // with the other's figures.
+      expect(backend.requests, hasLength(2));
+    });
+
+    test('stops being shared once it has answered', () async {
+      final backend = StubServer();
+      backend.answers({'ok': true});
+      final client = backend.apiClient();
+
+      await client.get('/budgets/summary/');
+      await client.get('/budgets/summary/');
+
+      // Sharing an *open* request can never return anything staler than
+      // one fetch would have. Holding the answer afterwards could, which
+      // is why this is deduplication and not a cache.
+      expect(backend.requests, hasLength(2));
+    });
+
+    test('hands the failure to everybody waiting, and can be retried',
+        () async {
+      final backend = StubServer()..unreachable();
+      final client = backend.apiClient();
+
+      final first = client.get('/budgets/summary/');
+      final second = client.get('/budgets/summary/');
+
+      await expectLater(first, throwsA(isA<Object>()));
+      await expectLater(second, throwsA(isA<Object>()));
+      expect(backend.requests, hasLength(1));
+
+      // The entry is cleared on failure too, so the next attempt is a real
+      // one rather than a permanent join to a dead future.
+      backend
+        ..throws = false
+        ..answers({'ok': true});
+      await client.get('/budgets/summary/');
+      expect(backend.requests, hasLength(2));
+    });
+
+    test('never shares a write', () async {
+      final backend = StubServer();
+      backend.answers({'id': 1});
+      final client = backend.apiClient();
+
+      await Future.wait([
+        client.post('/transactions/', {'amount_minor': 1000}),
+        client.post('/transactions/', {'amount_minor': 1000}),
+      ]);
+
+      // Two taps on Save are two transactions the person may have meant.
+      // Collapsing them is the duplicate-posting defect, not a saving.
+      expect(backend.requests, hasLength(2));
+    });
+  });
 }

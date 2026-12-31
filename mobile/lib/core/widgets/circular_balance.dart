@@ -103,7 +103,13 @@ class CircularBalanceWidget extends StatelessWidget {
   /// the part worth keeping: not as an overflow, but as four
   /// quick-action taps that silently hit nothing, because the buttons
   /// had been pushed past the bottom of a lazily built `ListView`.
-  static const double _maxDiameter = 208;
+  ///
+  /// **168 since the dashboard was tightened**, down from 208. Smaller
+  /// is the safe direction for the defect above — it brings the quick
+  /// actions further up the first screen, not further down — and the
+  /// figure inside is drawn by `MoneyText`, which shrinks to the width
+  /// it is given rather than overflowing it.
+  static const double _maxDiameter = 168;
 
   /// What colour the arc is drawn in.
   ///
@@ -123,11 +129,12 @@ class CircularBalanceWidget extends StatelessWidget {
     final ring = ringColour(net, finance);
 
     return AppCard(
+      borderRadius: AppRadius.cardFeatureAll,
       padding: const EdgeInsets.fromLTRB(
-        AppSpacing.lg,
         AppSpacing.md,
-        AppSpacing.lg,
+        AppSpacing.sm,
         AppSpacing.md,
+        AppSpacing.sm,
       ),
       // **No `semanticLabel` here, and that is the fix for a real
       // defect.** `AppCard` sets `excludeSemantics` whenever it is

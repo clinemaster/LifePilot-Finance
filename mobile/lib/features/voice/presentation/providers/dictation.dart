@@ -2,84 +2,75 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../../core/api/api_client.dart';
 import '../../../../core/l10n/locale_providers.dart';
 import '../../../../core/l10n/strings.dart';
 import '../../../../core/platform/diagnostics.dart';
 import '../../../../core/platform/forget.dart';
-import '../../../meetings/domain/audio_recorder.dart';
-import '../../../meetings/domain/live.dart';
-import '../../../meetings/domain/transcription_stream.dart';
-import '../../../meetings/presentation/providers/meetings_providers.dart';
+import '../../../../core/speech/domain/live_recognition.dart';
+import '../../../../core/speech/domain/live_transcript.dart';
+import '../../../../core/speech/presentation/live_recognition_providers.dart';
 import '../../domain/dictation.dart';
-import '../../domain/speech_session.dart';
 import '../../domain/voice_language.dart';
 import 'voice_providers.dart';
 
-/// Dictating into a field: the microphone, the socket, and the words.
+/// Dictating into a field: the microphone, the engine, and the words.
 ///
-/// Phase 2, §3. The order of operations in [start] is the whole class, and
-/// it is `LiveTranscriptionController`'s order for the same reasons — this
-/// is the second thing in the app that streams a microphone to a provider,
-/// and the sequence was paid for once already:
+/// ## What changed, and why the order got shorter
 ///
-/// 1. **Ask what this server can do**, before anything opens. A server with
-///    no engine configured, or an allowance already spent, is told to the
-///    user instead of being discovered by a microphone with nowhere to send
-///    audio.
-/// 2. **The session, then the credential.** Both before the microphone, so
-///    a refusal happens while nothing is listening.
-/// 3. **The socket, then the microphone.** A microphone opened first is a
-///    recording with nowhere to go.
-/// 4. **On stop, the words before anything else.** They exist only on the
-///    device until the finish lands.
+/// This used to mint a session on the server, fetch a temporary key, open
+/// a socket to a paid provider and stream the microphone into it. Four
+/// steps had to happen in a careful order because each could fail with
+/// somebody's voice already in flight.
 ///
-/// ## Pause withholds audio and keeps the socket
+/// None of that exists now. Recognition happens on the phone, so there is
+/// no session, no key, no socket, and nothing to bill — and the order
+/// collapses to two steps that cannot be got wrong:
 ///
-/// §3 asks for pause *where supported*, and this is what supported honestly
-/// means here: a provider session cannot be resumed, so a pause that closed
-/// the socket would be a stop wearing another name. The chunks are
-/// **dropped** rather than the subscription paused — pausing a
-/// `StreamSubscription` buffers what arrives meanwhile, so resuming would
-/// send the paused seconds in a burst and the provider would transcribe
-/// exactly what the user asked it not to hear, and bill for it.
+/// 1. **Ask the device what it can do**, which asks for the microphone
+///    permission on the way. A phone that cannot recognise speech locally
+///    is told to the user before anything opens.
+/// 2. **Start listening.** The engine owns the microphone; this does not
+///    open one of its own, which is why `AudioRecorder` is gone from here
+///    entirely.
 ///
-/// ## One controller, one sheet
+/// ## What is deliberately absent
 ///
-/// A single provider rather than a family keyed on the field, because the
-/// state is a **microphone**: two instances would be two live sessions, and
-/// a field that forgot about its sheet would leave one open. The screen
-/// passes the field's current text to [textFor] rather than the controller
-/// holding it, so nothing here is a second copy of what somebody is typing.
+/// **No cloud fallback.** [OnDeviceRecognizer] refuses a platform that
+/// cannot guarantee local recognition, and this shows the refusal rather
+/// than quietly listening over the network. §2 of the on-device directive
+/// asks for exactly that, and the honest cost is that Android 11 and
+/// older get no dictation at all.
+///
+/// **No interpretation.** This produces text and hands it to a field. What
+/// anything makes *of* that text is the assistant's business, through its
+/// own endpoint and its own allowance — §8's separation, and the reason
+/// `DictationState` carries no draft and must never carry one.
 class DictationController extends Notifier<DictationState> {
-  StreamSubscription<HeardSoFar>? _listening;
-  StreamSubscription<Object>? _sending;
-  TranscriptionStream? _stream;
-  String? _sessionId;
-  List<Map<String, Object?>> _tokens = const [];
+  StreamSubscription<RecognitionEvent>? _listening;
+  LiveRecognizer? _recognizer;
+  LiveTranscript _transcript = LiveTranscript.empty;
 
-  /// Held rather than read when it is needed.
+  /// Wall-clock time spent listening.
   ///
-  /// Riverpod forbids touching a `Ref` from a life-cycle hook, and the
-  /// microphone still has to be closed when this is torn down —
-  /// `SpokenEntryController` beside it records the same constraint and the
-  /// same remedy. Found by a test: every case in
-  /// `dictation_controller_test.dart` failed on *"Cannot use the Ref ...
-  /// after it has been disposed"* raised from the dispose path.
-  late final AudioRecorder _recorder;
+  /// **Not the engine's figure**, and that is a change worth naming: the
+  /// provider used to report how much audio it had processed, which was
+  /// the honest number because a slow network could make the two differ.
+  /// There is no network now and no provider to ask, so this is a clock —
+  /// and it means *how long the microphone has been open*, which is what
+  /// the screen was showing it as anyway.
+  final Stopwatch _elapsed = Stopwatch();
+  Timer? _ticking;
 
   /// Whether the microphone is already being let go of. See [_release].
   bool _releasing = false;
 
   @override
   DictationState build() {
-    _recorder = ref.read(audioRecorderProvider);
-
     ref.onDispose(() {
-      // The microphone and the socket are released when the provider goes,
-      // so a sheet dismissed by a route change cannot leave either open.
-      // §9's *microphone resource cleanup*, and it is here rather than in
-      // the widget because a widget that is gone cannot run anything.
+      // The microphone is released when the provider goes, so a sheet
+      // dismissed by a route change cannot leave one open. Here rather
+      // than in the widget because a widget that is gone cannot run
+      // anything.
       forget(_settle(), what: 'closing a dictation');
     });
 
@@ -101,12 +92,13 @@ class DictationController extends Notifier<DictationState> {
   Future<void> start() async {
     if (state.phase.isCapturing || state.phase.isBusy) return;
 
-    final repository = ref.read(speechRepositoryProvider);
     final strings = ref.read(appStringsProvider);
 
     _releasing = false;
+    _transcript = LiveTranscript.empty;
     state = state.copyWith(
       phase: DictationPhase.preparing,
+      link: DictationLink.opening,
       settled: '',
       provisional: '',
       clearEdited: true,
@@ -115,232 +107,186 @@ class DictationController extends Notifier<DictationState> {
       isPaused: false,
       mayRetry: false,
     );
-    _tokens = const [];
 
-    // 1. What this server can do. Asked first because the answer changes
-    //    what the user should be told rather than what they should try.
-    final capability = await repository.capability();
-    if (!capability.isAvailable) {
-      state = state.copyWith(
-        phase: DictationPhase.failed,
-        error: strings.dictateUnavailable,
-      );
-      return;
-    }
-    if (!capability.hasAllowanceLeft) {
-      state = state.copyWith(
-        phase: DictationPhase.failed,
-        error: strings.dictateUnavailable,
-      );
+    // 1. What this *device* can do. The permission prompt happens inside,
+    //    at the moment somebody asked for the feature and not at launch.
+    final recognizer = ref.read(liveRecognizerProvider)();
+    _recognizer = recognizer;
+
+    final capability = await recognizer.probe(language: state.language);
+
+    if (!capability.isUsable) {
+      await _refuse(capability, strings);
       return;
     }
 
-    // 2. The microphone's permission, asked before a session is created so
-    //    a refusal does not spend one.
-    final status = await _recorder.prepare();
-    if (!status.canRecord) {
-      state = state.copyWith(
-        phase: DictationPhase.blocked,
-        error: strings.dictateMicBlocked,
-      );
-      return;
-    }
+    // 2. The engine. There is nothing between this and the microphone,
+    //    because the engine *is* the microphone now.
+    state = state.copyWith(phase: DictationPhase.connecting);
 
-    try {
-      final session = await repository.create(
-        kind: SpeechSessionKind.voiceInput,
-        language: state.language,
-      );
-      _sessionId = session.id;
-      state = state.copyWith(
-        sessionId: session.id,
-        phase: DictationPhase.connecting,
-      );
-
-      final how = await repository.start(session.id);
-      await _open(how);
-
-      // 3. The microphone **last**, once there is somewhere for the audio
-      //    to go.
-      final chunks = await _recorder.startStreaming();
-      _sending = chunks.listen(
-        (chunk) {
-          if (!state.isPaused) _stream?.send(chunk);
-        },
-        onError: _onStreamError,
-      );
-
-      state = state.copyWith(phase: DictationPhase.listening);
-    } on RecordFailed catch (failure) {
-      noteFailure('dictation.microphone', failure);
-      await _giveUp(
-        strings.dictateMicBlocked,
-        phase: DictationPhase.blocked,
-        failureCode: 'speech.unavailable',
-      );
-    } on StreamFailed catch (failure) {
-      noteFailure('dictation.stream', failure);
-      await _giveUp(
-        _wordFor(failure, strings),
-        failureCode: 'speech.unavailable',
-        mayRetry: failure.mayBeRetried,
-      );
-    } on ApiFailure catch (failure) {
-      noteFailure('dictation.session', failure);
-      await _giveUp(
-        failure is ApiRejected ? failure.message : strings.dictateOffline,
-        mayRetry: failure is ApiUnreachable,
-      );
-    }
-  }
-
-  Future<void> _open(LiveStream how) async {
-    final stream = ref.read(transcriptionStreamProvider)();
-    _stream = stream;
-
-    await stream.open(
-      url: how.websocketUrl,
-      apiKey: how.apiKey,
-      config: how.config,
-      authHeader: how.authHeader,
-      protocols: how.protocols,
-    );
-
-    _listening = stream.heard.listen(
+    _listening = recognizer.events.listen(
       _onHeard,
-      onError: _onStreamError,
+      onError: _onEngineError,
       cancelOnError: false,
     );
+
+    await recognizer.start(language: state.language);
+
+    if (recognizer.phase == RecognitionPhase.unavailable) {
+      await _giveUp(strings.dictateNoLocalRecogniser);
+      return;
+    }
+
+    _elapsed
+      ..reset()
+      ..start();
+    _ticking = Timer.periodic(const Duration(milliseconds: 500), (_) {
+      if (state.phase == DictationPhase.listening) {
+        state = state.copyWith(elapsedMs: _elapsed.elapsedMilliseconds);
+      }
+    });
+
+    state = state.copyWith(phase: DictationPhase.listening);
   }
 
-  /// A frame arrived.
+  /// Says why, in the reader's language, and stops.
   ///
-  /// §9 asks that the UI not be rebuilt for every token, and the shape that
-  /// delivers it is this: one immutable state, one assignment, and a
-  /// `select` on the widget side — so a frame that changes only the
+  /// One sentence per blocker rather than one for all of them, because
+  /// what somebody does next differs: Settings for a refused microphone,
+  /// the system's language settings for a missing pack, and nothing at
+  /// all for a phone too old to recognise speech without a network.
+  Future<void> _refuse(
+    RecognitionCapability capability,
+    AppStrings strings,
+  ) async {
+    final (sentence, phase) = switch (capability.blocker) {
+      RecognitionBlocker.permissionDenied ||
+      RecognitionBlocker.permissionPermanentlyDenied => (
+        strings.dictateMicBlocked,
+        DictationPhase.blocked,
+      ),
+      RecognitionBlocker.belowMinimumPlatform => (
+        strings.dictateTooOldForLocal,
+        DictationPhase.failed,
+      ),
+      RecognitionBlocker.languageUnavailable => (
+        strings.dictateLanguageNotInstalled,
+        DictationPhase.failed,
+      ),
+      _ => (strings.dictateNoLocalRecogniser, DictationPhase.failed),
+    };
+
+    await _giveUp(
+      sentence,
+      phase: phase,
+      mayRetry: capability.blocker.mayBeRetried,
+    );
+  }
+
+  /// The engine said something.
+  ///
+  /// §9 asks that the UI not be rebuilt for every token, and the shape
+  /// that delivers it is unchanged: one immutable state, one assignment,
+  /// and a `select` on the widget side — so an event that changes only the
   /// provisional tail rebuilds the tail and not the sheet.
-  void _onHeard(HeardSoFar heard) {
-    final read = DictationHeard.from(heard);
-    _tokens = heard.settledTokens;
+  void _onHeard(RecognitionEvent event) {
+    _transcript = _transcript.absorb(event);
 
     state = state.copyWith(
-      // A frame proves the link works, which nothing else does: a socket
-      // that opened is not a socket that is being listened to.
+      // An event proves the engine is working, which nothing else does.
       link: DictationLink.open,
-      settled: read.settled,
-      provisional: read.provisional,
-      elapsedMs: heard.totalAudioMs,
-      // What the user typed stands: a frame arriving after somebody began
+      settled: _transcript.settledText,
+      provisional: _transcript.partial,
+      // What the user typed stands: an event arriving after somebody began
       // correcting must not overwrite their correction. This is why
       // `edited` is kept apart from `settled` rather than both being one
       // string.
     );
   }
 
-  void _onStreamError(Object error) {
+  void _onEngineError(Object error) {
     final strings = ref.read(appStringsProvider);
-    final failure = error is StreamFailed
-        ? error
-        : const StreamFailed(StreamBlocker.unknown);
+    noteFailure('dictation.engine', error);
 
-    noteFailure('dictation.frame', error);
-
-    // Whatever was heard is kept, which is §8's *do not silently discard
-    // captured transcript text*. The phase says it stopped; the words are
-    // still on screen and still insertable.
+    // Whatever was heard is kept, which is §5's *do not allow a temporary
+    // interruption to erase previously finalized transcript content*. The
+    // phase says it stopped; the words are still on screen and still
+    // insertable.
     state = state.copyWith(
       phase: state.hasWords ? DictationPhase.ready : DictationPhase.failed,
       link: DictationLink.lost,
-      error: _wordFor(failure, strings),
-      mayRetry: failure.mayBeRetried,
+      error: strings.dictateNoLocalRecogniser,
+      mayRetry: true,
     );
     forget(_release(), what: 'releasing the dictation microphone');
   }
 
+  /// Stop capturing without ending the attempt.
+  ///
+  /// The microphone genuinely closes now, which it could not before. A
+  /// provider session could not be resumed, so the old pause kept the
+  /// socket open and threw the audio away — paying to hold a connection
+  /// open for silence. A local engine has no such constraint: pause shuts
+  /// the microphone, resume opens it again, and the transcript continues.
   void pause() {
     if (state.phase != DictationPhase.listening || state.isPaused) return;
+    final recognizer = _recognizer;
+    _elapsed.stop();
     state = state.copyWith(isPaused: true);
+    if (recognizer != null) {
+      forget(recognizer.pause(), what: 'pausing a dictation');
+    }
   }
 
   void resume() {
     if (state.phase != DictationPhase.listening || !state.isPaused) return;
+    final recognizer = _recognizer;
+    _elapsed.start();
     state = state.copyWith(isPaused: false);
+    if (recognizer != null) {
+      forget(recognizer.resume(), what: 'resuming a dictation');
+    }
   }
 
-  /// Stop listening and settle the words with the server.
+  /// Stop listening and keep the words.
   Future<void> stop() async {
     if (state.phase != DictationPhase.listening) return;
 
-    final repository = ref.read(speechRepositoryProvider);
     final strings = ref.read(appStringsProvider);
-    final sessionId = _sessionId;
-
     state = state.copyWith(phase: DictationPhase.settling, isPaused: false);
 
-    try {
-      // The provider is told there is no more audio and answers with a last
-      // frame, which `_onHeard` takes like any other. Then the microphone,
-      // because a microphone closed first would cut the last word off.
-      await _stream?.finish();
-      await _release();
+    await _recognizer?.stop();
 
-      if (sessionId == null) {
-        state = state.copyWith(phase: DictationPhase.ready);
-        return;
-      }
+    // The last guess is promoted rather than waited for.
+    //
+    // The engine may settle its final utterance a moment after being told
+    // to stop, and the first version of this slept 120ms hoping to catch
+    // it. That was wrong twice: a sleep is a guess about somebody else's
+    // timing, and under a widget test's fake clock it never fires at all —
+    // the sheet sat on *Finishing…* with the transcript already in hand,
+    // which is the same symptom `_release` was once written to avoid.
+    //
+    // `endSession` is deterministic and loses nothing: whatever was
+    // provisional becomes settled here, and a late final arriving after
+    // `_release` has cancelled the subscription is ignored rather than
+    // appended, so it cannot duplicate what was just promoted.
+    _transcript = _transcript.endSession();
+    await _release();
 
-      final result = await repository.finish(
-        sessionId,
-        tokens: _tokens,
-        claimedAudioMs: state.elapsedMs,
-      );
-
-      state = state.copyWith(
-        phase: DictationPhase.ready,
-        // The **server's** text, not the preview: it is the authority on
-        // where sentences break, because it applied the same parser an
-        // uploaded recording goes through. The preview was only ever a
-        // preview — `HeardSoFar.settled`'s own rule.
-        settled: result.text.isEmpty ? state.settled : result.text,
-        provisional: '',
-        detected: result.detectedLanguage,
-        error: result.nothingSpoken && state.settled.isEmpty
-            ? strings.dictateNothingHeard
-            : null,
-      );
-    } on ApiFailure catch (failure) {
-      noteFailure('dictation.finish', failure);
-
-      // The words are still here. A failure to *store* a dictation is not
-      // a failure to have heard it, and refusing to let somebody paste
-      // what is on their screen would be the app discarding it for them.
-      state = state.copyWith(
-        phase: state.hasWords ? DictationPhase.ready : DictationPhase.failed,
-        error: failure is ApiRejected ? failure.message : strings.dictateOffline,
-        mayRetry: true,
-      );
-    }
+    state = state.copyWith(
+      phase: DictationPhase.ready,
+      settled: _transcript.settledText,
+      provisional: '',
+      error: _transcript.isEmpty ? strings.dictateNothingHeard : null,
+    );
   }
 
   /// Throw the attempt away.
   ///
-  /// §3's cancel. The session is told, because the daily allowance is
-  /// counted from these rows and a cancelled dictation is not a failed one.
+  /// §3's cancel. Nothing is told about it, because nothing else knew:
+  /// there is no session row and no allowance to credit back.
   Future<void> cancel() async {
-    final repository = ref.read(speechRepositoryProvider);
-    final sessionId = _sessionId;
-
     await _settle();
-    if (sessionId != null) {
-      try {
-        await repository.abandon(sessionId);
-      } on ApiFailure catch (failure) {
-        // Logged and swallowed: the user asked for this to go away, and a
-        // sentence about the server's bookkeeping is not what they need.
-        noteFailure('dictation.abandon', failure);
-      }
-    }
-
     state = DictationState(language: state.language);
   }
 
@@ -349,6 +295,7 @@ class DictationController extends Notifier<DictationState> {
   /// §3's *clear transcript*, and it clears the **edit** as well: an empty
   /// `edited` is a deliberate clearing, which is exactly what this is.
   void clear() {
+    _transcript = _transcript.cleared();
     state = state.copyWith(settled: '', provisional: '', edited: '');
   }
 
@@ -375,21 +322,9 @@ class DictationController extends Notifier<DictationState> {
   Future<void> _giveUp(
     String sentence, {
     DictationPhase phase = DictationPhase.failed,
-    String failureCode = '',
     bool mayRetry = true,
   }) async {
-    final sessionId = _sessionId;
     await _settle();
-
-    if (sessionId != null && failureCode.isNotEmpty) {
-      try {
-        await ref
-            .read(speechRepositoryProvider)
-            .abandon(sessionId, failed: true, failureCode: failureCode);
-      } on ApiFailure catch (failure) {
-        noteFailure('dictation.abandon', failure);
-      }
-    }
 
     state = state.copyWith(
       phase: phase,
@@ -399,57 +334,32 @@ class DictationController extends Notifier<DictationState> {
     );
   }
 
-  /// Close the microphone and the socket, keeping the state.
-  /// ## Nothing waits on the microphone handle
+  Future<void> _settle() async {
+    await _release();
+  }
+
+  /// Lets go of the engine, once.
   ///
-  /// The subscription is cancelled and awaited — it has to stop before the
-  /// socket is told there is no more audio — but the **discard** is let go
-  /// of. Two reasons, and the second was measured:
-  ///
-  /// - somebody's words must not wait on a platform call that releases a
-  ///   microphone, which is cleanup rather than part of the transcript;
-  /// - awaiting it **deadlocked `stop()`**. `_release` is reachable from
-  ///   three places — stopping, a stream error, and the provider being
-  ///   disposed — and two of them can run at once: a probe showed the
-  ///   discard entered twice with the *first* continuation never resuming,
-  ///   so the sheet sat on *Finishing…* for ever. Found by a widget test
-  ///   and invisible to the unit tests, which stop a session nothing else
-  ///   is tearing down.
-  ///
-  /// `_releasing` makes a second call a no-op rather than trusting the
-  /// platform to tolerate two discards.
+  /// [_releasing] guards re-entry because this is reachable from stopping,
+  /// an engine error and disposal, and two of those can run at once. The
+  /// platform's discard is **not awaited** inside the recogniser for the
+  /// same reason — awaiting it deadlocked `stop()` once already, and the
+  /// sheet sat on *Finishing…* for ever with the transcript in hand.
   Future<void> _release() async {
     if (_releasing) return;
     _releasing = true;
 
-    await _sending?.cancel();
-    _sending = null;
+    _ticking?.cancel();
+    _ticking = null;
+    _elapsed.stop();
 
-    // `discard`, never `stop`: a dictation keeps no audio, so there is
-    // nothing to collect and nothing to write down. D123's posture for the
-    // one capture in this app that genuinely does not need the bytes.
-    forget(_recorder.discard(), what: 'releasing the microphone');
-  }
-
-  /// The same, plus the socket and the listener.
-  Future<void> _settle() async {
-    await _release();
     await _listening?.cancel();
     _listening = null;
-    await _stream?.close();
-    _stream = null;
-    _sessionId = null;
-    _tokens = const [];
-  }
 
-  String _wordFor(StreamFailed failure, AppStrings strings) =>
-      switch (failure.blocker) {
-        StreamBlocker.unreachable => strings.dictateOffline,
-        StreamBlocker.refused => strings.dictateFailed,
-        StreamBlocker.dropped => strings.dictateLinkLost,
-        StreamBlocker.providerError => strings.dictateFailed,
-        StreamBlocker.unknown => strings.dictateFailed,
-      };
+    final recognizer = _recognizer;
+    _recognizer = null;
+    await recognizer?.dispose();
+  }
 }
 
 final dictationProvider =

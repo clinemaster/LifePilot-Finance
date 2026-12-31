@@ -31,6 +31,19 @@ abstract final class AppRadius {
   /// request: the whole family rounds, the invariant holds, and a
   /// button inside a card still matches the card.
   static const double card = 14;
+
+  /// The dashboard's two summary cards — the balance ring and the
+  /// money-in/money-out pair.
+  ///
+  /// Curvier than [card] because those two are the first thing on the
+  /// screen and read as one group; a softer corner is what separates a
+  /// feature tile from the list rows beneath it. Not [pill], which on a
+  /// box this size stops reading as a card at all.
+  ///
+  /// A token rather than a literal at the call site, which is the design
+  /// system's first rule: a screen that needs a shape the system lacks
+  /// adds it here.
+  static const double cardFeature = 24;
   static const double button = card;
   static const double input = card;
   static const double sheet = xxl;
@@ -39,6 +52,9 @@ abstract final class AppRadius {
   static const double chartBarCap = xs;
 
   static const BorderRadius cardAll = BorderRadius.all(Radius.circular(card));
+  static const BorderRadius cardFeatureAll = BorderRadius.all(
+    Radius.circular(cardFeature),
+  );
 
   /// For a small square that is not a card — a kind icon in its tint, a
   /// thumbnail in a row.

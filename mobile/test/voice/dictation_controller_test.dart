@@ -1,67 +1,60 @@
-import 'dart:typed_data';
-
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lifepilot_finance/core/l10n/locale_providers.dart';
+import 'package:lifepilot_finance/core/speech/data/fake_live_recognizer.dart';
+import 'package:lifepilot_finance/core/speech/domain/live_recognition.dart';
+import 'package:lifepilot_finance/core/speech/domain/voice_language_support.dart';
+import 'package:lifepilot_finance/core/speech/presentation/live_recognition_providers.dart';
 import 'package:lifepilot_finance/core/storage/key_value_store.dart';
-import 'package:lifepilot_finance/features/meetings/data/fake_audio_recorder.dart';
-import 'package:lifepilot_finance/features/meetings/data/fake_transcription_stream.dart';
-import 'package:lifepilot_finance/features/meetings/domain/audio_recorder.dart';
-import 'package:lifepilot_finance/features/meetings/presentation/providers/meetings_providers.dart';
-import 'package:lifepilot_finance/features/voice/data/mock_speech_repository.dart';
 import 'package:lifepilot_finance/features/voice/domain/dictation.dart';
-import 'package:lifepilot_finance/features/voice/domain/voice_language.dart';
 import 'package:lifepilot_finance/features/voice/presentation/providers/dictation.dart';
-import 'package:lifepilot_finance/features/voice/presentation/providers/voice_providers.dart';
 import 'package:lifepilot_finance/l10n/generated/app_strings.dart';
 
 /// Driving a dictation through the **providers**, not around them.
 ///
-/// Phase 2, §11. `live_controller_test.dart`'s shape and its warning:
-/// these tests override `transcriptionStreamProvider` and
-/// `audioRecorderProvider`, so neither provider's own body runs — a test
-/// that replaces the suspect code cannot find a fault in it. What they hold
-/// is the **behaviour**: that words arrive, that pausing withholds audio,
-/// that a blocked microphone never claims to be recording, and that nothing
-/// heard is thrown away by a failure.
+/// Rewritten when recognition moved on-device. The old version drove a
+/// socket to a paid provider and a server session; there is no socket and
+/// no session now, so what it was testing — a frame arriving, a key being
+/// refused, an allowance running out — describes a path that no longer
+/// exists.
+///
+/// What carries over is the warning it was written with, and it still
+/// applies: these override `liveRecognizerProvider`, so the real
+/// recogniser's own body never runs. A test that replaces the suspect
+/// code cannot find a fault in it. What these hold is the **behaviour**
+/// around it — words arriving, a blocked microphone never claiming to
+/// record, nothing heard being thrown away, and no cloud fallback when
+/// the device cannot do it locally.
 void main() {
-  late FakeAudioRecorder recorder;
-  late FakeTranscriptionStream stream;
-  late MockSpeechRepository repository;
-
-  /// Flipped mid-test to make a *later* call fail after an earlier one
-  /// worked. `readsFail` is asked per call, so one switch cannot be on for
-  /// the finish and off for the start — which is exactly the case §8 cares
-  /// about: words heard, and a server that cannot be reached to store them.
-  var readsBrokenNow = false;
+  late FakeLiveRecognizer recognizer;
 
   ProviderContainer containerWith({
-    RecorderBlocker? microphoneBlocker,
-    bool configured = true,
-    int allowance = 50,
-    bool readsFail = false,
+    RecognitionCapability? capability,
+    List<String>? script,
+    bool endsSessionBetweenLines = false,
   }) {
     final strings = lookupAppStrings(const Locale('en'));
 
-    recorder = FakeAudioRecorder(
-      bytes: Uint8List.fromList(List<int>.filled(4096, 0)),
-      durationMs: 4000,
-      blocker: microphoneBlocker,
-    );
-    stream = FakeTranscriptionStream(tick: const Duration(milliseconds: 5));
-    readsBrokenNow = false;
-    repository = MockSpeechRepository(
-      readsFail: () => readsFail || readsBrokenNow,
-      isConfigured: configured,
-      allowanceLeft: allowance,
+    recognizer = FakeLiveRecognizer(
+      capability:
+          capability ??
+          const RecognitionCapability(
+            isOnDevice: true,
+            platformVersion: 34,
+            languages: LanguageSupport({
+              VoiceLanguage.english,
+              VoiceLanguage.swahili,
+            }),
+          ),
+      script: script,
+      gap: const Duration(milliseconds: 5),
+      endsSessionBetweenLines: endsSessionBetweenLines,
     );
 
     return ProviderContainer(
       overrides: [
-        speechRepositoryProvider.overrideWithValue(repository),
-        audioRecorderProvider.overrideWithValue(recorder),
-        transcriptionStreamProvider.overrideWithValue(() => stream),
+        liveRecognizerProvider.overrideWithValue(() => recognizer),
         appStringsProvider.overrideWithValue(strings),
         keyValueStoreProvider.overrideWithValue(InMemoryKeyValueStore()),
       ],
@@ -76,84 +69,182 @@ void main() {
 
   group('starting', () {
     test('reaches listening and the words arrive', () async {
-      final container = containerWith();
+      final container = containerWith(script: const ['Buy milk and bread']);
       addTearDown(container.dispose);
 
       await container.read(dictationProvider.notifier).start();
-      expect(
-        container.read(dictationProvider).phase,
-        DictationPhase.listening,
-      );
+      expect(container.read(dictationProvider).phase, DictationPhase.listening);
 
       // Reaching `listening` is not the same as working, which is the
       // lesson the recorder paid an emulator session for.
       await settle();
-
-      final heard = container.read(dictationProvider);
-      expect(heard.settled, isNotEmpty, reason: 'nothing ever came back');
-      expect(heard.link, DictationLink.open);
+      expect(container.read(dictationProvider).hasWords, isTrue);
+      expect(container.read(dictationProvider).link, DictationLink.open);
     });
 
-    test('asks permission before it opens the microphone', () async {
-      // The order that is observable from these fakes. *Socket before
-      // microphone* is the other half of `start`'s sequence and these
-      // fakes cannot see it — the stream does not record when it opened —
-      // so what stands in for it is that audio does reach the socket at
-      // all, below: a microphone opened before the socket would send its
-      // first chunks into nothing.
-      final container = containerWith();
+    test('English comes back as English', () async {
+      final container = containerWith(
+        script: const ['I spent ten thousand on lunch'],
+      );
       addTearDown(container.dispose);
 
       await container.read(dictationProvider.notifier).start();
+      await settle();
+      await container.read(dictationProvider.notifier).stop();
 
       expect(
-        recorder.asked.indexOf('prepare'),
-        lessThan(recorder.asked.indexOf('startStreaming')),
+        container.read(dictationProvider).text,
+        'I spent ten thousand on lunch',
       );
     });
 
-    test('the audio reaches the socket', () async {
+    test('Kiswahili comes back as Kiswahili, untranslated', () async {
+      // §6: preserve the language actually spoken. Nothing here converts
+      // one language into the other, and this is the test that says so.
+      final container = containerWith(
+        script: const ['Nimetumia elfu kumi kwa chakula'],
+      );
+      addTearDown(container.dispose);
+
+      await container.read(dictationProvider.notifier).start();
+      await settle();
+      await container.read(dictationProvider.notifier).stop();
+
+      expect(
+        container.read(dictationProvider).text,
+        'Nimetumia elfu kumi kwa chakula',
+      );
+    });
+
+    test('a second start while listening is ignored', () async {
       final container = containerWith();
       addTearDown(container.dispose);
 
       await container.read(dictationProvider.notifier).start();
-      // The fake microphone emits a chunk every 100ms, so a 50ms settle
-      // asserts nothing — it was five ticks at first and passed for the
-      // wrong reason until it did not.
-      await settle(25);
+      final first = container.read(dictationProvider).phase;
+      await container.read(dictationProvider.notifier).start();
 
-      expect(stream.chunkSizes, isNotEmpty, reason: 'no audio was sent');
+      expect(container.read(dictationProvider).phase, first);
     });
+  });
 
-    test('a server with no engine never opens the microphone', () async {
-      final container = containerWith(configured: false);
+  group('what the user sees while speaking', () {
+    test('a provisional tail is kept apart from settled words', () async {
+      final container = containerWith(script: const ['one two three four']);
       addTearDown(container.dispose);
 
       await container.read(dictationProvider.notifier).start();
+
+      // Part way through the first utterance: a guess and nothing settled.
+      await Future<void>.delayed(const Duration(milliseconds: 15));
+      final midway = container.read(dictationProvider);
+
+      expect(midway.provisional, isNotEmpty);
+      expect(midway.settled, isEmpty);
+
+      // §3: a guess is never what gets inserted.
+      expect(midway.text, isEmpty);
+    });
+
+    test('no word is said twice when a guess becomes settled', () async {
+      final container = containerWith(script: const ['habari yako rafiki']);
+      addTearDown(container.dispose);
+
+      await container.read(dictationProvider.notifier).start();
+      await settle();
+      await container.read(dictationProvider.notifier).stop();
+
+      expect(container.read(dictationProvider).text, 'habari yako rafiki');
+    });
+  });
+
+  group('pausing', () {
+    test('stops capturing and resuming continues the same transcript',
+        () async {
+      final container = containerWith(
+        script: const ['first line here', 'second line here'],
+      );
+      addTearDown(container.dispose);
+
+      await container.read(dictationProvider.notifier).start();
+      await Future<void>.delayed(const Duration(milliseconds: 40));
+
+      container.read(dictationProvider.notifier).pause();
+      expect(container.read(dictationProvider).isPaused, isTrue);
+
+      // §3's gate: no phase but listening may claim the microphone, and a
+      // paused dictation must not draw a listening indicator.
+      expect(recognizer.phase.isCapturing, isFalse);
+
+      final heard = container.read(dictationProvider).settled;
+      container.read(dictationProvider.notifier).resume();
+      expect(container.read(dictationProvider).isPaused, isFalse);
+
+      await settle();
+      expect(
+        container.read(dictationProvider).settled.length,
+        greaterThanOrEqualTo(heard.length),
+      );
+    });
+  });
+
+  group('stopping', () {
+    test('keeps the words and releases the microphone', () async {
+      final container = containerWith(script: const ['keep these words']);
+      addTearDown(container.dispose);
+
+      await container.read(dictationProvider.notifier).start();
+      await settle();
+      await container.read(dictationProvider.notifier).stop();
 
       final state = container.read(dictationProvider);
-      expect(state.phase, DictationPhase.failed);
-      expect(state.phase.isCapturing, isFalse);
-      expect(state.error, isNotNull);
-      expect(recorder.asked, isEmpty, reason: 'the microphone was opened');
+      expect(state.phase, DictationPhase.ready);
+      expect(state.phase.mayInsert, isTrue);
+      expect(state.text, 'keep these words');
+      expect(state.provisional, isEmpty);
+      expect(recognizer.phase.isCapturing, isFalse);
     });
 
-    test('a spent allowance is refused before the microphone too', () async {
-      final container = containerWith(allowance: 0);
+    test('says so when nothing was heard', () async {
+      final container = containerWith(script: const []);
       addTearDown(container.dispose);
 
       await container.read(dictationProvider.notifier).start();
+      await settle(5);
+      await container.read(dictationProvider.notifier).stop();
 
-      expect(container.read(dictationProvider).phase, DictationPhase.failed);
-      expect(recorder.asked, isEmpty);
+      final state = container.read(dictationProvider);
+      expect(state.phase, DictationPhase.ready);
+      expect(state.error, isNotNull);
     });
+  });
 
-    test('a refused microphone is blocked, not failed', () async {
-      // §3: *do not claim recording is active when microphone access has
-      // failed*. `blocked` rather than `failed` because the way out is
-      // Settings, not *try again*.
+  group('a session that times out mid-sentence', () {
+    test('keeps what was already spoken — §5', () async {
       final container = containerWith(
-        microphoneBlocker: RecorderBlocker.permissionPermanentlyDenied,
+        script: const ['words before the timeout'],
+        endsSessionBetweenLines: true,
+      );
+      addTearDown(container.dispose);
+
+      await container.read(dictationProvider.notifier).start();
+      await settle();
+      await container.read(dictationProvider.notifier).stop();
+
+      // Nothing was ever marked final; the engine restarted holding its
+      // last guess. The words are still here.
+      expect(container.read(dictationProvider).text,
+          'words before the timeout');
+    });
+  });
+
+  group('when the device cannot do it', () {
+    test('a refused microphone is blocked and never claims to record',
+        () async {
+      final container = containerWith(
+        capability: const RecognitionCapability.blocked(
+          RecognitionBlocker.permissionDenied,
+        ),
       );
       addTearDown(container.dispose);
 
@@ -163,215 +254,159 @@ void main() {
       expect(state.phase, DictationPhase.blocked);
       expect(state.phase.isCapturing, isFalse);
       expect(state.error, isNotNull);
+      expect(state.mayRetry, isTrue);
     });
 
-    test('a server that cannot be reached says so and keeps nothing', () async {
-      final container = containerWith(readsFail: true);
+    test('a permanently refused microphone is not worth retrying', () async {
+      final container = containerWith(
+        capability: const RecognitionCapability.blocked(
+          RecognitionBlocker.permissionPermanentlyDenied,
+        ),
+      );
+      addTearDown(container.dispose);
+
+      await container.read(dictationProvider.notifier).start();
+
+      expect(container.read(dictationProvider).mayRetry, isFalse);
+    });
+
+    test('an old platform is refused rather than sent to the cloud',
+        () async {
+      // §2: no hidden cloud fallback. The feature is withheld and the
+      // sentence says why.
+      final container = containerWith(
+        capability: const RecognitionCapability.blocked(
+          RecognitionBlocker.belowMinimumPlatform,
+          platformVersion: 30,
+        ),
+      );
       addTearDown(container.dispose);
 
       await container.read(dictationProvider.notifier).start();
 
       final state = container.read(dictationProvider);
       expect(state.phase, DictationPhase.failed);
-      expect(state.error, isNotNull);
-      expect(recorder.asked, isEmpty);
+      expect(state.phase.isCapturing, isFalse);
+      expect(state.hasWords, isFalse);
     });
-  });
 
-  group('while listening', () {
-    test('pausing withholds the audio and keeps the socket', () async {
-      // Not `StreamSubscription.pause`, which buffers: resuming would send
-      // the paused seconds in a burst and the provider would transcribe
-      // exactly what the user asked it not to hear.
-      final container = containerWith();
-      addTearDown(container.dispose);
-      final control = container.read(dictationProvider.notifier);
-
-      await control.start();
-      await settle(5);
-
-      control.pause();
-      final before = stream.chunkSizes.length;
-      await settle(10);
-
-      expect(
-        stream.chunkSizes.length,
-        before,
-        reason: 'audio kept flowing while paused',
+    test('a missing language pack is its own sentence', () async {
+      final container = containerWith(
+        capability: const RecognitionCapability(
+          isOnDevice: true,
+          platformVersion: 33,
+          languages: LanguageSupport({VoiceLanguage.english}),
+          blocker: RecognitionBlocker.languageUnavailable,
+        ),
       );
-      expect(container.read(dictationProvider).isPaused, isTrue);
-      // The indicator stays up: a paused dictation still holds the
-      // microphone, which is the recorder's rule and the honest one.
-      expect(container.read(dictationProvider).phase.isCapturing, isTrue);
-
-      control.resume();
-      await settle(10);
-      expect(stream.chunkSizes.length, greaterThan(before));
-    });
-
-    test('the language cannot be changed mid-sentence', () async {
-      // The provider was told which language to listen for when the socket
-      // opened; letting the picker move afterwards would show a choice the
-      // engine is not acting on.
-      final container = containerWith();
       addTearDown(container.dispose);
-      final control = container.read(dictationProvider.notifier);
 
-      await control.start();
-      control.chooseLanguage(VoiceLanguage.english);
+      await container.read(dictationProvider.notifier).start();
 
+      final strings = lookupAppStrings(const Locale('en'));
       expect(
-        container.read(dictationProvider).language,
-        isNot(VoiceLanguage.english),
-      );
-    });
-  });
-
-  group('stopping', () {
-    test('settles with the server and takes its text', () async {
-      // The server is the authority on where sentences break, because it
-      // applied the same parser an uploaded recording goes through. The
-      // on-screen grouping was only ever a preview.
-      final container = containerWith();
-      addTearDown(container.dispose);
-      final control = container.read(dictationProvider.notifier);
-
-      await control.start();
-      await settle();
-      await control.stop();
-
-      final state = container.read(dictationProvider);
-      expect(state.phase, DictationPhase.ready);
-      expect(state.phase.mayInsert, isTrue);
-      expect(state.text, isNotEmpty);
-      expect(state.provisional, isEmpty);
-    });
-
-    test('a failure to store keeps the words that were heard', () async {
-      // §8: *do not silently discard captured audio or transcript text*. A
-      // failure to **store** a dictation is not a failure to have heard it,
-      // and refusing to let somebody paste what is on their screen would be
-      // the app discarding it for them.
-      final container = containerWith();
-      addTearDown(container.dispose);
-      final control = container.read(dictationProvider.notifier);
-
-      await control.start();
-      await settle();
-      expect(container.read(dictationProvider).settled, isNotEmpty);
-
-      readsBrokenNow = true;
-      await control.stop();
-
-      final state = container.read(dictationProvider);
-      expect(state.phase, DictationPhase.ready);
-      expect(state.text, isNotEmpty);
-      expect(state.error, isNotNull);
-    });
-
-    test('the microphone is released', () async {
-      final container = containerWith();
-      addTearDown(container.dispose);
-      final control = container.read(dictationProvider.notifier);
-
-      await control.start();
-      await settle();
-      await control.stop();
-
-      expect(recorder.asked, contains('discard'));
-    });
-  });
-
-  group('cancelling', () {
-    test('throws the attempt away and closes everything', () async {
-      final container = containerWith();
-      addTearDown(container.dispose);
-      final control = container.read(dictationProvider.notifier);
-
-      await control.start();
-      await settle();
-      await control.cancel();
-
-      final state = container.read(dictationProvider);
-      expect(state.phase, DictationPhase.idle);
-      expect(state.settled, isEmpty);
-      expect(state.text, isEmpty);
-      expect(recorder.asked, contains('discard'));
-      expect(recorder.asked, contains('discard'));
-    });
-
-    test('the chosen language survives, because it is a preference', () async {
-      final container = containerWith();
-      addTearDown(container.dispose);
-      final control = container.read(dictationProvider.notifier);
-
-      control.chooseLanguage(VoiceLanguage.swahili);
-      await control.start();
-      await control.cancel();
-
-      expect(
-        container.read(dictationProvider).language,
-        VoiceLanguage.swahili,
+        container.read(dictationProvider).error,
+        strings.dictateLanguageNotInstalled,
       );
     });
   });
 
   group('correcting', () {
-    test('a later frame does not overwrite what the user typed', () async {
-      // The one thing this must never do, and the reason `edited` is kept
-      // apart from `settled` rather than both being one string.
-      final container = containerWith();
+    test('a later event does not overwrite what the user typed', () async {
+      final container = containerWith(
+        script: const ['first utterance', 'second utterance'],
+      );
       addTearDown(container.dispose);
-      final control = container.read(dictationProvider.notifier);
 
-      await control.start();
-      await settle(5);
+      await container.read(dictationProvider.notifier).start();
+      await Future<void>.delayed(const Duration(milliseconds: 40));
 
-      control.edit('What I actually meant');
-      await settle(20);
+      container.read(dictationProvider.notifier).edit('my own words');
+      await settle();
 
-      expect(container.read(dictationProvider).text, 'What I actually meant');
+      expect(container.read(dictationProvider).text, 'my own words');
     });
 
     test('clearing empties it without ending the attempt', () async {
-      final container = containerWith();
+      final container = containerWith(script: const ['something said']);
       addTearDown(container.dispose);
-      final control = container.read(dictationProvider.notifier);
 
-      await control.start();
+      await container.read(dictationProvider.notifier).start();
       await settle();
-      await control.stop();
-      control.clear();
+
+      container.read(dictationProvider.notifier).clear();
 
       final state = container.read(dictationProvider);
+      expect(state.settled, isEmpty);
       expect(state.text, isEmpty);
-      expect(state.phase, DictationPhase.ready);
+      // An empty edit is a deliberate clearing and must not fall back.
+      expect(state.edited, '');
     });
   });
 
-  group('the preferred language', () {
-    test('a new attempt starts from the stored preference', () async {
-      final store = InMemoryKeyValueStore();
-      await store.setString('settings.voiceLanguage', 'swahili');
-
-      final container = ProviderContainer(
-        overrides: [
-          speechRepositoryProvider.overrideWithValue(MockSpeechRepository()),
-          audioRecorderProvider.overrideWithValue(FakeAudioRecorder()),
-          transcriptionStreamProvider.overrideWithValue(
-            () => FakeTranscriptionStream(),
-          ),
-          appStringsProvider.overrideWithValue(
-            lookupAppStrings(const Locale('en')),
-          ),
-          keyValueStoreProvider.overrideWithValue(store),
-        ],
-      );
+  group('cancelling', () {
+    test('throws the attempt away and closes everything', () async {
+      final container = containerWith(script: const ['forget this']);
       addTearDown(container.dispose);
+
+      await container.read(dictationProvider.notifier).start();
+      await settle();
+      await container.read(dictationProvider.notifier).cancel();
+
+      final state = container.read(dictationProvider);
+      expect(state.phase, DictationPhase.idle);
+      expect(state.hasWords, isFalse);
+      expect(recognizer.phase.isCapturing, isFalse);
+    });
+
+    test('the chosen language survives, because it is a preference',
+        () async {
+      final container = containerWith();
+      addTearDown(container.dispose);
+
+      container
+          .read(dictationProvider.notifier)
+          .chooseLanguage(VoiceLanguage.swahili);
+      await container.read(dictationProvider.notifier).start();
+      await container.read(dictationProvider.notifier).cancel();
 
       expect(
         container.read(dictationProvider).language,
         VoiceLanguage.swahili,
+      );
+    });
+  });
+
+  group('inserting into a field', () {
+    test('appends by default and never erases what is there', () async {
+      final container = containerWith(script: const ['and more']);
+      addTearDown(container.dispose);
+
+      await container.read(dictationProvider.notifier).start();
+      await settle();
+      await container.read(dictationProvider.notifier).stop();
+
+      expect(
+        container
+            .read(dictationProvider.notifier)
+            .textFor('existing text', InsertMode.append),
+        'existing text and more',
+      );
+    });
+
+    test('replace puts the dictation in place of the field', () async {
+      final container = containerWith(script: const ['brand new']);
+      addTearDown(container.dispose);
+
+      await container.read(dictationProvider.notifier).start();
+      await settle();
+      await container.read(dictationProvider.notifier).stop();
+
+      expect(
+        container
+            .read(dictationProvider.notifier)
+            .textFor('existing text', InsertMode.replace),
+        'brand new',
       );
     });
   });

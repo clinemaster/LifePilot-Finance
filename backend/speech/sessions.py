@@ -270,7 +270,8 @@ def stream_payload(session: SpeechSession, credential: dict, engine_in_use) -> d
     """What the client needs to open the stream, and nothing it does not.
 
     `authorization` says *how* to send the key rather than leaving the app to
-    work it out, because Soniox deprecates the start message's `api_key`
+    work it out, because the engine that shaped this deprecated the start
+    message's `api_key`
     field on **15 January 2027** and a client that sends it there is refused
     from that date. Telling the app the mechanism is the difference between
     this working in February and not.
@@ -288,7 +289,7 @@ def stream_payload(session: SpeechSession, credential: dict, engine_in_use) -> d
         ),
         "authorization": {
             "header": "Authorization: Bearer <api_key>",
-            "protocols": ["soniox-api-key", "<api_key>"],
+            "protocols": ["<scheme>", "<api_key>"],
             "in_start_message": False,
         },
         "config": engine_in_use.stream_config(
@@ -312,7 +313,7 @@ def _expiry_from(credential: dict, *, fallback):
 
     from django.utils.dateparse import parse_datetime
 
-    from .providers import KEY_LIFETIME_SECONDS
+    from .engine import KEY_LIFETIME_SECONDS
 
     stated = credential.get("expires_at")
     if isinstance(stated, str):

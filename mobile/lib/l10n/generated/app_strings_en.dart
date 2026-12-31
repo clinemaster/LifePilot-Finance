@@ -2922,6 +2922,12 @@ class AppStringsEn extends AppStrings {
   String get themeDark => 'Dark';
 
   @override
+  String get themeSwitchToDark => 'Switch to the dark theme';
+
+  @override
+  String get themeSwitchToLight => 'Switch to the light theme';
+
+  @override
   String get settingsAlertsRow => 'Alerts and reminders';
 
   @override
@@ -4814,16 +4820,6 @@ class AppStringsEn extends AppStrings {
       'There is no space left. Remove a scan to add another.';
 
   @override
-  String get walletShareTitle => 'Share this document';
-
-  @override
-  String get walletShareExplain =>
-      'Anyone with the link can see this document until it expires. The number on it is never shown.';
-
-  @override
-  String get walletShareFor => 'How long?';
-
-  @override
   String get walletShareForAnHour => 'An hour';
 
   @override
@@ -4836,25 +4832,6 @@ class AppStringsEn extends AppStrings {
   String get walletShareForAWeek => 'A week';
 
   @override
-  String get walletShareOnce => 'Can be opened once only';
-
-  @override
-  String get walletShareCreate => 'Create link';
-
-  @override
-  String get walletShareCreated => 'Link ready';
-
-  @override
-  String get walletShareCopyNow =>
-      'Copy it now. LifePilot cannot show it to you again.';
-
-  @override
-  String get walletShareCopy => 'Copy link';
-
-  @override
-  String get walletShareCopied => 'Link copied';
-
-  @override
   String get walletShareActive => 'Active';
 
   @override
@@ -4865,35 +4842,6 @@ class AppStringsEn extends AppStrings {
 
   @override
   String get walletShareExhausted => 'Used up';
-
-  @override
-  String get walletShareRevoke => 'Stop this link';
-
-  @override
-  String get walletShareRevoked2 => 'Link stopped';
-
-  @override
-  String get walletSharesTitle => 'Links you have made';
-
-  @override
-  String get walletSharesEmpty => 'No links yet';
-
-  @override
-  String walletShareOpenedCount(int count) {
-    String _temp0 = intl.Intl.pluralLogic(
-      count,
-      locale: localeName,
-      other: 'Opened $count times',
-      one: 'Opened once',
-      zero: 'Not opened yet',
-    );
-    return '$_temp0';
-  }
-
-  @override
-  String walletShareExpiresAt(String when) {
-    return 'Until $when';
-  }
 
   @override
   String get walletScanNotUploaded => 'Not uploaded';
@@ -5043,6 +4991,17 @@ class AppStringsEn extends AppStrings {
   String walletScanCounter(int at, int count) {
     return '$at of $count';
   }
+
+  @override
+  String walletPdfPage(int at, int count) {
+    return 'Page $at of $count';
+  }
+
+  @override
+  String get walletPdfPreviousPage => 'Previous page';
+
+  @override
+  String get walletPdfNextPage => 'Next page';
 
   @override
   String get walletFrontMissing => 'The front has not been added yet.';
@@ -7209,10 +7168,6 @@ class AppStringsEn extends AppStrings {
       'The transcription service would not accept this session. Try starting it again.';
 
   @override
-  String get liveNoNetwork =>
-      'There is no connection to the transcription service. Check the network and try again.';
-
-  @override
   String get liveDropped =>
       'The connection stopped part way. What was heard up to then has been kept.';
 
@@ -7364,6 +7319,101 @@ class AppStringsEn extends AppStrings {
 
   @override
   String get dictateLinkOpen => 'Words are coming through';
+
+  @override
+  String get speechTitle => 'Speech recognition';
+
+  @override
+  String get speechSubtitle => 'How LifePilot turns what you say into text';
+
+  @override
+  String get speechOnDeviceHeading => 'On this phone, and nowhere else';
+
+  @override
+  String get speechOnDeviceBody =>
+      'LifePilot recognises speech on your phone. Your voice is never sent to a speech service, and recognition keeps working with no connection.';
+
+  @override
+  String speechMegabytes(int count) {
+    return '$count MB';
+  }
+
+  @override
+  String get speechModelHeading => 'Meeting transcription';
+
+  @override
+  String get speechModelOffered =>
+      'Live meeting transcription needs a language model on this phone. English only for now.';
+
+  @override
+  String speechModelSize(String size) {
+    return '$size to download, once';
+  }
+
+  @override
+  String get speechModelDownload => 'Download English model';
+
+  @override
+  String get speechModelReady => 'The English model is installed.';
+
+  @override
+  String get speechModelRemove => 'Remove the model';
+
+  @override
+  String speechModelDownloading(String done, String total) {
+    return 'Downloading $done of $total';
+  }
+
+  @override
+  String get speechModelInstalling => 'Installing…';
+
+  @override
+  String get speechModelCancel => 'Stop the download';
+
+  @override
+  String get speechModelCancelled => 'Stopped. Nothing was kept.';
+
+  @override
+  String get speechModelFailedRoom =>
+      'There is not enough room on this phone for the model.';
+
+  @override
+  String get speechModelFailedNetwork =>
+      'The download could not finish. Check the connection and try again.';
+
+  @override
+  String get speechModelFailedRefused =>
+      'The model could not be fetched just now. Try again later.';
+
+  @override
+  String get speechModelFailedTruncated =>
+      'The download arrived incomplete and was discarded. Try again.';
+
+  @override
+  String get speechModelFailedWrite =>
+      'The model could not be saved to this phone.';
+
+  @override
+  String get speechModelRetry => 'Try again';
+
+  @override
+  String get speechSwahiliHeading => 'Kiswahili';
+
+  @override
+  String get speechSwahiliBody =>
+      'Dictation works in Kiswahili using your phone\'s own recogniser. Live meeting transcription does not yet — a Kiswahili meeting is recorded and transcribed after it is saved.';
+
+  @override
+  String get dictateNoLocalRecogniser =>
+      'This phone cannot recognise speech on the device. LifePilot will not listen rather than send your voice to a server.';
+
+  @override
+  String get dictateTooOldForLocal =>
+      'Speech recognition on the device needs Android 12 or later. LifePilot will not listen rather than send your voice to a server.';
+
+  @override
+  String get dictateLanguageNotInstalled =>
+      'This phone has no offline language pack for the language you chose. Install one in the system settings, or pick another language.';
 
   @override
   String get dictateLinkLost => 'The connection dropped';

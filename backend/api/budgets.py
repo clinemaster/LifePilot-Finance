@@ -397,6 +397,43 @@ class BudgetSummary(APIView):
             )
 
 
+class FinanceCounts(APIView):
+    """`GET /api/v1/finance/counts/` — two integers, and nothing else.
+
+    The Finance hub puts *"6 budgets this month"* under one row and
+    *"3 goals"* under another. It had no way to ask for that, so it read
+    `budgets/summary/` and `savings-goals/summary/` and counted what came
+    back — two boards built and measured, 1.2 KB across the wire, for two
+    numbers.
+
+    Measured on 2026-12-29: both were fetched twice on a cold start, once
+    by the dashboard composing its preview cards and again by the hub
+    seconds later. In-flight sharing cannot collapse those — they are
+    sequential, by two screens that want different things from the same
+    URL — so the fix is to stop asking the expensive question.
+
+    Takes the same `month=` and `today=` as `budgets/summary/`, because it
+    answers about the same month and a client that can build one URL can
+    build this one.
+    """
+
+    def get(self, request):
+        params = request.query_params
+
+        try:
+            today = _today(params)
+            year, month = _month_param(params, today=today)
+        except BadRequest as error:
+            return refused(request, error)
+
+        with ledger() as conn:
+            return Response(
+                services.finance_counts(
+                    conn, year=year, month=month, owner_id=request.user.pk
+                )
+            )
+
+
 class BudgetMonths(APIView):
     """`GET /api/v1/budgets/months/` — months that have budgets written.
 

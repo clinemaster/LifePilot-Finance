@@ -63,7 +63,7 @@ class MockSpeechRepository implements SpeechRepository {
 
     return SpeechCapability(
       isAvailable: true,
-      provider: 'soniox',
+      provider: 'stub',
       // True, like the real one: the server's only implemented engine
       // sends the audio offsite, and a mock that said otherwise would make
       // the notice somebody is entitled to see unreviewable.

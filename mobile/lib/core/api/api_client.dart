@@ -199,11 +199,73 @@ class ApiClient {
     };
   }
 
+  /// A read, sharing one request with anybody already asking for it.
+  ///
+  /// ## Why this is in-flight sharing and **not** a response cache
+  ///
+  /// Measured on 2026-12-28: opening the app and moving between Home and
+  /// Finance produced `budgets/summary/` **six times**, `savings-goals/
+  /// summary/` five and `dashboard/summary/` four — the same URL each time,
+  /// 12 of 19 requests redundant. Those endpoints cost 19-30 ms and 3-7
+  /// queries each on the server, so nothing was slow; the work was simply
+  /// being done repeatedly.
+  ///
+  /// Two things could collapse that, and only one of them is safe here. A
+  /// **cache** would answer a later request from a stored body, which for a
+  /// balance or a budget risks showing a figure the ledger has moved past —
+  /// §12's rule that a cached financial value is never the authority.
+  /// **Sharing a request that is still open** cannot: every awaiter gets the
+  /// single response the one caller would have got anyway, so no reader ever
+  /// sees anything staler than a single fetch would have returned. The map
+  /// is emptied the moment the request settles, so the next call goes to the
+  /// server.
+  ///
+  /// It therefore removes duplicates caused by *simultaneous* consumers — a
+  /// parent and a child widget, two providers watching one resource, a
+  /// rebuild landing while the first fetch is open — and deliberately leaves
+  /// sequential refetches alone. Those are a provider-dependency question,
+  /// answered in `core/providers/revision.dart`.
+  ///
+  /// **Reads only.** A `POST` is never shared: two taps on *Save* are two
+  /// transactions the user may genuinely have meant, and collapsing them is
+  /// the duplicate-posting defect §4 warns about, not a saving.
+  ///
+  /// The map is an instance field, so it is scoped to one `ApiClient` and
+  /// cannot carry one account's answer to another: signing out builds a new
+  /// client.
   Future<Map<String, dynamic>> get(
     String path, {
     Map<String, String?>? query,
-  }) async => _send(() async =>
-      _client.get(_url(path, query), headers: await _headers()));
+  }) {
+    final url = _url(path, query);
+    final key = url.toString();
+
+    final open = _reads[key];
+    if (open != null) return open;
+
+    // One future, handed to every caller. Registered synchronously, before
+    // anybody can await, so a second caller in the same turn of the event
+    // loop finds it. Removed on completion — including on failure, so a
+    // failed read is retryable rather than permanently joined to a dead
+    // future, and an error reaches every awaiter as it would have reached
+    // the single one.
+    // The block body is load-bearing: `Map.remove` returns the value it
+    // removed, which here is this very future, and `whenComplete` awaits a
+    // future its callback returns — so the arrow form made the request wait
+    // on itself and every read hung for ever. Caught by the first test
+    // below, which is the reason it is written as two reads and not one.
+    final sent = _send(
+      () async => _client.get(url, headers: await _headers()),
+    ).whenComplete(() {
+      _reads.remove(key);
+    });
+
+    _reads[key] = sent;
+    return sent;
+  }
+
+  /// Reads that have been asked for and have not answered yet, by URL.
+  final Map<String, Future<Map<String, dynamic>>> _reads = {};
 
   Future<Map<String, dynamic>> post(String path, Map<String, Object?> body) =>
       _send(() async => _client.post(

@@ -71,22 +71,26 @@ from __future__ import annotations
 
 #: What an account may store, in bytes, when nothing says otherwise.
 #:
-#: 100 MB is roughly forty phone photographs or a dozen scanned PDFs — a real
-#: wallet's worth of documents, and small enough that the figure means
-#: something. It is a setting because the subscription phase decides what it
-#: becomes, and a cost ceiling rather than a product tier until then.
+#: 500 MB is roughly two hundred phone photographs or sixty scanned PDFs —
+#: several wallets' worth of documents, and still small enough that the
+#: figure means something. It is a setting because the subscription phase
+#: decides what it becomes, and a cost ceiling rather than a product tier
+#: until then.
 #:
-#: **It did not change when the recorder arrived**, and what that means is
-#: worth working out rather than guessing at. At the recorder's own bitrate
-#: — 32 kbps AAC, which is `device_audio_recorder.dart`'s choice — a
-#: ninety-minute meeting is about 21 MB, so this allowance holds roughly
-#: **five of them**, or seven hours of audio, with nothing else in the
-#: account.
+#: **It was 100 MB until the owner raised it on 2026-12-28**, which is the
+#: product question below being answered rather than deferred. What the
+#: recorder costs is the reason it had to be: at 32 kbps AAC —
+#: `device_audio_recorder.dart`'s choice — a ninety-minute meeting is about
+#: 21 MB, so the old figure held roughly **five of them** before documents
+#: were counted at all. This one holds about **twenty-three**, or
+#: thirty-five hours of audio, with nothing else in the account.
 #:
-#: That is a real limit rather than a theoretical one, and whether it is the
-#: right number is a product question (R5). The honest thing for now is a
-#: limit that is enforced rather than one that is generous and fictional.
-DEFAULT_QUOTA_BYTES = 100 * 1024 * 1024
+#: That is still a real limit rather than a theoretical one, which is the
+#: property worth keeping: a limit that is enforced beats one that is
+#: generous and fictional. `docs/RELEASE_1_PHASE_2_STAGE_5.md` records 500 MB
+#: as what was originally proposed, so this is a return to that rather than a
+#: new number.
+DEFAULT_QUOTA_BYTES = 500 * 1024 * 1024
 
 #: Models that store bytes and are deliberately **not** charged for.
 #:

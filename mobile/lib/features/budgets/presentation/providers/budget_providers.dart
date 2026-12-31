@@ -1,10 +1,11 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../../core/providers/revision.dart';
+
 import '../../../../core/api/api_client.dart';
 import '../../../../core/storage/key_value_store.dart';
 import '../../../../core/time/clock.dart';
 import '../../../reports/presentation/providers/report_providers.dart';
-import '../../../transactions/presentation/providers/transaction_providers.dart';
 import '../../data/api_budget_repository.dart';
 import '../../data/budget_store.dart';
 import '../../data/mock_budget_repository.dart';
@@ -103,9 +104,13 @@ final budgetMonthProvider =
 final budgetBoardProvider = FutureProvider<BudgetBoard>((ref) async {
   final month = ref.watch(budgetMonthProvider);
 
-  // Depends on the transaction list so recording an expense moves the
-  // bars rather than leaving a stale picture of the month.
-  ref.watch(transactionListProvider);
+  // Re-reads after a write, and only then. This watched the transaction
+  // list directly so that recording an expense moves the bars rather than
+  // leaving a stale picture of the month — which it still does, because a
+  // recorded transaction bumps the revision. What it no longer does is
+  // re-run every time that list merely reloads, which cascaded into the
+  // dashboard. See `core/providers/revision.dart`.
+  ref.watch(ledgerRevisionProvider);
 
   return ref
       .read(budgetRepositoryProvider)
@@ -163,7 +168,13 @@ class BudgetActions {
     _invalidate();
   }
 
-  void _invalidate() => _ref.invalidate(budgetBoardProvider);
+  void _invalidate() {
+    _ref.invalidate(budgetBoardProvider);
+    // Setting or changing a budget moves the dashboard card that reports
+    // it — the promise `dashboardProvider` used to keep by watching this
+    // board's whole `AsyncValue`.
+    _ref.read(ledgerRevisionProvider.notifier).bump();
+  }
 }
 
 final budgetActionsProvider = Provider<BudgetActions>(BudgetActions.new);

@@ -395,14 +395,20 @@
   "categoriesRemoved": "{label} limeondolewa",
   "@categoriesRemoved": {
     "placeholders": {
-      "label": {"type": "String"}
+      "label": {
+        "type": "String"
+      }
     }
   },
   "categoriesRefiled": "{count, plural, =1{Kumbukumbu 1 imehamishwa, na {label} limeondolewa} other{Kumbukumbu {count} zimehamishwa, na {label} limeondolewa}}",
   "@categoriesRefiled": {
     "placeholders": {
-      "count": {"type": "int"},
-      "label": {"type": "String"}
+      "count": {
+        "type": "int"
+      },
+      "label": {
+        "type": "String"
+      }
     }
   },
   "categoryClothing": "Mavazi",
@@ -846,6 +852,8 @@
   "themeSystem": "Fuata mfumo",
   "themeLight": "Mwanga",
   "themeDark": "Giza",
+  "themeSwitchToDark": "Badilisha hadi mandhari ya giza",
+  "themeSwitchToLight": "Badilisha hadi mandhari ya mwanga",
   "settingsAlertsRow": "Taarifa na vikumbusho",
   "settingsSecurityPrivacy": "Usalama na faragha",
   "settingsSecurity": "Usalama",
@@ -1335,29 +1343,14 @@
   "walletStorageUsed": "{used} kati ya {total}",
   "walletStorageNearlyFull": "Karibu imejaa. Ondoa picha usiyoihitaji kabla ya kuongeza nyingine.",
   "walletStorageFull": "Hakuna nafasi iliyobaki. Ondoa picha ili uongeze nyingine.",
-  "walletShareTitle": "Shiriki hati hii",
-  "walletShareExplain": "Mtu yeyote aliye na kiungo anaweza kuona hati hii hadi muda wake uishe. Namba iliyomo haionyeshwi kamwe.",
-  "walletShareFor": "Kwa muda gani?",
   "walletShareForAnHour": "Saa moja",
   "walletShareForADay": "Siku moja",
   "walletShareForThreeDays": "Siku tatu",
   "walletShareForAWeek": "Wiki moja",
-  "walletShareOnce": "Inaweza kufunguliwa mara moja tu",
-  "walletShareCreate": "Tengeneza kiungo",
-  "walletShareCreated": "Kiungo ki tayari",
-  "walletShareCopyNow": "Nakili sasa. LifePilot haiwezi kukuonyesha tena.",
-  "walletShareCopy": "Nakili kiungo",
-  "walletShareCopied": "Kiungo kimenakiliwa",
   "walletShareActive": "Inatumika",
   "walletShareExpired": "Muda umeisha",
   "walletShareRevoked": "Imesitishwa",
   "walletShareExhausted": "Imetumika yote",
-  "walletShareRevoke": "Sitisha kiungo hiki",
-  "walletShareRevoked2": "Kiungo kimesitishwa",
-  "walletSharesTitle": "Viungo ulivyotengeneza",
-  "walletSharesEmpty": "Hakuna viungo bado",
-  "walletShareOpenedCount": "{count, plural, =0{Haijafunguliwa bado} =1{Imefunguliwa mara moja} other{Imefunguliwa mara {count}}}",
-  "walletShareExpiresAt": "Hadi {when}",
   "walletScanNotUploaded": "Haijapakiwa",
   "walletEducationLevel": "Kiwango cha elimu",
   "walletEducationLevelNone": "Hakijatajwa",
@@ -1413,6 +1406,19 @@
       }
     }
   },
+  "walletPdfPage": "Ukurasa {at} kati ya {count}",
+  "@walletPdfPage": {
+    "placeholders": {
+      "at": {
+        "type": "int"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "walletPdfPreviousPage": "Ukurasa uliotangulia",
+  "walletPdfNextPage": "Ukurasa unaofuata",
   "walletFrontMissing": "Upande wa mbele haujaongezwa bado.",
   "walletBackMissing": "Upande wa nyuma haujaongezwa bado.",
   "walletBothSidesMissing": "Hakuna upande ulioongezwa bado.",
@@ -1904,16 +1910,37 @@
   "positionAsOfPick": "Chagua tarehe",
   "positionAsOfNote": "Inaonyesha hali ilivyokuwa tarehe hii. Chochote kilichorekodiwa kwa siku ya baadaye hakimo.",
   "positionOpenedAfter": "{count, plural, =1{Rekodi moja haikuwepo tarehe hii.} other{Rekodi {count} hazikuwepo tarehe hii.}}",
-  "@positionOpenedAfter": {"placeholders": {"count": {"type": "int"}}},
+  "@positionOpenedAfter": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "positionReconcile": "Kagua vitabu",
   "positionReconcileTitle": "Kukagua vitabu",
   "positionReconcileIntro": "Kila kilichorekodiwa kinalinganishwa na kila kilichoingizwa. Hakuna kinachobadilishwa.",
   "positionReconciled": "Kila kitu kinakubaliana",
   "positionReconciledBody": "Kila ingizo linalingana na mlingano wa uhasibu unashikilia kwa kila sarafu.",
   "positionReconcileProblems": "{count, plural, =1{Kitu kimoja kinahitaji kuangaliwa} other{Vitu {count} vinahitaji kuangaliwa}}",
-  "@positionReconcileProblems": {"placeholders": {"count": {"type": "int"}}},
+  "@positionReconcileProblems": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "positionReconcileChecked": "Maingizo {entries}, akaunti {accounts}",
-  "@positionReconcileChecked": {"placeholders": {"entries": {"type": "int"}, "accounts": {"type": "int"}}},
+  "@positionReconcileChecked": {
+    "placeholders": {
+      "entries": {
+        "type": "int"
+      },
+      "accounts": {
+        "type": "int"
+      }
+    }
+  },
   "positionUnbalanced": "Maingizo yasiyolingana",
   "positionOrphaned": "Mistari isiyo na akaunti",
   "positionUnposted": "Zimerekodiwa lakini hazipo kwenye vitabu",
@@ -1939,7 +1966,13 @@
   "positionReportEach": "Kila sarafu peke yake",
   "positionConvertedNote": "Imebadilishwa kwa kiwango kilichorekodiwa kwa tarehe hii. Takwimu halisi zimeonyeshwa juu.",
   "positionUnconvertible": "{code} haina kiwango kilichorekodiwa, kwa hiyo hakuna jumla ya pamoja.",
-  "@positionUnconvertible": {"placeholders": {"code": {"type": "String"}}},
+  "@positionUnconvertible": {
+    "placeholders": {
+      "code": {
+        "type": "String"
+      }
+    }
+  },
   "positionCombined": "Kila kitu pamoja",
   "dashTypeIt": "Iandike",
   "settingsTrustedSave": "Hifadhi mara moja rekodi zilizo wazi",
@@ -1973,7 +2006,13 @@
   "stmtPeriodNext": "Kipindi kinachofuata",
   "stmtWholeMonths": "Miezi kamili pekee — ya kwanza ya mmoja hadi ya mwisho ya mwingine.",
   "stmtAsAt": "Kufikia {date}",
-  "@stmtAsAt": {"placeholders": {"date": {"type": "String"}}},
+  "@stmtAsAt": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
   "stmtPickDate": "Chagua tarehe",
   "stmtToday": "Leo",
   "stmtIncomeHeading": "Mapato",
@@ -2008,22 +2047,52 @@
   "stmtSectionOtherDebts": "Madeni mengine",
   "stmtNotesTitle": "Ya kujua kuhusu takwimu hizi",
   "stmtNoteUnposted": "Miamala {count} iliyorekodiwa haitaji akaunti, kwa hiyo haimo kwenye takwimu hizi.",
-  "@stmtNoteUnposted": {"placeholders": {"count": {"type": "int"}}},
+  "@stmtNoteUnposted": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "stmtNoteStaleValuation": "Mali {count} zilithaminiwa mara ya mwisho zaidi ya miezi kumi na minane iliyopita. Thamani yake leo inaweza kuwa tofauti.",
-  "@stmtNoteStaleValuation": {"placeholders": {"count": {"type": "int"}}},
+  "@stmtNoteStaleValuation": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "stmtNoteUnconverted": "{code} haina kiwango cha ubadilishaji kilichorekodiwa, kwa hiyo inaonyeshwa peke yake na haimo kwenye jumla yoyote ya pamoja.",
-  "@stmtNoteUnconverted": {"placeholders": {"code": {"type": "String"}}},
+  "@stmtNoteUnconverted": {
+    "placeholders": {
+      "code": {
+        "type": "String"
+      }
+    }
+  },
   "stmtNoteOutOfBalance": "Vitabu hivi havilingani. Takwimu zinaonyeshwa kama zilivyorekodiwa na zinapaswa kuchunguzwa badala ya kutegemewa.",
   "stmtUnreliable": "Chukulia taarifa hii kama ya muda",
   "stmtNothingRecorded": "Hakuna kilichorekodiwa kwa kipindi hiki.",
   "stmtNothingHeld": "Hakuna kilichorekodiwa kama kinachomilikiwa au kinachodaiwa kwa tarehe hii.",
   "stmtEntries": "Maingizo {count}",
-  "@stmtEntries": {"placeholders": {"count": {"type": "int"}}},
+  "@stmtEntries": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "stmtEntriesTitle": "Maingizo ya mstari huu",
   "stmtEntriesNone": "Hakuna maingizo ya mstari huu katika kipindi hiki.",
   "stmtOpenTransaction": "Fungua muamala",
   "stmtAgainst": "dhidi ya {period}",
-  "@stmtAgainst": {"placeholders": {"period": {"type": "String"}}},
+  "@stmtAgainst": {
+    "placeholders": {
+      "period": {
+        "type": "String"
+      }
+    }
+  },
   "stmtWas": "Ilikuwa",
   "stmtNow": "Sasa",
   "stmtNoBaseline": "hakuna kulinganisha",
@@ -2035,7 +2104,13 @@
   "stmtSavedNoneTitle": "Hakuna nakala zilizohifadhiwa bado",
   "stmtSavedNoneBody": "Hifadhi nakala ya taarifa na itawekwa na takwimu zake za wakati huo, ili marekebisho ya baadaye yasiibadilishe bila wewe kujua.",
   "stmtIssuedOn": "Ilitolewa {date}",
-  "@stmtIssuedOn": {"placeholders": {"date": {"type": "String"}}},
+  "@stmtIssuedOn": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
   "stmtAsIssued": "Kama ilivyotolewa",
   "stmtReadsNow": "Inasomeka sasa",
   "stmtOvertaken": "Nakala hii ilitolewa awali. Marekebisho ya baadaye yanafanya kipindi hicho kisomeke tofauti sasa.",
@@ -2096,14 +2171,19 @@
   "liveNothingHeard": "Hakuna kilichosemwa wakati hii ilikuwa inasikiliza, kwa hiyo hakuna nakala ya kuhifadhi.",
   "liveUnavailable": "Unakili wa moja kwa moja haujawekwa kwenye seva hii. Bado unaweza kurekodi mkutano na kuunakili baadaye.",
   "liveKeyRefused": "Huduma ya unakili haikukubali kipindi hiki. Jaribu kukianzisha tena.",
-  "liveNoNetwork": "Hakuna muunganisho na huduma ya unakili. Angalia mtandao na ujaribu tena.",
   "liveDropped": "Muunganisho ulisimama katikati. Kilichosikika hadi wakati huo kimehifadhiwa.",
   "liveTryAgain": "Anza tena",
   "liveAudioFailed": "Nakala imehifadhiwa. Sauti haikuweza kupakiwa, kwa hiyo hakuna cha kusikiliza tena.",
   "speakersTitle": "Nani alikuwa anazungumza",
   "speakersIntro": "Huduma hutofautisha sauti na kuzipa namba. Weka jina kwenye sauti ukipenda — linabaki kwenye mkutano huu pekee.",
   "speakerUnnamed": "Mzungumzaji {label}",
-  "@speakerUnnamed": {"placeholders": {"label": {"type": "String"}}},
+  "@speakerUnnamed": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
   "speakerName": "Jina",
   "speakerSave": "Hifadhi jina",
   "speakerClear": "Ondoa jina",
@@ -2128,7 +2208,11 @@
   "meetTranscribeLive": "Nakili inavyoendelea",
   "dictateFieldHint": "Nena ndani ya {field}",
   "@dictateFieldHint": {
-    "placeholders": {"field": {"type": "String"}}
+    "placeholders": {
+      "field": {
+        "type": "String"
+      }
+    }
   },
   "dictateTitle": "Sema",
   "dictatePrompt": "Gusa kipaza sauti useme kwa maneno yako mwenyewe. Hakuna kitu kinachohifadhiwa hadi uongeze.",
@@ -2148,12 +2232,42 @@
   "dictateSettling": "Inamaliza…",
   "dictateLinkOpening": "Inasubiri maneno",
   "dictateLinkOpen": "Maneno yanafika",
+  "speechTitle": "Utambuzi wa sauti",
+  "speechSubtitle": "Jinsi LifePilot inavyogeuza unachosema kuwa maandishi",
+  "speechOnDeviceHeading": "Ndani ya simu hii, si mahali pengine",
+  "speechOnDeviceBody": "LifePilot hutambua sauti ndani ya simu yako. Sauti yako haipelekwi kwenye huduma yoyote ya sauti, na utambuzi hufanya kazi bila mtandao.",
+  "speechMegabytes": "{count} MB",
+  "speechModelHeading": "Unukuzi wa mikutano",
+  "speechModelOffered": "Unukuzi wa moja kwa moja wa mikutano unahitaji modeli ya lugha ndani ya simu hii. Kiingereza pekee kwa sasa.",
+  "speechModelSize": "{size} kupakua, mara moja",
+  "speechModelDownload": "Pakua modeli ya Kiingereza",
+  "speechModelReady": "Modeli ya Kiingereza imesakinishwa.",
+  "speechModelRemove": "Ondoa modeli",
+  "speechModelDownloading": "Inapakua {done} kati ya {total}",
+  "speechModelInstalling": "Inasakinisha…",
+  "speechModelCancel": "Simamisha upakuaji",
+  "speechModelCancelled": "Imesimamishwa. Hakuna kilichohifadhiwa.",
+  "speechModelFailedRoom": "Hakuna nafasi ya kutosha katika simu hii kwa modeli.",
+  "speechModelFailedNetwork": "Upakuaji haukukamilika. Angalia mtandao kisha ujaribu tena.",
+  "speechModelFailedRefused": "Modeli haikuweza kupatikana kwa sasa. Jaribu tena baadaye.",
+  "speechModelFailedTruncated": "Upakuaji ulifika bila kukamilika na umetupwa. Jaribu tena.",
+  "speechModelFailedWrite": "Modeli haikuweza kuhifadhiwa katika simu hii.",
+  "speechModelRetry": "Jaribu tena",
+  "speechSwahiliHeading": "Kiswahili",
+  "speechSwahiliBody": "Kuandika kwa sauti hufanya kazi kwa Kiswahili kwa kutumia kitambuzi cha simu yako. Unukuzi wa moja kwa moja wa mikutano bado haufanyi kazi — mkutano wa Kiswahili hurekodiwa na kunukuliwa baada ya kuhifadhiwa.",
+  "dictateNoLocalRecogniser": "Simu hii haiwezi kutambua sauti ndani ya kifaa. LifePilot haitasikiliza badala ya kupeleka sauti yako kwenye seva.",
+  "dictateTooOldForLocal": "Kutambua sauti ndani ya kifaa kunahitaji Android 12 au mpya zaidi. LifePilot haitasikiliza badala ya kupeleka sauti yako kwenye seva.",
+  "dictateLanguageNotInstalled": "Simu hii haina kifurushi cha lugha uliyochagua kwa matumizi bila mtandao. Sakinisha kimoja katika mipangilio ya simu, au chagua lugha nyingine.",
   "dictateLinkLost": "Muunganisho umekatika",
   "dictateProvisionalNote": "Maneno hafifu bado yanahakikiwa",
   "dictateLanguage": "Lugha",
   "dictateHeardAs": "Imesikika kama {language}",
   "@dictateHeardAs": {
-    "placeholders": {"language": {"type": "String"}}
+    "placeholders": {
+      "language": {
+        "type": "String"
+      }
+    }
   },
   "dictateHeardAsWrong": "Si sahihi? Chagua lugha na useme tena.",
   "dictateNothingHeard": "Hakuna maneno yaliyofika. Jaribu tena, karibu na kipaza sauti.",

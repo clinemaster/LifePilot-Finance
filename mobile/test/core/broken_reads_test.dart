@@ -46,6 +46,11 @@ void main() {
         'Release 2 Phase F, each a single call whose failure is already a '
         'reachable state of its own screen — and the fake speech service '
         'reaches every way it can fail',
+    'mock_finance_repository.dart':
+        'it owns no data: it counts the budget and savings boards through '
+        'their own repositories, which take the switch, so flipping it '
+        'already breaks this read — taking it here too would be a second '
+        'answer to the same question',
   };
 
   late final List<File> mocks;

@@ -6,7 +6,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:lifepilot_finance/core/l10n/locale_providers.dart';
 import 'package:lifepilot_finance/core/time/clock.dart';
 import 'package:lifepilot_finance/features/meetings/data/fake_audio_recorder.dart';
-import 'package:lifepilot_finance/features/meetings/data/fake_transcription_stream.dart';
+import 'package:lifepilot_finance/core/speech/data/fake_live_recognizer.dart';
+import 'package:lifepilot_finance/core/speech/domain/live_recognition.dart';
+import 'package:lifepilot_finance/core/speech/domain/voice_language_support.dart';
+import 'package:lifepilot_finance/core/speech/presentation/live_recognition_providers.dart';
 import 'package:lifepilot_finance/features/meetings/data/mock_meetings_repository.dart';
 import 'package:lifepilot_finance/features/meetings/domain/language_hint.dart';
 import 'package:lifepilot_finance/features/meetings/presentation/providers/live_transcription.dart';
@@ -34,6 +37,15 @@ import 'package:lifepilot_finance/l10n/generated/app_strings.dart';
 /// a fake and a layout test of a screen can both pass over a wiring that
 /// does not work.
 ///
+/// ## Rewritten when recognition moved on-device
+///
+/// There is no socket now, and no server session: the recorder owns the
+/// microphone and the engine is a consumer of it. So *the audio reached
+/// the socket* became *the engine was fed from the same capture the
+/// vault gets*, and *a server with no live transcription* became *this
+/// phone has no model* — which is a better test, because the recording
+/// now survives that case rather than being refused by it.
+///
 /// ## And this file would **not** have caught it either
 ///
 /// Worth saying plainly, because the opposite is the tempting thing to
@@ -52,9 +64,9 @@ import 'package:lifepilot_finance/l10n/generated/app_strings.dart';
 void main() {
   late MockMeetingsRepository repository;
   late FakeAudioRecorder recorder;
-  late FakeTranscriptionStream stream;
+  late FakeLiveRecognizer recognizer;
 
-  ProviderContainer containerWith() {
+  ProviderContainer containerWith({RecognitionCapability? capability}) {
     final strings = lookupAppStrings(const Locale('en'));
     repository = MockMeetingsRepository(
       now: () => DateTime(2026, 12, 21, 14, 30),
@@ -70,14 +82,29 @@ void main() {
       bytes: Uint8List.fromList(List<int>.filled(4096, 0)),
       durationMs: 61000,
     );
-    stream = FakeTranscriptionStream(tick: const Duration(milliseconds: 5));
+    recognizer = FakeLiveRecognizer(
+      gap: const Duration(milliseconds: 5),
+      // The embedded engine is **fed**, which is what makes the recorder
+      // able to keep the audio. A fake that listened for itself would
+      // test the wrong branch.
+      wantsAudio: true,
+      capability: capability ??
+          const RecognitionCapability(
+            isOnDevice: true,
+            platformVersion: 34,
+            languages: LanguageSupport({
+              VoiceLanguage.english,
+              VoiceLanguage.swahili,
+            }),
+          ),
+    );
 
     return ProviderContainer(
       overrides: [
         meetingsRepositoryProvider.overrideWithValue(repository),
         audioRecorderProvider.overrideWithValue(recorder),
         // The factory shape, which is what the app uses.
-        transcriptionStreamProvider.overrideWithValue(() => stream),
+        liveRecognizerProvider.overrideWithValue(() => recognizer),
         appStringsProvider.overrideWithValue(strings),
         clockProvider.overrideWithValue(() => DateTime(2026, 12, 21, 14, 30)),
       ],
@@ -133,7 +160,7 @@ void main() {
     );
   });
 
-  test('the audio is actually sent, not merely captured', () async {
+  test('the microphone runs and the engine is fed from it', () async {
     final container = containerWith();
     addTearDown(container.dispose);
 
@@ -142,11 +169,15 @@ void main() {
     await live.consentGiven();
     await settle();
 
+    // One capture, two consumers. The recorder owns it; the engine reads
+    // it. That is what lets a transcription failure cost the words and
+    // never the recording.
     expect(recorder.asked, contains('startStreaming'));
+    expect(recognizer.phase.isCapturing, isTrue);
     expect(
-      stream.chunkSizes,
+      container.read(liveTranscriptionProvider).settled,
       isNotEmpty,
-      reason: 'the microphone ran and nothing reached the socket',
+      reason: 'the engine was started and nothing came back',
     );
   });
 
@@ -165,40 +196,75 @@ void main() {
 
     // The order matters and is asserted as an order: the transcript is
     // the thing that cannot be reconstructed, so it goes first.
-    final finalise = repository.asked.indexWhere(
-      (one) => one.startsWith('finaliseLive'),
+    final stored = repository.asked.indexWhere(
+      (one) => one.startsWith('storeDeviceTranscript'),
     );
     final upload = repository.asked.indexWhere(
       (one) => one.startsWith('upload:'),
     );
-    expect(finalise, isNonNegative);
+    expect(stored, isNonNegative);
     expect(
       upload,
-      greaterThan(finalise),
+      greaterThan(stored),
       reason: 'the audio was uploaded before the transcript was safe',
     );
   });
 
-  test('a server with no live transcription says so and records nothing',
-      () async {
-    final container = containerWith();
+  test('with no model installed the meeting still records', () async {
+    // **The reversal this phase is for.** This used to be *a server with
+    // no live transcription says so and records nothing* — the key was
+    // asked for before the microphone precisely so a refusal did not
+    // leave somebody recording pointlessly.
+    //
+    // There is no key and no server now. A phone with no model can still
+    // record perfectly well; the words simply arrive after the upload
+    // instead of during. Refusing the meeting would throw away the one
+    // thing that cannot be reconstructed, which is §7's whole point.
+    final container = containerWith(
+      capability: const RecognitionCapability.blocked(
+        RecognitionBlocker.modelMissing,
+      ),
+    );
     addTearDown(container.dispose);
-
-    repository.scenario = MockMeetingsScenario.liveUnavailable;
 
     final live = container.read(liveTranscriptionProvider.notifier);
     live.askForConsent(title: 'Board meeting', hint: LanguageHint.mixed);
     await live.consentGiven();
+    await settle(5);
 
     final state = container.read(liveTranscriptionProvider);
-    expect(state.phase, LivePhase.failed);
-    expect(state.error, isNotNull);
-    // Not offered as retryable: asking again will not configure a server.
-    expect(state.mayRetry, isFalse);
+    expect(state.phase, LivePhase.listening);
+    expect(state.liveTextUnavailable, isTrue);
+    expect(state.settled, isEmpty);
 
-    // And the microphone never opened, because the key was asked for
-    // first — which is the whole reason it is asked for first.
-    expect(recorder.startCalls, 0);
+    // The microphone is open: this is a recording, just not a live
+    // transcript.
+    expect(recorder.asked, contains('startStreaming'));
+  });
+
+  test('a meeting with no model still saves its audio', () async {
+    final container = containerWith(
+      capability: const RecognitionCapability.blocked(
+        RecognitionBlocker.modelMissing,
+      ),
+    );
+    addTearDown(container.dispose);
+
+    final live = container.read(liveTranscriptionProvider.notifier);
+    live.askForConsent(title: 'Board meeting', hint: LanguageHint.english);
+    await live.consentGiven();
+    await settle(5);
+    await live.stopAndSave();
+
+    expect(container.read(liveTranscriptionProvider).phase, LivePhase.done);
+    // Nothing was recognised, so nothing is stored as a transcript — and
+    // the audio is uploaded regardless, which is the property §7 asks
+    // for in so many words.
+    expect(
+      repository.asked.any((one) => one.startsWith('storeDeviceTranscript')),
+      isFalse,
+    );
+    expect(repository.asked.any((one) => one.startsWith('upload:')), isTrue);
   });
 
   test('declining consent registers nothing at all', () async {

@@ -1,12 +1,12 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../providers/finance_providers.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/design_system/design_system.dart';
 import '../../../../core/l10n/strings.dart';
 import '../../../../core/router/routes.dart';
-import '../../../budgets/presentation/providers/budget_providers.dart';
-import '../../../savings/presentation/providers/savings_providers.dart';
 
 /// Everything about money, one tap from the bar.
 ///
@@ -162,18 +162,22 @@ class FinanceScreen extends ConsumerWidget {
     );
   }
 
-  /// How many budgets this month has, counted from what the server sent.
+  /// How many budgets this month has.
+  ///
+  /// From `finance/counts/`, which answers in 23 bytes. This used to watch
+  /// `budgetBoardProvider` — every budget in the month measured against
+  /// its spending and sorted by how much attention it needs — to render
+  /// one integer, and the dashboard had already fetched that same board
+  /// seconds earlier for its preview card.
   String? _budgetSummary(WidgetRef ref, AppStrings strings) =>
-      switch (ref.watch(budgetBoardProvider)) {
-        AsyncData(:final value) => strings.financeBudgetCount(
-          value.categories.length + (value.overall == null ? 0 : 1),
-        ),
+      switch (ref.watch(financeCountsProvider)) {
+        AsyncData(:final value) => strings.financeBudgetCount(value.budgets),
         _ => null,
       };
 
   String? _goalSummary(WidgetRef ref, AppStrings strings) =>
-      switch (ref.watch(savingsBoardProvider)) {
-        AsyncData(:final value) => strings.financeGoalCount(value.active.length),
+      switch (ref.watch(financeCountsProvider)) {
+        AsyncData(:final value) => strings.financeGoalCount(value.goals),
         _ => null,
       };
 }

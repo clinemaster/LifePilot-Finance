@@ -11,7 +11,7 @@ of the tail of one**. A token arrives marked `is_final: false`, meaning *this
 may still change*, and later audio can revise it, replace it or remove it
 altogether. A consumer that appended every frame would print every word two
 or three times; one that replaced everything on every frame would throw away
-settled text. Soniox's own documentation is explicit about both halves:
+settled text. The engine this was shaped against documented both halves:
 non-final tokens "may change, disappear, or be replaced", and a final token
 "will never change in future responses".
 
@@ -75,7 +75,7 @@ class Heard:
 
     Deliberately not the provider's own token: `start_ms`/`end_ms` and a
     speaker label are what every engine in this seam has in common, and a
-    field only Soniox has would be a field the next provider has to fake.
+    field only one engine has would be a field the next provider has to fake.
     """
 
     start_ms: int

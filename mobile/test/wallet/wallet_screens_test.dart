@@ -7,7 +7,6 @@ import 'package:lifepilot_finance/features/wallet/data/mock_wallet_repository.da
 import 'package:lifepilot_finance/features/wallet/domain/document_file.dart';
 import 'package:lifepilot_finance/features/wallet/domain/document_kind_labels.dart';
 import 'package:lifepilot_finance/features/wallet/domain/document_picker.dart';
-import 'package:lifepilot_finance/features/wallet/domain/document_share.dart';
 import 'package:lifepilot_finance/features/wallet/domain/queued_upload.dart';
 import 'package:lifepilot_finance/features/wallet/presentation/providers/upload_queue.dart';
 import 'package:lifepilot_finance/features/wallet/presentation/widgets/wallet_widgets.dart';
@@ -171,9 +170,9 @@ void main() {
       await WalletHarness.scrollTo(tester, find.text(en.walletStorageTitle));
 
       expect(find.text(en.walletStorageTitle), findsOneWidget);
-      // 100 MB is the server's quota, not a figure this screen worked out.
+      // 500 MB is the server's quota, not a figure this screen worked out.
       expect(
-        find.textContaining('100 MB'),
+        find.textContaining('500 MB'),
         findsOneWidget,
         reason: 'the quota as the server states it',
       );
@@ -557,95 +556,17 @@ void main() {
     });
   });
 
-  group('sharing', () {
-    testWidgets('explains what a link does before making one', (tester) async {
-      await WalletHarness.pump(
-        tester,
-        route: Routes.documentDetail('1'),
-        seed: [document(id: '1', files: [scan(id: 'f1')])],
-      );
-
-      await WalletHarness.scrollTo(tester, find.text(en.walletShareCreate));
-      await tester.tap(find.text(en.walletShareCreate));
-      await tester.pumpAndSettle();
-
-      expect(find.text(en.walletShareExplain), findsOneWidget);
-      expect(find.text(en.walletShareForADay), findsOneWidget);
-      expect(find.text(en.walletShareOnce), findsOneWidget);
-    });
-
-    testWidgets('shows the link once, and says it cannot be shown again', (
-      tester,
-    ) async {
-      final harness = await WalletHarness.pump(
-        tester,
-        route: Routes.documentDetail('1'),
-        seed: [document(id: '1', files: [scan(id: 'f1')])],
-      );
-
-      await WalletHarness.scrollTo(tester, find.text(en.walletShareCreate));
-      await tester.tap(find.text(en.walletShareCreate));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text(en.walletShareForAnHour));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text(en.walletShareCreate).last);
-      await tester.pumpAndSettle();
-
-      expect(find.text(en.walletShareCreated), findsOneWidget);
-      expect(find.text(en.walletShareCopyNow), findsOneWidget);
-
-      final made = harness.wallet.all.first.shares.single;
-      expect(find.text(made.path!), findsOneWidget);
-    });
-
-    testWidgets('an expired link reads as expired, with no way to stop it', (
-      tester,
-    ) async {
-      final earlier = WalletHarness.now.subtract(const Duration(days: 2));
-      final seeded = document(id: '1', files: [scan(id: 'f1')]);
-      seeded.shares.add(
-        DocumentShare(
-          id: 's1',
-          state: ShareState.active,
-          expiresAt: earlier.add(const Duration(hours: 1)),
-          createdAt: earlier,
-        ),
-      );
-
-      await WalletHarness.pump(tester, route: Routes.documentDetail('1'), seed: [seeded]);
-      await WalletHarness.scrollTo(tester, find.text(en.walletSharesTitle));
-
-      // Re-stated on read: a link that was live when it was made is not
-      // live now, and the owner is entitled to see which of theirs work.
-      expect(find.text(en.walletShareExpired), findsOneWidget);
-      expect(find.byTooltip(en.walletShareRevoke), findsNothing);
-    });
-
-    testWidgets('an active link can be stopped', (tester) async {
-      final seeded = document(id: '1', files: [scan(id: 'f1')]);
-      seeded.shares.add(
-        DocumentShare(
-          id: 's1',
-          state: ShareState.active,
-          expiresAt: WalletHarness.now.add(const Duration(days: 2)),
-          createdAt: WalletHarness.now,
-        ),
-      );
-
-      final harness = await WalletHarness.pump(
-        tester,
-        route: Routes.documentDetail('1'),
-        seed: [seeded],
-      );
-      await WalletHarness.scrollTo(tester, find.text(en.walletSharesTitle));
-
-      await tester.tap(find.byTooltip(en.walletShareRevoke));
-      await tester.pumpAndSettle();
-
-      expect(harness.wallet.all.first.shares.single.state, ShareState.revoked);
-      expect(find.text(en.walletShareRevoked), findsOneWidget);
-    });
-  });
+  // `group('sharing', ...)` lived here until 2026-12-28, when sharing was
+  // removed from the app at the owner's request. The screens it drove are
+  // gone, so the tests went with them rather than being skipped: a skipped
+  // test for a feature that no longer has a UI reads as coverage and is
+  // not.
+  //
+  // The server keeps its endpoints and its table (Rule 4 forbids dropping
+  // one), and `tests/test_api_shares.py` still holds them to the security
+  // properties that matter most in this product -- a token stored hashed,
+  // shown once, expiring, revocable. What is no longer tested, because it
+  // no longer exists, is a way to reach any of that from a phone.
 
   group('activity', () {
     testWidgets('shows what the server recorded', (tester) async {

@@ -43,7 +43,7 @@ class MockAccountRepository implements AccountRepository {
     this.readsFail = readsWork,
     this.documentBytes = _nothingHeld,
     this.recordingBytes = _nothingHeld,
-    this.allowanceBytes = 100 * 1024 * 1024,
+    this.allowanceBytes = 500 * 1024 * 1024,
     this.documentAndFileCounts = _noCounts,
     this.recordingCount = _noRecordings,
     this.documentEvents = _noEvents,

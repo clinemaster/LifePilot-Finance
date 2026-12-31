@@ -1324,29 +1324,30 @@ class TestTheSeamIsShapedLikeTheOtherFour:
     def test_no_provider_is_stubbed_in(self):
         """Present and working, or not present at all.
 
-        ## This assertion was reversed in Release 2 Phase M, deliberately
+        ## Reversed twice, which is worth reading before changing it
 
-        It read `set(PROVIDERS) == {"local"}` from Stage 9 until that
-        phase, and it was right for fifty stages: a cloud provider was
-        *deliberately absent rather than present and broken*, the same
-        decision as `s3` in the storage map and `celery` in the runner
-        map, because which engine may read a meeting — and what its terms
-        allow — is **R5 and R13**.
+        It read `{"local"}` from Stage 9 for fifty stages: a cloud
+        provider was *deliberately absent rather than present and broken*,
+        the same decision as `s3` in the storage map, because which engine
+        may read a meeting — and what its terms allow — is **R5 and R13**.
 
-        Phase M added `soniox` because a directive named it and its
-        documentation was consulted. What has **not** changed is the
-        reason the old assertion existed, so this is what is pinned now:
-        every name in the map answers with something that can actually
-        transcribe. A name that resolved to a stub is the failure the old
-        test was really about — a server that accepts a configuration and
-        then cannot honour it fails on somebody's first meeting.
+        Release 2 Phase M made it `{"local", "soniox"}` because a
+        directive named a vendor. The on-device work removed that vendor
+        again: a meeting is recognised on the phone and posted to
+        `POST /recordings/{id}/transcript/`, so a server-side engine that
+        ships audio away has nothing left to do.
 
-        R5 and R13 are narrowed and not closed, and nothing in a test can
-        close them: they are questions about a contract.
+        So it is `{"local"}` once more — and this time because the work
+        happens somewhere better, not because nobody had chosen a vendor.
+        What never changed is the rule underneath: every name in the map
+        answers with something that can actually transcribe. A name that
+        resolved to a stub is the failure this test is really about — a
+        server that accepts a configuration and then cannot honour it
+        fails on somebody's first meeting.
         """
         from meetings import transcribe
 
-        assert set(transcribe.PROVIDERS) == {"local", "soniox"}
+        assert set(transcribe.PROVIDERS) == {"local"}
 
         for name, built in transcribe.PROVIDERS.items():
             # A class, not a factory and not an instance: the shape every
@@ -1359,34 +1360,24 @@ class TestTheSeamIsShapedLikeTheOtherFour:
             assert "NotImplementedError" not in source, name
             assert len(source.strip().splitlines()) > 3, name
 
-    def test_a_provider_that_sends_audio_away_needs_configuring_first(
-        self, settings_override
-    ):
-        """Phase M. The disclosure is not enough on its own.
+    def test_no_provider_in_the_map_sends_audio_away(self):
+        """Phase M's disclosure, with nothing left to disclose.
 
-        `sends_file_offsite` tells a client what happened. What stops it
-        happening by accident is that the only provider for which it is
-        true needs a credential, and answers
-        `meetings.transcription.unavailable` without one — so a
-        deployment that sets `LIFEPILOT_TRANSCRIPTION_PROVIDER=soniox`
-        and forgets the key sends nothing anywhere rather than failing
-        open.
+        That phase added a provider for which `sends_file_offsite` was
+        true, and this test held the thing that stopped it happening by
+        accident: it needed a credential and refused without one.
+
+        The provider is gone — a meeting is recognised on the phone — so
+        what is pinned now is stronger and simpler. **Nothing in this map
+        ships audio anywhere.** The field stays on the Protocol, because
+        the day something does, a client has to be told; a test asserting
+        it is false everywhere is what makes adding such a provider a
+        deliberate act rather than a quiet one.
         """
-        from meetings import soniox, transcribe
+        from meetings import transcribe
 
-        with settings_override(
-            LIFEPILOT_TRANSCRIPTION_PROVIDER="soniox",
-            LIFEPILOT_SONIOX_API_KEY="",
-        ):
-            engine = transcribe.provider()
-            assert engine.name == "soniox"
-            assert engine.sends_file_offsite is True
-
-            with pytest.raises(transcribe.TranscriptionUnavailable) as refused:
-                engine.listen(None, content_type="audio/mp4", language=None)
-
-        assert refused.value.code == "meetings.transcription.unavailable"
-        assert not soniox.configured_key()
+        for name, built in transcribe.PROVIDERS.items():
+            assert built.sends_file_offsite is False, name
 
     def test_the_shipped_default_still_sends_nothing_anywhere(self):
         """The default is `local`, and that is the half Phase M did not

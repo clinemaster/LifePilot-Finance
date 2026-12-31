@@ -89,6 +89,38 @@ checksums mean the UI is settled and what you're seeing is real:
 md5sum a.png b.png
 ```
 
+## Do not benchmark startup on this emulator
+
+`am start -W` reports a `TotalTime`, and it is tempting to compare one
+build's against another's. **It cannot resolve a change of less than
+roughly 3x here.** Five cold starts of a single unmodified build, measured
+on 2026-12-29:
+
+```
+2570   4227   3925   3665   7171  ms
+```
+
+That is a 2.8x spread with no code between the runs. A two-sample
+comparison across builds is therefore meaningless, and this was learned the
+expensive way: during the Priority One performance work a startup figure of
+3923/3942 was reported as *worse* than a 3252/2035 baseline, and a
+mechanism was offered for it. Both halves were wrong -- the spread above
+contains every one of those numbers, and the mechanism (an eagerly built
+shell branch issuing an extra request) was disproved by a timestamped run
+showing the request firing on the tab tap, not at startup.
+
+**Establish the noise floor before reporting a difference.** Five starts of
+the unchanged build takes two minutes and is the cheapest way to find out
+whether the instrument can see what you are about to claim. If startup
+genuinely needs measuring, this is the wrong instrument: use a physical
+device, or Flutter's trace timeline, which reports the phases rather than
+one number containing the emulator's mood.
+
+**Request counts, by contrast, are exact here.** Django's dev-server
+access log records every request that reached a socket, so counting them
+-- and counting identical URLs -- needs no instrumentation and has no
+variance. That is what the duplicate-request work was measured with.
+
 ## Checking for errors
 
 `flutter run`'s own output is noisy with harmless emulator GPU complaints —

@@ -67,6 +67,7 @@ import '../../features/settings/presentation/screens/help_screen.dart';
 import '../../features/notifications/presentation/screens/notification_settings_screen.dart';
 import '../../features/settings/presentation/screens/preferences_screen.dart';
 import '../../features/settings/presentation/screens/profile_edit_screen.dart';
+import '../../features/settings/presentation/screens/speech_screen.dart';
 import '../../features/settings/presentation/screens/security_privacy_screen.dart';
 import '../../features/settings/presentation/screens/subscription_screen.dart';
 import '../../features/settings/presentation/settings_screen.dart';
@@ -285,6 +286,10 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: Routes.settingsNotifications,
         builder: (context, state) => const NotificationSettingsScreen(),
+      ),
+      GoRoute(
+        path: Routes.settingsSpeech,
+        builder: (context, state) => const SpeechScreen(),
       ),
       GoRoute(
         path: Routes.settingsPrivacy,

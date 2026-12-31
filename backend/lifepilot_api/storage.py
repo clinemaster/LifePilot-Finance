@@ -121,6 +121,11 @@ SIGNATURES: dict[str, tuple[bytes, ...]] = {
     # sniffer tells them apart by brand rather than by box type.
     "audio/mp4": (b"ftyp",),
     "audio/wav": (b"RIFF",),
+    # WebP is a RIFF container, which is the same four bytes a WAV opens
+    # with. The form type at offset 8 is what separates them — see
+    # `RIFF_FORMS` — so this signature alone is not evidence of anything,
+    # exactly as `ftyp` is not.
+    "image/webp": (b"RIFF",),
 }
 
 #: HEIC brands worth accepting. A phone camera writes one of these.
@@ -133,6 +138,14 @@ HEIC_BRANDS = (b"heic", b"heix", b"heim", b"heis", b"hevc", b"mif1", b"msf1")
 #: part of the four-character brand, not a typo.
 AUDIO_BRANDS = (b"M4A ", b"mp42", b"isom", b"iso2", b"M4B ")
 
+#: RIFF form types worth accepting, and what each one is.
+#:
+#: The ISO-BMFF problem a second time: `RIFF` is a container, not a format,
+#: and a picture of somebody's ID card and an hour of their meeting open
+#: with the same four bytes. The form type at offset 8 is the evidence, and
+#: reading it is also what keeps AVI — also RIFF — out of both.
+RIFF_FORMS = {b"WEBP": "image/webp", b"WAVE": "audio/wav"}
+
 #: Per-file ceilings, in bytes. Images and PDFs differ because a scanned
 #: multi-page document is legitimately larger than a photograph.
 #:
@@ -143,6 +156,7 @@ MAX_BYTES = {
     "image/jpeg": 10 * 1024 * 1024,
     "image/png": 10 * 1024 * 1024,
     "image/heic": 10 * 1024 * 1024,
+    "image/webp": 10 * 1024 * 1024,
     "application/pdf": 25 * 1024 * 1024,
     # An hour of spoken audio at a sensible bitrate is tens of megabytes;
     # 150 MB leaves room for a long meeting recorded generously, and stops
@@ -428,9 +442,11 @@ def sniff(head: bytes) -> str | None:
             return "audio/mp4"
         return None
     # RIFF is a container too: "RIFF", four size bytes, then the form type.
-    # Checking for WAVE specifically keeps AVI — also RIFF — out.
-    if len(head) >= 12 and head[:4] == b"RIFF" and head[8:12] == b"WAVE":
-        return "audio/wav"
+    # Read the form rather than matching one spelling of it, so that a WebP
+    # picture and a WAV recording are told apart here and an AVI — also
+    # RIFF — is refused, the same shape as the brand check above.
+    if len(head) >= 12 and head[:4] == b"RIFF":
+        return RIFF_FORMS.get(bytes(head[8:12]))
     return None
 
 

@@ -94,6 +94,20 @@ class PickedDocument {
 
   bool get isPdf => contentType == 'application/pdf';
 
+  /// Every type this app can name, and therefore every type it will carry.
+  ///
+  /// Held equal to the server's own non-audio half of `storage.MAX_BYTES`
+  /// by `tests/test_api_documents.py`, because the two lists exist for one
+  /// reason — the file browser greys out what the upload would refuse — and
+  /// two lists that disagree put the refusal back at the end of an upload.
+  static const Set<String> accepted = {
+    'image/jpeg',
+    'image/png',
+    'image/webp',
+    'image/heic',
+    'application/pdf',
+  };
+
   /// What these bytes actually are.
   ///
   /// Header-first, the same order as `backend/wallet/inspect_file.measure`,
@@ -118,17 +132,39 @@ class PickedDocument {
     }
     if (starts(const [0x25, 0x50, 0x44, 0x46])) return 'application/pdf';
 
-    // No webp, even though recognising one would be easy: the server's
-    // store does not accept the type (`storage.MAX_BYTES`), and this
-    // method's promise is that whatever it can name is a type the upload
-    // will be allowed to carry. Naming one the server refuses would move
-    // the refusal from the moment of choosing to the end of an upload.
+    // A container is not a format, and both of the ones below prove it:
+    // the four bytes that open a WebP picture also open a WAV recording,
+    // and the box that holds a HEIC photograph also holds an hour of
+    // somebody's meeting. In each case the four bytes at offset 8 are the
+    // evidence, which is why neither is matched on its header alone.
+    //
+    // There is no branch for anything this upload cannot carry. That is
+    // this method's promise — whatever it can name is a type the server
+    // accepts — and it is what keeps a refusal at the moment of choosing
+    // rather than at the end of an upload. WebP was absent for that
+    // reason until `storage.SIGNATURES` gained it; AVI, also RIFF, is
+    // absent for it still.
+    if (bytes.length >= 12) {
+      // RIFF, four size bytes, then the form type.
+      if (starts(const [0x52, 0x49, 0x46, 0x46])) {
+        final form = String.fromCharCodes(bytes.sublist(8, 12));
+        if (form == 'WEBP') return 'image/webp';
+      }
 
-    // An ISO-BMFF box whose brand says HEIF. iPhone photos arrive as these.
-    if (starts(const [0x66, 0x74, 0x79, 0x70], at: 4)) {
-      final brand = String.fromCharCodes(bytes.sublist(8, 12));
-      if (const {'heic', 'heix', 'heim', 'heis', 'mif1', 'msf1'}.contains(brand)) {
-        return 'image/heic';
+      // An ISO-BMFF box whose brand says HEIF. iPhone photos arrive as
+      // these.
+      if (starts(const [0x66, 0x74, 0x79, 0x70], at: 4)) {
+        final brand = String.fromCharCodes(bytes.sublist(8, 12));
+        if (const {
+          'heic',
+          'heix',
+          'heim',
+          'heis',
+          'mif1',
+          'msf1',
+        }.contains(brand)) {
+          return 'image/heic';
+        }
       }
     }
 
