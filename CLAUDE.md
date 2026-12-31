@@ -229,6 +229,22 @@ exists.
 This does not arise on a feature branch, where `on.push` is filtered out and there is no
 push run to cancel.
 
+**And it cuts the other way, where nothing is a superset.** A push to `main`
+lands in that same group, so a commit pushed while a dispatch is running
+**kills the dispatch** — and a push run skips `pytest (PostgreSQL,
+everything)` by design, so what is lost is the only job anybody dispatches
+for. Measured on 2026-12-31, by doing it: push run 52997966603 was created
+at 16:17:04 and dispatch 52993756809 was cancelled at 16:17:20, **28.6
+minutes into the full suite**, sixteen seconds later.
+
+The reasoning that allowed it is the part worth keeping. The direction above
+was known and written down; the reverse was assumed harmless on the grounds
+that the two would only collide "while runs overlap" — which was true, and
+they *were* overlapping, and the conclusion drawn from it was still the
+opposite of what the mechanism says. **Do not push to `main` while a
+dispatch against it is running**, and remember that a cancelled run is not a
+red one, so nothing will tell you.
+
 **Between the two engines, every test executes.** SQLite reports *4204 passed, 23
 skipped* (measured on 2026-12-31, on `feat/on-device-speech` at `e696055`), and on
 PostgreSQL those 23 are the ones that unskip — so nothing in this suite is skipped

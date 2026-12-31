@@ -118,6 +118,18 @@ on:
 # It cannot arise on a feature branch, where `on.push` is filtered out above
 # and there is no push run to cancel.
 #
+# ## And the reverse, which is not symmetric
+#
+# A push to `main` shares the group too, so pushing while a dispatch runs
+# cancels the **dispatch**. That direction is not harmless: a push run skips
+# `pytest (PostgreSQL, everything)`, so the job the dispatch existed for is
+# simply lost. Measured on 2026-12-31 by doing it -- push 52997966603 created
+# at 16:17:04, dispatch 52993756809 cancelled at 16:17:20, 28.6 minutes into
+# the full suite.
+#
+# So: do not push to `main` while a dispatch against it is running. Nothing
+# will tell you that you have -- a cancelled run is not a red one.
+#
 # Narrowing the group to include `github.event_name` would stop it, and is
 # deliberately **not** done: two runs of this workflow on one commit is two
 # PostgreSQL services and twice the minutes, to protect a push run that the
