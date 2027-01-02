@@ -38,9 +38,15 @@ final savingsRepositoryProvider = Provider<SavingsRepository>((ref) {
 });
 
 /// Every goal, measured.
-final savingsBoardProvider = FutureProvider<SavingsBoard>(
-  (ref) => ref.read(savingsRepositoryProvider).board(),
-);
+final savingsBoardProvider = FutureProvider<SavingsBoard>((ref) {
+  // Re-reads after a write, and only then — the arrangement the budget
+  // board and the dashboard already use. `SavingsActions` bumped the
+  // revision and invalidated this provider separately; the bump alone
+  // now does both, which is one invalidation instead of two in a tick.
+  ref.watch(ledgerRevisionProvider);
+
+  return ref.read(savingsRepositoryProvider).board();
+});
 
 /// One goal's progress, for the detail screen.
 ///
@@ -50,7 +56,12 @@ final goalProgressProvider = FutureProvider.family<GoalProgress?, String>((
   ref,
   id,
 ) async {
-  ref.watch(savingsBoardProvider);
+  // The revision, not this feature's own board: watching a whole
+  // `AsyncValue` re-runs on its loading transition as well as its data
+  // one, so one contribution became two reads of this. The promise in
+  // the line above is unchanged, because every savings write bumps the
+  // revision. See `core/providers/revision.dart`.
+  ref.watch(ledgerRevisionProvider);
   return ref.read(savingsRepositoryProvider).progressFor(id);
 });
 
@@ -59,14 +70,14 @@ final goalByIdProvider = FutureProvider.family<SavingsGoal?, String>((
   ref,
   id,
 ) async {
-  ref.watch(savingsBoardProvider);
+  ref.watch(ledgerRevisionProvider);
   return ref.read(savingsRepositoryProvider).byId(id);
 });
 
 /// A goal's movements, newest first.
 final goalMovementsProvider = FutureProvider.family<List<GoalMovement>, String>(
   (ref, id) async {
-    ref.watch(savingsBoardProvider);
+    ref.watch(ledgerRevisionProvider);
     return ref.read(savingsRepositoryProvider).movements(id);
   },
 );
@@ -119,7 +130,6 @@ class SavingsActions {
   /// card, the detail screen, the history and the dashboard all refresh
   /// from a single write.
   void _invalidate() {
-    _ref.invalidate(savingsBoardProvider);
     // "and the dashboard" in the docstring above: a contribution recorded
     // in Goals shows in the dashboard's savings preview because of this
     // line, now that the dashboard no longer watches this board directly.

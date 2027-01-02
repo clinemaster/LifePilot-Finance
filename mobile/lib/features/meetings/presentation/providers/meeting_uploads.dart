@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import '../../../../core/providers/storage_revision.dart';
 import 'dart:math';
 import 'dart:typed_data';
 
@@ -453,6 +454,9 @@ class MeetingUploadsController extends Notifier<List<PendingUpload>> {
 
       await _finish(entry);
       if (_listening) ref.read(recordingListProvider.notifier).refresh();
+      // A meeting's audio is the largest thing this product stores, so
+      // the meter is most wrong right after one lands.
+      ref.read(storageRevisionProvider.notifier).bump();
       return true;
     } on MeetingsUnavailable catch (refused) {
       _afterFailure(upload.localId, refused.message);

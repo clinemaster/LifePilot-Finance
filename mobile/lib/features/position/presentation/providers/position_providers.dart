@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/api/api_client.dart';
+import '../../../../core/providers/revision.dart';
 import '../../../../core/review/broken_reads.dart';
 import '../../../../core/time/clock.dart';
 // §6's reporting currency is a profile preference, so this feature
@@ -31,14 +32,30 @@ final positionRepositoryProvider = Provider<PositionRepository>((ref) {
 ///
 /// The one read the hub, the setup flow and the review step all share, so
 /// a figure cannot differ between them.
-final financialPositionProvider = FutureProvider<FinancialPosition>(
-  (ref) => ref
+final financialPositionProvider = FutureProvider<FinancialPosition>((ref) {
+  // **Re-reads after any ledger write, and only then.**
+  //
+  // Since Release 2 Phase J a transaction posts to the ledger, so
+  // recording an expense moves an account's balance — and until this
+  // line existed nothing told this provider so. It is not `autoDispose`,
+  // so the stale figure survived navigating away and coming back, and
+  // the only ways out were pull-to-refresh and the error state's Retry.
+  // A balance somebody has to refresh by hand is a balance they cannot
+  // trust at a glance.
+  //
+  // `revision.dart`'s own docstring already promised this — *"a
+  // transaction moves a budget, a balance, a report and the dashboard at
+  // once"* — and named the balance. It was watched by the dashboard, the
+  // finance counts and the budget board, and by nothing here.
+  ref.watch(ledgerRevisionProvider);
+
+  return ref
       .read(positionRepositoryProvider)
       .position(
         asOf: ref.watch(positionAsOfProvider),
         currency: ref.watch(reportingCurrencyProvider),
-      ),
-);
+      );
+});
 
 /// The date the position is being read for, or null for *today*.
 ///
@@ -282,7 +299,26 @@ class PositionActions {
 
   /// The summary is what everything else hangs off, so invalidating it is
   /// enough: the three lists and the history all watch it.
-  void _reload() => _ref.invalidate(financialPositionProvider);
+  /// Everything derived from the ledger is now stale, not merely this
+  /// feature's own read.
+  ///
+  /// This invalidated [financialPositionProvider] alone, which was right
+  /// while this feature was the only reader of the ledger. It is not:
+  /// `statements.py` reads the same journal lines, so a valuation or an
+  /// opening balance recorded here moved figures on a statement that
+  /// went on showing the old ones. Bumping reaches both, and
+  /// [financialPositionProvider] watches the revision, so this feature's
+  /// own refresh is unchanged.
+  ///
+  /// The cost is disclosed rather than hidden: a position write now also
+  /// re-runs the dashboard, the finance counts and the budget board,
+  /// none of which an opening balance actually moves. `revision.dart`
+  /// argues the trade deliberately under *"Why one counter and not one
+  /// per feature"* — a second counter means every writer deciding which
+  /// to bump, which is the bookkeeping the counter replaces. Position
+  /// writes are rare (setup, a valuation), so this is a handful of
+  /// requests, not a cascade.
+  void _reload() => _ref.read(ledgerRevisionProvider.notifier).bump();
 }
 
 final positionActionsProvider = Provider<PositionActions>(PositionActions.new);

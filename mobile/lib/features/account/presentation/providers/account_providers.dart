@@ -1,5 +1,6 @@
 import 'dart:async';
 import '../../../meetings/data/mock_meetings_repository.dart';
+import '../../../../core/providers/storage_revision.dart';
 import '../../../meetings/presentation/providers/meetings_providers.dart';
 import '../../../wallet/data/mock_wallet_repository.dart';
 import '../../../wallet/presentation/providers/wallet_providers.dart';
@@ -110,6 +111,12 @@ int _recordingCount(Ref ref) {
 /// about its own uploads — and which is why nothing on the recorder
 /// screen said anything about running out of room (R64).
 final storageUsageProvider = FutureProvider<StorageUsage>((ref) {
+  // Re-reads when the bytes change, and only then. This watched nothing
+  // at all, so the meter — and the recorder's nearly-full warning, which
+  // is risk R64 — reported whatever was true when the app started. See
+  // `core/providers/storage_revision.dart`.
+  ref.watch(storageRevisionProvider);
+
   return ref.read(accountRepositoryProvider).usage();
 });
 

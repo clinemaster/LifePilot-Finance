@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/api/api_client.dart';
+import '../../../../core/providers/revision.dart';
 import '../../../../core/review/broken_reads.dart';
 import '../../../../core/time/clock.dart';
 import '../../../transactions/presentation/providers/transaction_providers.dart';
@@ -91,10 +92,19 @@ class RecurringController extends Notifier<ScheduleAction> {
     try {
       final produced = await _repository.generate();
       if (produced.wroteSomething) {
-        // Both lists: the schedules now have new cursors and the ledger
-        // has rows that were not there a moment ago.
+        // The schedules now have new cursors, and the ledger has rows
+        // that were not there a moment ago.
         ref.invalidate(recurringSchedulesProvider);
         ref.invalidate(transactionListProvider);
+        // **And everything derived from the ledger is stale.** This line
+        // was missing, and the comment above said why it was needed
+        // without anybody writing it: generation creates *money rows*,
+        // which is exactly what `ledgerRevisionProvider` exists to
+        // announce. Without it the dashboard, the budget bars and the
+        // finance counts went on showing figures that predated rows the
+        // user had just generated — the reports happened to refresh only
+        // because they still watched the transaction list directly.
+        ref.read(ledgerRevisionProvider.notifier).bump();
       }
       return produced;
     } catch (_) {

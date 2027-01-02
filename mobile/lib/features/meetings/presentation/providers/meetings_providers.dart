@@ -1,6 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/api/api_client.dart';
+import '../../../../core/providers/storage_revision.dart';
+import '../../../../core/providers/latest.dart';
 import '../../../../core/config/api_config.dart';
 import '../../../../core/l10n/locale_providers.dart';
 import '../../../../core/storage/credential_store.dart';
@@ -180,6 +182,10 @@ class MeetingFilter {
 
 class RecordingListController extends AsyncNotifier<RecordingPage> {
   String _search = '';
+
+  /// Orders the reads this controller makes. See
+  /// `core/providers/latest.dart`.
+  final Latest _latest = Latest();
   TranscriptionState? _state;
   MeetingFilter _filter = MeetingFilter.none;
 
@@ -214,7 +220,14 @@ class RecordingListController extends AsyncNotifier<RecordingPage> {
     // already exposes the previous value through `state.value` — and a
     // refresh that blanked the screen would be worse than one that
     // looked still for a moment.
+    final ticket = _latest.take();
     final page = await AsyncValue.guard(_load);
+
+    // A newer search, filter or refresh has been asked for since this
+    // one started. `find` runs a read per keystroke, so the last answer
+    // back is not the last one asked for: applying this would put the
+    // results for *bud* under a field that says *budget*.
+    if (!_latest.holds(ticket)) return;
 
     // **Release 2 Phase P.** The upload queue refreshes this list when a
     // meeting lands, and the queue outlives the screen that started it —
@@ -264,6 +277,8 @@ class RecordingListController extends AsyncNotifier<RecordingPage> {
   Future<void> remove(String id) async {
     await ref.read(meetingsRepositoryProvider).delete(id);
     await refresh();
+    // Deleting a meeting frees more bytes than anything else here.
+    ref.read(storageRevisionProvider.notifier).bump();
   }
 }
 
@@ -317,14 +332,41 @@ class RecordingController extends AsyncNotifier<Recording?> {
   @override
   Future<Recording?> build() async => null;
 
-  /// Idempotent for the same id, so a rebuild does not refetch.
+  /// Re-reads every time, and shows a spinner only when there is
+  /// nothing to show.
+  ///
+  /// This used to return early when the id matched and a value was
+  /// already held — *"idempotent for the same id, so a rebuild does not
+  /// refetch"*. The intent was right and the guard was aimed at the
+  /// wrong thing: [open] is called from `initState`, so a rebuild never
+  /// reaches it and every call is a **fresh visit** to the screen.
+  ///
+  /// What the guard actually prevented was re-reading a recording whose
+  /// server-side state had moved on — and in this feature almost
+  /// everything worth seeing arrives *after* the screen was last open,
+  /// because transcription and minutes are jobs. This controller is not
+  /// `autoDispose`, so the snapshot outlived the screen: open a meeting
+  /// while it is transcribing, leave, come back, and it still said
+  /// transcribing however long ago that was. Only pull-to-refresh moved
+  /// it.
+  ///
+  /// So the fetch is unconditional and the **loading state** is what the
+  /// same-id check now guards. Re-opening the same meeting keeps the
+  /// previous snapshot on screen while a fresh one is fetched, which is
+  /// what the early return was protecting: no flash back to a spinner
+  /// over data that is probably still correct.
   Future<void> open(String id) async {
-    if (_id == id && state.hasValue && state.value != null) return;
+    final reopening = _id == id && state.hasValue && state.value != null;
     _id = id;
-    state = const AsyncValue<Recording?>.loading();
-    state = await AsyncValue.guard(
+    if (!reopening) state = const AsyncValue<Recording?>.loading();
+
+    final next = await AsyncValue.guard(
       () => ref.read(meetingsRepositoryProvider).recording(id),
     );
+    // The screen can be gone by now — `refresh` above takes the same
+    // precaution, and for the same reason.
+    if (!ref.mounted) return;
+    state = next;
   }
 
   Future<void> refresh() async {

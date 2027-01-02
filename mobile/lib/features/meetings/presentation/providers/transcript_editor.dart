@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../../core/providers/latest.dart';
 
 import '../../domain/meetings_repository.dart';
 import '../../domain/transcript.dart';
@@ -122,17 +123,21 @@ class TranscriptEditorController extends Notifier<TranscriptState> {
     return const TranscriptState();
   }
 
-  /// Idempotent for the same recording, so a rebuild does not refetch.
+  /// Always re-reads. See `RecordingController.open` for why the early
+  /// return that was here was aimed at the wrong thing — transcription
+  /// is a job, so a transcript that was not ready last visit is exactly
+  /// what somebody has come back for.
   Future<void> open(String recordingId) async {
-    if (_recordingId == recordingId && state.status != TranscriptStatus.loading) {
-      return;
-    }
+    final reopening = _recordingId == recordingId;
     _recordingId = recordingId;
     // A new transcript is not somebody's old search. Cleared here rather
     // than in the screen, because the screen's field is cleared by being
-    // disposed and the controller outlives it.
+    // disposed and the controller outlives it — and cleared on a reopen
+    // too, for that same reason: the field comes back empty, so a
+    // controller still holding the old words would filter a transcript
+    // against a search nothing on screen shows.
     _search = '';
-    state = const TranscriptState();
+    if (!reopening) state = const TranscriptState();
     await _load();
   }
 
@@ -148,17 +153,27 @@ class TranscriptEditorController extends Notifier<TranscriptState> {
 
   Future<void> refresh() => _load();
 
+  /// Orders the reads this controller makes, because [find] runs one per
+  /// keystroke. See `core/providers/latest.dart`.
+  final Latest _latest = Latest();
+
   Future<void> _load() async {
     final id = _recordingId;
     if (id == null) return;
+
+    final ticket = _latest.take();
 
     try {
       final page = await ref
           .read(meetingsRepositoryProvider)
           .transcript(id, search: _search);
+      // Somebody typed another letter while this was in flight. Its
+      // answer is the answer to a question nobody is asking now.
+      if (!_latest.holds(ticket)) return;
       _poll?.cancel();
       state = TranscriptState(status: TranscriptStatus.ready, page: page);
     } on MeetingsUnavailable catch (refused) {
+      if (!_latest.holds(ticket)) return;
       if (MeetingCode.meansWaiting(refused.code)) {
         state = TranscriptState(
           status: TranscriptStatus.working,
@@ -176,6 +191,7 @@ class TranscriptEditorController extends Notifier<TranscriptState> {
         canRetry: !MeetingCode.meansNever(refused.code),
       );
     } on Object {
+      if (!_latest.holds(ticket)) return;
       _poll?.cancel();
       state = const TranscriptState(status: TranscriptStatus.failed);
     }

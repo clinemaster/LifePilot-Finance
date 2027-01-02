@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../../core/providers/storage_revision.dart';
 
 import '../../../../core/api/api_client.dart';
 import '../../../../core/storage/key_value_store.dart';
@@ -194,6 +195,9 @@ class UploadQueueController extends Notifier<List<QueuedUpload>> {
       // The file list and the meter are both wrong until this happens.
       ref.invalidate(documentFilesProvider(next.documentId));
       ref.invalidate(documentListProvider);
+      // The meter half of that sentence, which was never wired: it
+      // watches neither of the two providers above.
+      ref.read(storageRevisionProvider.notifier).bump();
     } on ApiRejected catch (failure) {
       // The file itself is the problem — wrong type, too large, no room.
       // Retrying would be refused again, in the same words.
