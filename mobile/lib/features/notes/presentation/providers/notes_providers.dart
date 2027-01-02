@@ -1,5 +1,6 @@
 import '../../../../core/audit/trail_event.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../../core/review/broken_reads.dart';
 
 import '../../../../core/api/api_client.dart';
 import '../../../../core/l10n/locale_providers.dart';
@@ -46,6 +47,10 @@ final notesRepositoryProvider = Provider<NotesRepository>((ref) {
     // it would reseed the notebook.
     strings: ref.read(appStringsProvider),
     scenario: ref.watch(mockNotesScenarioProvider),
+    // The other half of R72's gap — see `walletRepositoryProvider`.
+    // `MockNotesRepository` has taken `readsFail` since Stage 7 and
+    // nothing ever passed it.
+    readsFail: () => ref.read(brokenReadsProvider),
   );
 });
 

@@ -108,4 +108,57 @@ void main() {
 
     expect(silent, isEmpty, reason: 'took `readsFail` and never asks it');
   });
+
+  test('and something actually hands it the switch', () {
+    // **The half that was missing, and the defect it let ship.**
+    //
+    // The two tests above ask the mock two questions: does it take
+    // `readsFail`, and does it ask it. Both are about the mock, and a
+    // mock can answer both correctly while the switch still reaches
+    // nothing — because the provider that constructs it decides what to
+    // pass, and passing nothing leaves the default `readsWork`.
+    //
+    // That is what happened. `MockWalletRepository` has guarded its reads
+    // since Stage 22 and `MockNotesRepository` since Stage 7; their
+    // providers never passed the callback, so *Break every read* silently
+    // did nothing in either feature and both shipped an error state
+    // nobody could look at — the exact state risk R72 was raised to end,
+    // surviving inside the gate written to end it.
+    //
+    // Found by turning the switch on against a running app and watching
+    // the wallet load anyway. No unit test could have: every one of them
+    // builds its own repository and hands it whatever it wants.
+    final unwired = <String>[];
+
+    for (final file in mocks) {
+      final name = file.uri.pathSegments.last;
+      if (exempt.containsKey(name)) continue;
+
+      // The feature this mock belongs to, whose providers must wire it.
+      final feature = file.parent.parent;
+      final providers = Directory(
+        '${feature.path}${Platform.pathSeparator}presentation'
+        '${Platform.pathSeparator}providers',
+      );
+      if (!providers.existsSync()) continue;
+
+      final wired = providers
+          .listSync()
+          .whereType<File>()
+          .where((dart) => dart.path.endsWith('.dart'))
+          .any((dart) => dart.readAsStringSync().contains('readsFail:'));
+
+      if (!wired) unwired.add(name);
+    }
+
+    expect(
+      unwired,
+      isEmpty,
+      reason:
+          'the mock guards its reads and no provider passes it the '
+          'switch, so its error state cannot be reached in a build '
+          'anybody reviews:\n  ${unwired.join('\n  ')}',
+    );
+  });
 }
+
