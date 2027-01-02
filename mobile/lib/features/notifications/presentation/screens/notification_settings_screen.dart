@@ -90,7 +90,7 @@ class _NotificationSettingsScreenState
                           NoticeChannel.values.length,
                         )
                       : strings.noticeAllOff,
-                  trailing: Switch.adaptive(
+                  trailing: AppSwitch(
                     value: settings.enabled,
                     onChanged: (enabled) => _setEnabled(enabled: enabled),
                   ),
@@ -162,7 +162,7 @@ class _NotificationSettingsScreenState
                   subtitle: settings.quietContent
                       ? strings.noticeHideAmountsOn
                       : strings.noticeHideAmountsOff,
-                  trailing: Switch.adaptive(
+                  trailing: AppSwitch(
                     value: settings.quietContent,
                     onChanged: (quiet) => controller.update(
                       NotificationChanges(quietContent: quiet),
@@ -201,7 +201,7 @@ class _NotificationSettingsScreenState
           SettingsRow(
             title: _title(context.strings, channel),
             subtitle: _description(context.strings, channel),
-            trailing: Switch.adaptive(
+            trailing: AppSwitch(
               value: settings.channels[channel] ?? false,
               // Greyed rather than hidden when the master switch is off:
               // the user can still see what they have chosen.

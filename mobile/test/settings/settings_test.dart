@@ -434,8 +434,8 @@ void main() {
       await SettingsHarness.pump(tester, route: Routes.settingsPrivacy);
 
       await SettingsHarness.scrollTo(tester, find.text('Locking the app'));
-      for (final switchWidget in tester.widgetList<Switch>(
-        find.byType(Switch),
+      for (final switchWidget in tester.widgetList<AppSwitch>(
+        find.byType(AppSwitch),
       )) {
         expect(switchWidget.onChanged, isNull);
         expect(switchWidget.value, isFalse);

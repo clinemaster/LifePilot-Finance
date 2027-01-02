@@ -1,9 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../l10n/strings.dart';
 import '../design_system/theme/context_ext.dart';
 import '../design_system/tokens/app_icons.dart';
+import '../design_system/tokens/app_motion.dart';
 import '../design_system/tokens/app_shape.dart';
 import '../design_system/tokens/app_spacing.dart';
 import '../design_system/tokens/app_typography.dart';
@@ -682,4 +685,217 @@ class AppChoiceChip extends StatelessWidget {
       ),
     );
   }
+}
+
+/// A toggle, with the asynchrony handled where it actually happens.
+///
+/// ## Why this exists rather than `Switch.adaptive`
+///
+/// Twelve call sites across six files used Material's switch directly —
+/// nine as `Switch.adaptive` and three as plain `Switch` — so the app
+/// shipped two different toggle shapes depending on which screen you were
+/// on, and on iOS a third. That is the reason a design system has
+/// components at all.
+///
+/// The substantive reason is the second one. Most of these switches drive
+/// an **async** operation: a permission prompt, a settings write. Wired
+/// straight to `Switch.onChanged`, that gives three defects which are
+/// invisible until somebody has a slow connection:
+///
+/// * the thumb does not move until the operation finishes, so a toggle on a
+///   poor connection looks broken and gets tapped again;
+/// * tapping again while the first is in flight sends a second request;
+/// * if the operation fails, the switch keeps whatever the caller last
+///   rebuilt it with, which may not be what the server believes.
+///
+/// [AppSwitch] moves the thumb on the **tap**, ignores further taps until
+/// the operation settles, and falls back to [value] when it does. So the
+/// displayed state is optimistic for exactly as long as the work takes and
+/// authoritative after it: a failure restores the real state without the
+/// caller writing revert logic, because the caller never stopped owning the
+/// truth.
+///
+/// ## Why it is painted rather than themed
+///
+/// A `Switch` can be coloured through `ThemeData`, and for a while that is
+/// what this should have been. It cannot be given an **optimistic** value —
+/// `Switch` renders what it is handed — so the animation and the state
+/// handling have to live in the same widget, and once the thumb is being
+/// positioned by an `Animation` the painting is four lines more.
+///
+/// The dimensions are the platform's: a 52x32 track and a 24 thumb, inside a
+/// [AppSpacing.minTouchTarget] hit area. Matching them means a row's height
+/// does not change as call sites migrate.
+class AppSwitch extends StatefulWidget {
+  const AppSwitch({
+    required this.value,
+    required this.onChanged,
+    this.semanticLabel,
+    super.key,
+  });
+
+  /// The real state, owned by the caller. The switch shows this except
+  /// while a change it started is in flight.
+  final bool value;
+
+  /// Null disables the switch, which is Material's convention and the one
+  /// every call site here already used.
+  ///
+  /// May return a `Future`; if it does, the switch stays optimistic and
+  /// refuses further taps until it settles. The thumb returns to [value]
+  /// when it does, whatever happened — which is the whole revert story, so
+  /// long as a failed write leaves the caller's value alone.
+  ///
+  /// **It owns its own errors.** Every caller here already wraps the write
+  /// in `try`/`catch` and reports through `AppSnackbar.error`, which is
+  /// what §8 asks for. A throw escaping this callback is an unhandled
+  /// async error in a gesture handler — a zone error, seen by nobody — so
+  /// it is not a way to report anything. The switch does not catch it
+  /// either: swallowing would make a failed write look like a successful
+  /// one.
+  final FutureOr<void> Function(bool value)? onChanged;
+
+  /// What a screen reader calls it. The row around a switch usually carries
+  /// the words, so this is for the cases where it does not.
+  final String? semanticLabel;
+
+  @override
+  State<AppSwitch> createState() => _AppSwitchState();
+}
+
+class _AppSwitchState extends State<AppSwitch>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _motion = AnimationController(
+    vsync: this,
+    duration: AppMotion.fast,
+    value: widget.value ? 1 : 0,
+  );
+
+  late final Animation<double> _slide = CurvedAnimation(
+    parent: _motion,
+    curve: AppMotion.curve,
+  );
+
+  /// What the user asked for, while the work is running. Null when nothing
+  /// is in flight, which is also what makes a second tap a no-op.
+  bool? _pending;
+
+  bool get _enabled => widget.onChanged != null;
+  bool get _shown => _pending ?? widget.value;
+
+  @override
+  void didUpdateWidget(AppSwitch old) {
+    super.didUpdateWidget(old);
+    // A value that changed underneath us — another screen, a sync, a
+    // revert. Animate to it rather than jumping, so an asynchronous update
+    // looks the same as a tap.
+    if (_pending == null && widget.value != old.value) _settle();
+  }
+
+  void _settle() => widget.value ? _motion.forward() : _motion.reverse();
+
+  Future<void> _toggle() async {
+    final change = widget.onChanged;
+    // Busy, or disabled. Not an error and not worth feedback: the thumb is
+    // already where the user just put it.
+    if (change == null || _pending != null) return;
+
+    final wanted = !_shown;
+    setState(() => _pending = wanted);
+    wanted ? _motion.forward() : _motion.reverse();
+    Feedback.forTap(context);
+
+    try {
+      await change(wanted);
+    } finally {
+      // **In a `finally`.** A failure has to hand the thumb back to the
+      // caller's value as surely as a success does, and a screen that
+      // rethrows must not leave the switch stuck optimistic.
+      if (mounted) {
+        setState(() => _pending = null);
+        _settle();
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _motion.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final finance = context.finance;
+
+    return Semantics(
+      label: widget.semanticLabel,
+      toggled: _shown,
+      enabled: _enabled,
+      child: GestureDetector(
+        onTap: _enabled ? _toggle : null,
+        behavior: HitTestBehavior.opaque,
+        child: SizedBox(
+          // The touch target, which is larger than the thing drawn in it.
+          width: AppSpacing.minTouchTarget + _trackWidth - _thumbSize,
+          height: AppSpacing.minTouchTarget,
+          child: Center(
+            child: AnimatedBuilder(
+              animation: _slide,
+              builder: (context, _) {
+                // Disabled reads as *unavailable* rather than *off*: an off
+                // switch and a switch you cannot use look identical
+                // otherwise, which is the one state a toggle must not be
+                // ambiguous about.
+                // `colors.primary` and not `finance.accentMark`. The mark
+                // is the specified hue and is validated against `surface`
+                // only; this track carries a white thumb, and the ink is
+                // the one derived to clear 4.5:1. `app_colors.dart` asks
+                // for a measurement before anything else moves onto the
+                // mark, and nobody has made one for this.
+                final track = Color.lerp(
+                  finance.borderStrong,
+                  context.colors.primary,
+                  _slide.value,
+                )!;
+
+                return Opacity(
+                  opacity: _enabled ? 1 : 0.38,
+                  child: Container(
+                    width: _trackWidth,
+                    height: _trackHeight,
+                    padding: const EdgeInsets.all(_inset),
+                    decoration: BoxDecoration(
+                      color: track,
+                      borderRadius: BorderRadius.circular(_trackHeight),
+                    ),
+                    child: Align(
+                      // -1 to 1 is the whole travel, so the thumb needs no
+                      // arithmetic against the track's width.
+                      alignment: Alignment(_slide.value * 2 - 1, 0),
+                      child: Container(
+                        width: _thumbSize,
+                        height: _thumbSize,
+                        decoration: const BoxDecoration(
+                          color: Colors.white,
+                          shape: BoxShape.circle,
+                        ),
+                      ),
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// Material's own measurements, so a row's height does not move as call
+  /// sites migrate to this.
+  static const double _trackWidth = 52;
+  static const double _trackHeight = 32;
+  static const double _inset = 4;
+  static const double _thumbSize = _trackHeight - _inset * 2;
 }

@@ -203,7 +203,7 @@ void main() {
         scrollable: find.byType(Scrollable).last,
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.byType(Switch).first);
+      await tester.tap(find.byType(AppSwitch).first);
       await tester.pumpAndSettle();
       await tester.pageBack();
       await tester.pumpAndSettle();

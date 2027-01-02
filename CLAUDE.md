@@ -2498,6 +2498,48 @@ adds it to the system. Secrets go to `CredentialStore` (keystore); everything el
 `KeyValueStore` (`shared_preferences`), which has no "secure" flag so nothing in the app can
 write a credential to the wrong place by mistake.
 
+**A toggle moves on the tap, not on the answer.** `AppSwitch` replaced
+twelve call sites across six files that used Material's switch directly —
+nine `Switch.adaptive`, three plain `Switch` — so the app shipped two
+different toggle shapes depending on which screen somebody was on, and
+three on iOS.
+That is the reason a design system has components at all, but it is the
+second reason that is load-bearing: most of those switches drive an
+**async** write, and wired straight to `Switch.onChanged` that gives three
+defects nobody sees until a connection is slow. The thumb does not move
+until the write lands, so a toggle reads as broken and gets tapped again; a
+second tap sends a second request; and a failure leaves the switch showing
+whatever the caller last rebuilt it with.
+
+So the displayed state is **optimistic for exactly as long as the work
+takes and authoritative after it**. Three things fall out:
+
+- **The caller never stops owning the truth.** `onChanged` may return a
+  `Future`; the thumb returns to `value` in a `finally` when it settles,
+  whatever happened — so a failed write reverts with no caller writing
+  revert logic, and a screen that rethrows cannot leave the switch stuck.
+- **`onChanged` owns its failures**, and every caller here already does:
+  they `try`/`catch` and report through `AppSnackbar.error`. A throw
+  escaping that callback is an unhandled async error in a gesture handler
+  — a zone error, seen by nobody — so it is not a way to report anything.
+  The switch does not swallow it either, which would make a failed write
+  look like a successful one.
+- **It is painted rather than themed.** A `Switch` can be coloured through
+  `ThemeData` and cannot be handed an optimistic value, so once the thumb
+  is positioned by an `Animation` the painting is four lines more. The
+  dimensions are Material's (a 52x32 track, a 24 thumb) so a row's height
+  did not move as the call sites migrated, and the track is
+  `colors.primary` rather than `finance.accentMark` — the mark is
+  validated against `surface` only, and nobody has measured it under a
+  white thumb.
+
+The gate is in `test/core/app_switch_test.dart`, which fails the build on
+`Switch`, `Switch.adaptive`, `SwitchListTile` or `CupertinoSwitch`
+anywhere in `lib/` but the component itself. Its lookbehind is what makes
+it a gate rather than a nuisance: the app has an `AppSwitch`, a
+`_ThemeSwitch` and an `_AutoconfirmSwitch`, and a bare substring search
+would report all three for ever, which is how a gate gets commented out.
+
 **An accent has two halves, and which one you reach for is a measurement
 rather than a taste.** The six accents are named colours — Emerald Green
 (the default), Ocean Blue, Royal Purple, Sunset Orange, Rose Pink, Teal —

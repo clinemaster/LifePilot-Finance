@@ -122,13 +122,13 @@ class _SecurityPrivacyScreenState
                   icon: AppIcons.hidden,
                   // Switched off and inert on purpose: a lock that looks
                   // enabled and does not lock is worse than none at all.
-                  trailing: Switch.adaptive(value: false, onChanged: null),
+                  trailing: AppSwitch(value: false, onChanged: null),
                 ),
                 SettingsRow(
                   title: strings.secBiometrics,
                   subtitle: strings.secBiometricsBody,
                   icon: AppIcons.success,
-                  trailing: Switch.adaptive(value: false, onChanged: null),
+                  trailing: AppSwitch(value: false, onChanged: null),
                 ),
               ],
             ),

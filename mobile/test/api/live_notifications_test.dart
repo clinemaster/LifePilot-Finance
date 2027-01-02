@@ -435,8 +435,8 @@ void main() {
           of: find.text(label),
           matching: find.byType(SettingsRow),
         );
-        final toggle = tester.widget<Switch>(
-          find.descendant(of: row, matching: find.byType(Switch)),
+        final toggle = tester.widget<AppSwitch>(
+          find.descendant(of: row, matching: find.byType(AppSwitch)),
         );
         expect(toggle.value, isTrue, reason: label);
       }
@@ -455,7 +455,7 @@ void main() {
         of: find.text('Note reminders'),
         matching: find.byType(SettingsRow),
       );
-      await tester.tap(find.descendant(of: row, matching: find.byType(Switch)));
+      await tester.tap(find.descendant(of: row, matching: find.byType(AppSwitch)));
       await tester.pumpAndSettle();
 
       final patch = backend.requests.lastWhere((r) => r.method == 'PATCH');
@@ -466,7 +466,7 @@ void main() {
       final backend = backendWith();
 
       await openSettings(tester, backend);
-      await tester.tap(find.byType(Switch).at(1));
+      await tester.tap(find.byType(AppSwitch).at(1));
       await tester.pumpAndSettle();
 
       final patch = backend.requests.lastWhere((r) => r.method == 'PATCH');
@@ -480,7 +480,7 @@ void main() {
       await openSettings(tester, backendWith());
       expect(phone.scheduled, isEmpty);
 
-      await tester.tap(find.byType(Switch).at(1));
+      await tester.tap(find.byType(AppSwitch).at(1));
       await tester.pumpAndSettle();
 
       expect(phone.scheduled, hasLength(1));
@@ -497,7 +497,7 @@ void main() {
       // Nothing asked for merely by opening the screen.
       expect(phone.prepareCalls, 0);
 
-      await tester.tap(find.byType(Switch).first);
+      await tester.tap(find.byType(AppSwitch).first);
       await tester.pumpAndSettle();
 
       expect(phone.prepareCalls, 1);
@@ -511,7 +511,7 @@ void main() {
         backendWith(preferences: wireNoticeSettings(enabled: false)),
       );
 
-      final channel = tester.widget<Switch>(find.byType(Switch).at(1));
+      final channel = tester.widget<AppSwitch>(find.byType(AppSwitch).at(1));
       expect(
         channel.onChanged,
         isNull,

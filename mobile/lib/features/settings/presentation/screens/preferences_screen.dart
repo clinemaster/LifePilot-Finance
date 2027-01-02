@@ -176,7 +176,7 @@ class PreferencesScreen extends ConsumerWidget {
               title: strings.settingsTrustedSave,
               subtitle: strings.settingsTrustedSaveHelp,
               icon: AppIcons.voice,
-              trailing: Switch(
+              trailing: AppSwitch(
                 value: trustedSave,
                 onChanged: (on) =>
                     ref.read(trustedVoiceSaveProvider.notifier).set(on),
