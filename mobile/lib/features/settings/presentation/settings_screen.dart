@@ -294,7 +294,7 @@ class SettingsScreen extends ConsumerWidget {
                   SettingsRow(
                     title: strings.settingsEmptyDashboard,
                     subtitle: strings.settingsEmptyDashboardSubtitle,
-                    trailing: Switch.adaptive(
+                    trailing: AppSwitch(
                       value: dataMode == MockDataMode.empty,
                       onChanged: (isEmpty) => ref
                           .read(mockDataModeProvider.notifier)
@@ -318,7 +318,7 @@ class SettingsScreen extends ConsumerWidget {
                   SettingsRow(
                     title: strings.settingsBreakReads,
                     subtitle: strings.settingsBreakReadsSubtitle,
-                    trailing: Switch.adaptive(
+                    trailing: AppSwitch(
                       value: ref.watch(brokenReadsProvider),
                       onChanged: (broken) => ref
                           .read(brokenReadsProvider.notifier)
@@ -329,7 +329,7 @@ class SettingsScreen extends ConsumerWidget {
                   SettingsRow(
                     title: strings.settingsFailAssistant,
                     subtitle: strings.settingsFailAssistantSubtitle,
-                    trailing: Switch.adaptive(
+                    trailing: AppSwitch(
                       value: ref.watch(assistantShouldFailProvider),
                       onChanged: (shouldFail) => ref
                           .read(assistantShouldFailProvider.notifier)
@@ -391,7 +391,7 @@ class SettingsScreen extends ConsumerWidget {
                         ? strings.dictateLinkOpen
                         : strings.dictateUnavailable,
                     icon: AppIcons.voice,
-                    trailing: Switch(
+                    trailing: AppSwitch(
                       value: ref.watch(mockSpeechConfiguredProvider),
                       onChanged: (on) => ref
                           .read(mockSpeechConfiguredProvider.notifier)

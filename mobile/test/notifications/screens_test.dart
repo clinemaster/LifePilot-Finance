@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lifepilot_finance/core/design_system/design_system.dart';
 import 'package:lifepilot_finance/core/router/routes.dart';
 import 'package:lifepilot_finance/features/notifications/data/mock_notification_repository.dart';
 import 'package:lifepilot_finance/features/notifications/domain/notification_settings.dart';
@@ -124,13 +125,13 @@ void main() {
 }
 
 /// The switch in the row that carries [title].
-Switch _switchBeside(WidgetTester tester, String title) {
+AppSwitch _switchBeside(WidgetTester tester, String title) {
   final row = find.ancestor(
     of: find.text(title),
     matching: find.byType(SettingsRow),
   );
-  return tester.widget<Switch>(
-    find.descendant(of: row, matching: find.byType(Switch)),
+  return tester.widget<AppSwitch>(
+    find.descendant(of: row, matching: find.byType(AppSwitch)),
   );
 }
 
@@ -146,6 +147,6 @@ Future<void> _tapSwitchBeside(WidgetTester tester, String title) async {
     of: find.text(title),
     matching: find.byType(SettingsRow),
   );
-  await tester.tap(find.descendant(of: row, matching: find.byType(Switch)));
+  await tester.tap(find.descendant(of: row, matching: find.byType(AppSwitch)));
   await tester.pumpAndSettle();
 }

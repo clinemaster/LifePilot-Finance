@@ -82,6 +82,57 @@ class _Swatch extends StatelessWidget {
   }
 }
 
+/// A labelled toggle. The showcase reaches for the design system only, so
+/// this is not `SettingsRow` — that one lives in `features/settings`, and a
+/// gallery importing a feature is the dependency this file does not have.
+class _ToggleRow extends StatelessWidget {
+  const _ToggleRow({
+    required this.title,
+    required this.note,
+    required this.value,
+    this.onChanged,
+  });
+
+  final String title;
+  final String note;
+  final bool value;
+  final ValueChanged<bool>? onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final finance = context.finance;
+
+    return Row(
+      children: [
+        // Expanded rather than intrinsic, so the sentence wraps at 2.0x
+        // text instead of pushing the switch off the row.
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                title,
+                style: AppTypography.bodyMedium.copyWith(
+                  color: finance.textPrimary,
+                  fontWeight: AppTypography.medium,
+                ),
+              ),
+              Text(
+                note,
+                style: AppTypography.caption.copyWith(
+                  color: finance.textSecondary,
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(width: AppSpacing.md),
+        AppSwitch(value: value, onChanged: onChanged),
+      ],
+    );
+  }
+}
+
 // ----------------------------------------------------------------- 1. colour
 
 class ColourSection extends StatelessWidget {
@@ -407,6 +458,16 @@ class ComponentsSection extends StatefulWidget {
 class _ComponentsSectionState extends State<ComponentsSection> {
   Currency _currency = Currency.tzs;
   String? _amountError;
+  bool _reminders = true;
+  bool _hideAmounts = false;
+
+  /// A write that takes a visible moment, so a reviewer can see what the
+  /// component exists for: the thumb moves on the tap, and further taps are
+  /// ignored until it settles.
+  Future<void> _slowly(void Function() apply) async {
+    await Future<void>.delayed(AppMotion.slow * 3);
+    if (mounted) setState(apply);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -514,6 +575,41 @@ class _ComponentsSectionState extends State<ComponentsSection> {
               ),
               const SizedBox(height: AppSpacing.lg),
               const SearchField(hint: 'Search transactions'),
+            ],
+          ),
+        ),
+        const SectionHeader(
+          title: 'Toggles',
+          subtitle:
+              'The thumb moves on the tap, not on the answer — so a slow '
+              'write still feels immediate, and a failed one hands the '
+              'thumb back.',
+        ),
+        AppCard(
+          child: Column(
+            children: [
+              _ToggleRow(
+                title: 'Note reminders',
+                note: 'Settles after a moment, the way a write does',
+                value: _reminders,
+                onChanged: (on) => _slowly(() => _reminders = on),
+              ),
+              const AppDivider(height: AppSpacing.lg),
+              _ToggleRow(
+                title: 'Hide amounts',
+                note: 'Answers at once',
+                value: _hideAmounts,
+                onChanged: (on) => setState(() => _hideAmounts = on),
+              ),
+              const AppDivider(height: AppSpacing.lg),
+              const _ToggleRow(
+                title: 'Lock the app',
+                // Dimmed rather than merely inert: an off switch and one
+                // that cannot be used must not look identical.
+                note: 'Unavailable — the one state a toggle may not be '
+                    'ambiguous about',
+                value: false,
+              ),
             ],
           ),
         ),

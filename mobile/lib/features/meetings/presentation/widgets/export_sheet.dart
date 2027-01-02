@@ -114,7 +114,7 @@ class _ExportSheetState extends ConsumerState<_ExportSheet> {
         SettingsRow(
           title: strings.meetIncludeTranscript,
           subtitle: strings.meetIncludeTranscriptWhy,
-          trailing: Switch.adaptive(
+          trailing: AppSwitch(
             value: _withTranscript,
             onChanged: (on) => setState(() => _withTranscript = on),
           ),
