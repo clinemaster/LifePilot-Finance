@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/l10n/locale_providers.dart';
 import '../../../../core/api/api_client.dart';
+import '../../../../core/providers/revision.dart';
 import '../../../../core/time/clock.dart';
 import '../../../transactions/presentation/providers/transaction_providers.dart';
 import '../../data/api_report_repository.dart';
@@ -85,9 +86,12 @@ final reportPeriodProvider =
 final reportProvider = FutureProvider<ReportData>((ref) async {
   final period = ref.watch(reportPeriodProvider);
 
-  // Depends on the transaction list so recording or editing something
-  // refreshes the report rather than leaving a stale total on screen.
-  ref.watch(transactionListProvider);
+  // Re-reads after a write, and only then. This watched the transaction
+  // list, which kept the promise in the line below and also re-ran on
+  // that list's *loading* transition and whenever the user merely changed
+  // a filter — neither of which moves a report. See
+  // `core/providers/revision.dart`.
+  ref.watch(ledgerRevisionProvider);
 
   return ref.read(reportRepositoryProvider).report(period);
 });
@@ -98,13 +102,13 @@ final reportForProvider = FutureProvider.family<ReportData, ReportPeriod>((
   ref,
   period,
 ) async {
-  ref.watch(transactionListProvider);
+  ref.watch(ledgerRevisionProvider);
   return ref.read(reportRepositoryProvider).report(period);
 });
 
 /// Years that actually hold records, newest first.
 final yearsWithDataProvider = FutureProvider<List<int>>((ref) async {
-  ref.watch(transactionListProvider);
+  ref.watch(ledgerRevisionProvider);
   return ref.read(reportRepositoryProvider).yearsWithData();
 });
 
@@ -150,7 +154,7 @@ final comparisonYearsProvider =
 
 final yearComparisonProvider =
     FutureProvider.family<YearComparison, ComparisonYears>((ref, years) async {
-      ref.watch(transactionListProvider);
+      ref.watch(ledgerRevisionProvider);
       return ref
           .read(reportRepositoryProvider)
           .compareYears(years.earlier, years.later);

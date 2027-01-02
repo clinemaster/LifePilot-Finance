@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/api/api_client.dart';
+import '../../../../core/providers/revision.dart';
 import '../../../../core/review/broken_reads.dart';
 import '../../../../core/time/clock.dart';
 import '../../data/api_statements_repository.dart';
@@ -127,28 +128,43 @@ class StatementAsOfController extends Notifier<DateTime?> {
 }
 
 /// What was earned and spent over the chosen window (§3).
-final incomeStatementProvider = FutureProvider<IncomeReport>(
-  (ref) => ref
+///
+/// **The three statements watch the ledger revision**, which they did not
+/// until this fix. They count journal lines, and since Release 2 Phase J
+/// every transaction posts to the ledger — so recording an expense changes
+/// what all three say. None of them is `autoDispose`, so the figure a
+/// reader saw before the write survived leaving the screen and coming
+/// back, and only pull-to-refresh replaced it. §14 of the phase record
+/// calls a statement evidence; evidence that silently lags a write is the
+/// one thing it must not be.
+final incomeStatementProvider = FutureProvider<IncomeReport>((ref) {
+  ref.watch(ledgerRevisionProvider);
+
+  return ref
       .read(statementsRepositoryProvider)
-      .income(ref.watch(statementRequestProvider)),
-);
+      .income(ref.watch(statementRequestProvider));
+});
 
 /// What was held and owed on the chosen date (§4).
-final positionStatementProvider = FutureProvider<PositionReport>(
-  (ref) => ref
+final positionStatementProvider = FutureProvider<PositionReport>((ref) {
+  ref.watch(ledgerRevisionProvider);
+
+  return ref
       .read(statementsRepositoryProvider)
       .position(
         asOf: ref.watch(statementAsOfProvider),
         currency: ref.watch(statementRequestProvider).currency,
-      ),
-);
+      );
+});
 
 /// Two windows, and what the later says about the earlier (§6).
-final comparativeStatementProvider = FutureProvider<ComparativeReport>(
-  (ref) => ref
+final comparativeStatementProvider = FutureProvider<ComparativeReport>((ref) {
+  ref.watch(ledgerRevisionProvider);
+
+  return ref
       .read(statementsRepositoryProvider)
-      .comparative(ref.watch(statementRequestProvider)),
-);
+      .comparative(ref.watch(statementRequestProvider));
+});
 
 /// The postings behind one statement line (§3's drill-through).
 ///
@@ -174,10 +190,25 @@ final savedStatementsProvider = FutureProvider<List<SavedStatement>>(
 );
 
 /// A kept copy beside what the same parameters say now (§9).
+///
+/// Watches the revision because half of what it returns is *now*. §9's
+/// whole point is that nothing about a saved statement is frozen — a
+/// reversal is dated at the original entry's date, so putting a March
+/// mistake right in July genuinely changes what a March statement says,
+/// and `differs` is the field that reports it. A `differs` computed
+/// before the write and never recomputed answers the question this
+/// endpoint exists to answer, wrongly.
+///
+/// [savedStatementsProvider] deliberately does **not**: it lists which
+/// copies exist, and recording a transaction does not file or remove one.
+/// `statementFilingProvider` invalidates it, which is the write that
+/// actually changes it.
 final restatedStatementProvider =
-    FutureProvider.family<RestatedStatement, String>(
-      (ref, id) => ref.read(statementsRepositoryProvider).restated(id),
-    );
+    FutureProvider.family<RestatedStatement, String>((ref, id) {
+      ref.watch(ledgerRevisionProvider);
+
+      return ref.read(statementsRepositoryProvider).restated(id);
+    });
 
 /// Keeping a copy, and removing one.
 ///

@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../../core/providers/storage_revision.dart';
 
 import '../../../../core/api/api_client.dart';
 import '../../../../core/l10n/locale_providers.dart';
@@ -369,8 +370,15 @@ class WalletActions {
       _repository.downloadUrl(documentId, fileId);
 
   /// The list is what everything else hangs off, so invalidating it is
-  /// enough: the detail, the files and the meter all watch it.
-  void _reload() => _ref.invalidate(documentListProvider);
+  /// enough for the detail and the files.
+  ///
+  /// **The meter was never one of them**, despite this docstring having
+  /// said so: `storageUsageProvider` watched nothing. Deleting a document
+  /// or a scan frees bytes, so it is told here.
+  void _reload() {
+    _ref.invalidate(documentListProvider);
+    _ref.read(storageRevisionProvider.notifier).bump();
+  }
 }
 
 final walletActionsProvider = Provider<WalletActions>(WalletActions.new);

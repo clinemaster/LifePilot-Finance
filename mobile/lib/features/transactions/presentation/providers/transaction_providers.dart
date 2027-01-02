@@ -208,9 +208,12 @@ final transactionByIdProvider = FutureProvider.family<Transaction?, String>((
   ref,
   id,
 ) async {
-  // Depends on the list so a write refreshes an open detail view rather
-  // than leaving it showing the previous values.
-  ref.watch(transactionListProvider);
+  // Depends on the revision so a write refreshes an open detail view
+  // rather than leaving it showing the previous values. It watched the
+  // list, which kept that promise and also re-ran whenever the list
+  // merely reloaded or the user changed a *filter* — neither of which
+  // changes one transaction. See `core/providers/revision.dart`.
+  ref.watch(ledgerRevisionProvider);
   return ref.read(transactionRepositoryProvider).byId(id);
 });
 

@@ -128,12 +128,19 @@ class MinutesReviewController extends Notifier<MinutesState> {
     return const MinutesState();
   }
 
+  /// Always re-reads. See `RecordingController.open` for why the early
+  /// return that was here was aimed at the wrong thing.
+  ///
+  /// It bites hardest on this screen: a draft is written by a job, so the
+  /// whole reason somebody comes back to minutes is that they were not
+  /// ready last time. Returning early meant the only way to see a
+  /// finished draft was to pull to refresh.
   Future<void> open(String recordingId) async {
-    if (_recordingId == recordingId && state.status != MinutesStatus.loading) {
-      return;
-    }
+    final reopening = _recordingId == recordingId;
     _recordingId = recordingId;
-    state = const MinutesState();
+    // A different meeting starts blank. The same one keeps what is on
+    // screen while it is checked again, so a reopen does not flash.
+    if (!reopening) state = const MinutesState();
     await _load();
   }
 

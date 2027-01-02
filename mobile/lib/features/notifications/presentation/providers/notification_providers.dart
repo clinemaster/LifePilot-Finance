@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../../core/providers/latest.dart';
 
 import '../../../../core/api/api_client.dart';
 import '../../../../core/l10n/locale_providers.dart';
@@ -148,6 +149,15 @@ class NotificationState {
 /// notification for each returned notice — and nothing else — is what
 /// stops a week away from the app arriving as a week of buzzing.
 class NotificationController extends Notifier<NotificationState> {
+  /// Orders the two reads that both write the inbox.
+  ///
+  /// [load] runs from the inbox screen's `initState` and the settings
+  /// screen's; [sync] runs from pull-to-refresh. Open the inbox and pull
+  /// before the first read lands and the older answer replaced the newer
+  /// one, putting the pre-sync inbox back under a spinner that had just
+  /// finished. See `core/providers/latest.dart`.
+  final Latest _latest = Latest();
+
   @override
   NotificationState build() => const NotificationState();
 
@@ -163,19 +173,23 @@ class NotificationController extends Notifier<NotificationState> {
     final repository = _repository;
     if (repository == null) return;
 
+    final ticket = _latest.take();
     state = state.copyWith(isLoading: true, clearError: true);
 
     try {
       final inbox = await repository.inbox();
       final settings = await repository.settings();
+      if (!_latest.holds(ticket)) return;
       state = state.copyWith(
         inbox: inbox,
         settings: settings,
         isLoading: false,
       );
     } on NotificationsUnavailable catch (failure) {
+      if (!_latest.holds(ticket)) return;
       state = state.copyWith(isLoading: false, error: failure.message);
     } on Object {
+      if (!_latest.holds(ticket)) return;
       state = state.copyWith(
         isLoading: false,
         error: _strings.noticeLoadFailed,
@@ -193,8 +207,14 @@ class NotificationController extends Notifier<NotificationState> {
     final repository = _repository;
     if (repository == null) return;
 
+    final ticket = _latest.take();
+
     try {
       final result = await repository.sync();
+
+      // A `load` started after this one must win: it read the inbox more
+      // recently than this sync did.
+      if (!_latest.holds(ticket)) return;
 
       state = state.copyWith(
         settings: result.settings,

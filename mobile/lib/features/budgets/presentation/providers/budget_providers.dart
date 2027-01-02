@@ -120,7 +120,11 @@ final budgetBoardProvider = FutureProvider<BudgetBoard>((ref) async {
 /// The plans for the selected month, for the duplicate check on the form.
 final budgetsForMonthProvider = FutureProvider<List<Budget>>((ref) async {
   final month = ref.watch(budgetMonthProvider);
-  ref.watch(budgetBoardProvider);
+  // The revision, not this feature's own board: watching a whole
+  // `AsyncValue` re-runs on its loading transition as well as its
+  // data one, so one write became two reads of this. See
+  // `core/providers/revision.dart`.
+  ref.watch(ledgerRevisionProvider);
 
   return ref
       .read(budgetRepositoryProvider)
@@ -132,7 +136,7 @@ final budgetByIdProvider = FutureProvider.family<Budget?, String>((
   ref,
   id,
 ) async {
-  ref.watch(budgetBoardProvider);
+  ref.watch(ledgerRevisionProvider);
   return ref.read(budgetRepositoryProvider).byId(id);
 });
 
@@ -169,7 +173,10 @@ class BudgetActions {
   }
 
   void _invalidate() {
-    _ref.invalidate(budgetBoardProvider);
+    // The board watches the revision, so the bump below already rebuilds
+    // it — this line was a second invalidation of the same provider in
+    // the same tick. Kept as a bump only.
+
     // Setting or changing a budget moves the dashboard card that reports
     // it — the promise `dashboardProvider` used to keep by watching this
     // board's whole `AsyncValue`.
