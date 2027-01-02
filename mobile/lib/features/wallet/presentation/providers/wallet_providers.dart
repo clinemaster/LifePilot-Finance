@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../../core/review/broken_reads.dart';
 import '../../../../core/providers/storage_revision.dart';
 
 import '../../../../core/api/api_client.dart';
@@ -87,6 +88,18 @@ final walletRepositoryProvider = Provider<WalletRepository>((ref) {
     // than watched for the same reason `strings` is: rebuilding this
     // repository reseeds it.
     store: WalletStore(ref.read(keyValueStoreProvider)),
+    // Review controls' one switch (Stage 23, risk R72). **This was
+    // missing**, so the wallet was one of two features the switch could
+    // not reach: the mock took `readsFail`, guarded its reads with it,
+    // and was handed the default `readsWork` by this provider — so
+    // *Break every read* silently did nothing here and the document
+    // list's error state shipped unreviewed, which is the exact state
+    // R72 was raised to end.
+    //
+    // A closure rather than `watch`: the answer is wanted at the moment
+    // of a read, and watching it here would rebuild the repository and
+    // reseed the wallet somebody is looking at.
+    readsFail: () => ref.read(brokenReadsProvider),
   );
 });
 
